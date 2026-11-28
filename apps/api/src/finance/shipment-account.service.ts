@@ -75,7 +75,9 @@ const SHIPMENT_HEADER = {
   releaseDate: true,
   totalWeight: true,
   clientId: true,
-  client: {
+  client: { select: { id: true, name: true } },
+  // the CLEARANCE quotation is the factory's own
+  factory: {
     select: {
       id: true,
       name: true,
@@ -760,9 +762,9 @@ export class ShipmentAccountService {
 
   // ───── helpers ─────
 
-  /** The CLEARANCE line from the client quote: base by direction and regime, + the extra container price for each FCL container after the first. */
+  /** The CLEARANCE line from the factory's quote: base by direction and regime, + the extra container price for each FCL container after the first. */
   clearanceQuote(s: HeaderShipment) {
-    const q = s.client;
+    const q = s.factory;
     const fcl = s.mode === 'SEA' && s.loadType === 'FCL';
     const containers = fcl ? Math.max(s.containersCount ?? 1, 1) : 1;
     const base =

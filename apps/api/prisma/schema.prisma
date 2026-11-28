@@ -495,11 +495,6 @@ model Client {
   /// the accountant who handles the client's account (accounts department)
   accountantEmployeeId      Int?      @map("accountant_employee_id")
   // CLEARANCE quotation
-  quoteFinalBase            Decimal   @map("quote_final_base") @db.Decimal(14, 2)
-  quoteTemporaryBase        Decimal   @map("quote_temporary_base") @db.Decimal(14, 2)
-  quoteImportExtraContainer Decimal   @map("quote_import_extra_container") @db.Decimal(14, 2)
-  quoteExportBase           Decimal   @map("quote_export_base") @db.Decimal(14, 2)
-  quoteExportExtraContainer Decimal   @map("quote_export_extra_container") @db.Decimal(14, 2)
   createdAt                 DateTime  @default(now()) @map("created_at")
   updatedAt                 DateTime  @updatedAt @map("updated_at")
   deletedAt                 DateTime? @map("deleted_at")
@@ -520,16 +515,22 @@ model Client {
 }
 
 model Factory {
-  id                 Int       @id @default(autoincrement())
-  clientId           Int       @map("client_id")
-  name               String
-  taxNumber          String    @map("tax_number")
-  commercialRegister String    @map("commercial_register")
-  address            String
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
-  deletedAt          DateTime? @map("deleted_at")
-  deletedById        Int?      @map("deleted_by")
+  id                        Int       @id @default(autoincrement())
+  clientId                  Int       @map("client_id")
+  name                      String
+  taxNumber                 String    @map("tax_number")
+  commercialRegister        String    @map("commercial_register")
+  address                   String
+  /// The CLEARANCE quotation, the factory's own (was the client's)
+  quoteFinalBase            Decimal   @map("quote_final_base") @db.Decimal(14, 2)
+  quoteTemporaryBase        Decimal   @map("quote_temporary_base") @db.Decimal(14, 2)
+  quoteImportExtraContainer Decimal   @map("quote_import_extra_container") @db.Decimal(14, 2)
+  quoteExportBase           Decimal   @map("quote_export_base") @db.Decimal(14, 2)
+  quoteExportExtraContainer Decimal   @map("quote_export_extra_container") @db.Decimal(14, 2)
+  createdAt                 DateTime  @default(now()) @map("created_at")
+  updatedAt                 DateTime  @updatedAt @map("updated_at")
+  deletedAt                 DateTime? @map("deleted_at")
+  deletedById               Int?      @map("deleted_by")
 
   client     Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
   deletedBy  User?              @relation("FactoryDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)

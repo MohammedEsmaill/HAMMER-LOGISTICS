@@ -39,6 +39,17 @@ const FACTORY_SELECT = {
   address: true,
 } satisfies Prisma.FactorySelect;
 
+/** The factory's CLEARANCE quotation: seen by who manages the clients (and the CEO). */
+const QUOTE_SELECT = {
+  quoteFinalBase: true,
+  quoteTemporaryBase: true,
+  quoteImportExtraContainer: true,
+  quoteExportBase: true,
+  quoteExportExtraContainer: true,
+} satisfies Prisma.FactorySelect;
+const WITH_QUOTE = { ...FACTORY_SELECT, ...QUOTE_SELECT };
+const factorySelect = (actor: AuthUser) => (can(actor, 'clients.manage') ? WITH_QUOTE : FACTORY_SELECT);
+
 const OPERATION_EMPLOYEE = { select: { id: true, fullName: true } } as const;
 
 @Injectable()
@@ -109,7 +120,7 @@ export class ClientsService {
         ...this.select(actor),
         factories: {
           where: { deletedAt: null },
-          select: FACTORY_SELECT,
+          select: factorySelect(actor),
           orderBy: { name: 'asc' },
         },
       },
@@ -155,13 +166,8 @@ export class ClientsService {
           scanRegisters: dto.scanRegisters ?? false,
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId ?? null,
-          quoteFinalBase: toDecimal(dto.quoteFinalBase),
-          quoteTemporaryBase: toDecimal(dto.quoteTemporaryBase),
-          quoteImportExtraContainer: toDecimal(dto.quoteImportExtraContainer),
-          quoteExportBase: toDecimal(dto.quoteExportBase),
-          quoteExportExtraContainer: toDecimal(dto.quoteExportExtraContainer),
           factories: dto.factories?.length
-            ? { create: dto.factories }
+            ? { create: dto.factories.map((f) => ({ ...f, ...this.quoteData(f) })) }
             : undefined,
         },
         select: { id: true, factories: { select: { id: true } } },
@@ -229,7 +235,6 @@ export class ClientsService {
           scanRegisters: dto.scanRegisters,
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId,
-          ...this.quoteData(dto),
         },
       });
       const client = await this.getIn(tx, actor, id);
@@ -281,8 +286,8 @@ export class ClientsService {
     await this.findClient(clientId);
     return this.prisma.$transaction(async (tx) => {
       const factory = await tx.factory.create({
-        data: { ...dto, clientId },
-        select: FACTORY_SELECT,
+        data: { ...dto, ...this.quoteData(dto), clientId },
+        select: WITH_QUOTE,
       });
       await seedFactoryPrices(tx, { factoryIds: [factory.id] });
       await this.audit.log(
@@ -305,8 +310,8 @@ export class ClientsService {
     return this.prisma.$transaction(async (tx) => {
       const factory = await tx.factory.update({
         where: { id },
-        data: dto,
-        select: FACTORY_SELECT,
+        data: { ...dto, ...this.quoteData(dto) },
+        select: WITH_QUOTE,
       });
       await this.audit.log(
         {
@@ -350,8 +355,6 @@ export class ClientsService {
   }
 
   private select(actor: AuthUser) {
-    // the quotation is seen only by financial relations and the CEO
-    const quote = can(actor, 'clients.manage');
     return {
       id: true,
       name: true,
@@ -363,11 +366,6 @@ export class ClientsService {
       importReviewerEmployee: OPERATION_EMPLOYEE,
       exportReviewerEmployee: OPERATION_EMPLOYEE,
       accountantEmployee: OPERATION_EMPLOYEE,
-      quoteFinalBase: quote,
-      quoteTemporaryBase: quote,
-      quoteImportExtraContainer: quote,
-      quoteExportBase: quote,
-      quoteExportExtraContainer: quote,
       createdAt: true,
       updatedAt: true,
     } satisfies Prisma.ClientSelect;
@@ -378,7 +376,7 @@ export class ClientsService {
       where: { id, deletedAt: null },
       select: {
         ...this.select(actor),
-        factories: { where: { deletedAt: null }, select: FACTORY_SELECT },
+        factories: { where: { deletedAt: null }, select: factorySelect(actor) },
       },
     });
     if (!client) throw new NotFoundException('العميل غير موجود');
@@ -409,7 +407,7 @@ export class ClientsService {
   private async findFactory(id: number) {
     const factory = await this.prisma.factory.findFirst({
       where: { id, deletedAt: null, client: { deletedAt: null } },
-      select: FACTORY_SELECT,
+      select: WITH_QUOTE,
     });
     if (!factory) throw new NotFoundException('المصنع غير موجود');
     return factory;

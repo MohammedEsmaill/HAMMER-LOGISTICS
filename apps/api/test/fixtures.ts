@@ -73,9 +73,9 @@ export async function shipmentFixtures(
         // the scan desk registers the fixtures' shipments (like WAY OUT)
         scanRegisters: true,
         importOperationEmployeeId: opsId,
-        ...QUOTE,
         factories: [
           {
+            ...QUOTE,
             name: `Factory ${prefix}${suffix}`,
             taxNumber: `8${prefix}000000${suffix}`.slice(0, 9),
             commercialRegister: '1',

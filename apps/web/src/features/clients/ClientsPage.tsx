@@ -26,6 +26,7 @@ import {
   clientKeys,
   clientsApi,
   QUOTE_FIELDS,
+  type QuoteKey,
   useClient,
   useClients,
   type Client,
@@ -38,7 +39,34 @@ const factorySchema = z.object({
   taxNumber,
   commercialRegister: z.string().trim().min(1, 'اكتب السجل التجاري').max(50),
   address: z.string().trim().min(1, 'اكتب العنوان').max(255),
+  quoteFinalBase: money,
+  quoteTemporaryBase: money,
+  quoteImportExtraContainer: money,
+  quoteExportBase: money,
+  quoteExportExtraContainer: money,
 });
+
+const EMPTY_FACTORY = {
+  name: '',
+  taxNumber: '',
+  commercialRegister: '',
+  address: '',
+  ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
+} as unknown as z.input<typeof factorySchema>;
+
+/** The factory's CLEARANCE quotation fields. */
+function QuoteFields({ field, error }: { field: (key: QuoteKey) => object; error: (key: QuoteKey) => string | undefined }) {
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <div className="text-sm font-semibold text-gold">كوتيشن CLEARANCE (جنيه)</div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {QUOTE_FIELDS.map((f) => (
+          <TextField key={f.key} label={f.label} type="number" step="0.01" min="0" dir="ltr" error={error(f.key)} {...field(f.key)} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const optionalId = z.preprocess((v) => (v === '' || v === undefined ? null : v), z.coerce.number().int().nullable());
 
@@ -52,11 +80,6 @@ const clientSchema = z.object({
   exportReviewerEmployeeId: optionalId,
   accountantEmployeeId: optionalId,
   scanRegisters: z.boolean(),
-  quoteFinalBase: money,
-  quoteTemporaryBase: money,
-  quoteImportExtraContainer: money,
-  quoteExportBase: money,
-  quoteExportExtraContainer: money,
   factories: z.array(factorySchema),
 });
 
@@ -105,7 +128,6 @@ function ClientFormDrawer({
       exportReviewerEmployeeId: client?.exportReviewerEmployee?.id ?? '',
       accountantEmployeeId: client?.accountantEmployee?.id ?? '',
       scanRegisters: client?.scanRegisters ?? false,
-      ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, client?.[f.key] ?? ''])),
       factories: [],
     } as ClientForm);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -171,18 +193,6 @@ function ClientFormDrawer({
           </label>
         </section>
 
-        <section>
-          <h3 className="mb-1 font-semibold text-gold">كوتيشن CLEARANCE (جنيه)</h3>
-          <p className="mb-3 text-xs text-muted">
-            الأتعاب = الأساس + الحاوية الإضافية × (عدد الحاويات − 1). الفواتير بتاخد السعر وقت إصدارها.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {QUOTE_FIELDS.map((f) => (
-              <TextField key={f.key} label={f.label} type="number" step="0.01" min="0" dir="ltr" error={errors[f.key]?.message} {...register(f.key)} />
-            ))}
-          </div>
-        </section>
-
         {!client && (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
@@ -192,7 +202,7 @@ function ClientFormDrawer({
                 variant="ghost"
                 className="h-9 px-3 text-sm"
                 icon={<Plus className="size-4" />}
-                onClick={() => factories.append({ name: '', taxNumber: '', commercialRegister: '', address: '' })}
+                onClick={() => factories.append(EMPTY_FACTORY)}
               >
                 مصنع
               </Button>
@@ -203,6 +213,7 @@ function ClientFormDrawer({
                 <TextField label="الرقم الضريبي" dir="ltr" maxLength={9} error={errors.factories?.[i]?.taxNumber?.message} {...register(`factories.${i}.taxNumber`)} />
                 <TextField label="السجل التجاري" dir="ltr" error={errors.factories?.[i]?.commercialRegister?.message} {...register(`factories.${i}.commercialRegister`)} />
                 <TextField label="العنوان" error={errors.factories?.[i]?.address?.message} {...register(`factories.${i}.address`)} />
+                <QuoteFields field={(k) => register(`factories.${i}.${k}`)} error={(k) => errors.factories?.[i]?.[k]?.message} />
                 <button type="button" className="text-start text-sm text-danger hover:underline" onClick={() => factories.remove(i)}>
                   شيل المصنع ده
                 </button>
@@ -235,7 +246,7 @@ function FactoryDrawer({
   useEffect(() => {
     if (!open) return;
     save.reset();
-    reset(factory ?? { name: '', taxNumber: '', commercialRegister: '', address: '' });
+    reset(factory ? ({ ...EMPTY_FACTORY, ...factory } as z.input<typeof factorySchema>) : EMPTY_FACTORY);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, factory]);
 
@@ -255,11 +266,12 @@ function FactoryDrawer({
         </div>
       }
     >
-      <form id="factory-form" noValidate className="space-y-4" onSubmit={handleSubmit((f) => save.mutateAsync(f).then(onClose).catch(() => undefined))}>
+      <form id="factory-form" noValidate className="space-y-4" onSubmit={handleSubmit((f) => save.mutateAsync(f as unknown as z.output<typeof factorySchema>).then(onClose).catch(() => undefined))}>
         <TextField label="اسم المصنع" error={formState.errors.name?.message} {...register('name')} />
         <TextField label="الرقم الضريبي" dir="ltr" maxLength={9} error={formState.errors.taxNumber?.message} {...register('taxNumber')} />
         <TextField label="السجل التجاري" dir="ltr" error={formState.errors.commercialRegister?.message} {...register('commercialRegister')} />
         <TextField label="العنوان" error={formState.errors.address?.message} {...register('address')} />
+        <QuoteFields field={(k) => register(k)} error={(k) => formState.errors[k]?.message} />
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>
@@ -337,20 +349,6 @@ function ClientDetailsDrawer({
               </div>
             </div>
 
-            {client.quoteFinalBase !== undefined && (
-              <section>
-                <h3 className="mb-2 font-semibold text-gold">الكوتيشن</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {QUOTE_FIELDS.map((f) => (
-                    <div key={f.key} className="flex justify-between rounded-lg border border-line px-3 py-2 text-sm">
-                      <span className="text-muted">{f.label}</span>
-                      <span className="font-semibold">{formatMoney(client[f.key])} ج</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
             <section>
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="font-semibold text-gold">المصانع ({client.factories?.length ?? 0})</h3>
@@ -377,6 +375,16 @@ function ClientDetailsDrawer({
                       <div className="text-xs text-muted">
                         ض: <span dir="ltr">{f.taxNumber}</span> · س.ت: <span dir="ltr">{f.commercialRegister}</span> · {f.address}
                       </div>
+                      {f.quoteFinalBase !== undefined && (
+                        <div className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
+                          {QUOTE_FIELDS.map((q) => (
+                            <div key={q.key} className="flex justify-between gap-2 rounded-lg bg-surface-2 px-2 py-1">
+                              <span className="text-muted">{q.label}</span>
+                              <span className="font-semibold">{formatMoney(f[q.key])} ج</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     {canPrices && (
                       <IconButton label={`أسعار بنود التصفية لـ ${f.name}`} onClick={() => setPricing(f)}>
@@ -471,7 +479,6 @@ export default function ClientsPage() {
       ),
     },
     { header: 'المصانع', cell: (c) => <Badge tone="gold">{c._count?.factories ?? 0}</Badge> },
-    ...(manage ? [{ header: 'أساس النهائي', cell: (c: Client) => formatMoney(c.quoteFinalBase) }] : []),
     {
       header: '',
       className: 'w-0 whitespace-nowrap',

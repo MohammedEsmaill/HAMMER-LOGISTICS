@@ -38,6 +38,22 @@ export class CreateFactoryDto {
   @IsString()
   @MaxLength(255)
   address!: string;
+
+  /** The factory's CLEARANCE quotation */
+  @Money()
+  quoteFinalBase!: number;
+
+  @Money()
+  quoteTemporaryBase!: number;
+
+  @Money()
+  quoteImportExtraContainer!: number;
+
+  @Money()
+  quoteExportBase!: number;
+
+  @Money()
+  quoteExportExtraContainer!: number;
 }
 
 export class UpdateFactoryDto {
@@ -64,6 +80,26 @@ export class UpdateFactoryDto {
   @IsString()
   @MaxLength(255)
   address?: string;
+
+  @IsOptional()
+  @Money()
+  quoteFinalBase?: number;
+
+  @IsOptional()
+  @Money()
+  quoteTemporaryBase?: number;
+
+  @IsOptional()
+  @Money()
+  quoteImportExtraContainer?: number;
+
+  @IsOptional()
+  @Money()
+  quoteExportBase?: number;
+
+  @IsOptional()
+  @Money()
+  quoteExportExtraContainer?: number;
 }
 
 export class CreateClientDto {
@@ -107,21 +143,6 @@ export class CreateClientDto {
   @IsInt()
   @Min(1)
   accountantEmployeeId?: number | null;
-
-  @Money()
-  quoteFinalBase!: number;
-
-  @Money()
-  quoteTemporaryBase!: number;
-
-  @Money()
-  quoteImportExtraContainer!: number;
-
-  @Money()
-  quoteExportBase!: number;
-
-  @Money()
-  quoteExportExtraContainer!: number;
 
   /** SCAN registers this client's shipments (WAY OUT). */
   @IsOptional()
@@ -182,26 +203,6 @@ export class UpdateClientDto {
   @IsInt()
   @Min(1)
   accountantEmployeeId?: number | null;
-
-  @IsOptional()
-  @Money()
-  quoteFinalBase?: number;
-
-  @IsOptional()
-  @Money()
-  quoteTemporaryBase?: number;
-
-  @IsOptional()
-  @Money()
-  quoteImportExtraContainer?: number;
-
-  @IsOptional()
-  @Money()
-  quoteExportBase?: number;
-
-  @IsOptional()
-  @Money()
-  quoteExportExtraContainer?: number;
 
   /** SCAN registers this client's shipments (WAY OUT). */
   @IsOptional()

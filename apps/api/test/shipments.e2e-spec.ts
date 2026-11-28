@@ -83,9 +83,9 @@ describe('Shipment registration (e2e)', () => {
             // the scan desk registers these test clients' shipments (like WAY OUT)
             scanRegisters: true,
             importOperationEmployeeId: opsId,
-            ...quote,
             factories: [
               {
+                ...quote,
                 name: `${name} factory`,
                 taxNumber: tax,
                 commercialRegister: '1',

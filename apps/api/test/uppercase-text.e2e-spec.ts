@@ -17,11 +17,6 @@ describe('English letters in CAPITAL (e2e)', () => {
         mobile: '01012345679',
         email: 'Info@Nile-Textile.COM',
         importOperationEmployeeId: (await ctx.userWithRole('7801', 'OPERATION', 'OPERATION')).employeeId,
-        quoteFinalBase: 1,
-        quoteTemporaryBase: 1,
-        quoteImportExtraContainer: 1,
-        quoteExportBase: 1,
-        quoteExportExtraContainer: 1,
       })
       .expect(201);
     const client = await ctx.api(ctx.ceoToken).get(`/api/clients/${res.body.id}`).expect(200);
@@ -41,7 +36,7 @@ describe('English letters in CAPITAL (e2e)', () => {
       .api(ctx.ceoToken)
       .post('/api/users', { accountType: 'EMPLOYEE', ownerId: employee.id, email: 'Desk78@HammerLine.com', password: 'MiXed-Pass78', roleId: role.body.id })
       .expect(201);
-    await ctx.api().post('/api/auth/login', { email: 'desk78@hammerline.com', password: 'MiXed-Pass78' }).expect(200);
-    await ctx.api().post('/api/auth/login', { email: 'desk78@hammerline.com', password: 'MIXED-PASS78' }).expect(401);
+    await ctx.api('').post('/api/auth/login', { email: 'desk78@hammerline.com', password: 'MiXed-Pass78' }).expect(200);
+    await ctx.api('').post('/api/auth/login', { email: 'desk78@hammerline.com', password: 'MIXED-PASS78' }).expect(401);
   });
 });

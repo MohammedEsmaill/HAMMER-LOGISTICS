@@ -26,7 +26,7 @@ describe('The scan desk (e2e)', () => {
   it('registers only for the clients marked for it (WAY OUT)', async () => {
     const other = await ctx
       .api(ctx.ceoToken)
-      .post('/api/clients', { name: 'NOT WAY OUT 77', mobile: '01012345678', email: 'n@n.com', importOperationEmployeeId: fx.employees.opsA, quoteFinalBase: 1, quoteTemporaryBase: 1, quoteImportExtraContainer: 1, quoteExportBase: 1, quoteExportExtraContainer: 1, factories: [{ name: 'F77', taxNumber: '877000001', commercialRegister: '1', address: 'Alex' }] })
+      .post('/api/clients', { name: 'NOT WAY OUT 77', mobile: '01012345678', email: 'n@n.com', importOperationEmployeeId: fx.employees.opsA, factories: [{ quoteFinalBase: 1, quoteTemporaryBase: 1, quoteImportExtraContainer: 1, quoteExportBase: 1, quoteExportExtraContainer: 1, name: 'F77', taxNumber: '877000001', commercialRegister: '1', address: 'Alex' }] })
       .expect(201);
     const res = await ctx.api(fx.tokens.scan).post('/api/shipments', { ...ship(), clientId: other.body.id, factoryId: other.body.factories[0].id }).expect(403);
     expect(res.body.message).toContain('WAY OUT');

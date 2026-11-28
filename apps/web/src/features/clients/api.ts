@@ -11,7 +11,8 @@ export const QUOTE_FIELDS = [
 ] as const;
 export type QuoteKey = (typeof QUOTE_FIELDS)[number]['key'];
 
-export interface Factory {
+/** The quotation (CLEARANCE prices) is the factory's own; seen by who manages clients. */
+export interface Factory extends Partial<Record<QuoteKey, string>> {
   id: number;
   clientId: number;
   name: string;
@@ -20,7 +21,7 @@ export interface Factory {
   address: string;
 }
 
-export interface Client extends Partial<Record<QuoteKey, string>> {
+export interface Client {
   /** SCAN registers its shipments (WAY OUT) */
   scanRegisters?: boolean;
   id: number;
@@ -37,9 +38,9 @@ export interface Client extends Partial<Record<QuoteKey, string>> {
   _count?: { factories: number };
 }
 
-export type FactoryInput = Omit<Factory, 'id' | 'clientId'>;
+export type FactoryInput = Omit<Factory, 'id' | 'clientId' | QuoteKey> & Record<QuoteKey, number>;
 
-export interface ClientInput extends Record<QuoteKey, number> {
+export interface ClientInput {
   name: string;
   mobile: string;
   email: string;

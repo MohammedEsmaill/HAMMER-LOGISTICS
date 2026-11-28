@@ -71,6 +71,11 @@ describe('Documents center (e2e)', () => {
           taxNumber: '850000099',
           commercialRegister: '9',
           address: 'Alex',
+          quoteFinalBase: 1,
+          quoteTemporaryBase: 1,
+          quoteImportExtraContainer: 1,
+          quoteExportBase: 1,
+          quoteExportExtraContainer: 1,
         })
         .expect(201)
     ).body.id;

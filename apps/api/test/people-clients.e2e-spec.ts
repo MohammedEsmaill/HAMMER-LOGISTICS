@@ -102,7 +102,6 @@ describe('Employees, clearers, clients (e2e)', () => {
           mobile: '01012345678',
           email: 'a@b.com',
           importOperationEmployeeId: leaver.employeeId,
-          ...quote,
         })
         .expect(201);
 
@@ -366,9 +365,9 @@ describe('Employees, clearers, clients (e2e)', () => {
           mobile: '01098765432',
           email: 'info@ebm.com',
           importOperationEmployeeId: operationId,
-          ...quote,
           factories: [
             {
+              ...quote,
               name: 'EBM Factory 1',
               taxNumber: '111222333',
               commercialRegister: '5544',
@@ -379,7 +378,7 @@ describe('Employees, clearers, clients (e2e)', () => {
         .expect(201);
       clientId = res.body.id;
       expect(res.body.factories).toHaveLength(1);
-      expect(res.body.quoteFinalBase).toBe('7000');
+      expect(res.body.factories[0].quoteFinalBase).toBe('7000');
     });
 
     it('lists client options (id and name only) for pickers', async () => {
@@ -415,7 +414,6 @@ describe('Employees, clearers, clients (e2e)', () => {
           mobile: '01098765433',
           email: 'x@y.com',
           importOperationEmployeeId: notOps.id,
-          ...quote,
         })
         .expect(400);
     });
@@ -444,7 +442,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       expect(cleared.body.accountantEmployee).toBeNull();
     });
 
-    it('only financial relations and the CEO see the quote', async () => {
+    it('only financial relations and the CEO see the factories\' quote', async () => {
       // the clients screen is not theirs: they pick clients from the short list
       await ctx.api(scan).get(`/api/clients/${clientId}`).expect(403);
       await ctx.api(accountant).get(`/api/clients/${clientId}`).expect(403);
@@ -452,12 +450,12 @@ describe('Employees, clearers, clients (e2e)', () => {
         .api(relations)
         .get(`/api/clients/${clientId}`)
         .expect(200);
-      expect(forRelations.body.quoteFinalBase).toBe('7000');
+      expect(forRelations.body.factories[0].quoteFinalBase).toBe('7000');
       const forCeo = await ctx
         .api(ctx.ceoToken)
         .get(`/api/clients/${clientId}`)
         .expect(200);
-      expect(forCeo.body.quoteFinalBase).toBe('7000');
+      expect(forCeo.body.factories[0].quoteFinalBase).toBe('7000');
       await ctx.api(scan).post('/api/clients', {}).expect(403);
     });
 
@@ -470,6 +468,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       await ctx
         .api(relations)
         .post(`/api/clients/${clientId}/factories`, {
+          ...quote,
           name: 'Copy',
           taxNumber: '111222333',
           commercialRegister: '1',
@@ -499,7 +498,6 @@ describe('Employees, clearers, clients (e2e)', () => {
           mobile: '01098765432',
           email: 'info@ebm.com',
           importOperationEmployeeId: operationId,
-          ...quote,
         })
         .expect(201);
     });
