@@ -5,6 +5,8 @@ export interface Option {
   value: string | number;
   label: string;
   disabled?: boolean;
+  /** A short code typed to find it (a country's ISO code: TR), not shown; an exact one comes first. */
+  code?: string;
 }
 
 interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {

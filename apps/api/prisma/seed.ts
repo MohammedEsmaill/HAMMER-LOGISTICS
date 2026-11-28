@@ -484,6 +484,12 @@ const INSPECTION_AUTHORITIES = [
 
 /** English letters are kept in CAPITAL (see the uppercase_text migration). */
 const U = (s: string) => s.toUpperCase();
+/** Plain English letters: no accents (Türkiye → TURKIYE), straight apostrophes. */
+const plain = (s: string) =>
+  U(s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019]/g, "'");
 
 async function main() {
   await prisma.role.upsert({
@@ -637,7 +643,7 @@ async function seedLookups() {
     await prisma.country.upsert({
       where: { code },
       update: {},
-      create: { code, nameAr, nameEn: U(nameEn) },
+      create: { code, nameAr, nameEn: plain(nameEn) },
     });
   }
   const countryId = new Map(

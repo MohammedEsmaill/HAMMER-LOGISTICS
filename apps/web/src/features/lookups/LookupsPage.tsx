@@ -188,7 +188,7 @@ function LookupFormDrawer({
               <SelectField
                 label="الدولة"
                 placeholder="اختار الدولة"
-                options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} (${c.code})` }))}
+                options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} · ${c.nameEn}`, code: c.code }))}
                 error={errors.countryId?.message}
                 {...register('countryId')}
               />

@@ -112,7 +112,7 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
         options={factories.map((f) => ({ value: f.id, label: `${f.name} (${f.taxNumber})` }))}
       />
       <Combo form={form} name="clearerId" label="المستخلص" options={clearerOptions} />
-      <Combo form={form} name="countryId" label={labels.country} options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} · ${c.nameEn}` }))} />
+      <Combo form={form} name="countryId" label={labels.country} options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} · ${c.nameEn}`, code: c.code }))} />
       <TextField label={labels.foreignParty} error={errorAt(form, 'foreignPartyName')} {...register('foreignPartyName')} />
       <TextField label={labels.consignee} error={errorAt(form, 'consignee')} {...register('consignee')} />
         </>

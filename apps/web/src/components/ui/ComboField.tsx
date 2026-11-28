@@ -21,6 +21,14 @@ interface ComboFieldProps {
 
 const MAX_SHOWN = 80;
 
+/** For matching: small letters, accents dropped (türkiye = turkiye). */
+const fold = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
 /** A select with type-to-search, for long lists (countries, ports, clients). */
 export function ComboField({
   label,
@@ -54,9 +62,21 @@ export function ComboField({
   }, [query, onQueryChange]);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const found = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
-    return found.slice(0, MAX_SHOWN);
+    const q = fold(query);
+    if (!q) return options.slice(0, MAX_SHOWN);
+    // the exact code first (TR: Turkey), then the names starting with it, then the rest
+    const rank = (o: Option) => {
+      if (o.code && fold(o.code) === q) return 0;
+      const label = fold(o.label);
+      if (label.split(/\s*·\s*/).some((part) => part.startsWith(q))) return 1;
+      return label.includes(q) || (o.code && fold(o.code).includes(q)) ? 2 : -1;
+    };
+    return options
+      .map((o) => ({ o, r: rank(o) }))
+      .filter((x) => x.r >= 0)
+      .sort((a, b) => a.r - b.r)
+      .map((x) => x.o)
+      .slice(0, MAX_SHOWN);
   }, [options, query]);
 
   useEffect(() => {
