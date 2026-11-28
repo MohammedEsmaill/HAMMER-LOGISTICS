@@ -270,6 +270,25 @@ describe('The visa card (e2e)', () => {
       .get(`/api/finance/attachments/CARD/${p.id}`)
       .expect(200);
     expect(list.body).toHaveLength(1);
+    // the client accountant sees them (from the shipment account), and attaches none
+    const clientAccountant = (
+      await ctx.userWithRole('8107', 'CLIENT_ACCOUNTANT', 'ACCOUNTS')
+    ).token;
+    await ctx
+      .api(clientAccountant)
+      .get(`/api/finance/attachments/CARD/${p.id}`)
+      .expect(200);
+    await request(ctx.app.getHttpServer())
+      .post(`/api/finance/attachments/CARD/${p.id}`)
+      .set('Authorization', `Bearer ${clientAccountant}`)
+      .field('name', 'X')
+      .attach('file', png, { filename: 'x.png', contentType: 'image/png' })
+      .expect(403);
+    // operation sees nothing
+    await ctx
+      .api(fx.tokens.opsA)
+      .get(`/api/finance/attachments/CARD/${p.id}`)
+      .expect(403);
     // the treasury manager did not attach it
     await ctx
       .api(treasury)

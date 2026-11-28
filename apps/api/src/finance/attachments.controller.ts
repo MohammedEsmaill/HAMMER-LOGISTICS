@@ -41,11 +41,13 @@ const RECORD = [
   'finance.payroll.manage',
   'finance.collections.manage',
 ] as const;
+/** the reviewers, and the client accountant (from the shipment account) */
 const READ = [
   ...RECORD,
   'finance.journal.view',
   'finance.review',
   'finance.approve',
+  'finance.statement.manage',
 ] as const;
 
 @Controller('finance/attachments/:type/:id')

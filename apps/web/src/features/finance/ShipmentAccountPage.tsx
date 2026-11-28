@@ -1,3 +1,4 @@
+import { DocumentDrawers } from './DocumentDrawers';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, FileText, Lock, Plus, RotateCcw, Trash2, Unlock, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -35,7 +36,7 @@ function useApply(shipmentId: number) {
 }
 
 /** One client statement line: include / exclude, re-word, re-price; the actual amount stays beside it. */
-function LineRow({ line, editable, shipmentId }: { line: DraftLine; editable: boolean; shipmentId: number }) {
+function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; editable: boolean; shipmentId: number; onOpenCard: (id: number) => void }) {
   const apply = useApply(shipmentId);
   const [description, setDescription] = useState(line.description);
   const [amount, setAmount] = useState(line.amount);
@@ -88,7 +89,11 @@ function LineRow({ line, editable, shipmentId }: { line: DraftLine; editable: bo
             {line.expenseType} · {line.custodyNo}
           </div>
         )}
-        {(line.source === 'CARD' || line.source === 'CARD_FEE') && <div className="text-xs text-muted">{line.expenseType} · صرف من الفيزا</div>}
+        {(line.source === 'CARD' || line.source === 'CARD_FEE') && (
+          <button type="button" onClick={() => onOpenCard(line.id)} className="text-xs text-muted hover:text-gold hover:underline">
+            {line.expenseType} · صرف من الفيزا VC-{line.id} (فتح)
+          </button>
+        )}
       </td>
       <td className="w-32 px-2 py-2">
         {editable && !line.excluded && line.source === 'ITEM' ? (
@@ -219,6 +224,8 @@ function InvoiceApprovalBar({ view }: { view: ShipmentAccountView }) {
 }
 
 function StatementTab({ view, editable }: { view: ShipmentAccountView; editable: boolean }) {
+  // a line paid with the visa card opens its payment, with its receipts
+  const [cardId, setCardId] = useState<number | null>(null);
   const apply = useApply(view.shipment.id);
   const [adding, setAdding] = useState<Currency | null>(null);
   const [desc, setDesc] = useState('');
@@ -259,7 +266,7 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                   </thead>
                   <tbody>
                     {d.lines.map((l) => (
-                      <LineRow key={`${l.source}-${l.id}`} line={l} editable={editable} shipmentId={view.shipment.id} />
+                      <LineRow key={`${l.source}-${l.id}`} line={l} editable={editable} shipmentId={view.shipment.id} onOpenCard={setCardId} />
                     ))}
                   </tbody>
                 </table>
@@ -294,6 +301,7 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
           </section>
         );
       })}
+      <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
     </div>
   );
 }

@@ -20,6 +20,10 @@ import { Attachments, PendingAttachments, uploadPending, type PendingFile } from
 /** أرضيات, the card's usual item, when it is on the list; the first one otherwise. */
 const defaultItem = (items: { id: number; name: string }[]) => (items.find((i) => i.name === 'أرضيات') ?? items[0])?.id ?? '';
 
+/** The saved choice stays shown, even for who cannot list the others (the client accountant). */
+const withSaved = (options: { value: number; label: string }[], saved: { value: number; label: string } | null) =>
+  saved && !options.some((o) => o.value === saved.value) ? [saved, ...options] : options;
+
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validFee = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
 
@@ -201,14 +205,14 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
           )}
           <SelectField
             label="المستخلص اللي دفع"
-            options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
+            options={withSaved(clearers.map((c) => ({ value: c.id, label: c.fullName })), payment && { value: payment.clearer.id, label: payment.clearer.fullName })}
             value={clearerId}
             error={problems.clearer}
             onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
           />
           <SelectField
             label="البند"
-            options={items.map((i) => ({ value: i.id, label: i.name }))}
+            options={withSaved(items.map((i) => ({ value: i.id, label: i.name })), payment && { value: payment.expenseType.id, label: payment.expenseType.name })}
             value={itemId}
             error={problems.item}
             onChange={(e) => setItemId(e.target.value ? Number(e.target.value) : '')}
