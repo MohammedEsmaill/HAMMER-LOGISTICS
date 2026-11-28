@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/auth-context';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
+import { ComboField } from '@/components/ui/ComboField';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
@@ -126,7 +127,8 @@ export function ClearerFeesPanel({ clearerId }: { clearerId: number }) {
           <div className={Number(f.remaining) > 0 ? 'text-warning' : 'text-muted'}>
             الباقي <b dir="ltr">{money(f.remaining)}</b>
           </div>
-          {(can('finance.fees.pay') || can('finance.bank.record')) && Number(f.remaining) > 0 && (
+          {f.status === 'PAID' ? <Badge tone="success">مدفوعة</Badge> : <Badge tone="warning">غير مدفوعة</Badge>}
+          {(can('finance.fees.pay') || can('finance.bank.record')) && f.status === 'UNPAID' && Number(f.remaining) > 0 && (
             <Button className="h-9 px-3 text-sm" icon={<HandCoins className="size-4" />} onClick={() => setPaying(f)}>
               صرف
             </Button>
@@ -253,7 +255,8 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
               who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who.clearer} />
             ))}
           {source?.type === 'BANK' && <BankPaymentFields value={pay} onChange={setPay} errors={payErrors} />}
-          <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          {/* paid once, the whole remaining */}
+          <TextField label="المبلغ (جنيه)" dir="ltr" value={amount} readOnly disabled />
           <TextField label="التاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
@@ -350,5 +353,46 @@ export function FeeAdjustmentDrawer({ adjustment, open, onClose }: { adjustment:
         </div>
       )}
     </Drawer>
+  );
+}
+
+/** "صرف أتعاب" from the journal: the shipments whose clearer custody is settled and fee not paid yet. */
+export function PickFeeDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data, isLoading } = useFees({ unpaid: true }, open);
+  const [feeId, setFeeId] = useState<number | ''>('');
+  const [paying, setPaying] = useState<Fee | null>(null);
+  useEffect(() => {
+    if (open) setFeeId('');
+  }, [open]);
+  const fees = data?.items ?? [];
+  return (
+    <>
+      <Drawer open={open && !paying} onClose={onClose} title="صرف أتعاب">
+        <div className="space-y-4">
+          <ComboField
+            label="الشحنة"
+            placeholder={isLoading ? 'بيحمّل...' : 'اختار الشحنة'}
+            options={fees.map((f) => ({ value: f.id, label: `${f.shipment.fileNo} · ${f.clearer.fullName} · الباقي ${money(f.remaining, 'EGP')}` }))}
+            value={feeId}
+            onChange={(v) => {
+              const fee = fees.find((f) => f.id === Number(v));
+              setFeeId(v === '' ? '' : Number(v));
+              if (fee) setPaying(fee);
+            }}
+            empty="مفيش أتعاب مستنية الصرف"
+          />
+          {!isLoading && fees.length === 0 && <p className="text-sm text-muted">مفيش شحنات اتصفّت عهدتها وأتعابها لسه ما اتصرفتش.</p>}
+        </div>
+      </Drawer>
+      <FeePaymentDrawer
+        fee={paying}
+        payment={null}
+        open={!!paying}
+        onClose={() => {
+          setPaying(null);
+          onClose();
+        }}
+      />
+    </>
   );
 }

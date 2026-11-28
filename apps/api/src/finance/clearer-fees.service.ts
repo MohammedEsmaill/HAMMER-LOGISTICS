@@ -308,6 +308,8 @@ export class ClearerFeesService {
       paid,
       offset,
       remaining: total.minus(paid).minus(offset),
+      // paid once, in full: PAID from the moment the payment is recorded
+      status: fee.payments.length > 0 || !total.minus(paid).minus(offset).greaterThan(0) ? ('PAID' as const) : ('UNPAID' as const),
     };
   }
 
@@ -319,6 +321,8 @@ export class ClearerFeesService {
     const where: Prisma.ClearerFeeWhereInput = {
       clearerId: q.clearerId,
       shipmentId: q.shipmentId,
+      // not paid yet: no payment recorded (the remaining is checked below)
+      ...(q.unpaid ? { payments: { none: {} } } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.clearerFee.findMany({
@@ -330,9 +334,10 @@ export class ClearerFeesService {
       }),
       this.prisma.clearerFee.count({ where }),
     ]);
-    const items = await Promise.all(
+    const all = await Promise.all(
       rows.map((r) => this.summary(this.prisma, r.id)),
     );
+    const items = q.unpaid ? all.filter((f) => f.remaining.greaterThan(0)) : all;
     return { items, total, page: q.page, pageSize: q.pageSize };
   }
 
@@ -366,10 +371,19 @@ export class ClearerFeesService {
     const id = await this.prisma.$transaction(async (tx) => {
       await this.lockFee(tx, dto.feeId);
       const fee = await this.summary(tx, dto.feeId);
-      const amount = decimal(dto.amount);
-      if (amount.greaterThan(fee.remaining)) {
+      // a shipment's fee is paid once, the whole remaining at once
+      if (fee.payments.length) {
         throw new BadRequestException(
-          `المبلغ أكبر من الباقي من الأتعاب (${formatAmount(fee.remaining)} ج)`,
+          `أتعاب الشحنة دي اتصرفت قبل كده (FP-${fee.payments[0].id})، ولو محتاج تغيّر حاجة عدّل الصرف ده`,
+        );
+      }
+      if (!fee.remaining.greaterThan(0)) {
+        throw new BadRequestException('مفيش باقي من الأتعاب يتصرف');
+      }
+      const amount = decimal(dto.amount);
+      if (!amount.equals(fee.remaining)) {
+        throw new BadRequestException(
+          `الأتعاب بتتصرف مرة واحدة بالباقي كله (${formatAmount(fee.remaining)} ج)`,
         );
       }
       // cash from the EGP box, or a transfer from an EGP bank into the clearer's own account
@@ -431,10 +445,10 @@ export class ClearerFeesService {
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       const fee = await this.summary(tx, before.feeId);
-      // this payment's own amount is available again while it is being edited
-      if (amount.greaterThan(fee.remaining.plus(before.amount))) {
+      // the one payment is the whole fee: its amount is what is left with it counted back
+      if (!amount.equals(fee.remaining.plus(before.amount))) {
         throw new BadRequestException(
-          `المبلغ أكبر من الباقي من الأتعاب (${formatAmount(fee.remaining.plus(before.amount))} ج)`,
+          `صرف الأتعاب بالباقي كله (${formatAmount(fee.remaining.plus(before.amount))} ج)`,
         );
       }
       const paymentDate =

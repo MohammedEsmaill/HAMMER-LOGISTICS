@@ -540,36 +540,35 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           beneficiaryId: agencyId,
         })
         .expect(400);
+      const pay = {
+        feeId,
+        accountId: bankEgp,
+        beneficiaryId: own.body.id,
+        paymentMethod: 'TRANSFER',
+        transferRef: 'TR-1',
+      };
+      // paid once, the whole remaining
+      const partial = await ctx.api(treasury).post('/api/finance/clearer-fees/payments', { ...pay, amount: 500 }).expect(400);
+      expect(partial.body.message).toContain('3,500.00');
       const bankBefore = await balance(bankEgp);
       const res = await ctx
         .api(treasury)
-        .post('/api/finance/clearer-fees/payments', {
-          feeId,
-          amount: 500,
-          accountId: bankEgp,
-          beneficiaryId: own.body.id,
-          paymentMethod: 'TRANSFER',
-          transferRef: 'TR-1',
-        })
+        .post('/api/finance/clearer-fees/payments', { ...pay, amount: 3500 })
         .expect(201);
       expect(res.body.beneficiary.name).toBe('حساب المستخلص');
-      expect(await balance(bankEgp)).toBe(bankBefore - 500);
+      expect(await balance(bankEgp)).toBe(bankBefore - 3500);
     });
 
-    it('pays the fee in installments, never above what is left', async () => {
-      await ctx
-        .api(treasury)
-        .post('/api/finance/clearer-fees/payments', { feeId, amount: 1500 })
-        .expect(201);
+    it('pays a shipment fee once: then it is paid, and a second payment is refused', async () => {
+      const fee = await ctx.api(treasury).get(`/api/finance/clearer-fees?shipmentId=${shipmentId}`).expect(200);
+      expect(fee.body.items[0]).toMatchObject({ status: 'PAID', remaining: '0' });
       const res = await ctx
         .api(treasury)
-        .post('/api/finance/clearer-fees/payments', { feeId, amount: 2000 })
+        .post('/api/finance/clearer-fees/payments', { feeId, amount: 1 })
         .expect(400);
-      expect(res.body.message).toContain('1,500.00');
-      await ctx
-        .api(treasury)
-        .post('/api/finance/clearer-fees/payments', { feeId, amount: 1500 })
-        .expect(201);
+      expect(res.body.message).toContain('اتصرفت قبل كده');
+      const unpaid = await ctx.api(treasury).get('/api/finance/clearer-fees?unpaid=true').expect(200);
+      expect(unpaid.body.items.map((f: { id: number }) => f.id)).not.toContain(feeId);
     });
 
     it('only the CEO adjusts a fee, with a reason', async () => {

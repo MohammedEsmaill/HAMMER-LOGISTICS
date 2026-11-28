@@ -6,8 +6,9 @@ import {
   CustodyStatus,
   ReceiptKind,
 } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
@@ -321,6 +322,12 @@ export class FeesQueryDto extends ListQueryDto {
   @IsInt()
   @Min(1)
   shipmentId?: number;
+
+  /** Only the fees not paid yet (to pick one to pay). */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  unpaid?: boolean;
 }
 
 export class CancelCustodyDto {

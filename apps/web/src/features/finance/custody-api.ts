@@ -98,6 +98,8 @@ export interface Fee {
   offset: string;
   offsets: { id: number; amount: string; custody: { id: number; custodyNo: string; shipment: { fileNo: string } } }[];
   remaining: string;
+  /** Paid once, in full: PAID from the moment the payment is recorded. */
+  status: 'PAID' | 'UNPAID';
   adjustments: (Approval & { id: number; amount: string; reason: 'CONTAINERS_CHANGED' | 'CEO_OVERRIDE'; containersFrom: number | null; containersTo: number | null; notes: string | null; adjustmentDate: string })[];
   payments: (Approval & { id: number; amount: string; paymentDate: string; notes: string | null })[];
 }
@@ -192,7 +194,7 @@ export const useCustody = (id: number | null) =>
 export const useShipmentExpenseTypes = () =>
   useQuery({ queryKey: custodyKeys.types, queryFn: () => api.get<{ id: number; name: string }[]>('/finance/custodies/expense-types') });
 
-export const useFees = (q: { clearerId?: number; shipmentId?: number }, enabled = true) =>
+export const useFees = (q: { clearerId?: number; shipmentId?: number; unpaid?: boolean }, enabled = true) =>
   useQuery({
     queryKey: custodyKeys.fees(q),
     queryFn: () => api.get<Page<Fee>>('/finance/clearer-fees', { ...q, pageSize: 100 }),
