@@ -44,6 +44,7 @@ const ShipmentDetailPage = lazy(() => import('@/features/shipments/ShipmentDetai
 const SHIPMENT_VIEW = ['shipments.view.all', 'shipments.view.own'] as const;
 const ShipmentAccountPage = lazy(() => import('@/features/finance/ShipmentAccountPage'));
 const ReportPrintPage = lazy(() => import('@/features/finance/ReportPrintPage'));
+const TableReportPage = lazy(() => import('@/components/report/TableReportPage'));
 const AccountPage = lazy(() => import('@/features/finance/AccountPage'));
 const PartyPage = lazy(() => import('@/features/finance/PartyPage'));
 const InvoicePrintPage = lazy(() => import('@/features/finance/InvoicePrintPage'));
@@ -121,6 +122,17 @@ export const router = createBrowserRouter([
             <StatementsPrintPage />
           </Suspense>
         </RequirePermission>
+      </RequireAuth>
+    ),
+  },
+  {
+    // a report pulled from a page («تقرير»): the page built it with what its user may see
+    path: '/print/table/:id',
+    element: (
+      <RequireAuth>
+        <Suspense fallback={null}>
+          <TableReportPage />
+        </Suspense>
       </RequireAuth>
     ),
   },

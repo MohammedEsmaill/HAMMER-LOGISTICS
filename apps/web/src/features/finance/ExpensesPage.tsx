@@ -19,7 +19,11 @@ import { EXPENSE_CATEGORIES, financeKeys, money, STATUS, today, useAccounts, use
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { officeApi, useExpenseReport, useExpenses, useExpenseTypes, type Expense, type ExpensesQuery } from './office-api';
+import { officeApi, useExpenseReport, useExpenses, useExpenseTypes, type Expense, type ExpenseReport, type ExpensesQuery } from './office-api';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, type ReportSection, type TableReport } from '@/components/report/table-report';
 
 /**
  * A general expense in EGP: from the cash box (the treasury manager) or a bank account
@@ -245,6 +249,64 @@ export default function ExpensesPage() {
   const expense = useDocument<Expense>('EXPENSE', openId).data;
   const filters = { from: q.from, to: q.to, expenseTypeId: q.expenseTypeId, payee: q.payee, status: q.status };
 
+  const report = async (): Promise<TableReport> => {
+    const params = { from: q.from || undefined, to: q.to || undefined, expenseTypeId: q.expenseTypeId, payee: q.payee || undefined, status: q.status };
+    const [{ items, truncated }, totals] = await Promise.all([
+      allPages((page, size) => api.get<Page<Expense>>('/finance/expenses', { ...params, page, pageSize: size })),
+      can('finance.expenses.report') ? api.get<ExpenseReport>('/finance/expenses/report', params) : Promise.resolve(null),
+    ]);
+    const byType: ReportSection[] = totals
+      ? [
+          {
+            title: 'حسب البند',
+            columns: [
+              { header: 'البند', width: 30 },
+              { header: 'العدد', kind: 'number' },
+              { header: 'الإجمالي', kind: 'money', width: 17 },
+            ],
+            rows: totals.byType.map((x) => [x.expenseType.name, x.count, x.total]),
+            totals: [['الإجمالي', totals.count, totals.total]],
+          },
+        ]
+      : [];
+    return {
+      title: 'تقرير المصاريف العمومية',
+      filters: filterWords([
+        ['من', q.from],
+        ['إلى', q.to],
+        ['النوع', q.expenseTypeId && types.find((t) => t.id === q.expenseTypeId)?.name],
+        ['الجهة', q.payee],
+        ['الحالة', q.status && STATUS[q.status].label],
+      ]),
+      summary: totals
+        ? [
+            { label: 'عدد المصروفات', value: String(totals.count) },
+            { label: 'الإجمالي', value: money(totals.total, 'EGP') },
+            ...(Number(totals.bankCharges) ? [{ label: 'مصاريف بنكية', value: money(totals.bankCharges, 'EGP') }] : []),
+          ]
+        : [{ label: 'عدد المصروفات', value: String(items.length) }],
+      truncated,
+      signatures: true,
+      sections: [
+        ...byType,
+        {
+          title: byType.length ? 'المصروفات' : undefined,
+          columns: [
+            { header: 'التاريخ', kind: 'date' },
+            { header: 'البند', width: 20 },
+            { header: 'الجهة', width: 22 },
+            { header: 'الإيصال', width: 12 },
+            { header: 'المبلغ', kind: 'money' },
+            { header: 'الحالة', width: 14 },
+          ],
+          rows: items.map((e) => [e.expenseDate, e.expenseType.name, e.payee, e.receiptNo, e.amount, STATUS[e.approvalStatus].label]),
+          totals: [['', 'الإجمالي', '', '', items.reduce((t, e) => t + Number(e.amount), 0), '']],
+          empty: 'مفيش مصاريف بالفلتر ده',
+        },
+      ],
+    };
+  };
+
   const columns: Column<Expense>[] = [
     { header: 'التاريخ', cell: (e) => <span className="whitespace-nowrap">{formatDate(e.expenseDate)}</span> },
     {
@@ -267,11 +329,14 @@ export default function ExpensesPage() {
       <PageHeader
         title="المصاريف العمومية"
         actions={
-          (can('finance.expenses.manage') || can('finance.bank.record')) && (
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-              مصروف جديد
-            </Button>
-          )
+          <>
+            <ReportButton build={report} />
+            {(can('finance.expenses.manage') || can('finance.bank.record')) && (
+              <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+                مصروف جديد
+              </Button>
+            )}
+          </>
         }
       />
       <FilterBar active={[q.from, q.to, q.expenseTypeId, q.payee, q.status].filter(Boolean).length}>

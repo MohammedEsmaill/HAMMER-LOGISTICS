@@ -16,7 +16,10 @@ import { useAction } from '@/lib/mutations';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { money as moneyField } from '@/lib/schemas';
 import { usePartyOptions } from './parties-api';
-import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedger, type LedgerLine, type MoneyAccount } from './api';
+import { api } from '@/lib/api-client';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
+import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedger, type Ledger, type LedgerLine, type MoneyAccount } from './api';
 
 const accountNumber = z
   .string()
@@ -264,6 +267,53 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
   const setFrom = (v: string) => setList({ from: v });
   const setTo = (v: string) => setList({ to: v });
 
+  const report = async (): Promise<TableReport> => {
+    const q = { from: from || undefined, to: to || undefined, direction: direction || undefined };
+    let totals = { in: '0', out: '0', count: 0 };
+    const { items, truncated } = await allPages(async (p, size) => {
+      const res = await api.get<Ledger>(`/finance/accounts/${account.id}/movements`, { ...q, page: p, pageSize: size });
+      totals = res.totals;
+      return res;
+    });
+    const personal = account.ownership === 'PERSONAL';
+    return {
+      title: `كشف حركة ${account.name}`,
+      filters: filterWords([
+        ['من', from],
+        ['إلى', to],
+        ['الحركة', direction && (direction === 'IN' ? 'وارد' : 'منصرف')],
+      ]),
+      summary: [
+        { label: 'وارد الفترة', value: money(totals.in, cur) },
+        { label: 'منصرف الفترة', value: money(totals.out, cur) },
+        { label: 'عدد الحركات', value: String(totals.count) },
+        ...(personal ? [] : [{ label: 'الرصيد الحالي', value: money(account.balance, cur) }]),
+      ],
+      truncated,
+      signatures: true,
+      sections: [
+        {
+          columns: [
+            { header: 'التاريخ', kind: 'date' },
+            { header: 'البيان', width: 46 },
+            { header: 'وارد', kind: 'money' },
+            { header: 'منصرف', kind: 'money' },
+            ...(personal ? [] : [{ header: 'الرصيد', kind: 'money' as const }]),
+          ],
+          rows: items.map((l) => [
+            l.movementDate,
+            `${l.reversalOfId ? 'قيد عكسي · ' : ''}${l.sourceLabel} #${lineDocument(l).id} · ${describe(l)}`,
+            l.direction === 'IN' ? l.amount : null,
+            l.direction === 'OUT' ? l.amount : null,
+            ...(personal ? [] : [l.balanceAfter]),
+          ]),
+          totals: [['', 'الإجمالي', totals.in, totals.out, ...(personal ? [] : [null])]],
+          empty: 'مفيش حركات في الفترة دي',
+        },
+      ],
+    };
+  };
+
   const columns: Column<LedgerLine>[] = [
     { header: 'التاريخ', cell: (l) => <span className="whitespace-nowrap">{formatDate(l.movementDate)}</span> },
     {
@@ -317,6 +367,8 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
       <div className="flex flex-wrap items-end gap-3">
         <TextField label="من" type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
         <TextField label="إلى" type="date" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} />
+        <div className="flex-1" />
+        <ReportButton build={report} />
       </div>
       <DataTable
         columns={columns}

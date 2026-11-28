@@ -9,6 +9,10 @@ import { SelectField } from '@/components/ui/SelectField';
 import { PAYMENT_STATUS, useShipmentAccounts, type AccountRow, ACCOUNT_STATUS } from './account-api';
 import { money } from './api';
 import { useEmployeeOptions } from '../employees/api';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, sumOf, type TableReport } from '@/components/report/table-report';
 
 export default function ShipmentAccountsPage() {
   const navigate = useNavigate();
@@ -16,6 +20,64 @@ export default function ShipmentAccountsPage() {
   const [q, set] = useListState({ search: '', status: '', paymentStatus: '', accountantId: '', page: 1 });
   const { data: accountants = [] } = useEmployeeOptions('ACCOUNTS');
   const { data, isLoading, error } = useShipmentAccounts({ ...q, pageSize });
+
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((page, size) =>
+      api.get<Page<AccountRow>>('/finance/shipment-accounts', { ...q, page, pageSize: size }),
+    );
+    const t = (r: AccountRow, c: 'EGP' | 'USD', k: 'billed' | 'collected') => Number(r.totals.find((x) => x.currency === c)?.[k] ?? 0) || null;
+    return {
+      title: 'تقرير حسابات الشحنات',
+      filters: filterWords([
+        ['الحساب', q.status && ACCOUNT_STATUS[q.status as keyof typeof ACCOUNT_STATUS]?.label],
+        ['السداد', q.paymentStatus && PAYMENT_STATUS[q.paymentStatus as keyof typeof PAYMENT_STATUS]?.label],
+        ['محاسب العميل', q.accountantId && accountants.find((e) => String(e.id) === String(q.accountantId))?.fullName],
+        ['بحث', q.search && `«${q.search}»`],
+      ]),
+      summary: [{ label: 'عدد الشحنات', value: String(items.length) }],
+      truncated,
+      sections: [
+        {
+          columns: [
+            { header: 'الملف', width: 12 },
+            { header: 'العميل', width: 24 },
+            { header: 'المحاسب', width: 16 },
+            { header: 'الحساب', width: 12 },
+            { header: 'السداد', width: 12 },
+            { header: 'المفوتر جنيه', kind: 'money' },
+            { header: 'المحصّل جنيه', kind: 'money' },
+            { header: 'المفوتر دولار', kind: 'money' },
+            { header: 'المحصّل دولار', kind: 'money' },
+          ],
+          rows: items.map((r) => [
+            r.fileNo,
+            r.client.name,
+            r.client.accountantEmployee?.fullName ?? '',
+            ACCOUNT_STATUS[r.status].label,
+            r.status === 'FINISHED' ? PAYMENT_STATUS[r.paymentStatus].label : '',
+            t(r, 'EGP', 'billed'),
+            t(r, 'EGP', 'collected'),
+            t(r, 'USD', 'billed'),
+            t(r, 'USD', 'collected'),
+          ]),
+          totals: [
+            [
+              'الإجمالي',
+              '',
+              '',
+              '',
+              '',
+              sumOf(items, (r) => t(r, 'EGP', 'billed')),
+              sumOf(items, (r) => t(r, 'EGP', 'collected')),
+              sumOf(items, (r) => t(r, 'USD', 'billed')),
+              sumOf(items, (r) => t(r, 'USD', 'collected')),
+            ],
+          ],
+          empty: 'مفيش شحنات',
+        },
+      ],
+    };
+  };
 
   const columns: Column<AccountRow>[] = [
     {
@@ -64,7 +126,7 @@ export default function ShipmentAccountsPage() {
 
   return (
     <>
-      <PageHeader title="حسابات الشحنات" />
+      <PageHeader title="حسابات الشحنات" actions={<ReportButton build={report} />} />
       <FilterBar
         search={
           <SearchInput value={q.search} onChange={(search) => set({ search })} placeholder="رقم الملف أو العميل أو رقم الشهادة" />

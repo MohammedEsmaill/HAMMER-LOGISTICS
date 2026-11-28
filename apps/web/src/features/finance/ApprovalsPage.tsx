@@ -1,3 +1,6 @@
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -165,6 +168,47 @@ export default function ApprovalsPage() {
     { key: 'all', label: 'الكل', patch: { waiting: false, status: '' } },
   ];
 
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((page, size) =>
+      api.get<Page<Operation>>('/finance/approvals', { ...q, from: q.from || undefined, to: q.to || undefined, mine: q.mine || undefined, waiting: q.waiting || undefined, page, pageSize: size }),
+    );
+    return {
+      title: 'تقرير اعتماد المعاملات المالية',
+      filters: filterWords([
+        ['الحالة', tabs.find((t) => t.key === tab)?.label.split(' · ')[0]],
+        ['النوع', q.type && TYPE_OPTIONS.find((t) => t.value === q.type)?.label],
+        ['من', q.from],
+        ['إلى', q.to],
+        ['اللي سجّلتها أنا', q.mine && 'أيوه'],
+      ]),
+      summary: [{ label: 'عدد المعاملات', value: String(items.length) }],
+      truncated,
+      sections: [
+        {
+          columns: [
+            { header: 'الحركة', width: 24 },
+            { header: 'سجّلها', width: 14 },
+            { header: 'التاريخ', kind: 'date' },
+            { header: 'العملة', width: 7 },
+            { header: 'المبلغ', kind: 'money' },
+            { header: 'الحالة', width: 16 },
+            { header: 'سبب الرفض', width: 24 },
+          ],
+          rows: items.map((o) => [
+            `${o.typeLabel} #${o.id}`,
+            o.createdBy.email.split('@')[0],
+            o.date,
+            o.currency === 'USD' ? 'دولار' : 'جنيه',
+            o.amount,
+            WAITS[o.approvalStatus] && o.approvalStatus !== 'REJECTED' ? `${STATUS[o.approvalStatus].label} · ${WAITS[o.approvalStatus]}` : STATUS[o.approvalStatus].label,
+            o.approvalStatus === 'REJECTED' ? (o.rejectionReason ?? '') : '',
+          ]),
+          empty: 'مفيش معاملات',
+        },
+      ],
+    };
+  };
+
   const keyOf = (o: { type: string; id: number }) => `${o.type}-${o.id}`;
   const actable = useMemo(() => (data?.items ?? []).filter((o) => o.canAct && NEXT[o.flow][o.approvalStatus]), [data]);
   const allPicked = actable.length > 0 && actable.every((o) => picked.has(keyOf(o)));
@@ -286,9 +330,7 @@ export default function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader
-        title="اعتماد المعاملات المالية"
-      />
+      <PageHeader title="اعتماد المعاملات المالية" actions={<ReportButton build={report} />} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="الحالة" className="flex overflow-hidden rounded-xl border border-line">
           {tabs.map((t) => (

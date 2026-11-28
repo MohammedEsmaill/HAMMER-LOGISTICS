@@ -1,3 +1,5 @@
+import { ReportButton } from '@/components/report/ReportButton';
+import type { TableReport } from '@/components/report/table-report';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { DataTable, type Column } from '@/components/ui/DataTable';
@@ -8,12 +10,89 @@ import { Badge, PageHeader } from '@/components/ui/misc';
 import { formatDate } from '@/lib/format';
 import { FormTabs } from '../shipments/FormTabs';
 import { money } from './api';
-import { useHolders, useStatement, type HolderTotals } from './custody-api';
+import { useHolders, useStatement, type HolderTotals, type Statement } from './custody-api';
 import { ClearerFeesPanel, StatementTable } from './LedgerDrawers';
 
 type Tab = 'clearers' | 'agents' | 'way-out';
 
 type HolderRow = { id: number; name: string } & HolderTotals;
+
+const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصين', agents: 'المندوبين', 'way-out': 'إيداع دولاري' };
+
+/** The holders of a tab, as on screen. */
+const holdersReport = (tab: Tab, rows: HolderRow[], currency: 'EGP' | 'USD'): TableReport => ({
+  title: `كشوف حساب ${TAB_TITLES[tab]}`,
+  filters: [`بال${currency === 'USD' ? 'دولار' : 'جنيه'}`],
+  signatures: true,
+  sections: [
+    {
+      columns: [
+        { header: 'الاسم', width: 24 },
+        { header: 'عهد مفتوحة', kind: 'number' },
+        { header: 'الحركات', kind: 'number' },
+        { header: 'مدين', kind: 'money' },
+        { header: 'دائن', kind: 'money' },
+        { header: 'رصيد مدين', kind: 'money' },
+        { header: 'مستحقات', kind: 'money' },
+        { header: 'آخر حركة', kind: 'date' },
+      ],
+      rows: rows.map((r) => [
+        r.name,
+        r.openCustodies || null,
+        r.movements,
+        r.debit,
+        r.credit,
+        Number(r.balance) > 0 ? r.balance : null,
+        Number(r.balance) < 0 ? Math.abs(Number(r.balance)) : null,
+        r.lastDate,
+      ]),
+      totals: [
+        [
+          'الإجمالي',
+          null,
+          null,
+          rows.reduce((t, r) => t + Number(r.debit), 0),
+          rows.reduce((t, r) => t + Number(r.credit), 0),
+          rows.reduce((t, r) => t + Math.max(0, Number(r.balance)), 0),
+          rows.reduce((t, r) => t + Math.max(0, -Number(r.balance)), 0),
+          null,
+        ],
+      ],
+      empty: 'مفيش حركات لسه',
+    },
+  ],
+});
+
+/** One holder's statement. */
+const statementReport = (st: Statement): TableReport => ({
+  title: `كشف حساب ${st.holder.name}`,
+  filters: [`بال${st.currency === 'USD' ? 'دولار' : 'جنيه'}`],
+  summary: [
+    { label: 'مدين', value: money(st.totals.debit, st.currency) },
+    { label: 'دائن', value: money(st.totals.credit, st.currency) },
+    {
+      label: Number(st.totals.balance) < 0 ? 'مستحقات' : 'رصيد مدين',
+      value: money(Math.abs(Number(st.totals.balance)), st.currency),
+    },
+  ],
+  signatures: true,
+  sections: [
+    {
+      columns: [
+        { header: 'التاريخ', kind: 'date' },
+        { header: 'البيان', width: 32 },
+        { header: 'المرجع', width: 13 },
+        { header: 'الملف', width: 12 },
+        { header: 'مدين', kind: 'money' },
+        { header: 'دائن', kind: 'money' },
+        { header: 'الرصيد', kind: 'money' },
+      ],
+      rows: st.lines.map((l) => [l.date, [l.kind, l.description].filter(Boolean).join(' · '), l.reference, l.fileNo, Number(l.debit) || null, Number(l.credit) || null, l.balance]),
+      totals: [['', 'الإجمالي', '', '', st.totals.debit, st.totals.credit, st.totals.balance]],
+      empty: 'مفيش حركات لسه',
+    },
+  ],
+});
 
 /** One row per holder: مدين, دائن, then what is left: a debit balance or dues (مستحقات). */
 function HolderList({ rows, onOpen, currency }: { rows: HolderRow[]; onOpen: (id: number) => void; currency: 'EGP' | 'USD' }) {
@@ -67,6 +146,9 @@ function StatementDrawer({ kind, id, onClose }: { kind: Tab | null; id: number |
       {!data && !error && <div className="h-40 rounded-2xl shimmer" />}
       {data && (
         <div className="space-y-6">
+          <div className="flex justify-end">
+            <ReportButton build={() => statementReport(data)} />
+          </div>
           <StatementTable statement={data} />
           {kind === 'clearers' && id && <ClearerFeesPanel clearerId={id} />}
         </div>
@@ -80,7 +162,14 @@ function MyStatement() {
   const { data, error } = useStatement('me', null);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="h-40 rounded-2xl shimmer" />;
-  return <StatementTable statement={data} />;
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <ReportButton build={() => statementReport(data)} />
+      </div>
+      <StatementTable statement={data} />
+    </div>
+  );
 }
 
 export default function LedgersPage() {
@@ -101,7 +190,20 @@ export default function LedgersPage() {
 
   return (
     <>
-      <PageHeader title="كشوف الحساب" />
+      <PageHeader
+        title="كشوف الحساب"
+        actions={
+          data && (
+            <ReportButton
+              build={() =>
+                tab === 'way-out'
+                  ? holdersReport(tab, data.wayOut ? [{ id: 0, name: 'إيداع دولاري', ...data.wayOut }] : [], 'USD')
+                  : holdersReport(tab, tab === 'clearers' ? data.clearers : data.agents, 'EGP')
+              }
+            />
+          )
+        }
+      />
       <div className="mb-4">
         <FormTabs
           tabs={[

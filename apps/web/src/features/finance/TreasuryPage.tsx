@@ -2,6 +2,8 @@ import { Landmark, Pencil, Plus, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { ReportButton } from '@/components/report/ReportButton';
+import type { TableReport } from '@/components/report/table-report';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -76,22 +78,52 @@ export default function TreasuryPage() {
     return { currency: c, list, total };
   });
 
+  const report = (): TableReport => ({
+    title: 'تقرير أرصدة الخزن والحسابات البنكية',
+    filters: [`الأرصدة حتى ${new Date().toLocaleDateString('en-GB')}`],
+    summary: byCurrency.map((c) => ({ label: `الإجمالي بال${CURRENCIES[c.currency].label}`, value: money(c.total, c.currency) })),
+    signatures: true,
+    sections: byCurrency
+      .filter((c) => c.list.length)
+      .map((c) => ({
+        title: CURRENCIES[c.currency].label,
+        columns: [
+          { header: 'الحساب', width: 26 },
+          { header: 'النوع', width: 10 },
+          { header: 'البنك / رقم الحساب', width: 28 },
+          { header: 'الحالة', width: 9 },
+          { header: 'الرصيد', kind: 'money' as const, width: 17 },
+        ],
+        rows: c.list.map((a) => [
+          a.name,
+          a.type === 'CASH' ? 'خزنة' : 'بنك',
+          a.type === 'CASH' ? '' : `${a.bankName} · ${a.accountNumber}`,
+          a.isActive ? 'شغال' : 'موقوف',
+          a.balance,
+        ]),
+        totals: [['الإجمالي', '', '', '', c.total]],
+      })),
+  });
+
   return (
     <>
       <PageHeader
         title="الخزن والحسابات البنكية"
         actions={
-          manage && (
-            <Button
-              icon={<Plus className="size-4" />}
-              onClick={() => {
-                setEditing(null);
-                setAccountOpen(true);
-              }}
-            >
-              حساب بنكي
-            </Button>
-          )
+          <>
+            {figures && accounts.length > 0 && <ReportButton build={report} />}
+            {manage && (
+              <Button
+                icon={<Plus className="size-4" />}
+                onClick={() => {
+                  setEditing(null);
+                  setAccountOpen(true);
+                }}
+              >
+                حساب بنكي
+              </Button>
+            )}
+          </>
         }
       />
       {error ? <ErrorBox error={error} /> : null}

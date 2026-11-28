@@ -191,8 +191,9 @@ export const journalDaysApi = {
 };
 
 /** A report of the journal for a period, in its own tab (print / PDF / Excel). */
-export const openJournalReport = (from: string, to: string) =>
-  window.open(`/print/reports/journal?from=${from}&to=${to}`, '_blank', 'noopener');
+/** The journal report for a period, with the journal's filters (search too). */
+export const openJournalReport = (from: string, to: string, filters: Partial<JournalQuery> = {}) =>
+  window.open(`/print/reports/journal?${new URLSearchParams(Object.entries(journalParams({ ...filters, page: undefined, pageSize: undefined, from, to })).map(([k, v]) => [k, String(v)]))}`, '_blank', 'noopener');
 
 /** "الأحد 14/11/2026" */
 export const dayTitle = (date: string) =>

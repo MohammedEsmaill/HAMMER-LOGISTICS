@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { toastError } from '@/lib/mutations';
 import { useCompany } from './account-api';
 import { useAccounts } from './api';
+import { useJournalAuthors } from './journal-api';
 import { describeFilters, readReportSearch, REPORT_KINDS, useReport, type ReportKind } from './report-api';
 import { ReportDocument } from './ReportDocument';
 import { downloadReportExcel } from './report-excel';
@@ -24,7 +25,8 @@ export default function ReportPrintPage() {
   const { data: accounts = [] } = useAccounts();
   const [exporting, setExporting] = useState(false);
   const generatedBy = user?.name || user?.email || '';
-  const filters = q ? describeFilters(q, accounts) : [];
+  const { data: authors = [] } = useJournalAuthors();
+  const filters = q ? describeFilters(q, accounts, authors) : [];
 
   useEffect(() => {
     if (report) document.title = `${REPORT_KINDS[report.kind].title} ${report.from.slice(0, 10)} - ${report.to.slice(0, 10)}`;

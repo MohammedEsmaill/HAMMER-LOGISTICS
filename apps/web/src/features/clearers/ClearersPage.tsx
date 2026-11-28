@@ -26,6 +26,10 @@ import {
   type Prices,
 } from './api';
 import { useLookup, usePorts } from '../lookups/api';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { WorkplacePicker, type Workplaces } from './WorkplacePicker';
 
@@ -232,6 +236,48 @@ export default function ClearersPage() {
   });
   const remove = useAction((id: number) => clearersApi.remove(id), { success: 'اتمسح المستخلص', invalidate: [clearerKeys.all] });
 
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((p, size) =>
+      api.get<Page<Clearer>>('/clearers', {
+        search,
+        page: p,
+        pageSize: size,
+        ...(place.startsWith('p') ? { portId: Number(place.slice(1)) } : {}),
+        ...(place.startsWith('z') ? { freeZoneId: Number(place.slice(1)) } : {}),
+      }),
+    );
+    const placeName = place.startsWith('p') ? ports.find((x) => `p${x.id}` === place)?.name : zones.find((z) => `z${z.id}` === place)?.name;
+    return {
+      title: 'تقرير المستخلصين',
+      filters: filterWords([
+        ['جهة التخليص', placeName],
+        ['بحث', search && `«${search}»`],
+      ]),
+      summary: [
+        { label: 'عدد المستخلصين', value: String(items.length) },
+        { label: 'الشغالين', value: String(items.filter((c) => c.isActive).length) },
+      ],
+      truncated,
+      sections: [
+        {
+          columns: [
+            { header: 'المستخلص', width: 22 },
+            { header: 'جهة التخليص', width: 26 },
+            ...PRICE_FIELDS.map((f) => ({ header: f.label, kind: 'money' as const, width: 13 })),
+            { header: 'الحالة', width: 9 },
+          ],
+          rows: items.map((c) => [
+            c.fullName,
+            [...c.ports.map((x) => x.name), ...c.freeZones.map((z) => z.name)].join('، '),
+            ...PRICE_FIELDS.map((f) => c[f.key]),
+            c.isActive ? 'شغال' : 'موقوف',
+          ]),
+          empty: 'مفيش مستخلصين',
+        },
+      ],
+    };
+  };
+
   const columns: Column<Clearer>[] = [
     {
       header: 'المستخلص',
@@ -290,9 +336,12 @@ export default function ClearersPage() {
       <PageHeader
         title="المستخلصين"
         actions={
-          <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            مستخلص جديد
-          </Button>
+          <>
+            <ReportButton build={report} />
+            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              مستخلص جديد
+            </Button>
+          </>
         }
       />
       <FilterBar

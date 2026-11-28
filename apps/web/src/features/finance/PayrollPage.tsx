@@ -2,6 +2,10 @@ import { HandCoins, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { useListState, usePageSize } from '@/lib/use-list-state';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, sumOf, type TableReport } from '@/components/report/table-report';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge, PageHeader } from '@/components/ui/misc';
@@ -21,6 +25,107 @@ import {
   type Salary,
 } from './office-api';
 import { AdvanceDrawer, SalaryDrawer, StatementDrawer } from './PayrollDrawers';
+
+const salaryReport = async (month: string, status: ApprovalStatus | ''): Promise<TableReport> => {
+  let totalNet = '0';
+  const { items, truncated } = await allPages(async (page, size) => {
+    const res = await api.get<Page<Salary> & { totalNet: string }>('/finance/salaries', { month: month || undefined, status, page, pageSize: size });
+    totalNet = res.totalNet;
+    return res;
+  });
+  return {
+    title: `كشف المرتبات${month ? ` ${month}` : ''}`,
+    filters: filterWords([
+      ['الشهر', month],
+      ['الحالة', status && STATUS[status].label],
+    ]),
+    summary: [
+      { label: 'عدد المرتبات', value: String(items.length) },
+      { label: 'إجمالي الصافي', value: money(totalNet, 'EGP') },
+    ],
+    truncated,
+    signatures: true,
+    sections: [
+      {
+        columns: [
+          { header: 'الكود', width: 8 },
+          { header: 'الموظف', width: 24 },
+          { header: 'الأساسي', kind: 'money' },
+          { header: 'زيادات', kind: 'money' },
+          { header: 'خصومات', kind: 'money' },
+          { header: 'خصم سلف', kind: 'money' },
+          { header: 'الصافي', kind: 'money' },
+          { header: 'من', width: 16 },
+          { header: 'الحالة', width: 13 },
+        ],
+        rows: items.map((x) => [
+          x.employee.code,
+          x.employee.fullName,
+          x.basic,
+          Number(x.additions) || null,
+          Number(x.deductions) || null,
+          Number(x.advanceDeduction) || null,
+          x.net,
+          x.account.name,
+          STATUS[x.approvalStatus].label,
+        ]),
+        totals: [
+          [
+            '',
+            'الإجمالي',
+            sumOf(items, (x) => x.basic),
+            sumOf(items, (x) => x.additions),
+            sumOf(items, (x) => x.deductions),
+            sumOf(items, (x) => x.advanceDeduction),
+            sumOf(items, (x) => x.net),
+            '',
+            '',
+          ],
+        ],
+        empty: 'مفيش مرتبات اتصرفت للشهر ده',
+      },
+    ],
+  };
+};
+
+const advancesReport = async (balances: AdvanceBalance[]): Promise<TableReport> => {
+  const { items, truncated } = await allPages((page, size) => api.get<Page<Advance>>('/finance/advances', { page, pageSize: size }));
+  return {
+    title: 'تقرير السلف',
+    filters: [],
+    summary: [{ label: 'الرصيد على الموظفين', value: money(sumOf(balances, (b) => b.balance), 'EGP') }],
+    truncated,
+    signatures: true,
+    sections: [
+      {
+        title: 'أرصدة السلف',
+        columns: [
+          { header: 'الكود', width: 8 },
+          { header: 'الموظف', width: 26 },
+          { header: 'إجمالي السلف', kind: 'money' },
+          { header: 'اتخصم', kind: 'money' },
+          { header: 'الرصيد عليه', kind: 'money' },
+        ],
+        rows: balances.map((b) => [b.employee.code, b.employee.fullName, b.advances, b.deducted, b.balance]),
+        totals: [['', 'الإجمالي', sumOf(balances, (b) => b.advances), sumOf(balances, (b) => b.deducted), sumOf(balances, (b) => b.balance)]],
+        empty: 'مفيش سلف',
+      },
+      {
+        title: 'السلف',
+        columns: [
+          { header: '#', kind: 'number', width: 6 },
+          { header: 'التاريخ', kind: 'date' },
+          { header: 'الموظف', width: 26 },
+          { header: 'المبلغ', kind: 'money' },
+          { header: 'من', width: 16 },
+          { header: 'الحالة', width: 13 },
+        ],
+        rows: items.map((a) => [a.id, a.advanceDate, a.employee.fullName, a.amount, a.account.name, STATUS[a.approvalStatus].label]),
+        empty: 'مفيش سلف',
+      },
+    ],
+  };
+};
 
 const statusBadge = (s: ApprovalStatus) => <Badge tone={STATUS[s].tone}>{STATUS[s].label}</Badge>;
 
@@ -67,6 +172,7 @@ function SalariesTab({ onOpen }: { onOpen: (id: number) => void }) {
             إجمالي الصافي: <b className="text-gold" dir="ltr">{money(data.totalNet, 'EGP')}</b> · {data.total} مرتب
           </div>
         )}
+        <ReportButton build={() => salaryReport(month, status)} />
       </div>
       <DataTable columns={columns} rows={data?.items} rowKey={(s) => s.id} loading={isLoading} error={error} empty="مفيش مرتبات اتصرفت للشهر ده" onRowClick={(s) => onOpen(s.id)} />
       <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0} onChange={(p) => setList({ page: p })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
@@ -96,7 +202,10 @@ function AdvancesTab({ onStatement, onOpen }: { onStatement: (employeeId: number
   return (
     <div className="space-y-6">
       <section className="space-y-2">
-        <h3 className="font-semibold text-gold">أرصدة السلف</h3>
+        <div className="flex items-end justify-between gap-3">
+          <h3 className="font-semibold text-gold">أرصدة السلف</h3>
+          <ReportButton build={() => advancesReport(balances ?? [])} disabled={!balances} />
+        </div>
         <DataTable
           columns={balanceColumns}
           rows={balances}

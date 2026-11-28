@@ -1,3 +1,5 @@
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -52,6 +54,47 @@ export default function PartyPage() {
   const currencies = [...new Set([...data.closing.map((b) => b.currency), ...data.lines.map((l) => l.currency)])];
   const lines = currency ? data.lines.filter((l) => l.currency === currency) : data.lines;
 
+  const signed = (b: PartyBalance) => `${money(Math.abs(Number(b.balance)), b.currency)} ${balanceSide(b.balance).label}`;
+  const report = (): TableReport => {
+    const shown = (currency ? [currency] : currencies) as Currency[];
+    return {
+      title: `كشف حساب ${data.party.name}`,
+      filters: filterWords([
+        ['من', from],
+        ['إلى', to],
+        ['العملة', currency && CURRENCIES[currency].label],
+      ]),
+      summary: [
+        ...data.opening.filter((b) => shown.includes(b.currency)).map((b) => ({ label: `أول المدة (${CURRENCIES[b.currency].label})`, value: signed(b) })),
+        ...data.closing.filter((b) => shown.includes(b.currency)).map((b) => ({ label: `آخر المدة (${CURRENCIES[b.currency].label})`, value: signed(b) })),
+      ],
+      signatures: true,
+      sections: shown.map((c) => {
+        const own = lines.filter((l) => l.currency === c);
+        return {
+          title: shown.length > 1 ? CURRENCIES[c].label : undefined,
+          columns: [
+            { header: 'التاريخ', kind: 'date' as const },
+            { header: 'البيان', width: 40 },
+            { header: 'منه (دائن)', kind: 'money' as const },
+            { header: 'ليه (مدين)', kind: 'money' as const },
+            { header: 'الرصيد', kind: 'money' as const },
+            { header: 'الحالة', width: 13 },
+          ],
+          rows: own.map((l) => [
+            l.movementDate,
+            [PARTY_MOVEMENT_KINDS[l.kind].label, l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · '),
+            l.direction === 'IN' ? l.amount : null,
+            l.direction === 'OUT' ? l.amount : null,
+            l.balance,
+            STATUS[l.approvalStatus].label,
+          ]),
+          empty: 'مفيش حركات في الفترة دي',
+        };
+      }),
+    };
+  };
+
   const columns: Column<StatementLine>[] = [
     { header: 'التاريخ', cell: (l) => <span className="whitespace-nowrap">{formatDate(l.movementDate)}</span> },
     {
@@ -103,11 +146,14 @@ export default function PartyPage() {
             </div>
           </div>
         </div>
-        {can('finance.parties.record') && data.party.isActive && (
-          <Button icon={<Plus className="size-4" />} onClick={() => setRecording(true)}>
-            حركة جديدة
-          </Button>
-        )}
+        <div className="flex gap-2">
+          <ReportButton build={report} />
+          {can('finance.parties.record') && data.party.isActive && (
+            <Button icon={<Plus className="size-4" />} onClick={() => setRecording(true)}>
+              حركة جديدة
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2">

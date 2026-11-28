@@ -188,10 +188,10 @@ export default function JournalPage() {
         title="اليوميات"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(day, day)}>
+            <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(day, day, q)}>
               تقرير اليوم
             </Button>
-            <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(`${day.slice(0, 7)}-01`, day)}>
+            <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(`${day.slice(0, 7)}-01`, day, q)}>
               تقرير الشهر
             </Button>
             {newKinds.length > 0 && (

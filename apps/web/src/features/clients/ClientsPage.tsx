@@ -1,3 +1,7 @@
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Factory as FactoryIcon, Pencil, Plus, Tags, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -490,6 +494,39 @@ export default function ClientsPage() {
     setFormOpen(true);
   };
 
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((p, size) => api.get<Page<Client>>('/clients', { search, page: p, pageSize: size }));
+    return {
+      title: 'تقرير العملاء',
+      filters: filterWords([['بحث', search && `«${search}»`]]),
+      summary: [{ label: 'عدد العملاء', value: String(items.length) }],
+      truncated,
+      sections: [
+        {
+          columns: [
+            { header: 'العميل', width: 26 },
+            { header: 'الموبايل', width: 13 },
+            { header: 'الإيميل', width: 22 },
+            { header: 'أوبريشن الوارد', width: 18 },
+            { header: 'أوبريشن الصادر', width: 18 },
+            { header: 'المحاسب', width: 16 },
+            { header: 'المصانع', kind: 'number' },
+          ],
+          rows: items.map((c) => [
+            c.name,
+            c.mobile,
+            c.email,
+            c.importOperationEmployee.fullName,
+            c.exportOperationEmployee?.fullName ?? '',
+            c.accountantEmployee?.fullName ?? '',
+            c._count?.factories ?? 0,
+          ]),
+          empty: 'مفيش عملاء',
+        },
+      ],
+    };
+  };
+
   const columns: Column<Client>[] = [
     {
       header: 'العميل',
@@ -539,11 +576,14 @@ export default function ClientsPage() {
       <PageHeader
         title="العملاء والمصانع"
         actions={
-          manage && (
-            <Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>
-              عميل جديد
-            </Button>
-          )
+          <>
+            <ReportButton build={report} />
+            {manage && (
+              <Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>
+                عميل جديد
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4">

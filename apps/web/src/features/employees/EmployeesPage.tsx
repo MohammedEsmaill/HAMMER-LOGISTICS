@@ -1,3 +1,7 @@
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, sumOf, type TableReport } from '@/components/report/table-report';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -210,6 +214,45 @@ export default function EmployeesPage() {
     setDrawerOpen(true);
   };
 
+  const salaries = can('employees.salary.view');
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((page, size) => api.get<Page<Employee>>('/employees', { ...query, page, pageSize: size }));
+    return {
+      title: 'تقرير الموظفين',
+      filters: filterWords([
+        ['القسم', query.department && DEPARTMENTS[query.department]],
+        ['الحالة', query.status && (query.status === 'ACTIVE' ? 'شغال' : 'ساب الشغل')],
+        ['بحث', query.search && `«${query.search}»`],
+      ]),
+      summary: [{ label: 'عدد الموظفين', value: String(items.length) }],
+      truncated,
+      sections: [
+        {
+          columns: [
+            { header: 'الكود', width: 8 },
+            { header: 'الموظف', width: 26 },
+            { header: 'المسمى الوظيفي', width: 18 },
+            { header: 'القسم', width: 14 },
+            { header: 'التعيين', kind: 'date' },
+            ...(salaries ? [{ header: 'المرتب', kind: 'money' as const }] : []),
+            { header: 'الحالة', width: 11 },
+          ],
+          rows: items.map((e) => [
+            e.code,
+            e.fullName,
+            e.jobTitle,
+            DEPARTMENTS[e.department],
+            e.hireDate,
+            ...(salaries ? [e.basicSalary ?? null] : []),
+            e.status === 'ACTIVE' ? 'شغال' : 'ساب الشغل',
+          ]),
+          totals: salaries ? [['', 'الإجمالي', '', '', '', sumOf(items, (e) => e.basicSalary), '']] : undefined,
+          empty: 'مفيش موظفين بالبحث ده',
+        },
+      ],
+    };
+  };
+
   const columns: Column<Employee>[] = [
     {
       header: 'الموظف',
@@ -252,9 +295,12 @@ export default function EmployeesPage() {
       <PageHeader
         title="الموظفين"
         actions={
-          <Button icon={<Plus className="size-4" />} onClick={() => open(null)}>
-            موظف جديد
-          </Button>
+          <>
+            <ReportButton build={report} />
+            <Button icon={<Plus className="size-4" />} onClick={() => open(null)}>
+              موظف جديد
+            </Button>
+          </>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">

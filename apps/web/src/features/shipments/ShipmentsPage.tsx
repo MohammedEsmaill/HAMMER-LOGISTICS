@@ -1,4 +1,7 @@
-import { FileText, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { ReportButton } from '@/components/report/ReportButton';
+import { useCompany } from '../finance/account-api';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { FilterBar } from '@/components/ui/FilterBar';
@@ -11,7 +14,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { useLookup } from '../lookups/api';
-import { useShipments, type ShipmentListItem, type ShipmentsQuery } from './api';
+import { shipmentFilters, useShipments, type ShipmentListItem, type ShipmentsQuery, type ShipmentsReport } from './api';
 import { MODE_ICONS } from './mode-icons';
 import { EXPORT_STAGES, FREE_ZONE_STAGES, IMPORT_STAGES, KIND_LIST, kindOf, SHIPMENT_TYPES, STAGE_LABELS } from './rules';
 
@@ -33,6 +36,17 @@ export default function ShipmentsPage() {
   const { data, isLoading, error } = useShipments({ ...q, pageSize });
   const { data: declarants = [] } = useLookup('declarants');
   // the report takes the same filters as the list, from the address
+  const { data: company } = useCompany();
+  const excel = async () => {
+    const filters = { search: q.search, kind: q.kind, stage: q.stage, declarantId: q.declarantId };
+    const [report, { downloadShipmentsExcel }, { filterLabels }] = await Promise.all([
+      api.get<ShipmentsReport>('/shipments/report', shipmentFilters(filters)),
+      import('./shipments-report-excel'),
+      import('./ShipmentsReportPage'),
+    ]);
+    if (!company) throw new Error('بيانات الشركة لسه بتحمّل');
+    await downloadShipmentsExcel(report, company, filterLabels(filters, declarants.find((d) => d.id === q.declarantId)?.name));
+  };
   const reportParams = new URLSearchParams(
     Object.entries({ search: q.search, kind: q.kind, stage: q.stage, declarantId: q.declarantId }).filter(([, v]) => v !== '' && v !== undefined).map(([k, v]) => [k, String(v)]),
   ).toString();
@@ -86,14 +100,7 @@ export default function ShipmentsPage() {
         actions={
           <>
             {/* every shipment the filters match, not this page only */}
-            <a
-              href={`/print/shipments-report?${reportParams}`}
-              target="_blank"
-              rel="noreferrer"
-              className="focus-ring inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm hover:border-gold/60 hover:text-gold"
-            >
-              <FileText className="size-4" /> تقرير{data ? ` (${data.total})` : ''}
-            </a>
+            <ReportButton pdfHref={`/print/shipments-report?${reportParams}`} excel={excel} count={data?.total} />
             {can('shipments.create') && (
               <Button icon={<Plus className="size-4" />} onClick={() => navigate('/shipments/new')}>
                 شحنة جديدة

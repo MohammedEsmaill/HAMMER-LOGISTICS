@@ -9,6 +9,10 @@ import { FormTabs } from '../shipments/FormTabs';
 import { useClientBalances, type ClientBalance } from './account-api';
 import { useListState } from '@/lib/use-list-state';
 import { money, type Currency } from './api';
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, sumOf, type TableReport } from '@/components/report/table-report';
+
+const FILTER_LABELS: Record<Filter, string> = { all: 'الكل', owes: 'عليهم مستحقات', credit: 'لهم رصيد', settled: 'مسددين' };
 
 type Filter = 'all' | 'owes' | 'credit' | 'settled';
 
@@ -46,6 +50,51 @@ export default function ClientLedgersPage() {
   const paged = usePageOf(rows, `${filter}|${search}`);
   const count = (f: Filter) => data?.filter((b) => matches(b, f)).length;
 
+  const report = (): TableReport => {
+    const list = rows ?? [];
+    const v = (b: ClientBalance, c: Currency) => (b.currencies[c] ? Number(b.currencies[c]!.balance) : null);
+    const oldest = (b: ClientBalance) => {
+      const days = [b.currencies.EGP?.oldestDays, b.currencies.USD?.oldestDays].filter((d): d is number => d !== null && d !== undefined);
+      return days.length ? Math.max(...days) : null;
+    };
+    const last = (b: ClientBalance) => ([b.currencies.EGP?.lastCollection, b.currencies.USD?.lastCollection].filter(Boolean) as string[]).sort().at(-1) ?? null;
+    return {
+      title: 'تقرير حسابات العملاء',
+      filters: filterWords([
+        ['العملاء', filter !== 'all' && FILTER_LABELS[filter]],
+        ['بحث', search && `«${search}»`],
+      ]),
+      summary: [
+        { label: 'عدد العملاء', value: String(list.length) },
+        { label: 'المستحق بالجنيه', value: money(sumOf(list, (b) => Math.max(v(b, 'EGP') ?? 0, 0)), 'EGP') },
+        { label: 'المستحق بالدولار', value: money(sumOf(list, (b) => Math.max(v(b, 'USD') ?? 0, 0)), 'USD') },
+      ],
+      signatures: true,
+      sections: [
+        {
+          columns: [
+            { header: 'العميل', width: 30 },
+            { header: 'الرصيد بالجنيه', kind: 'money', width: 17 },
+            { header: 'الرصيد بالدولار', kind: 'money', width: 17 },
+            { header: 'قيد المراجعة', kind: 'number' },
+            { header: 'آخر تحصيل', kind: 'date' },
+            { header: 'أقدم مستحق (يوم)', kind: 'number', width: 12 },
+          ],
+          rows: list.map((b) => [
+            b.client.name,
+            v(b, 'EGP'),
+            v(b, 'USD'),
+            (b.currencies.EGP?.pending ?? 0) + (b.currencies.USD?.pending ?? 0) || null,
+            last(b),
+            oldest(b),
+          ]),
+          totals: [['الإجمالي', sumOf(list, (b) => v(b, 'EGP')), sumOf(list, (b) => v(b, 'USD')), null, null, null]],
+          empty: 'لا توجد حسابات عملاء',
+        },
+      ],
+    };
+  };
+
   const columns: Column<ClientBalance>[] = [
     { header: 'العميل', cell: (b) => <span className="font-semibold">{b.client.name}</span> },
     { header: 'الرصيد بالجنيه', cell: (b) => <Owed b={b} c="EGP" /> },
@@ -77,7 +126,7 @@ export default function ClientLedgersPage() {
 
   return (
     <>
-      <PageHeader title="حسابات العملاء" />
+      <PageHeader title="حسابات العملاء" actions={<ReportButton build={report} disabled={!data} />} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <FormTabs
           tabs={[

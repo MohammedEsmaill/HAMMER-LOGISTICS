@@ -1,7 +1,7 @@
-import { FileSpreadsheet } from 'lucide-react';
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Drawer } from '@/components/ui/Drawer';
 import { Badge, PageHeader } from '@/components/ui/misc';
@@ -90,6 +90,36 @@ export default function AuditLogPage() {
       : [{ header: 'على', cell: (r: AuditRow) => <span dir="auto">{subject(r)}</span> }]),
   ];
 
+  const report = async (): Promise<TableReport> => {
+    const all = await fetchAuditAll(q);
+    const u = users.find((x) => x.id === q.userId);
+    return {
+      title: logins ? 'سجل الدخول' : 'سجل العمليات',
+      filters: filterWords([
+        ['المستخدم', u && (u.employee?.fullName ?? u.email.split('@')[0])],
+        ['القسم', q.section && SECTIONS[q.section]],
+        ['العملية', q.action && (ACTIONS[q.action] ?? q.action)],
+        ['من', q.from],
+        ['إلى', q.to],
+        ['بحث', q.search && `«${q.search}»`],
+      ]),
+      summary: [{ label: 'عدد السجلات', value: String(all.items.length) }],
+      truncated: all.total > all.items.length,
+      sections: [
+        {
+          columns: [
+            { header: 'الوقت', width: 17 },
+            { header: 'المستخدم', width: 18 },
+            { header: 'العملية', width: 18 },
+            logins ? { header: 'الجهاز (IP)', width: 18 } : { header: 'على', width: 30 },
+          ],
+          rows: all.items.map((r) => [when(r.createdAt), who(r), ACTIONS[r.action] ?? r.action, logins ? (r.ip ?? '') : subject(r)]),
+          empty: 'مفيش سجلات',
+        },
+      ],
+    };
+  };
+
   const excel = async () => {
     if (!company) return;
     setExporting(true);
@@ -108,9 +138,7 @@ export default function AuditLogPage() {
       <PageHeader
         title="سجل العمليات"
         actions={
-          <Button variant="ghost" icon={<FileSpreadsheet className="size-4" />} loading={exporting} onClick={excel}>
-            Excel
-          </Button>
+          <ReportButton build={report} excel={excel} disabled={exporting} />
         }
       />
       <div className="mb-4">

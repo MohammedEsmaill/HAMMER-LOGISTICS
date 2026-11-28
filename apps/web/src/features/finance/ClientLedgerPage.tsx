@@ -1,4 +1,5 @@
-import { ArrowRight, Clock, FileSpreadsheet, HandCoins, Printer } from 'lucide-react';
+import { ArrowRight, Clock, HandCoins } from 'lucide-react';
+import { ReportButton } from '@/components/report/ReportButton';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
@@ -9,7 +10,6 @@ import { Badge } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
-import { toastError } from '@/lib/mutations';
 import { FormTabs } from '../shipments/FormTabs';
 import { lineFile, useClientLedger, useCompany, type ClientAccount, type LedgerLine, type LedgerPeriod } from './account-api';
 import { CollectionDrawer } from './AccountActionDrawers';
@@ -205,7 +205,6 @@ export default function ClientLedgerPage() {
   const { data: company } = useCompany();
   const [currency, setCurrency] = useState<Currency | null>(null);
   const [view, setView] = useState<View>('statement');
-  const [exporting, setExporting] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const { can } = useAuth();
 
@@ -241,23 +240,13 @@ export default function ClientLedgerPage() {
                 تحصيل
               </Button>
             )}
-            <Button
-              variant="ghost"
-              icon={<FileSpreadsheet className="size-4" />}
-              loading={exporting}
-              disabled={!company}
-              onClick={() => {
-                setExporting(true);
-                downloadClientStatementExcel(data, a, company!)
-                  .catch(toastError)
-                  .finally(() => setExporting(false));
+            <ReportButton
+              pdfHref={`/print/client-ledgers/${id}?${query}`}
+              excel={async () => {
+                if (!company) throw new Error('بيانات الشركة لسه بتحمّل');
+                await downloadClientStatementExcel(data, a, company);
               }}
-            >
-              Excel
-            </Button>
-            <Link to={`/print/client-ledgers/${id}?${query}`} target="_blank">
-              <Button icon={<Printer className="size-4" />}>طباعة / PDF</Button>
-            </Link>
+            />
           </div>
         )}
       </div>

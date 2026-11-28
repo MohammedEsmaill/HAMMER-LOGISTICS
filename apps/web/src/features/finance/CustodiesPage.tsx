@@ -13,6 +13,10 @@ import { formatDate } from '@/lib/format';
 import { money, STATUS } from './api';
 import { HOLDERS, PURPOSES, useCustodies, type Custody, type CustodiesQuery, type HolderType } from './custody-api';
 import { CustodyDrawer, IssueCustodyDrawer } from './CustodyDrawers';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import { ReportButton } from '@/components/report/ReportButton';
+import { allPages, filterWords, sumOf, type TableReport } from '@/components/report/table-report';
 
 export default function CustodiesPage() {
   const { can } = useAuth();
@@ -27,6 +31,61 @@ export default function CustodiesPage() {
   const { data, isLoading, error } = useCustodies({ ...q, search: q.search || undefined, pageSize });
   const [openId, setOpenId] = useState<number | null>(null);
   const [issuing, setIssuing] = useState(false);
+
+  const report = async (): Promise<TableReport> => {
+    const { items, truncated } = await allPages((page, size) =>
+      api.get<Page<Custody>>('/finance/custodies', { ...q, search: q.search || undefined, page, pageSize: size }),
+    );
+    const live = items.filter((c) => !c.cancelledAt);
+    const state = (c: Custody) => (c.cancelledAt ? 'ملغاة' : c.status === 'OPEN' ? 'مفتوحة' : `متصفية · ${STATUS[c.approvalStatus].label}`);
+    const days = (c: Custody) => (c.status === 'OPEN' && !c.cancelledAt ? Math.floor((Date.now() - new Date(c.issueDate).getTime()) / 86_400_000) : null);
+    const total = (cur: 'EGP' | 'USD', pick: (c: Custody) => string) => sumOf(live.filter((c) => c.currency === cur), pick);
+    return {
+      title: 'تقرير العهد',
+      filters: filterWords([
+        ['الحالة', q.status === 'OPEN' ? 'مفتوحة' : q.status === 'SETTLED' ? 'متصفية' : ''],
+        ['المستلم', q.holderType && HOLDERS[q.holderType as HolderType].label],
+        ['بحث', q.search && `«${q.search}»`],
+      ]),
+      summary: [
+        { label: 'عدد العهد', value: String(live.length) },
+        { label: 'المفتوح منها', value: String(live.filter((c) => c.status === 'OPEN').length) },
+        { label: 'المصروف بالجنيه', value: money(total('EGP', (c) => c.amount), 'EGP') },
+        ...(live.some((c) => c.currency === 'USD') ? [{ label: 'المصروف بالدولار', value: money(total('USD', (c) => c.amount), 'USD') }] : []),
+      ],
+      truncated,
+      signatures: true,
+      sections: [
+        {
+          columns: [
+            { header: 'العهدة', width: 13 },
+            { header: 'الملف', width: 12 },
+            { header: 'المستلم', width: 22 },
+            { header: 'التاريخ', kind: 'date' },
+            { header: 'العملة', width: 7 },
+            { header: 'المبلغ', kind: 'money' },
+            { header: 'المصروف', kind: 'money' },
+            { header: 'المرتجع', kind: 'money' },
+            { header: 'الحالة', width: 18 },
+            { header: 'مفتوحة من (يوم)', kind: 'number' },
+          ],
+          rows: items.map((c) => [
+            c.custodyNo,
+            c.shipment.fileNo,
+            `${c.agent?.fullName ?? c.clearer?.fullName ?? HOLDERS[c.holderType].label}${c.purpose && c.holderType !== 'CLEARER' ? ` · ${PURPOSES[c.purpose]}` : ''}`,
+            c.issueDate,
+            c.currency === 'USD' ? 'دولار' : 'جنيه',
+            c.amount,
+            c.status === 'SETTLED' ? c.spentAmount : null,
+            Number(c.returnedAmount) ? c.returnedAmount : null,
+            state(c),
+            days(c),
+          ]),
+          empty: 'مفيش عهد',
+        },
+      ],
+    };
+  };
 
   const columns: Column<Custody>[] = [
     {
@@ -88,11 +147,14 @@ export default function CustodiesPage() {
       <PageHeader
         title="العهد"
         actions={
-          (can('finance.custody.manage') || can('finance.bank.record')) && (
-            <Button icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
-              صرف عهدة
-            </Button>
-          )
+          <>
+            <ReportButton build={report} />
+            {(can('finance.custody.manage') || can('finance.bank.record')) && (
+              <Button icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
+                صرف عهدة
+              </Button>
+            )}
+          </>
         }
       />
       <FilterBar

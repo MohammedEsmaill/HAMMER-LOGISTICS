@@ -1,3 +1,5 @@
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
 import { Building2, Landmark, Pencil, Plus, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
@@ -7,7 +9,7 @@ import type { Permission } from '@/auth/permissions';
 import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
-import { money } from './api';
+import { money, type Currency } from './api';
 import { PartyDrawer, PartyMovementDrawer } from './PartyDrawers';
 import { BankAccountsDrawer } from './BankAccountsDrawer';
 import { balanceSide, PARTY_KINDS, useParties, type Party } from './parties-api';
@@ -98,12 +100,35 @@ export default function InternalAccountsPage() {
 
   const groups = (['SISTER_COMPANY', 'OWNER'] as const).map((kind) => ({ kind, list: parties.filter((p) => p.kind === kind) }));
 
+  const report = (): TableReport => {
+    const bal = (p: Party, c: Currency) => Number(p.balances.find((b) => b.currency === c)?.balance ?? 0) || null;
+    return {
+      title: 'تقرير الحسابات الداخلية',
+      filters: filterWords([['الأرصدة حتى', new Date().toLocaleDateString('en-GB')]]),
+      signatures: true,
+      sections: groups
+        .filter((g) => g.list.length)
+        .map((g) => ({
+          title: g.kind === 'OWNER' ? 'الملاك' : 'الشركات الشقيقة',
+          columns: [
+            { header: 'الجهة', width: 28 },
+            { header: 'الحركات', kind: 'number' as const },
+            { header: 'الرصيد بالجنيه (+ مدين / − دائن)', kind: 'money' as const, width: 20 },
+            { header: 'الرصيد بالدولار (+ مدين / − دائن)', kind: 'money' as const, width: 20 },
+            { header: 'الحالة', width: 9 },
+          ],
+          rows: g.list.map((p) => [p.name, p._count.movements, bal(p, 'EGP'), bal(p, 'USD'), p.isActive ? 'شغالة' : 'موقوفة']),
+        })),
+    };
+  };
+
   return (
     <>
       <PageHeader
         title="الحسابات الداخلية"
         actions={
           <div className="flex gap-2">
+            {figures && parties.length > 0 && <ReportButton build={report} />}
             {manage && (
               <Button
                 variant="ghost"

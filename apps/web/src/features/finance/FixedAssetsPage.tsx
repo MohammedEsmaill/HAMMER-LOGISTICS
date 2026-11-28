@@ -1,4 +1,6 @@
-import { FileSpreadsheet, Monitor, Plus, ShoppingCart } from 'lucide-react';
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
+import { Monitor, Plus, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -68,6 +70,60 @@ export default function FixedAssetsPage() {
     }
   };
 
+  const report = async (): Promise<TableReport> => {
+    const all = await api.get<AssetsPage>('/finance/assets', {
+      page: 1,
+      pageSize: 200,
+      ...(q.search ? { search: q.search } : {}),
+      ...(q.category ? { category: q.category } : {}),
+      ...(q.status ? { status: q.status } : {}),
+    });
+    return {
+      title: 'سجل الأصول الثابتة',
+      filters: filterWords([
+        ['النوع', q.category && ASSET_CATEGORIES[q.category]],
+        ['الحالة', q.status && ASSET_STATUS[q.status].label],
+        ['بحث', q.search && `«${q.search}»`],
+      ]),
+      summary: [
+        { label: 'عدد الأجهزة', value: String(all.totals.count) },
+        { label: 'التكلفة', value: money(all.totals.cost) },
+        { label: 'الإهلاك المتراكم', value: money(all.totals.accumulated) },
+        { label: 'صافي القيمة', value: money(all.totals.netBookValue) },
+      ],
+      truncated: all.total > all.items.length,
+      signatures: true,
+      sections: [
+        {
+          columns: [
+            { header: 'الكود', width: 11 },
+            { header: 'الجهاز', width: 22 },
+            { header: 'النوع', width: 10 },
+            { header: 'مع مين', width: 18 },
+            { header: 'تاريخ الشراء', kind: 'date' },
+            { header: 'التكلفة', kind: 'money' },
+            { header: 'الإهلاك المتراكم', kind: 'money' },
+            { header: 'صافي القيمة', kind: 'money' },
+            { header: 'الحالة', width: 9 },
+          ],
+          rows: all.items.map((a) => [
+            a.assetNo,
+            [a.name, a.model, a.serialNo && `S/N ${a.serialNo}`].filter(Boolean).join(' · '),
+            ASSET_CATEGORIES[a.category],
+            [a.custodian?.fullName, a.location].filter(Boolean).join(' · '),
+            a.acquiredOn,
+            a.cost,
+            a.depreciation.accumulated,
+            a.status === 'ACTIVE' ? a.depreciation.netBookValue : null,
+            ASSET_STATUS[a.status].label,
+          ]),
+          totals: [['', 'الإجمالي', '', '', '', all.totals.cost, all.totals.accumulated, all.totals.netBookValue, '']],
+          empty: 'مفيش أجهزة',
+        },
+      ],
+    };
+  };
+
   const columns: Column<FixedAsset>[] = [
     {
       header: 'الجهاز',
@@ -127,9 +183,7 @@ export default function FixedAssetsPage() {
         title="الأصول الثابتة"
         actions={
           <>
-            <Button variant="ghost" icon={<FileSpreadsheet className="size-4" />} loading={exporting} onClick={excel}>
-              Excel
-            </Button>
+            <ReportButton build={report} excel={excel} disabled={exporting} />
             {can('assets.manage') && (
               <Button variant="ghost" icon={<Plus className="size-4" />} onClick={() => setAdding('existing')}>
                 تسجيل جهاز موجود

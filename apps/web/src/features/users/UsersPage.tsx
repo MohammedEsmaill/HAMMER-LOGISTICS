@@ -1,3 +1,5 @@
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Landmark, KeyRound, Lock, LockOpen, Mail, Pencil, Plus, Signature, Trash2, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -356,6 +358,33 @@ export default function UsersPage() {
     (u) => !q || u.email.includes(q) || ownerName(u).toLowerCase().includes(q) || u.role.name.toLowerCase().includes(q),
   );
   const paged = usePageOf(rows, q);
+  const report = (): TableReport => ({
+    title: 'تقرير المستخدمين',
+    filters: filterWords([['بحث', search && `«${search}»`]]),
+    summary: [
+      { label: 'عدد الحسابات', value: String(rows?.length ?? 0) },
+      { label: 'الشغالة', value: String(rows?.filter((u) => u.isActive).length ?? 0) },
+    ],
+    sections: [
+      {
+        columns: [
+          { header: 'الاسم', width: 24 },
+          { header: 'الإيميل', width: 28 },
+          { header: 'الدور', width: 22 },
+          { header: 'آخر دخول', kind: 'date' },
+          { header: 'الحالة', width: 9 },
+        ],
+        rows: (rows ?? []).map((u) => [
+          ownerName(u),
+          u.email,
+          [u.role.name, ...u.extraRoles.map((r) => r.role.name)].join('، '),
+          u.lastLoginAt,
+          u.isActive ? 'شغال' : 'موقوف',
+        ]),
+        empty: 'مفيش حسابات',
+      },
+    ],
+  });
 
   const columns: Column<User>[] = [
     {
@@ -451,9 +480,12 @@ export default function UsersPage() {
       <PageHeader
         title="المستخدمين"
         actions={
-          <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            حساب جديد
-          </Button>
+          <>
+            <ReportButton build={report} disabled={!users} />
+            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              حساب جديد
+            </Button>
+          </>
         }
       />
       <div className="mb-4">

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { financeKeys, STATUS, type ApprovalStatus, type Currency, type ExpenseCategory, type MoneyAccount } from './api';
-import { JOURNAL_TYPES, journalParams, type JournalRow, type JournalTotals, type JournalType } from './journal-api';
+import { FLOWS, JOURNAL_TYPES, journalParams, type Flow, type JournalRow, type JournalTotals, type JournalType } from './journal-api';
 
 export type ReportKind = 'journal' | 'accounts' | 'expenses';
 
@@ -19,6 +19,9 @@ export interface ReportQuery {
   accountId?: number | '';
   currency?: Currency | '';
   status?: ApprovalStatus | '';
+  flow?: Flow | '';
+  createdBy?: number | '';
+  search?: string;
 }
 
 interface ReportHead {
@@ -112,15 +115,21 @@ export function readReportSearch(params: URLSearchParams): ReportQuery | null {
     accountId: params.get('accountId') ? Number(params.get('accountId')) : '',
     currency: (params.get('currency') as Currency | null) ?? '',
     status: (params.get('status') as ApprovalStatus | null) ?? '',
+    flow: (params.get('flow') as Flow | null) ?? '',
+    createdBy: params.get('createdBy') ? Number(params.get('createdBy')) : '',
+    search: params.get('search') ?? '',
   };
 }
 
 /** The filters in words, for the report's head. */
-export function describeFilters(q: ReportQuery, accounts: MoneyAccount[]): string[] {
+export function describeFilters(q: ReportQuery, accounts: MoneyAccount[], authors: { id: number; email: string }[] = []): string[] {
   const out: string[] = [];
   if (q.types?.length) out.push(`النوع: ${q.types.map((t) => JOURNAL_TYPES[t].label).join('، ')}`);
   if (q.accountId) out.push(`الحساب: ${accounts.find((a) => a.id === q.accountId)?.name ?? q.accountId}`);
   if (q.currency) out.push(`العملة: ${q.currency === 'EGP' ? 'جنيه' : 'دولار'}`);
   if (q.status) out.push(`الحالة: ${STATUS[q.status].label}`);
+  if (q.flow) out.push(`الحركة: ${FLOWS[q.flow].label}`);
+  if (q.createdBy) out.push(`سجّلها: ${authors.find((a) => a.id === q.createdBy)?.email.split('@')[0] ?? q.createdBy}`);
+  if (q.search) out.push(`بحث: «${q.search}»`);
   return out;
 }
