@@ -188,7 +188,7 @@ function describe(l: LedgerLine): string {
   if (l.salary) return `${l.salary.employee.fullName} · ${l.salary.salaryMonth.slice(0, 7)}`;
   if (l.advance) return l.advance.employee.fullName;
   if (l.custody) return `${l.custody.custodyNo} · ملف ${l.custody.shipment.fileNo}`;
-  if (l.collection) return `${l.collection.client.name} · ملف ${l.collection.shipment.fileNo}`;
+  if (l.collection) return `${l.collection.client.name} · ${l.collection.shipment ? `ملف ${l.collection.shipment.fileNo}` : 'على الحساب'}`;
   if (l.feePayment) return `أتعاب ${l.feePayment.fee.clearer.fullName} · ملف ${l.feePayment.fee.shipment.fileNo}`;
   if (l.partyMovement) return `${l.partyMovement.party.name}${l.partyMovement.payee ? ` · ${l.partyMovement.payee}` : ''}`;
   if (l.expense) return `${l.expense.expenseType.name} · ${l.expense.payee} · إيصال ${l.expense.receiptNo}`;

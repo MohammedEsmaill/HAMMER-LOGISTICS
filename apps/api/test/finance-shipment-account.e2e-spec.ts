@@ -615,12 +615,14 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       billed: '11500',
       collected: '12050',
       balance: '-550',
+      // paid over the shipment: it waits on the account for the next debt
+      advance: '550',
     });
     expect(after.statement).toMatchObject({ opening: '0', closing: '-550' });
     expect(after.statement.lines.at(-1).balance).toBe('-550');
     expect(after.shipments[0]).toMatchObject({
       shipmentId,
-      remaining: '-550',
+      remaining: '0',
       ageDays: null,
     });
     expect(after.aging.over90).toBe('0');

@@ -9,7 +9,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, type Collection, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, type ClientAccount, type Collection, type ShipmentAccountView } from './account-api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
@@ -208,14 +208,20 @@ export function ReopenDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   );
 }
 
-/** A collection from the client: new on a shipment, or view / edit one. */
+/**
+ * A collection from the client: new on a shipment (from its account), new on the
+ * client's account (from the client's ledger: oldest first, or a shipment picked), or
+ * view / edit one.
+ */
 export function CollectionDrawer({
   view,
+  client,
   collection,
   open,
   onClose,
 }: {
   view?: ShipmentAccountView;
+  client?: { id: number; name: string; accounts: ClientAccount[] };
   collection: Collection | null;
   open: boolean;
   onClose: () => void;
@@ -231,7 +237,19 @@ export function CollectionDrawer({
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [problem, setProblem] = useState('');
-  const outstanding = view?.totals.find((t) => t.currency === currency)?.outstanding;
+  /** on the client's account: '' = oldest first, or a shipment picked */
+  const [pick, setPick] = useState<number | ''>('');
+  const clientAccount = client?.accounts.find((a) => a.currency === currency);
+  const picked = clientAccount?.shipments.find((s) => s.shipmentId === pick);
+  const outstanding = view
+    ? view.totals.find((t) => t.currency === currency)?.outstanding
+    : picked
+      ? picked.remaining
+      : clientAccount
+        ? String(Math.max(Number(clientAccount.summary.balance), 0))
+        : undefined;
+  const dueOf = (c: Currency) =>
+    view ? (view.totals.find((t) => t.currency === c)?.outstanding ?? 0) : Math.max(Number(client?.accounts.find((a) => a.currency === c)?.summary.balance ?? 0), 0);
   const banks = accounts.filter((a) => a.type === 'BANK' && a.isActive && a.currency === currency);
   const save = useAction(
     () =>
@@ -244,7 +262,7 @@ export function CollectionDrawer({
             notes: notes.trim() || null,
           })
         : accountApi.collect({
-            shipmentId: view!.shipment.id,
+            ...(view ? { shipmentId: view.shipment.id } : pick ? { shipmentId: pick, clientId: client!.id } : { clientId: client!.id }),
             currency,
             amount: Number(amount),
             method,
@@ -259,10 +277,12 @@ export function CollectionDrawer({
     if (!open) return;
     save.reset();
     setProblem('');
-    setCurrency(collection?.currency ?? owed[0]?.currency ?? 'EGP');
+    const owing = client?.accounts.find((a) => Number(a.summary.balance) > 0);
+    setCurrency(collection?.currency ?? owed[0]?.currency ?? owing?.currency ?? 'EGP');
     setMethod(collection?.method ?? 'CASH');
     setBankId('');
-    setAmount(collection?.amount ?? owed[0]?.outstanding ?? '');
+    setPick('');
+    setAmount(collection?.amount ?? owed[0]?.outstanding ?? owing?.summary.balance ?? '');
     setDate(collection?.collectionDate.slice(0, 10) ?? today());
     setReference(collection?.reference ?? '');
     setNotes(collection?.notes ?? '');
@@ -273,7 +293,8 @@ export function CollectionDrawer({
     e.preventDefault();
     const n = Number(amount);
     if (!(n > 0) || !ok(amount)) return setProblem('اكتب مبلغ صحيح');
-    if (!collection && outstanding !== undefined && n > Number(outstanding)) return setProblem(`أكبر من المتبقي (${money(outstanding, currency)})`);
+    // on the whole account the server counts what is under review too: it checks
+    if (!collection && (view || picked) && outstanding !== undefined && n > Number(outstanding)) return setProblem(`أكبر من المتبقي (${money(outstanding, currency)})`);
     if (!collection && method === 'TRANSFER' && !bankId) return setProblem('اختار الحساب البنكي اللي استلم');
     if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
     setProblem('');
@@ -285,7 +306,13 @@ export function CollectionDrawer({
       open={open}
       onClose={onClose}
       title={collection ? `تحصيل #${collection.id}` : 'تحصيل من العميل'}
-      subtitle={collection?.shipment ? `${collection.client?.name} · ملف ${collection.shipment.fileNo}` : view ? `${view.shipment.client.name} · ملف ${view.shipment.fileNo}` : undefined}
+      subtitle={
+        collection
+          ? `${collection.client?.name ?? ''} · ${collection.shipment ? `ملف ${collection.shipment.fileNo}` : 'على الحساب'}`
+          : view
+            ? `${view.shipment.client.name} · ملف ${view.shipment.fileNo}`
+            : client?.name
+      }
       footer={
         editable && (
           <div className="flex justify-end gap-2">
@@ -307,11 +334,25 @@ export function CollectionDrawer({
                 label="العملة"
                 options={(['EGP', 'USD'] as Currency[]).map((c) => ({
                   value: c,
-                  label: `${CURRENCIES[c].label} · المتبقي ${money(view?.totals.find((t) => t.currency === c)?.outstanding ?? 0, c)}`,
+                  label: `${CURRENCIES[c].label} · المتبقي ${money(dueOf(c), c)}`,
                 }))}
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value as Currency)}
+                onChange={(e) => {
+                  setCurrency(e.target.value as Currency);
+                  setPick('');
+                }}
               />
+              {client && (
+                <SelectField
+                  label="يسدد"
+                  placeholder="الأقدم أولاً (الرصيد السابق ثم أقدم شحنة)"
+                  options={(clientAccount?.shipments ?? [])
+                    .filter((s) => s.shipmentId && s.accountStatus === 'FINISHED' && Number(s.remaining) > 0)
+                    .map((s) => ({ value: s.shipmentId!, label: `ملف ${s.fileNo} · الباقي ${money(s.remaining, currency)}` }))}
+                  value={pick}
+                  onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')}
+                />
+              )}
               <SelectField
                 label="الطريقة"
                 options={[

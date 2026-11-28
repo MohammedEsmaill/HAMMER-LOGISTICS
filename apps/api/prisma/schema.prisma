@@ -494,6 +494,10 @@ model Client {
   exportReviewerEmployeeId  Int?      @map("export_reviewer_employee_id")
   /// the accountant who handles the client's account (accounts department)
   accountantEmployeeId      Int?      @map("accountant_employee_id")
+  /// the balance brought from before the system, per currency: + owed by the client, - paid in advance
+  openingEgp                Decimal   @default(0) @map("opening_egp") @db.Decimal(14, 2)
+  openingUsd                Decimal   @default(0) @map("opening_usd") @db.Decimal(14, 2)
+  openingDate               DateTime? @map("opening_date") @db.Date
   // CLEARANCE quotation
   createdAt                 DateTime  @default(now()) @map("created_at")
   updatedAt                 DateTime  @updatedAt @map("updated_at")
@@ -1516,7 +1520,8 @@ model InvoiceLine {
 model Collection {
   id             Int              @id @default(autoincrement())
   clientId       Int              @map("client_id")
-  shipmentId     Int              @map("shipment_id")
+  /// null: on the client's account, paying the oldest first (the opening balance, then the oldest shipments)
+  shipmentId     Int?             @map("shipment_id")
   currency       Currency
   amount         Decimal          @db.Decimal(14, 2)
   method         CollectionMethod
@@ -1541,7 +1546,7 @@ model Collection {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   client     Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  shipment   Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  shipment   Shipment?       @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   account    MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
   movements  MoneyMovement[]
   createdBy  User            @relation("CollectionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)

@@ -2,12 +2,15 @@ import { isScanOnly } from '../shipments/access-scope';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Direction, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, can } from '../auth/auth-user';
+import { AuthUser, can, isTopManager } from '../auth/auth-user';
+import { recomputeClientPayments } from '../finance/client-allocation';
+import { todayCairo } from '../finance/money';
 import { Page, pageArgs } from '../common/dto/list-query.dto';
 import { toDecimal } from '../common/validation';
 import { PrismaService, Tx } from '../prisma/prisma.service';
@@ -47,7 +50,15 @@ const QUOTE_SELECT = {
   quoteExportExtraContainer: true,
 } satisfies Prisma.FactorySelect;
 const WITH_QUOTE = { ...FACTORY_SELECT, ...QUOTE_SELECT };
-const factorySelect = (actor: AuthUser) => (can(actor, 'clients.manage') ? WITH_QUOTE : FACTORY_SELECT);
+const factorySelect = (actor: AuthUser) =>
+  can(actor, 'clients.manage') ? WITH_QUOTE : FACTORY_SELECT;
+
+/** The balance from before the system: seen by who manages the clients (and the CEO). */
+const OPENING_SELECT = {
+  openingEgp: true,
+  openingUsd: true,
+  openingDate: true,
+} satisfies Prisma.ClientSelect;
 
 const OPERATION_EMPLOYEE = { select: { id: true, fullName: true } } as const;
 
@@ -163,10 +174,16 @@ export class ClientsService {
           mobile: dto.mobile,
           email: dto.email,
           scanRegisters: dto.scanRegisters ?? false,
+          ...this.openingData(dto),
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId ?? null,
           factories: dto.factories?.length
-            ? { create: dto.factories.map((f) => ({ ...f, ...this.quoteData(f) })) }
+            ? {
+                create: dto.factories.map((f) => ({
+                  ...f,
+                  ...this.quoteData(f),
+                })),
+              }
             : undefined,
         },
         select: { id: true, factories: { select: { id: true } } },
@@ -197,8 +214,16 @@ export class ClientsService {
           importReviewerEmployeeId: true,
           exportReviewerEmployeeId: true,
           accountantEmployeeId: true,
+          openingEgp: true,
+          openingUsd: true,
+          openingDate: true,
         },
       });
+      const opening = this.openingData(dto, stored);
+      if (opening && !isTopManager(actor))
+        throw new ForbiddenException(
+          'تعديل الرصيد السابق للعميل للمدير التنفيذي بس',
+        );
       if (
         dto.accountantEmployeeId &&
         dto.accountantEmployeeId !== stored.accountantEmployeeId
@@ -226,10 +251,12 @@ export class ClientsService {
           mobile: dto.mobile,
           email: dto.email,
           scanRegisters: dto.scanRegisters,
+          ...opening,
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId,
         },
       });
+      if (opening) await recomputeClientPayments(tx, id);
       const client = await this.getIn(tx, actor, id);
       await this.audit.log(
         {
@@ -346,6 +373,44 @@ export class ClientsService {
     });
   }
 
+  /**
+   * The opening balance fields that change (undefined when none does). A date comes
+   * with an amount: the day the balance stood at, today if not given.
+   */
+  private openingData(
+    dto: { openingEgp?: number; openingUsd?: number; openingDate?: Date },
+    stored?: {
+      openingEgp: Prisma.Decimal;
+      openingUsd: Prisma.Decimal;
+      openingDate: Date | null;
+    },
+  ) {
+    const egp =
+      dto.openingEgp === undefined
+        ? stored?.openingEgp
+        : toDecimal(dto.openingEgp);
+    const usd =
+      dto.openingUsd === undefined
+        ? stored?.openingUsd
+        : toDecimal(dto.openingUsd);
+    const any = (!!egp && !egp.isZero()) || (!!usd && !usd.isZero());
+    const date = any
+      ? (dto.openingDate ?? stored?.openingDate ?? todayCairo())
+      : null;
+    const next = {
+      openingEgp: egp ?? new Prisma.Decimal(0),
+      openingUsd: usd ?? new Prisma.Decimal(0),
+      openingDate: date,
+    };
+    if (!stored) return next;
+    const same =
+      next.openingEgp.equals(stored.openingEgp) &&
+      next.openingUsd.equals(stored.openingUsd) &&
+      (next.openingDate?.getTime() ?? null) ===
+        (stored.openingDate?.getTime() ?? null);
+    return same ? undefined : next;
+  }
+
   private select(actor: AuthUser) {
     return {
       id: true,
@@ -353,6 +418,7 @@ export class ClientsService {
       mobile: true,
       email: true,
       scanRegisters: true,
+      ...(can(actor, 'clients.manage') ? OPENING_SELECT : {}),
       importOperationEmployee: OPERATION_EMPLOYEE,
       exportOperationEmployee: OPERATION_EMPLOYEE,
       importReviewerEmployee: OPERATION_EMPLOYEE,

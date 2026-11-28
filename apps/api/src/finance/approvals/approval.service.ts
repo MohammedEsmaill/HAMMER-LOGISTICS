@@ -1,3 +1,4 @@
+import { recomputeClientPayments } from '../client-allocation';
 import {
   BadRequestException,
   ConflictException,
@@ -267,6 +268,15 @@ export class ApprovalService {
           set,
           reason,
         );
+      // the running account: approved invoices are owed, rejected collections drop out
+      if (type === 'INVOICE' || type === 'COLLECTION') {
+        const [owner] = await tx.$queryRaw<{ client_id: number }[]>(
+          type === 'INVOICE'
+            ? Prisma.sql`SELECT s."client_id" FROM "invoices" i JOIN "shipments" s ON s."id" = i."shipment_id" WHERE i."id" = ${id}`
+            : Prisma.sql`SELECT "client_id" FROM "collections" WHERE "id" = ${id}`,
+        );
+        if (owner) await recomputeClientPayments(tx, owner.client_id);
+      }
       return { type, id, approvalStatus: to, version: doc.version + 1 };
     });
   }

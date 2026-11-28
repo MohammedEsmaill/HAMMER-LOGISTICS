@@ -1,3 +1,4 @@
+import { recomputeClientPayments } from './client-allocation';
 import {
   BadRequestException,
   ConflictException,
@@ -723,43 +724,15 @@ export class ShipmentAccountService {
     return this.get(shipmentId);
   }
 
-  /**
-   * UNPAID → PARTIAL → PAID, from the live invoices and the collections, per currency;
-   * PAID only when every currency billed is fully collected.
-   */
+  /** The payment status of the shipment, and of the client's others: one running account. */
   async recomputePayment(tx: Tx, shipmentId: number) {
-    const [invoices, collections] = await Promise.all([
-      tx.invoice.groupBy({
-        by: ['currency'],
-        where: { shipmentId, voidedAt: null },
-        _sum: { total: true },
-      }),
-      tx.collection.groupBy({
-        by: ['currency'],
-        where: { shipmentId },
-        _sum: { amount: true },
-      }),
-    ]);
-    const collected = (c: Currency) =>
-      collections.find((x) => x.currency === c)?._sum.amount ?? ZERO;
-    const anyCollected = collections.some((c) =>
-      (c._sum.amount ?? ZERO).greaterThan(0),
-    );
-    const allPaid =
-      invoices.length > 0 &&
-      invoices.every((i) =>
-        collected(i.currency).greaterThanOrEqualTo(i._sum.total ?? ZERO),
-      );
-    const paymentStatus = allPaid
-      ? 'PAID'
-      : anyCollected
-        ? 'PARTIAL'
-        : 'UNPAID';
-    await tx.shipmentAccount.upsert({
+    const account = await tx.shipmentAccount.upsert({
       where: { shipmentId },
-      update: { paymentStatus },
-      create: { shipmentId, paymentStatus },
+      update: {},
+      create: { shipmentId },
+      select: { shipment: { select: { clientId: true } } },
     });
+    await recomputeClientPayments(tx, account.shipment.clientId);
   }
 
   // ───── helpers ─────

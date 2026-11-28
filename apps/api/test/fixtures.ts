@@ -40,8 +40,8 @@ export interface ShipmentFixtures {
 }
 
 /**
- * Users, clients, a clearer and lookup ids for shipment tests. `prefix` (one digit)
- * keeps employee codes, national ids, tax numbers and ACIDs apart between test files.
+ * Users, clients, a clearer and lookup ids for shipment tests. `prefix` (one or two
+ * digits; with two, pass `referenceNumber` to seaImport) keeps employee codes, national ids, tax numbers and ACIDs apart between test files.
  */
 export async function shipmentFixtures(
   ctx: TestContext,
@@ -77,7 +77,7 @@ export async function shipmentFixtures(
           {
             ...QUOTE,
             name: `Factory ${prefix}${suffix}`,
-            taxNumber: `8${prefix}000000${suffix}`.slice(0, 9),
+            taxNumber: `8${prefix}${'0'.repeat(7 - prefix.length)}${suffix}`,
             commercialRegister: '1',
             address: 'Alex',
           },

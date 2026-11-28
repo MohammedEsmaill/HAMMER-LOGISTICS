@@ -1,6 +1,8 @@
 import { Direction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsDate,
+  IsNumber,
   IsBoolean,
   ArrayMaxSize,
   IsArray,
@@ -16,7 +18,13 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
-import { EGYPT_MOBILE, Money, TAX_NUMBER, Trim } from '../../common/validation';
+import {
+  EGYPT_MOBILE,
+  Money,
+  NotFuture,
+  TAX_NUMBER,
+  Trim,
+} from '../../common/validation';
 
 export class CreateFactoryDto {
   @Trim()
@@ -149,6 +157,28 @@ export class CreateClientDto {
   @IsBoolean()
   scanRegisters?: boolean;
 
+  /** The balance from before the system: + owed by the client, - paid in advance. */
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+  )
+  openingEgp?: number;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+  )
+  openingUsd?: number;
+
+  /** The day the opening balance stood at (its age counts from it). */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @NotFuture('تاريخ الرصيد السابق')
+  openingDate?: Date;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
@@ -208,6 +238,28 @@ export class UpdateClientDto {
   @IsOptional()
   @IsBoolean()
   scanRegisters?: boolean;
+
+  /** The balance from before the system: + owed by the client, - paid in advance. */
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+  )
+  openingEgp?: number;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+  )
+  openingUsd?: number;
+
+  /** The day the opening balance stood at (its age counts from it). */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @NotFuture('تاريخ الرصيد السابق')
+  openingDate?: Date;
 }
 
 export class ClientsQueryDto extends ListQueryDto {}

@@ -8,6 +8,7 @@ import {
   ShipmentAccountStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { allocate, openingOf } from './client-allocation';
 import { todayCairo } from './money';
 
 const ZERO = new Prisma.Decimal(0);
@@ -16,7 +17,7 @@ const DAY_MS = 86_400_000;
 /** Aging buckets by invoice date: up to 30 days, 31–60, 61–90, over 90. */
 const BUCKETS = [30, 60, 90] as const;
 
-export type LineKind = InvoiceType | CollectionMethod;
+export type LineKind = InvoiceType | CollectionMethod | 'OPENING';
 
 const INVOICE_LABEL: Record<InvoiceType, string> = {
   CLEARANCE: 'فاتورة أتعاب تخليص',
@@ -33,8 +34,9 @@ interface Item {
   /** invoice number or the transfer reference */
   ref: string | null;
   date: Date;
-  shipmentId: number;
-  fileNo: string;
+  /** null: the opening balance, or a collection on the client's account */
+  shipmentId: number | null;
+  fileNo: string | null;
   invoiceId: number | null;
   collectionId: number | null;
   debit: Prisma.Decimal;
@@ -57,20 +59,35 @@ const sum = (items: Item[], k: 'debit' | 'credit') =>
   items.reduce((t, i) => t.plus(i[k]), ZERO);
 const byDate = (a: Item, b: Item) =>
   a.date.getTime() - b.date.getTime() ||
+  (a.kind === 'OPENING' ? -1 : 0) - (b.kind === 'OPENING' ? -1 : 0) ||
   (a.credit.gt(0) ? 1 : 0) - (b.credit.gt(0) ? 1 : 0);
 
 /**
- * Client accounts (spec section 14), per currency. The balance counts approved documents
- * only; those still under review are listed apart. Collections stay on the shipment they
- * were recorded on, so a shipment's collections pay its own invoices, oldest first, and
- * what is left unpaid is aged by its invoice date.
+ * Client accounts (spec section 14), per currency: one running account. It starts with
+ * the balance from before the system; a collection on a shipment pays that shipment
+ * first, and the rest pays the oldest first (the opening balance, then the oldest
+ * invoices). The balance counts approved documents only; those still under review are
+ * listed apart. What is left unpaid is aged by its date.
  */
 @Injectable()
 export class ClientLedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async items(clientId?: number): Promise<Item[]> {
-    const [invoices, collections] = await Promise.all([
+    const [clients, invoices, collections] = await Promise.all([
+      this.prisma.client.findMany({
+        where: {
+          ...(clientId ? { id: clientId } : {}),
+          OR: [{ openingEgp: { not: 0 } }, { openingUsd: { not: 0 } }],
+        },
+        select: {
+          id: true,
+          openingEgp: true,
+          openingUsd: true,
+          openingDate: true,
+          createdAt: true,
+        },
+      }),
       this.prisma.invoice.findMany({
         where: {
           voidedAt: null,
@@ -141,8 +158,8 @@ export class ClientLedgerService {
         label: COLLECTION_LABEL[c.method],
         ref: c.reference,
         date: c.collectionDate,
-        shipmentId: c.shipment.id,
-        fileNo: c.shipment.fileNo,
+        shipmentId: c.shipment?.id ?? null,
+        fileNo: c.shipment?.fileNo ?? null,
         invoiceId: null,
         collectionId: c.id,
         debit: ZERO,
@@ -150,33 +167,72 @@ export class ClientLedgerService {
         approvalStatus: c.approvalStatus,
         currency: c.currency,
         clientId: c.clientId,
-        accountStatus: c.shipment.account?.status ?? null,
+        accountStatus: c.shipment?.account?.status ?? null,
       })),
+      ...clients.flatMap((k) =>
+        CURRENCIES.map((currency) => ({
+          k,
+          currency,
+          ...openingOf(k, currency),
+        }))
+          .filter((o) => !o.amount.isZero())
+          .map((o): Item => ({
+            kind: 'OPENING',
+            label: 'رصيد سابق',
+            ref: null,
+            date: o.date,
+            shipmentId: null,
+            fileNo: null,
+            invoiceId: null,
+            collectionId: null,
+            debit: o.amount.gt(0) ? o.amount : ZERO,
+            credit: o.amount.lt(0) ? o.amount.neg() : ZERO,
+            approvalStatus: 'APPROVED',
+            currency: o.currency,
+            clientId: o.k.id,
+            accountStatus: null,
+          })),
+      ),
     ].sort(byDate);
   }
 
-  /** Per shipment: billed, collected, what is left and its age (approved documents). */
+  /**
+   * Per shipment (and the opening balance): billed, paid by the running account, what
+   * is left and its age (approved documents).
+   */
   private shipments(items: Item[], today: Date) {
-    const groups = new Map<number, Item[]>();
-    for (const i of items.filter(approved))
-      groups.set(i.shipmentId, [...(groups.get(i.shipmentId) ?? []), i]);
-    return [...groups.values()].map((group) => {
-      const billed = sum(group, 'debit');
-      const collected = sum(group, 'credit');
-      // the collections pay the oldest invoices first; what is left is aged
-      let paid = collected;
-      const unpaid: { date: Date; amount: Prisma.Decimal }[] = [];
-      for (const inv of group.filter((g) => g.debit.gt(0))) {
-        const covered = Prisma.Decimal.min(paid, inv.debit);
-        paid = paid.minus(covered);
-        const left = inv.debit.minus(covered);
-        if (left.gt(0)) unpaid.push({ date: inv.date, amount: left });
-      }
+    const done = items.filter(approved);
+    const { lines, credit } = allocate(
+      done
+        .filter((i) => i.debit.gt(0))
+        .map((i) => ({
+          shipmentId: i.shipmentId,
+          invoiceId: i.invoiceId,
+          date: i.date,
+          amount: i.debit,
+        })),
+      done
+        .filter((i) => i.credit.gt(0))
+        .map((i) => ({ shipmentId: i.shipmentId, amount: i.credit })),
+    );
+    const info = new Map(
+      done.filter((i) => i.debit.gt(0)).map((i) => [i.shipmentId, i]),
+    );
+    const groups = new Map<number | null, typeof lines>();
+    for (const l of lines)
+      groups.set(l.shipmentId, [...(groups.get(l.shipmentId) ?? []), l]);
+    const rows = [...groups.entries()].map(([shipmentId, group]) => {
+      const billed = group.reduce((t, l) => t.plus(l.amount), ZERO);
+      const collected = group.reduce((t, l) => t.plus(l.covered), ZERO);
+      const unpaid = group
+        .filter((l) => l.amount.gt(l.covered))
+        .map((l) => ({ date: l.date, amount: l.amount.minus(l.covered) }));
       const oldest = unpaid[0]?.date ?? null;
       return {
-        shipmentId: group[0].shipmentId,
-        fileNo: group[0].fileNo,
-        accountStatus: group[0].accountStatus,
+        shipmentId,
+        fileNo: info.get(shipmentId)?.fileNo ?? null,
+        opening: shipmentId === null,
+        accountStatus: info.get(shipmentId)?.accountStatus ?? null,
         billed,
         collected,
         remaining: billed.minus(collected),
@@ -187,10 +243,11 @@ export class ClientLedgerService {
         unpaid,
       };
     });
+    return { rows, credit };
   }
 
   private aging(
-    shipments: ReturnType<ClientLedgerService['shipments']>,
+    shipments: ReturnType<ClientLedgerService['shipments']>['rows'],
     today: Date,
   ) {
     const buckets = [ZERO, ZERO, ZERO, ZERO];
@@ -220,7 +277,7 @@ export class ClientLedgerService {
     const items = all.filter((i) => i.currency === currency);
     const done = items.filter(approved);
     const waiting = items.filter(pending);
-    const shipments = this.shipments(items, today);
+    const { rows: shipments, credit } = this.shipments(items, today);
     const balance = sum(done, 'debit').minus(sum(done, 'credit'));
     const ages = shipments
       .map((s) => s.ageDays)
@@ -243,6 +300,17 @@ export class ClientLedgerService {
         billed: sum(done, 'debit'),
         collected: sum(done, 'credit'),
         balance,
+        /** paid ahead: what nothing owed has used yet */
+        advance: credit,
+        opening: sum(
+          done.filter((i) => i.kind === 'OPENING'),
+          'debit',
+        ).minus(
+          sum(
+            done.filter((i) => i.kind === 'OPENING'),
+            'credit',
+          ),
+        ),
         oldestDays: ages.length ? Math.max(...ages) : null,
         lastCollection: done.filter((i) => i.credit.gt(0)).at(-1)?.date ?? null,
         pending: {
@@ -262,7 +330,11 @@ export class ClientLedgerService {
       shipments: shipments
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         .map(({ unpaid, ...s }) => s)
-        .sort((a, b) => b.remaining.comparedTo(a.remaining)),
+        .sort(
+          (a, b) =>
+            Number(b.opening) - Number(a.opening) ||
+            b.remaining.comparedTo(a.remaining),
+        ),
       pending: waiting.map((i) => this.line(i, null)),
       active: items.length > 0,
     };

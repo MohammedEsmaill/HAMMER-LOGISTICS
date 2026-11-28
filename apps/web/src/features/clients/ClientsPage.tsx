@@ -3,7 +3,7 @@ import { Building2, Factory as FactoryIcon, Pencil, Plus, Tags, Trash2, UserRoun
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { useAuth } from '@/auth/auth-context';
+import { useAuth, useIsTopManager } from '@/auth/auth-context';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
@@ -80,8 +80,19 @@ const clientSchema = z.object({
   exportReviewerEmployeeId: optionalId,
   accountantEmployeeId: optionalId,
   scanRegisters: z.boolean(),
+  openingEgp: z.preprocess((v) => (v === '' ? 0 : v), money),
+  openingEgpSide: z.enum(['OWED', 'AHEAD']),
+  openingUsd: z.preprocess((v) => (v === '' ? 0 : v), money),
+  openingUsdSide: z.enum(['OWED', 'AHEAD']),
+  openingDate: z.string(),
   factories: z.array(factorySchema),
-});
+}).refine((f) => !(f.openingEgp || f.openingUsd) || !!f.openingDate, { path: ['openingDate'], message: 'اكتب تاريخ الرصيد السابق' });
+
+const SIDES = [
+  { value: 'OWED', label: 'عليه (مديونية)' },
+  { value: 'AHEAD', label: 'ليه (دفع مقدم)' },
+];
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 
 type ClientForm = z.input<typeof clientSchema>;
 type ClientOut = z.output<typeof clientSchema>;
@@ -102,13 +113,21 @@ function ClientFormDrawer({
     resolver: zodResolver(clientSchema),
   });
   const factories = useFieldArray({ control, name: 'factories' });
+  // the opening balance: whoever registers the client; afterwards the CEO only
+  const top = useIsTopManager();
+  const openingEditable = !client || top;
   // a reviewer is someone other than the operation employee of the same side
   const [importOps, exportOps] = useWatch({ control, name: ['importOperationEmployeeId', 'exportOperationEmployeeId'] });
   const othersThan = (id: unknown) => opsOptions.filter((o) => String(o.value) !== String(id ?? ''));
   const errors = formState.errors;
   const save = useAction(
-    ({ factories: newFactories, ...form }: ClientOut) => {
-      const body = form as Omit<ClientInput, 'factories'>;
+    ({ factories: newFactories, openingEgp, openingEgpSide, openingUsd, openingUsdSide, openingDate, ...form }: ClientOut) => {
+      const opening = {
+        openingEgp: openingEgpSide === 'AHEAD' ? -openingEgp : openingEgp,
+        openingUsd: openingUsdSide === 'AHEAD' ? -openingUsd : openingUsd,
+        ...(openingDate ? { openingDate } : {}),
+      };
+      const body = { ...form, ...(openingEditable ? opening : {}) } as Omit<ClientInput, 'factories'>;
       // factories are edited one by one on an existing client
       return client ? clientsApi.update(client.id, body) : clientsApi.create({ ...body, factories: newFactories });
     },
@@ -128,6 +147,11 @@ function ClientFormDrawer({
       exportReviewerEmployeeId: client?.exportReviewerEmployee?.id ?? '',
       accountantEmployeeId: client?.accountantEmployee?.id ?? '',
       scanRegisters: client?.scanRegisters ?? false,
+      openingEgp: Math.abs(Number(client?.openingEgp ?? 0)) || '',
+      openingEgpSide: Number(client?.openingEgp ?? 0) < 0 ? 'AHEAD' : 'OWED',
+      openingUsd: Math.abs(Number(client?.openingUsd ?? 0)) || '',
+      openingUsdSide: Number(client?.openingUsd ?? 0) < 0 ? 'AHEAD' : 'OWED',
+      openingDate: client?.openingDate?.slice(0, 10) ?? today(),
       factories: [],
     } as ClientForm);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -192,6 +216,20 @@ function ClientFormDrawer({
             الـ SCAN يسجل شحناته (زي WAY OUT)
           </label>
         </section>
+
+        {(!client || client.openingEgp !== undefined) && (
+          <section className="space-y-3">
+            <h3 className="font-semibold text-gold">الرصيد السابق</h3>
+            <fieldset disabled={!openingEditable} className="grid gap-3 sm:grid-cols-2 disabled:opacity-70">
+              <TextField label="جنيه" type="number" step="0.01" min="0" dir="ltr" placeholder="0" error={errors.openingEgp?.message} {...register('openingEgp')} />
+              <SelectField label="الجنيه" options={SIDES} {...register('openingEgpSide')} />
+              <TextField label="دولار" type="number" step="0.01" min="0" dir="ltr" placeholder="0" error={errors.openingUsd?.message} {...register('openingUsd')} />
+              <SelectField label="الدولار" options={SIDES} {...register('openingUsdSide')} />
+              <TextField label="بتاريخ" type="date" max={today()} error={errors.openingDate?.message} {...register('openingDate')} />
+            </fieldset>
+            {!openingEditable && <p className="text-xs text-muted">تعديله للمدير التنفيذي بس</p>}
+          </section>
+        )}
 
         {!client && (
           <section className="space-y-3">

@@ -1,6 +1,7 @@
-import { ArrowRight, Clock, FileSpreadsheet, Printer } from 'lucide-react';
+import { ArrowRight, Clock, FileSpreadsheet, HandCoins, Printer } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -10,7 +11,8 @@ import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { toastError } from '@/lib/mutations';
 import { FormTabs } from '../shipments/FormTabs';
-import { useClientLedger, useCompany, type ClientAccount, type LedgerLine, type LedgerPeriod } from './account-api';
+import { lineFile, useClientLedger, useCompany, type ClientAccount, type LedgerLine, type LedgerPeriod } from './account-api';
+import { CollectionDrawer } from './AccountActionDrawers';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { downloadClientStatementExcel } from './client-statement-excel';
 
@@ -79,9 +81,13 @@ function Lines({ lines, currency, opening, totals }: { lines: LedgerLine[]; curr
                 <DocRef l={l} />
               </td>
               <td className={cell}>
-                <Link to={`/shipment-accounts/${l.shipmentId}`} className="hover:text-gold" dir="ltr">
-                  {l.fileNo}
-                </Link>
+                {l.shipmentId ? (
+                  <Link to={`/shipment-accounts/${l.shipmentId}`} className="hover:text-gold" dir="ltr">
+                    {l.fileNo}
+                  </Link>
+                ) : (
+                  <span className="text-muted">{lineFile(l)}</span>
+                )}
               </td>
               <td className={`${cell} font-semibold text-debit`} dir="ltr">
                 {Number(l.debit) ? money(l.debit) : ''}
@@ -134,13 +140,17 @@ function Shipments({ a }: { a: ClientAccount }) {
         </thead>
         <tbody>
           {a.shipments.map((s) => (
-            <tr key={s.shipmentId} className="border-b border-line/60">
+            <tr key={s.shipmentId ?? 'opening'} className="border-b border-line/60">
               <td className={cell}>
-                <Link to={`/shipment-accounts/${s.shipmentId}`} className="font-semibold text-gold hover:underline" dir="ltr">
-                  {s.fileNo}
-                </Link>
+                {s.shipmentId ? (
+                  <Link to={`/shipment-accounts/${s.shipmentId}`} className="font-semibold text-gold hover:underline" dir="ltr">
+                    {s.fileNo}
+                  </Link>
+                ) : (
+                  <b>رصيد سابق</b>
+                )}
               </td>
-              <td className={cell}>{s.accountStatus === 'FINISHED' ? <Badge tone="success">منتهي</Badge> : s.accountStatus === 'ISSUED' ? <Badge tone="warning">قيد الاعتماد</Badge> : <Badge>مفتوح</Badge>}</td>
+              <td className={cell}>{s.opening ? '—' : s.accountStatus === 'FINISHED' ? <Badge tone="success">منتهي</Badge> : s.accountStatus === 'ISSUED' ? <Badge tone="warning">قيد الاعتماد</Badge> : <Badge>مفتوح</Badge>}</td>
               <td className={`${cell} text-debit`} dir="ltr">
                 {money(s.billed)}
               </td>
@@ -196,6 +206,8 @@ export default function ClientLedgerPage() {
   const [currency, setCurrency] = useState<Currency | null>(null);
   const [view, setView] = useState<View>('statement');
   const [exporting, setExporting] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const { can } = useAuth();
 
   if (error) return <ErrorBox error={error} />;
   if (!data) {
@@ -224,6 +236,11 @@ export default function ClientLedgerPage() {
         </div>
         {a && (
           <div className="flex flex-wrap gap-2">
+            {can('finance.collections.manage') && (
+              <Button icon={<HandCoins className="size-4" />} onClick={() => setCollecting(true)}>
+                تحصيل
+              </Button>
+            )}
             <Button
               variant="ghost"
               icon={<FileSpreadsheet className="size-4" />}
@@ -264,7 +281,12 @@ export default function ClientLedgerPage() {
               label={Number(a.summary.balance) < 0 ? 'رصيد للعميل' : 'المستحق على العميل'}
               value={money(Math.abs(Number(a.summary.balance)), a.currency)}
               tone={Number(a.summary.balance) > 0 ? 'text-gold' : 'text-success'}
-              hint={a.summary.lastCollection ? `آخر تحصيل ${formatDate(a.summary.lastCollection)}` : 'لم يُحصَّل منه بعد'}
+              hint={
+                <>
+                  {a.summary.lastCollection ? `آخر تحصيل ${formatDate(a.summary.lastCollection)}` : 'لم يُحصَّل منه بعد'}
+                  {Number(a.summary.opening) !== 0 && <div>منه رصيد سابق {balanceText(a.summary.opening, a.currency)}</div>}
+                </>
+              }
             />
             <Kpi
               label="أقدم مستحق"
@@ -325,6 +347,7 @@ export default function ClientLedgerPage() {
           {view === 'pending' && (a.pending.length ? <Lines lines={a.pending} currency={a.currency} /> : <EmptyState compact text="لا توجد مستندات قيد المراجعة" />)}
         </>
       )}
+      <CollectionDrawer client={{ ...data.client, accounts: data.currencies }} collection={null} open={collecting} onClose={() => setCollecting(false)} />
     </div>
   );
 }

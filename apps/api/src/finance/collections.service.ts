@@ -15,7 +15,7 @@ import {
 } from './dto/shipment-account.dto';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
-import { ShipmentAccountService } from './shipment-account.service';
+import { clientAccount, recomputeClientPayments } from './client-allocation';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -31,7 +31,6 @@ export class CollectionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
-    private readonly accounts: ShipmentAccountService,
     private readonly audit: AuditService,
   ) {}
 
@@ -53,28 +52,54 @@ export class CollectionsService {
 
   async create(actor: AuthUser, dto: CreateCollectionDto) {
     const id = await this.prisma.$transaction(async (tx) => {
-      const shipment = await tx.shipment.findUnique({
-        where: { id: dto.shipmentId },
-        select: { id: true, clientId: true },
-      });
-      if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-      const [acct] = await tx.$queryRaw<{ status: string }[]>`
-        SELECT "status"::text FROM "shipment_accounts" WHERE "shipment_id" = ${shipment.id} FOR UPDATE`;
-      // collecting starts once the accounts manager has finished the shipment
-      if (acct?.status !== 'FINISHED') {
-        throw new BadRequestException(
-          acct?.status === 'ISSUED'
-            ? 'فواتير الشحنة لسه مستنية الاعتماد: التحصيل بعد ما مدير الحسابات ينهي الشحنة'
-            : 'الشحنة لسه ما اتصدرلهاش فواتير',
-        );
+      let clientId: number;
+      let shipmentId: number | null = null;
+      if (dto.shipmentId) {
+        const shipment = await tx.shipment.findUnique({
+          where: { id: dto.shipmentId },
+          select: { id: true, clientId: true },
+        });
+        if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+        if (dto.clientId && dto.clientId !== shipment.clientId)
+          throw new BadRequestException('الشحنة مش بتاعة العميل ده');
+        clientId = shipment.clientId;
+        shipmentId = shipment.id;
+      } else {
+        if (!dto.clientId)
+          throw new BadRequestException('اختار العميل أو الشحنة');
+        const client = await tx.client.findUnique({
+          where: { id: dto.clientId },
+          select: { id: true },
+        });
+        if (!client) throw new NotFoundException('العميل غير موجود');
+        clientId = client.id;
+      }
+      await this.lockClient(tx, clientId);
+      if (shipmentId !== null) {
+        const [acct] = await tx.$queryRaw<{ status: string }[]>`
+          SELECT "status"::text FROM "shipment_accounts" WHERE "shipment_id" = ${shipmentId} FOR UPDATE`;
+        // collecting on a shipment starts once the accounts manager has finished it
+        if (acct?.status !== 'FINISHED') {
+          throw new BadRequestException(
+            acct?.status === 'ISSUED'
+              ? 'فواتير الشحنة لسه مستنية الاعتماد: التحصيل بعد ما مدير الحسابات ينهي الشحنة'
+              : 'الشحنة لسه ما اتصدرلهاش فواتير',
+          );
+        }
       }
       const amount = decimal(dto.amount);
-      await this.assertWithinOutstanding(tx, shipment.id, dto.currency, amount);
+      await this.assertWithinOutstanding(
+        tx,
+        clientId,
+        shipmentId,
+        dto.currency,
+        amount,
+      );
       const account = await this.receivingAccount(tx, dto);
       const collection = await tx.collection.create({
         data: {
-          clientId: shipment.clientId,
-          shipmentId: shipment.id,
+          clientId,
+          shipmentId,
           currency: dto.currency,
           amount,
           method: dto.method,
@@ -97,7 +122,7 @@ export class CollectionsService {
         collection.collectionDate,
         actor.id,
       );
-      await this.accounts.recomputePayment(tx, shipment.id);
+      await recomputeClientPayments(tx, clientId);
       await this.audit.log(
         {
           userId: actor.id,
@@ -118,14 +143,17 @@ export class CollectionsService {
       await claimDocument(tx, 'COLLECTION', id, dto.version);
       const before = await tx.collection.findUniqueOrThrow({ where: { id } });
       const { resetApproval } = assertCanEdit(actor, before);
+      await this.lockClient(tx, before.clientId);
       await assertDayEditable(tx, actor, before.collectionDate);
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       await this.assertWithinOutstanding(
         tx,
+        before.clientId,
         before.shipmentId,
         before.currency,
         amount.minus(before.amount),
+        before.approvalStatus === 'REJECTED' ? before.amount : ZERO,
       );
       const collectionDate =
         dto.collectionDate !== undefined
@@ -155,7 +183,7 @@ export class CollectionsService {
           collectionDate,
           actor.id,
         );
-      await this.accounts.recomputePayment(tx, before.shipmentId);
+      await recomputeClientPayments(tx, before.clientId);
       await this.audit.log(
         {
           userId: actor.id,
@@ -171,33 +199,56 @@ export class CollectionsService {
     return this.get(id);
   }
 
-  /** Never more than the live invoices of that currency still owe. */
+  /** One collection at a time on a client's account. */
+  private lockClient(tx: Tx, clientId: number) {
+    return tx.$queryRaw`SELECT 1 FROM "clients" WHERE "id" = ${clientId} FOR UPDATE`;
+  }
+
+  /**
+   * Never more than is owed: on a shipment, what its live invoices of that currency
+   * still owe; on the account, what the whole account still owes (the opening balance
+   * and the finished shipments). `back` is a rejected collection's amount coming back.
+   */
   private async assertWithinOutstanding(
     tx: Tx,
-    shipmentId: number,
+    clientId: number,
+    shipmentId: number | null,
     currency: Currency,
     extra: Prisma.Decimal,
+    back: Prisma.Decimal = ZERO,
   ) {
-    const [billed, collected] = await Promise.all([
-      tx.invoice.aggregate({
-        where: { shipmentId, currency, voidedAt: null },
-        _sum: { total: true },
-      }),
-      tx.collection.aggregate({
-        where: { shipmentId, currency },
-        _sum: { amount: true },
-      }),
-    ]);
-    const due = billed._sum.total ?? ZERO;
-    if (due.isZero()) {
-      throw new BadRequestException(
-        `مفيش فواتير ${currency === 'USD' ? 'بالدولار' : 'بالجنيه'} على الشحنة دي لسه`,
-      );
+    const name = currency === 'USD' ? 'بالدولار' : 'بالجنيه';
+    const add = extra.plus(back);
+    if (shipmentId !== null) {
+      const [billed, collected] = await Promise.all([
+        tx.invoice.aggregate({
+          where: { shipmentId, currency, voidedAt: null },
+          _sum: { total: true },
+        }),
+        tx.collection.aggregate({
+          where: { shipmentId, currency, approvalStatus: { not: 'REJECTED' } },
+          _sum: { amount: true },
+        }),
+      ]);
+      const due = billed._sum.total ?? ZERO;
+      if (due.isZero())
+        throw new BadRequestException(`مفيش فواتير ${name} على الشحنة دي لسه`);
+      const outstanding = due.minus(collected._sum.amount ?? ZERO);
+      if (add.greaterThan(outstanding)) {
+        throw new BadRequestException(
+          `المبلغ أكبر من المتبقي على الشحنة (${formatAmount(outstanding)} ${currency})`,
+        );
+      }
+      return;
     }
-    const outstanding = due.minus(collected._sum.amount ?? ZERO);
-    if (extra.greaterThan(outstanding)) {
+    if (!add.gt(0)) return;
+    const account = (await clientAccount(tx, clientId))[currency];
+    const outstanding = account.owed.minus(account.paid);
+    if (!outstanding.gt(0))
+      throw new BadRequestException(`مفيش مستحق على العميل ${name}`);
+    if (add.greaterThan(outstanding)) {
       throw new BadRequestException(
-        `المبلغ أكبر من المتبقي على الشحنة (${formatAmount(outstanding)} ${currency})`,
+        `المبلغ أكبر من المستحق على العميل (${formatAmount(outstanding)} ${currency})`,
       );
     }
   }

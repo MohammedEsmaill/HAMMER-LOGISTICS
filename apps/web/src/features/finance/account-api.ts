@@ -85,7 +85,7 @@ export interface Collection extends Approval {
   notes: string | null;
   account: { id: number; name: string; type: 'CASH' | 'BANK' };
   client?: { id: number; name: string };
-  shipment?: { id: number; fileNo: string };
+  shipment?: { id: number; fileNo: string } | null;
 }
 
 /** OPEN: being prepared · ISSUED: invoices wait for the auditor, then the accounts manager · FINISHED */
@@ -132,15 +132,18 @@ export interface CompanySettings {
   emails: string[];
 }
 
-export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'CASH' | 'TRANSFER';
+export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'CASH' | 'TRANSFER' | 'OPENING';
+
+/** The file of a statement line: the balance from before the system, or a collection on the account. */
+export const lineFile = (l: { fileNo: string | null; kind: LedgerLineKind }) => l.fileNo ?? (l.kind === 'OPENING' ? 'رصيد سابق' : 'على الحساب');
 
 export interface LedgerLine {
   date: string;
   kind: LedgerLineKind;
   label: string;
   ref: string | null;
-  shipmentId: number;
-  fileNo: string;
+  shipmentId: number | null;
+  fileNo: string | null;
   invoiceId: number | null;
   collectionId: number | null;
   debit: string;
@@ -156,6 +159,10 @@ export interface ClientAccount {
     billed: string;
     collected: string;
     balance: string;
+    /** paid ahead, nothing owed has used it yet */
+    advance: string;
+    /** the balance from before the system (+ owed, - paid ahead) */
+    opening: string;
     oldestDays: number | null;
     lastCollection: string | null;
     pending: { count: number; billed: string; collected: string };
@@ -163,8 +170,10 @@ export interface ClientAccount {
   aging: { upTo30: string; from31To60: string; from61To90: string; over90: string };
   statement: { opening: string; lines: LedgerLine[]; debit: string; credit: string; closing: string };
   shipments: {
-    shipmentId: number;
-    fileNo: string;
+    /** null: the balance from before the system */
+    shipmentId: number | null;
+    fileNo: string | null;
+    opening: boolean;
     accountStatus: AccountStatus | null;
     billed: string;
     collected: string;
@@ -258,7 +267,9 @@ export const accountApi = {
   reopen: (shipmentId: number, input: { version: number; reason: string }) =>
     api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/reopen`, input),
   collect: (input: {
-    shipmentId: number;
+    /** on a shipment; without one, on the client's account (oldest first) */
+    shipmentId?: number;
+    clientId?: number;
     currency: Currency;
     amount: number;
     method: 'CASH' | 'TRANSFER';

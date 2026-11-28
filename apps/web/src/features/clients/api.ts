@@ -35,6 +35,10 @@ export interface Client {
   /** The accountant who handles the client's account. */
   accountantEmployee: { id: number; fullName: string } | null;
   factories?: Factory[];
+  /** The balance from before the system: + owed by the client, - paid ahead (who manages clients). */
+  openingEgp?: string;
+  openingUsd?: string;
+  openingDate?: string | null;
   _count?: { factories: number };
 }
 
@@ -49,6 +53,9 @@ export interface ClientInput {
   importReviewerEmployeeId: number | null;
   exportReviewerEmployeeId: number | null;
   accountantEmployeeId: number | null;
+  openingEgp?: number;
+  openingUsd?: number;
+  openingDate?: string;
   factories?: FactoryInput[];
 }
 

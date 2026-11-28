@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Spinner } from '@/components/ui/Spinner';
 import { AR } from '@/lib/format';
-import { useClientLedger, useCompany, type ClientAccount, type ClientLedger, type CompanySettings } from './account-api';
+import { lineFile, useClientLedger, useCompany, type ClientAccount, type ClientLedger, type CompanySettings } from './account-api';
 import { CURRENCIES, money, type Currency } from './api';
 import { statementPeriod } from './client-statement-excel';
 
@@ -125,7 +125,7 @@ function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a:
             day(l.date),
             l.label,
             ltr(l.ref ?? '—'),
-            ltr(l.fileNo),
+            ltr(lineFile(l)),
             Number(l.debit) ? ltr(money(l.debit)) : '',
             Number(l.credit) ? ltr(money(l.credit)) : '',
             ltr(signed(l.balance ?? 0, c)),
@@ -140,7 +140,7 @@ function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a:
           <Table
             head={['الملف', 'حساب الشحنة', 'المفوتر', 'المحصّل', 'الباقي', 'أقدم مستحق']}
             rows={a.shipments.map((s) => [
-              ltr(s.fileNo),
+              ltr(s.fileNo ?? 'رصيد سابق'),
               s.accountStatus === 'FINISHED' ? 'منتهي' : s.accountStatus === 'ISSUED' ? 'قيد الاعتماد' : 'مفتوح',
               ltr(money(s.billed)),
               ltr(money(s.collected)),

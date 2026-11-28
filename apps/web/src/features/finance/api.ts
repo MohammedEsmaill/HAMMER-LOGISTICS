@@ -136,7 +136,7 @@ export interface LedgerLine {
   expense: { id: number; payee: string; receiptNo: string; expenseType: { name: string } } | null;
   custody: { id: number; custodyNo: string; holderType: string; shipment: { fileNo: string } } | null;
   feePayment: { id: number; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } } | null;
-  collection: { id: number; client: { name: string }; shipment: { fileNo: string } } | null;
+  collection: { id: number; client: { name: string }; shipment: { fileNo: string } | null } | null;
   partyMovement: { id: number; kind: 'FUNDING' | 'PAYMENT' | 'SHARED_DEBT'; payee: string | null; party: { id: number; name: string } } | null;
 }
 

@@ -117,9 +117,17 @@ export class ReopenDto {
 }
 
 export class CreateCollectionDto {
+  /** On a shipment: pays that shipment first. Without one, it goes on the client's account. */
+  @IsOptional()
   @IsInt()
   @Min(1)
-  shipmentId!: number;
+  shipmentId?: number;
+
+  /** The client, when the collection is on the account (no shipment). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  clientId?: number;
 
   @IsEnum(Currency)
   currency!: Currency;

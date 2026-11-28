@@ -1,4 +1,4 @@
-import type { ClientAccount, ClientLedger, CompanySettings } from './account-api';
+import { lineFile, type ClientAccount, type ClientLedger, type CompanySettings } from './account-api';
 import { CURRENCIES } from './api';
 import { logoImage, SheetWriter, type Col } from './report-excel';
 
@@ -55,7 +55,7 @@ export async function downloadClientStatementExcel(ledger: ClientLedger, a: Clie
     STATEMENT,
     [
       [null, 'رصيد أول المدة', '', '', null, null, n(a.statement.opening)],
-      ...a.statement.lines.map((l) => [day(l.date), l.label, l.ref ?? '', l.fileNo, n(l.debit) || null, n(l.credit) || null, n(l.balance ?? 0)]),
+      ...a.statement.lines.map((l) => [day(l.date), l.label, l.ref ?? '', lineFile(l), n(l.debit) || null, n(l.credit) || null, n(l.balance ?? 0)]),
     ],
     [[null, 'الإجمالي', '', '', n(a.statement.debit), n(a.statement.credit), n(a.statement.closing)]],
     [null, null, null, null, 'out', 'in', null],
@@ -72,7 +72,7 @@ export async function downloadClientStatementExcel(ledger: ClientLedger, a: Clie
         { header: 'الباقي', width: 15, money: true },
         { header: 'أقدم مستحق (يوم)', width: 15 },
       ],
-      a.shipments.map((s) => [s.fileNo, s.accountStatus === 'FINISHED' ? 'منتهي' : s.accountStatus === 'ISSUED' ? 'قيد الاعتماد' : 'مفتوح', n(s.billed), n(s.collected), n(s.remaining), s.ageDays ?? '']),
+      a.shipments.map((s) => [s.fileNo ?? 'رصيد سابق', s.accountStatus === 'FINISHED' ? 'منتهي' : s.accountStatus === 'ISSUED' ? 'قيد الاعتماد' : 'مفتوح', n(s.billed), n(s.collected), n(s.remaining), s.ageDays ?? '']),
     );
   }
 
