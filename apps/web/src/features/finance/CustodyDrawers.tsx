@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -686,6 +687,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           )
         )}
         {!settled && !canSettle && <p className="text-sm text-muted">العهدة لسه مفتوحة ومستنية التصفية.</p>}
+        <Attachments type="CUSTODY" id={custody.id} />
         {settled ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">بتتعتمد بعد التصفية</Badge>}
       </div>
     </Drawer>

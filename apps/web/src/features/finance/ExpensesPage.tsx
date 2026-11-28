@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { Plus, Receipt } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useId, useState } from 'react';
@@ -163,6 +164,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={f.notes} onChange={set('notes')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {expense && <Attachments type="EXPENSE" id={expense.id} />}
         {expense && <ApprovalTrail doc={expense} />}
       </form>
     </Drawer>

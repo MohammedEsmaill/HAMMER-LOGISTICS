@@ -65,6 +65,17 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
         await this.prisma.partyDocument.update({ where: { id: d.id }, data: up });
         done++;
       }
+      const attachments = await this.prisma.financeAttachment.findMany({
+        where: { publicId: { startsWith: 'local:' }, deletedAt: null },
+        select: { id: true, localKey: true, docType: true, docId: true },
+        take: BATCH,
+      });
+      for (const d of attachments) {
+        const up = await this.push(d.localKey, `hammer/finance/${d.docType.toLowerCase()}/${d.docId}`);
+        if (!up) continue;
+        await this.prisma.financeAttachment.update({ where: { id: d.id }, data: up });
+        done++;
+      }
     } catch (e) {
       // still offline: the next pass tries again
       this.logger.warn(`Upload pass stopped: ${String(e)}`);

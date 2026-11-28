@@ -15,6 +15,7 @@ import { cardApi, cardKeys, useCardItems, type CardPayment } from './card-api';
 import { useShipmentSearch } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
+import { Attachments, PendingAttachments, uploadPending, type PendingFile } from './Attachments';
 
 /** أرضيات, the card's usual item, when it is on the list; the first one otherwise. */
 const defaultItem = (items: { id: number; name: string }[]) => (items.find((i) => i.name === 'أرضيات') ?? items[0])?.id ?? '';
@@ -47,6 +48,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
+  const [files, setFiles] = useState<PendingFile[]>([]);
   const [newItem, setNewItem] = useState('');
   const qc = useQueryClient();
   const shipment = shipments?.items.find((s) => s.id === shipmentId);
@@ -87,6 +89,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
     setSearch('');
     setAdding(false);
     setNewItem('');
+    setFiles([]);
     setCardId(payment?.account.id ?? (cards.length === 1 ? cards[0].id : ''));
     setShipmentId(payment?.shipment.id ?? '');
     setClearerId(payment?.clearer.id ?? '');
@@ -134,7 +137,14 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
     if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} مش كفاية`;
     setProblems(p);
     if (Object.keys(p).length) return;
-    save.mutateAsync(undefined).then(onClose, () => undefined);
+    if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'اكتب اسم كل مرفق' });
+    save
+      .mutateAsync(undefined)
+      .then(async (saved) => {
+        if (!payment && files.length) await uploadPending('CARD', saved.id, files);
+        onClose();
+      })
+      .catch(() => undefined);
   };
 
   return (
@@ -226,6 +236,8 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
           <TextField label="ملاحظات (الغرض)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {payment ? <Attachments type="CARD" id={payment.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
+        {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
         {payment && <ApprovalTrail doc={payment} />}
       </form>
     </Drawer>

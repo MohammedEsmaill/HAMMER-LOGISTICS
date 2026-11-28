@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
@@ -240,5 +241,51 @@ describe('The visa card (e2e)', () => {
       { account_key: `MA:${card}`, debit: '0', credit: '3025.00' },
       { account_key: 'REIMBURSABLE', debit: '3025.00', credit: '0' },
     ]);
+  });
+
+  it('keeps the receipt attached to the payment (optional, any number, a photo as a PDF)', async () => {
+    const p = await ctx.prisma.cardPayment.findFirstOrThrow({
+      where: { shipmentId },
+    });
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const res = await request(ctx.app.getHttpServer())
+      .post(`/api/finance/attachments/CARD/${p.id}`)
+      .set('Authorization', `Bearer ${accountant}`)
+      .field('name', 'إيصال الأرضيات')
+      .attach('file', png, {
+        filename: 'receipt.jpg.png',
+        contentType: 'image/png',
+      })
+      .expect(201);
+    expect(res.body).toMatchObject({ name: 'إيصال الأرضيات' });
+    await ctx
+      .api(accountant)
+      .get('/api/finance/attachments/NOPE/1')
+      .expect(400);
+    const list = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/attachments/CARD/${p.id}`)
+      .expect(200);
+    expect(list.body).toHaveLength(1);
+    // the treasury manager did not attach it
+    await ctx
+      .api(treasury)
+      .delete(`/api/finance/attachments/CARD/${p.id}/${res.body.id}`)
+      .expect(403);
+    await ctx
+      .api(accountant)
+      .delete(`/api/finance/attachments/CARD/${p.id}/${res.body.id}`)
+      .expect(204);
+    expect(
+      (
+        await ctx
+          .api(ctx.ceoToken)
+          .get(`/api/finance/attachments/CARD/${p.id}`)
+          .expect(200)
+      ).body,
+    ).toHaveLength(0);
   });
 });

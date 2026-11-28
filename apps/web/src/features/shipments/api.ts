@@ -58,6 +58,8 @@ export interface ShipmentDocument {
   id: number;
   name: string;
   section: DocumentSection;
+  /** the fixed type it was filed as; null: «أخرى» */
+  typeId: number | null;
   fileName: string;
   url: string;
   mimeType: string;
@@ -65,6 +67,35 @@ export interface ShipmentDocument {
   createdAt: string;
   uploadedBy: { id: number; email: string };
 }
+
+/** A paper of the fixed list: required ones must be on the shipment before its invoices. */
+export interface DocumentType {
+  id: number;
+  section: DocumentSection;
+  name: string;
+  required: boolean;
+  /** null: import and export alike */
+  direction: 'IMPORT' | 'EXPORT' | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export const useDocumentTypes = () =>
+  useQuery({ queryKey: ['shipment-document-types'], queryFn: () => api.get<DocumentType[]>('/shipment-document-types'), staleTime: 60_000 });
+
+/** The shipment's required papers, each with whether it is there. */
+export const useDocumentChecklist = (shipmentId: number) =>
+  useQuery({
+    queryKey: ['shipments', 'checklist', shipmentId],
+    queryFn: () => api.get<{ id: number; name: string; section: DocumentSection; present: boolean }[]>(`/shipments/${shipmentId}/documents/checklist`),
+  });
+
+export const documentTypesApi = {
+  create: (input: { section: DocumentSection; name: string; required?: boolean; direction?: 'IMPORT' | 'EXPORT' | null }) =>
+    api.post<DocumentType>('/shipment-document-types', input),
+  update: (id: number, input: Partial<Pick<DocumentType, 'name' | 'required' | 'direction' | 'isActive'>>) =>
+    api.patch<DocumentType>(`/shipment-document-types/${id}`, input),
+};
 
 export interface InspectionItem {
   id: string;
@@ -287,10 +318,14 @@ export const shipmentsApi = {
     api.delete<Shipment>(path(id, `/inspections/${itemId}`), { version }),
   moveStage: (id: number, input: { version: number; to: string; occurredAt?: string; reason?: string }) =>
     api.post<Shipment>(path(id, '/stage'), input),
-  uploadDocument: (id: number, name: string, section: DocumentSection, file: File) => {
+  /** By its fixed type, or «أخرى» with a name and a section. */
+  uploadDocument: (id: number, as: { typeId: number } | { name: string; section: DocumentSection }, file: File) => {
     const form = new FormData();
-    form.append('name', name);
-    form.append('section', section);
+    if ('typeId' in as) form.append('typeId', String(as.typeId));
+    else {
+      form.append('name', as.name);
+      form.append('section', as.section);
+    }
     form.append('file', file);
     return api.upload<ShipmentDocument>(path(id, '/documents'), form);
   },

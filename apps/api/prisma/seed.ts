@@ -424,6 +424,14 @@ const FEE_RATES = [
 ] as const;
 
 /** The kinds of client and factory papers the documents center starts with. */
+/** The shipment papers to start from, per section (none required at first). */
+const SHIPMENT_DOCUMENT_TYPES: { section: 'SHIPPING_AGENCY' | 'CUSTOMS' | 'TRANSPORT' | 'SCANS'; names: string[] }[] = [
+  { section: 'SHIPPING_AGENCY', names: ['بوليصة الشحن', 'إذن التسليم (D/O)', 'فاتورة التوكيل الملاحي'] },
+  { section: 'CUSTOMS', names: ['الفاتورة التجارية', 'قائمة التعبئة', 'شهادة المنشأ', 'الشهادة الجمركية', 'إيصال سداد الرسوم'] },
+  { section: 'TRANSPORT', names: ['بوليصة النقل', 'إذن الخروج'] },
+  { section: 'SCANS', names: ['سكان المستندات'] },
+];
+
 const DOCUMENT_TYPES = [
   'السجل التجاري',
   'البطاقة الضريبية',
@@ -602,6 +610,13 @@ async function main() {
         },
       });
     }
+  }
+
+  if ((await prisma.shipmentDocumentType.count()) === 0) {
+    await prisma.shipmentDocumentType.createMany({
+      data: SHIPMENT_DOCUMENT_TYPES.flatMap((g) => g.names.map((name, i) => ({ section: g.section, name, sortOrder: i + 1 }))),
+      skipDuplicates: true,
+    });
   }
 
   // what the visa card pays: the yards (أرضيات) to start with

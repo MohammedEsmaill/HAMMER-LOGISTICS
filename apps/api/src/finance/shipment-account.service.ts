@@ -1,4 +1,5 @@
 import { recomputeClientPayments } from './client-allocation';
+import { missingDocuments } from '../shipments/shipment-documents.service';
 import {
   BadRequestException,
   ConflictException,
@@ -606,6 +607,13 @@ export class ShipmentAccountService {
       if (open.length) {
         throw new BadRequestException(
           `فيه عهد لسه ما اتصفتش: ${open.map((c) => c.custodyNo).join('، ')}`,
+        );
+      }
+      // the required papers are on the shipment before it is billed
+      const missing = await missingDocuments(tx, shipmentId);
+      if (missing.length) {
+        throw new BadRequestException(
+          `مستندات إجبارية ناقصة على الشحنة: ${missing.map((m) => m.name).join('، ')}`,
         );
       }
       const shipment = await tx.shipment.findUniqueOrThrow({

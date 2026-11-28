@@ -6,12 +6,23 @@ import { useAuth } from '@/auth/auth-context';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Drawer } from '@/components/ui/Drawer';
 import { IconButton } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
-import { DOCUMENT_SECTIONS, shipmentsApi, type DocumentSection, type Shipment, type ShipmentDocument } from './api';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { SelectField } from '@/components/ui/SelectField';
+import {
+  DOCUMENT_SECTIONS,
+  shipmentKeys,
+  shipmentsApi,
+  useDocumentChecklist,
+  useDocumentTypes,
+  type DocumentSection,
+  type Shipment,
+  type ShipmentDocument,
+} from './api';
 import { useShipmentAction } from './use-shipment-action';
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -72,14 +83,53 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
   const [section, setSection] = useState<DocumentSection>('SHIPPING_AGENCY');
   const [uploading, setUploading] = useState(false);
+  const [uploadType, setUploadType] = useState<number | undefined>(undefined);
+  const { data: checklist = [] } = useDocumentChecklist(shipment.id);
+  const missing = checklist.filter((c) => !c.present);
   const [moving, setMoving] = useState<ShipmentDocument | null>(null);
   const [deleting, setDeleting] = useState<ShipmentDocument | null>(null);
-  const remove = useShipmentAction(shipment.id, (id: number) => shipmentsApi.removeDocument(shipment.id, id), 'اتمسح المستند');
+  const qc = useQueryClient();
+  const remove = useShipmentAction(
+    shipment.id,
+    (id: number) => shipmentsApi.removeDocument(shipment.id, id).then((r) => (void qc.invalidateQueries({ queryKey: ['shipments', 'checklist', shipment.id] }), r)),
+    'اتمسح المستند',
+  );
   const move = useShipmentAction(shipment.id, (to: DocumentSection) => shipmentsApi.moveDocument(shipment.id, moving!.id, to), 'اتنقل الملف');
   const shown = shipment.documents.filter((d) => d.section === section);
 
   return (
     <div className="space-y-4">
+      {checklist.length > 0 && (
+        <div className={`rounded-2xl border p-3 ${missing.length ? 'border-warning/50 bg-warning/5' : 'border-success/40 bg-success/5'}`}>
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+            {missing.length ? <AlertTriangle className="size-4 text-warning" /> : <CheckCircle2 className="size-4 text-success" />}
+            {missing.length ? `مستندات إجبارية ناقصة (${missing.length}): الفواتير مش هتتصدر قبلها` : 'المستندات الإجبارية كاملة'}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {checklist.map((c) =>
+              c.present ? (
+                <span key={c.id} className="rounded-full border border-success/40 px-3 py-1 text-xs text-success">
+                  ✓ {c.name}
+                </span>
+              ) : (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={!can('shipments.documents.upload')}
+                  onClick={() => {
+                    setSection(c.section);
+                    setUploadType(c.id);
+                    setUploading(true);
+                  }}
+                  className="rounded-full border border-warning/50 px-3 py-1 text-xs text-warning hover:bg-warning/10"
+                >
+                  + {c.name}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {SECTIONS.map(({ key, icon: Icon }) => {
           const n = shipment.documents.filter((d) => d.section === key).length;
@@ -106,8 +156,14 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-bold">{DOCUMENT_SECTIONS[section]}</h3>
         {can('shipments.documents.upload') && (
-          <Button icon={<UploadCloud className="size-4" />} onClick={() => setUploading(true)}>
-            رفع ملف
+          <Button
+            icon={<UploadCloud className="size-4" />}
+            onClick={() => {
+              setUploadType(undefined);
+              setUploading(true);
+            }}
+          >
+            رفع ملفات
           </Button>
         )}
       </div>
@@ -150,7 +206,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
         ))}
       </div>
 
-      <UploadDrawer shipment={shipment} open={uploading} section={section} onClose={() => setUploading(false)} onUploaded={setSection} />
+      <UploadDrawer shipment={shipment} open={uploading} section={section} typeId={uploadType} onClose={() => setUploading(false)} onUploaded={setSection} />
       <Drawer open={!!moving} onClose={() => setMoving(null)} title={`نقل «${moving?.name ?? ''}»`}>
         <SectionChips
           value={moving?.section ?? ''}
@@ -172,116 +228,206 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   );
 }
 
+/** One file waiting to go up, with what it is: a type of the list, or «أخرى» with a name. */
+interface Row {
+  key: string;
+  file: File;
+  /** a type's id, or 'OTHER' */
+  type: number | 'OTHER' | '';
+  name: string;
+  section: DocumentSection;
+  state: 'waiting' | 'done' | 'failed';
+  error?: string;
+}
+
+const OTHER = 'OTHER';
+const isAccepted = (f: File) => /\.(pdf|jpe?g|png)$/i.test(f.name) || ['application/pdf', 'image/jpeg', 'image/png'].includes(f.type);
+
+/**
+ * Several files at once, each with its own type (or «أخرى» with its own name). A phone
+ * photo (JPG / PNG) goes up as a PDF. They go up one by one; a failed one stays to retry.
+ */
 function UploadDrawer({
   shipment,
   open,
   section: initial,
+  typeId,
   onClose,
   onUploaded,
 }: {
   shipment: Shipment;
   open: boolean;
   section: DocumentSection;
+  /** a required paper picked from the checklist */
+  typeId?: number;
   onClose: () => void;
   onUploaded: (s: DocumentSection) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [section, setSection] = useState<DocumentSection>(initial);
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
+  const { data: types = [] } = useDocumentTypes();
+  const live = types.filter((t) => t.isActive && (!t.direction || t.direction === shipment.direction));
+  const [rows, setRows] = useState<Row[]>([]);
   const [problem, setProblem] = useState('');
   const [dragging, setDragging] = useState(false);
-  const upload = useShipmentAction(shipment.id, () => shipmentsApi.uploadDocument(shipment.id, name.trim(), section, file!), 'اترفع الملف');
+  const [busy, setBusy] = useState(false);
+  const qc = useQueryClient();
 
   useEffect(() => {
     if (!open) return;
-    setSection(initial);
-    setFile(null);
-    setName('');
+    setRows([]);
     setProblem('');
-    upload.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
-  const choose = (f: File | undefined) => {
-    if (!f) return;
-    if (f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')) return setProblem('المسموح ملفات PDF بس');
-    if (f.size > MAX_BYTES) return setProblem(`حجم الملف ${sizeLabel(f.size)}، والحد الأقصى 10 MB`);
+  const add = (files: FileList | null | undefined) => {
+    if (!files) return;
+    const next: Row[] = [];
+    const bad: string[] = [];
+    for (const f of Array.from(files)) {
+      if (!isAccepted(f)) bad.push(`${f.name}: المسموح PDF أو صورة`);
+      else if (f.size > MAX_BYTES) bad.push(`${f.name}: ${sizeLabel(f.size)} والحد 10 MB`);
+      else
+        next.push({
+          key: `${f.name}-${f.size}-${Math.random()}`,
+          file: f,
+          type: typeId ?? '',
+          name: f.name.replace(/\.(pdf|jpe?g|png)$/i, ''),
+          section: initial,
+          state: 'waiting',
+        });
+    }
+    setProblem(bad.join(' · '));
+    setRows((r) => [...r, ...next]);
+  };
+  const patch = (key: string, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+
+  const submit = async () => {
+    const waiting = rows.filter((r) => r.state !== 'done');
+    if (!waiting.length) return setProblem('اختار ملف أو أكتر');
+    if (waiting.some((r) => r.type === '')) return setProblem('اختار نوع كل ملف');
+    if (waiting.some((r) => r.type === OTHER && r.name.trim().length < 2)) return setProblem('اكتب اسم كل ملف «أخرى»');
     setProblem('');
-    setFile(f);
-    if (!name) setName(f.name.replace(/\.pdf$/i, ''));
+    setBusy(true);
+    let last: DocumentSection | null = null;
+    let failed = false;
+    for (const r of waiting) {
+      try {
+        const doc = await shipmentsApi.uploadDocument(
+          shipment.id,
+          r.type === OTHER ? { name: r.name.trim(), section: r.section } : { typeId: Number(r.type) },
+          r.file,
+        );
+        last = doc.section;
+        patch(r.key, { state: 'done', error: undefined });
+      } catch (e) {
+        failed = true;
+        patch(r.key, { state: 'failed', error: e instanceof Error ? e.message : 'ما اترفعش' });
+      }
+    }
+    setBusy(false);
+    await qc.invalidateQueries({ queryKey: shipmentKeys.one(shipment.id) });
+    void qc.invalidateQueries({ queryKey: ['shipments', 'checklist', shipment.id] });
+    if (last) {
+      toast.success('اترفعت الملفات');
+      onUploaded(last);
+    }
+    if (!failed && last) onClose();
   };
 
-  const submit = () => {
-    if (name.trim().length < 2) return setProblem('اكتب اسم الملف');
-    if (!file) return setProblem('اختار الملف');
-    setProblem('');
-    upload.mutateAsync(undefined).then(() => {
-      onUploaded(section);
-      onClose();
-    }, () => undefined);
-  };
+  const typeOptions = (Object.keys(DOCUMENT_SECTIONS) as DocumentSection[]).flatMap((sec) =>
+    live.filter((t) => t.section === sec).map((t) => ({ value: t.id, label: `${DOCUMENT_SECTIONS[sec]} · ${t.name}${t.required ? ' (إجباري)' : ''}` })),
+  );
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title="رفع ملف"
+      width="max-w-2xl"
+      title="رفع ملفات"
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
-          <Button loading={upload.isPending} onClick={submit}>
-            رفع
+          <Button loading={busy} onClick={submit}>
+            رفع {rows.filter((r) => r.state !== 'done').length || ''}
           </Button>
         </div>
       }
     >
       <div className="space-y-4">
-        <div>
-          <div className="mb-1.5 text-sm font-medium text-muted">الخانة</div>
-          <SectionChips value={section} onChange={setSection} />
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => input.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            add(e.dataTransfer.files);
+          }}
+          className={`focus-ring flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+            dragging ? 'border-gold bg-gold/5' : 'border-line hover:border-gold/50'
+          }`}
+        >
+          <UploadCloud className="size-8 text-gold" />
+          <span className="text-muted">PDF أو صورة · 10 MB للملف · كذا ملف مرة واحدة</span>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={(e) => {
+              add(e.target.files);
+              e.target.value = '';
+            }}
+          />
         </div>
-        <TextField label="اسم الملف" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-        <div>
-          <div className="mb-1.5 text-sm font-medium text-muted">الملف</div>
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => input.current?.click()}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              choose(e.dataTransfer.files[0]);
-            }}
-            className={`focus-ring flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
-              dragging || file ? 'border-gold bg-gold/5' : 'border-line hover:border-gold/50'
-            }`}
-          >
-            <UploadCloud className="size-8 text-gold" />
-            {file ? (
-              <span className="font-semibold">
-                {file.name} <span className="text-muted">({sizeLabel(file.size)})</span>
-              </span>
-            ) : (
-              <span className="text-muted">PDF · 10 MB بالكتير</span>
+
+        {rows.map((r) => (
+          <div key={r.key} className={`space-y-3 rounded-xl border p-3 ${r.state === 'done' ? 'border-success/40 opacity-60' : r.state === 'failed' ? 'border-danger/50' : 'border-line'}`}>
+            <div className="flex items-center gap-2 text-sm">
+              <FileText className="size-4 shrink-0 text-gold" />
+              <span className="min-w-0 flex-1 truncate font-semibold">{r.file.name}</span>
+              <span className="text-muted">{sizeLabel(r.file.size)}</span>
+              {r.state === 'done' ? (
+                <span className="text-success">اترفع</span>
+              ) : (
+                <IconButton label={`شيل ${r.file.name}`} tone="danger" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                  <Trash2 className="size-4" />
+                </IconButton>
+              )}
+            </div>
+            {r.state !== 'done' && (
+              <>
+                <SelectField
+                  label="نوع المستند"
+                  options={[...typeOptions, { value: OTHER, label: 'أخرى (اكتب الاسم)' }]}
+                  value={r.type}
+                  onChange={(e) => patch(r.key, { type: e.target.value === OTHER ? OTHER : e.target.value ? Number(e.target.value) : '' })}
+                />
+                {r.type === OTHER && (
+                  <>
+                    <TextField label="اسم الملف" maxLength={120} value={r.name} onChange={(e) => patch(r.key, { name: e.target.value })} />
+                    <SectionChips value={r.section} onChange={(sec) => patch(r.key, { section: sec })} />
+                  </>
+                )}
+              </>
             )}
-            <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => choose(e.target.files?.[0])} />
+            {r.error && <p className="text-sm text-danger">{r.error}</p>}
           </div>
-        </div>
+        ))}
         {problem && (
           <p role="alert" className="text-sm text-danger">
             {problem}
           </p>
         )}
-        {upload.error ? <ErrorBox error={upload.error} /> : null}
       </div>
     </Drawer>
   );

@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { AR } from '@/lib/format';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Circle, X } from 'lucide-react';
@@ -211,6 +212,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
           <TextField label="ملاحظات (اختياري)" error={e.notes?.message} {...register('notes')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {transfer && <Attachments type="TRANSFER" id={transfer.id} />}
         {transfer && <ApprovalTrail doc={transfer} />}
       </form>
     </Drawer>
@@ -320,6 +322,7 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           <TextField label="التاريخ" type="date" max={today()} error={e.movementDate?.message} {...register('movementDate')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {movement && <Attachments type="OTHER" id={movement.id} />}
         {movement && <ApprovalTrail doc={movement} />}
       </form>
     </Drawer>

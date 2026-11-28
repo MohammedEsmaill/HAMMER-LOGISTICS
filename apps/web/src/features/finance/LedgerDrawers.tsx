@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { HandCoins, Scale } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -266,6 +267,7 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
           </p>
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {payment && <Attachments type="FEE_PAYMENT" id={payment.id} />}
         {payment && <ApprovalTrail doc={payment} />}
       </form>
     </Drawer>

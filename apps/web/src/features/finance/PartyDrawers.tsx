@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -242,6 +243,7 @@ export function PartyMovementDrawer({
           <TextField label="ملاحظات (اختياري)" error={e.notes?.message} {...register('notes')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {movement && <Attachments type="PARTY" id={movement.id} />}
         {movement && <ApprovalTrail doc={movement} />}
       </form>
     </Drawer>

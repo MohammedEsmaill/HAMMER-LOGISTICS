@@ -1,4 +1,5 @@
 import { ExpenseItemsTab } from './ExpenseItemsTab';
+import { ShipmentPapersTab } from './ShipmentPapersTab';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion } from 'motion/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -35,7 +36,7 @@ import {
   type TransportKind,
 } from './api';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-papers';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -45,7 +46,8 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'storage-yards', label: 'الساحات والمخازن', kinded: true },
   { key: 'free-zones', label: 'المناطق الحرة' },
   { key: 'inspection-authorities', label: 'جهات الفحص' },
-  { key: 'document-types', label: 'أنواع المستندات' },
+  { key: 'document-types', label: 'أوراق العملاء' },
+  { key: 'shipment-papers', label: 'مستندات الشحنة' },
   { key: 'declarants', label: 'مقدمُ البيان' },
   { key: 'countries', label: 'الدول' },
   { key: 'fee-rates', label: 'أتعاب المستخلص' },
@@ -222,7 +224,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-items';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-papers';
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -365,6 +367,8 @@ export default function LookupsPage() {
 
       {tab === 'expense-items' ? (
         <ExpenseItemsTab />
+      ) : tab === 'shipment-papers' ? (
+        <ShipmentPapersTab />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

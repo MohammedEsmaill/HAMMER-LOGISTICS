@@ -56,6 +56,8 @@ import { AssetsController, AssetTransactionsController } from './assets.controll
 import { AssetsService } from './assets.service';
 import { CardPaymentsController } from './card-payments.controller';
 import { CardPaymentsService } from './card-payments.service';
+import { AttachmentsController } from './attachments.controller';
+import { AttachmentsService } from './attachments.service';
 
 @Module({
   controllers: [
@@ -83,6 +85,7 @@ import { CardPaymentsService } from './card-payments.service';
     AssetsController,
     AssetTransactionsController,
     CardPaymentsController,
+    AttachmentsController,
   ],
   providers: [
     LedgerService,
@@ -111,6 +114,7 @@ import { CardPaymentsService } from './card-payments.service';
     BankReconciliationService,
     AssetsService,
     CardPaymentsService,
+    AttachmentsService,
   ],
   exports: [
     LedgerService,

@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DocumentSection, Prisma } from '@prisma/client';
+import type { Tx } from '../prisma/prisma.service';
+import { toPdf } from '../storage/to-pdf';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
@@ -20,6 +22,7 @@ export const DOCUMENT_SELECT = {
   id: true,
   name: true,
   section: true,
+  typeId: true,
   fileName: true,
   url: true,
   mimeType: true,
@@ -34,7 +37,25 @@ export interface UploadedFile {
   size: number;
 }
 
-/** Shipment documents: PDF only, up to 10 MB, filed in four sections. */
+/**
+ * The required papers of a shipment (its direction's) that are not on it yet. Its
+ * invoices are not issued while one is missing.
+ */
+export async function missingDocuments(db: Tx | PrismaService, shipmentId: number) {
+  const shipment = await db.shipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { direction: true } });
+  const [types, present] = await Promise.all([
+    db.shipmentDocumentType.findMany({
+      where: { required: true, isActive: true, OR: [{ direction: null }, { direction: shipment.direction }] },
+      orderBy: [{ section: 'asc' }, { sortOrder: 'asc' }],
+      select: { id: true, name: true, section: true },
+    }),
+    db.shipmentDocument.findMany({ where: { shipmentId, deletedAt: null, typeId: { not: null } }, select: { typeId: true } }),
+  ]);
+  const have = new Set(present.map((d) => d.typeId));
+  return types.filter((t) => !have.has(t.id));
+}
+
+/** Shipment documents: PDF (a photo becomes one), up to 10 MB, filed in four sections by type. */
 @Injectable()
 export class ShipmentDocumentsService {
   private readonly logger = new Logger(ShipmentDocumentsService.name);
@@ -54,17 +75,49 @@ export class ShipmentDocumentsService {
     });
   }
 
+  /** The shipment's required papers (its direction's), each with whether it is there. */
+  async checklist(actor: AuthUser, shipmentId: number) {
+    const shipment = await this.findShipment(actor, shipmentId);
+    const [types, present] = await Promise.all([
+      this.prisma.shipmentDocumentType.findMany({
+        where: { required: true, isActive: true, OR: [{ direction: null }, { direction: shipment.direction }] },
+        orderBy: [{ section: 'asc' }, { sortOrder: 'asc' }],
+        select: { id: true, name: true, section: true },
+      }),
+      this.prisma.shipmentDocument.findMany({
+        where: { shipmentId, deletedAt: null, typeId: { not: null } },
+        select: { typeId: true },
+      }),
+    ]);
+    const have = new Set(present.map((d) => d.typeId));
+    return types.map((t) => ({ ...t, present: have.has(t.id) }));
+  }
+
   async upload(
     actor: AuthUser,
     shipmentId: number,
-    input: { name: string; section: DocumentSection },
+    input: { typeId?: number; name?: string; section?: DocumentSection },
     file: UploadedFile | undefined,
   ) {
     const shipment = await this.findShipment(actor, shipmentId);
-    this.assertPdf(file);
+    let name: string;
+    let section: DocumentSection;
+    if (input.typeId) {
+      const type = await this.prisma.shipmentDocumentType.findUnique({ where: { id: input.typeId } });
+      if (!type || !type.isActive) throw new BadRequestException('نوع المستند مش في القايمة');
+      name = type.name;
+      section = type.section;
+    } else {
+      if (!input.name || !input.section)
+        throw new BadRequestException('اختار نوع المستند، أو «أخرى» واكتب اسمه وخانته');
+      name = input.name;
+      section = input.section;
+    }
+    this.assertFile(file);
+    const pdf = await toPdf(file.buffer);
 
-    const stored = await this.storage.upload(file.buffer, {
-      folder: shipmentFolder(shipment.fileNo, input.section),
+    const stored = await this.storage.upload(pdf, {
+      folder: shipmentFolder(shipment.fileNo, section),
       fileName: randomUUID(),
     });
     try {
@@ -72,14 +125,15 @@ export class ShipmentDocumentsService {
         const document = await tx.shipmentDocument.create({
           data: {
             shipmentId,
-            name: input.name,
-            section: input.section,
-            fileName: decodeFileName(file.originalname),
+            name,
+            section,
+            typeId: input.typeId ?? null,
+            fileName: decodeFileName(file.originalname).replace(/\.(jpe?g|png)$/i, '.pdf'),
             url: stored.url,
             publicId: stored.publicId,
             localKey: stored.localKey,
             mimeType: 'application/pdf',
-            size: file.size,
+            size: pdf.length,
             uploadedById: actor.id,
           },
           select: DOCUMENT_SELECT,
@@ -158,24 +212,21 @@ export class ShipmentDocumentsService {
   private async findShipment(actor: AuthUser, id: number) {
     const shipment = await this.prisma.shipment.findFirst({
       where: { AND: [{ id }, shipmentScope(actor)] },
-      select: { id: true, fileNo: true },
+      select: { id: true, fileNo: true, direction: true },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     return shipment;
   }
 
-  /** Checks the content, not the extension: a PDF starts with "%PDF-". */
-  private assertPdf(
+  /** A file, not too big; its content (PDF or photo) is checked when it becomes a PDF. */
+  private assertFile(
     file: UploadedFile | undefined,
   ): asserts file is UploadedFile {
     if (!file || file.size === 0) {
-      throw new BadRequestException('اختار ملف PDF');
+      throw new BadRequestException('اختار ملف PDF أو صورة');
     }
     if (file.size > MAX_DOCUMENT_BYTES) {
       throw new BadRequestException('حجم الملف أكبر من 10 ميجا');
-    }
-    if (file.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
-      throw new BadRequestException('الملف لازم يكون PDF');
     }
   }
 }

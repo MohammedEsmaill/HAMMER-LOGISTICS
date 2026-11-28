@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -379,6 +380,7 @@ export function CollectionDrawer({
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}
+        {collection && <Attachments type="COLLECTION" id={collection.id} />}
         {collection && <ApprovalTrail doc={collection} />}
       </form>
     </Drawer>

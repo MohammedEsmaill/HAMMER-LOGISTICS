@@ -459,6 +459,8 @@ model User {
   assetsCreated          FixedAsset[]           @relation("AssetCreatedBy")
   assetTxCreated         AssetTransaction[]     @relation("AssetTxCreatedBy")
   cardPaymentsCreated    CardPayment[]          @relation("CardPaymentCreatedBy")
+  attachmentsUploaded    FinanceAttachment[]    @relation("AttachmentUploadedBy")
+  attachmentsDeleted     FinanceAttachment[]    @relation("AttachmentDeletedBy")
   cardPaymentsReviewed   CardPayment[]          @relation("CardPaymentReviewedBy")
   cardPaymentsManaged    CardPayment[]          @relation("CardPaymentManagerBy")
   cardPaymentsApproved   CardPayment[]          @relation("CardPaymentApprovedBy")
@@ -775,8 +777,10 @@ enum DocumentSection {
 model ShipmentDocument {
   id           Int             @id @default(autoincrement())
   shipmentId   Int             @map("shipment_id")
-  name         String // typed by the uploader
+  name         String // the type's name, or typed by the uploader («أخرى»)
   section      DocumentSection
+  /// the fixed type it was filed as; null: «أخرى» with its own name
+  typeId       Int?            @map("type_id")
   fileName     String          @map("file_name")
   url          String
   publicId     String          @map("public_id") // Cloudinary, or local:<key> while waiting to go up
@@ -789,9 +793,10 @@ model ShipmentDocument {
   deletedAt    DateTime?       @map("deleted_at")
   deletedById  Int?            @map("deleted_by")
 
-  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  uploadedBy User     @relation("DocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
-  deletedBy  User?    @relation("DocumentDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+  type       ShipmentDocumentType? @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  shipment   Shipment              @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  uploadedBy User                  @relation("DocumentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  deletedBy  User?                 @relation("DocumentDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
 
   @@index([shipmentId])
   @@map("shipment_documents")
@@ -2150,4 +2155,48 @@ model CardPayment {
   @@index([shipmentId])
   @@index([accountId])
   @@map("card_payments")
+}
+
+/// The fixed list of shipment papers, per section. A required one (for both directions or
+/// one) must be on the shipment before its invoices are issued.
+model ShipmentDocumentType {
+  id        Int             @id @default(autoincrement())
+  section   DocumentSection
+  name      String
+  required  Boolean         @default(false)
+  /// null: import and export alike
+  direction Direction?
+  sortOrder Int             @default(0) @map("sort_order")
+  isActive  Boolean         @default(true) @map("is_active")
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  documents ShipmentDocument[]
+
+  @@unique([section, name])
+  @@map("shipment_document_types")
+}
+
+/// A receipt or a paper attached to a financial document (optional), seen by its reviewers.
+model FinanceAttachment {
+  id           Int       @id @default(autoincrement())
+  /// the document's type, as in the approvals (CARD, EXPENSE, TRANSFER ...)
+  docType      String    @map("doc_type")
+  docId        Int       @map("doc_id")
+  name         String
+  fileName     String    @map("file_name")
+  url          String
+  publicId     String    @map("public_id")
+  localKey     String?   @map("local_key")
+  mimeType     String    @map("mime_type")
+  size         Int
+  uploadedById Int       @map("uploaded_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  deletedAt    DateTime? @map("deleted_at")
+  deletedById  Int?      @map("deleted_by")
+
+  uploadedBy User  @relation("AttachmentUploadedBy", fields: [uploadedById], references: [id], onDelete: Restrict)
+  deletedBy  User? @relation("AttachmentDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+
+  @@index([docType, docId])
+  @@map("finance_attachments")
 }

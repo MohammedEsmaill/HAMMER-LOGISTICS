@@ -36,7 +36,14 @@ export class ShipmentDocumentsController {
     return this.documents.list(actor, id);
   }
 
-  /** multipart/form-data: "file" (PDF) + "name" + "section". */
+  /** The shipment's required papers, each with whether it is there. */
+  @Get('checklist')
+  @RequireAnyPermission('shipments.view.all', 'shipments.view.own')
+  checklist(@CurrentUser() actor: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.documents.checklist(actor, id);
+  }
+
+  /** multipart/form-data: "file" (PDF or a photo) + "typeId", or «أخرى»: "name" + "section". */
   @Post()
   @RequirePermissions('shipments.documents.upload')
   @UseInterceptors(
@@ -54,7 +61,7 @@ export class ShipmentDocumentsController {
     return this.documents.upload(
       actor,
       id,
-      { name: dto.name, section: dto.section },
+      { typeId: dto.typeId, name: dto.name, section: dto.section },
       file,
     );
   }

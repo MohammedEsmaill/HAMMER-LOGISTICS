@@ -1,3 +1,4 @@
+import { Attachments } from './Attachments';
 import { Monitor, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -596,6 +597,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
               </Button>
             )
           )}
+          <Attachments type="ASSET" id={tx.id} />
           <ApprovalTrail doc={tx} />
         </div>
       )}

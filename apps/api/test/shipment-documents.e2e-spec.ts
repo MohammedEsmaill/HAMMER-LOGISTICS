@@ -52,7 +52,9 @@ describe('Shipment documents (e2e)', () => {
     expect(res.body.section).toBe('CUSTOMS');
     expect(res.body.fileName).toBe('فاتورة تجارية.pdf');
     // its section is its folder
-    expect(decodeURI(res.body.url)).toMatch(/^https:\/\/files\.test\/hammer\/shipments\/HL[\w-]+\/جمارك\//);
+    expect(decodeURI(res.body.url)).toMatch(
+      /^https:\/\/files\.test\/hammer\/shipments\/HL[\w-]+\/جمارك\//,
+    );
     expect(ctx.storage.files.size).toBe(1);
 
     const detail = await ctx
@@ -63,18 +65,37 @@ describe('Shipment documents (e2e)', () => {
   });
 
   it('files a document in one of the four sections, and moves it to another', async () => {
-    const res = await upload(fx.tokens.scan, PDF, 'r.pdf', 'إذن التسليم', shipmentId, 'SHIPPING_AGENCY').expect(201);
+    const res = await upload(
+      fx.tokens.scan,
+      PDF,
+      'r.pdf',
+      'إذن التسليم',
+      shipmentId,
+      'SHIPPING_AGENCY',
+    ).expect(201);
     expect(res.body.section).toBe('SHIPPING_AGENCY');
-    await upload(fx.tokens.scan, PDF, 'r.pdf', 'ملف', shipmentId, 'RECEIPT').expect(400);
+    await upload(
+      fx.tokens.scan,
+      PDF,
+      'r.pdf',
+      'ملف',
+      shipmentId,
+      'RECEIPT',
+    ).expect(400);
     await request(ctx.app.getHttpServer())
       .post(`/api/shipments/${shipmentId}/documents`)
       .set('Authorization', `Bearer ${fx.tokens.scan}`)
       .field('name', 'من غير خانة')
-      .attach('file', PDF, { filename: 'r.pdf', contentType: 'application/pdf' })
+      .attach('file', PDF, {
+        filename: 'r.pdf',
+        contentType: 'application/pdf',
+      })
       .expect(400);
     const moved = await ctx
       .api(fx.tokens.scan)
-      .patch(`/api/shipments/${shipmentId}/documents/${res.body.id}`, { section: 'TRANSPORT' })
+      .patch(`/api/shipments/${shipmentId}/documents/${res.body.id}`, {
+        section: 'TRANSPORT',
+      })
       .expect(200);
     expect(moved.body.section).toBe('TRANSPORT');
   });
@@ -86,7 +107,7 @@ describe('Shipment documents (e2e)', () => {
       'virus.pdf',
       'ملف',
     ).expect(400);
-    expect(res.body.message).toBe('الملف لازم يكون PDF');
+    expect(res.body.message).toBe('الملف لازم يكون PDF أو صورة (JPG / PNG)');
   });
 
   it('refuses files over 10 MB and a missing name', async () => {
@@ -127,5 +148,86 @@ describe('Shipment documents (e2e)', () => {
       where: { id: doc.body.id },
     });
     expect(row.deletedAt).not.toBeNull();
+  });
+
+  it('turns a phone photo into a PDF', async () => {
+    // a 1×1 PNG
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const res = await upload(
+      fx.tokens.scan,
+      png,
+      'إيصال.png',
+      'صورة إيصال',
+    ).expect(201);
+    expect(res.body.fileName).toBe('إيصال.pdf');
+    const row = await ctx.prisma.shipmentDocument.findUniqueOrThrow({
+      where: { id: res.body.id },
+    });
+    expect(row.mimeType).toBe('application/pdf');
+  });
+
+  it('files by the fixed list; a required paper holds the invoices back until it is there', async () => {
+    const types = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/shipment-document-types')
+      .expect(200);
+    const invoice = types.body.find(
+      (t: { name: string }) => t.name === 'الفاتورة التجارية',
+    );
+    // only the fixed lists screen sets it required, for import only
+    await ctx
+      .api(fx.tokens.scan)
+      .patch(`/api/shipment-document-types/${invoice.id}`, { required: true })
+      .expect(403);
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/shipment-document-types/${invoice.id}`, {
+        required: true,
+        direction: 'IMPORT',
+      })
+      .expect(200);
+    const before = await ctx
+      .api(fx.tokens.scan)
+      .get(`/api/shipments/${shipmentId}/documents/checklist`)
+      .expect(200);
+    expect(before.body).toEqual([
+      expect.objectContaining({ id: invoice.id, present: false }),
+    ]);
+    // the shipment's account will not issue its invoices
+    await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        version: 0,
+        confirmNoCertificate: true,
+      })
+      .expect(400)
+      .expect((r) => expect(r.body.message).toContain('الفاتورة التجارية'));
+    // filed by its type: its name and section come with it
+    const res = await request(ctx.app.getHttpServer())
+      .post(`/api/shipments/${shipmentId}/documents`)
+      .set('Authorization', `Bearer ${fx.tokens.scan}`)
+      .field('typeId', String(invoice.id))
+      .attach('file', PDF, {
+        filename: 'inv.pdf',
+        contentType: 'application/pdf',
+      })
+      .expect(201);
+    expect(res.body).toMatchObject({
+      name: 'الفاتورة التجارية',
+      section: 'CUSTOMS',
+      typeId: invoice.id,
+    });
+    const after = await ctx
+      .api(fx.tokens.scan)
+      .get(`/api/shipments/${shipmentId}/documents/checklist`)
+      .expect(200);
+    expect(after.body[0].present).toBe(true);
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/shipment-document-types/${invoice.id}`, { required: false })
+      .expect(200);
   });
 });
