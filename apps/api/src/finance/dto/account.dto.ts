@@ -41,6 +41,11 @@ export class CreateBankAccountDto {
   @Money()
   openingBalance!: number;
 
+  /** A visa card of the company (EGP): the clearers pay shipment receipts with it. */
+  @IsOptional()
+  @IsBoolean()
+  card?: boolean;
+
   /** PERSONAL: an owner's own account, a payment channel (no balance, opening 0). */
   @IsOptional()
   @IsEnum(AccountOwnership)

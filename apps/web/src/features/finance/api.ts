@@ -6,7 +6,7 @@ export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
 export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT';
 export type Direction = 'IN' | 'OUT';
-export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET';
+export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD';
 
 export type BankPaymentMethod = 'TRANSFER' | 'CHEQUE';
 
@@ -56,7 +56,7 @@ export const OTHER_KINDS: Record<OtherKind, string> = {
 export interface MoneyAccount {
   id: number;
   name: string;
-  type: 'CASH' | 'BANK';
+  type: 'CASH' | 'BANK' | 'CARD';
   currency: Currency;
   bankName: string | null;
   accountNumber: string | null;
@@ -73,7 +73,7 @@ export interface MoneyAccount {
 interface AccountRef {
   id: number;
   name: string;
-  type: 'CASH' | 'BANK';
+  type: 'CASH' | 'BANK' | 'CARD';
   currency: Currency;
 }
 interface UserRef {
@@ -125,7 +125,7 @@ export interface LedgerLine {
   balanceAfter: string;
   movementDate: string;
   createdAt: string;
-  source: DocType;
+  source: DocType | 'CARD_PAYMENT';
   sourceLabel: string;
   reversalOfId: string | null;
   createdBy: UserRef;
@@ -137,6 +137,7 @@ export interface LedgerLine {
   custody: { id: number; custodyNo: string; holderType: string; shipment: { fileNo: string } } | null;
   feePayment: { id: number; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } } | null;
   collection: { id: number; client: { name: string }; shipment: { fileNo: string } | null } | null;
+  cardPayment?: { id: number; reference: string; shipment: { fileNo: string }; expenseType: { name: string } } | null;
   partyMovement: { id: number; kind: 'FUNDING' | 'PAYMENT' | 'SHARED_DEBT'; payee: string | null; party: { id: number; name: string } } | null;
 }
 
@@ -240,6 +241,7 @@ const DOC_PATH: Record<DocType, string> = {
   COLLECTION: '/finance/collections',
   PARTY: '/finance/party-movements',
   ASSET: '/finance/asset-transactions',
+  CARD: '/finance/card-payments',
 };
 
 /** One financial document in full (with its approval trail), for its drawer. */
@@ -281,6 +283,8 @@ export const financeApi = {
     openingBalance: number;
     ownership?: 'COMPANY' | 'PERSONAL';
     ownerPartyId?: number;
+    /** a visa card (EGP) */
+    card?: boolean;
   }) =>
     api.post<MoneyAccount>('/finance/accounts', input),
   updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean }>) =>

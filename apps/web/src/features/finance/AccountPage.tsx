@@ -1,4 +1,4 @@
-import { ArrowRight, Landmark, Pencil, Wallet } from 'lucide-react';
+import { ArrowRight, CreditCard, Landmark, Pencil, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
@@ -43,7 +43,7 @@ export default function AccountPage() {
       </div>
     );
   }
-  const Icon = account.type === 'CASH' ? Wallet : Landmark;
+  const Icon = account.type === 'CASH' ? Wallet : account.type === 'CARD' ? CreditCard : Landmark;
 
   return (
     <div className="space-y-6">
@@ -59,7 +59,7 @@ export default function AccountPage() {
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-bold">{account.name}</h2>
             <div className="mt-1 flex flex-wrap gap-2">
-              <Badge tone="muted">{account.type === 'CASH' ? 'خزنة' : account.ownership === 'PERSONAL' ? `حساب شخصي · ${account.ownerParty?.name ?? ''}` : 'حساب بنكي'}</Badge>
+              <Badge tone="muted">{account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? 'فيزا' : account.ownership === 'PERSONAL' ? `حساب شخصي · ${account.ownerParty?.name ?? ''}` : 'حساب بنكي'}</Badge>
               <Badge tone={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'شغال' : 'موقوف'}</Badge>
             </div>
           </div>
@@ -81,8 +81,8 @@ export default function AccountPage() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Info label="العملة" value={CURRENCIES[account.currency].label} />
-          {account.type === 'BANK' && <Info label="البنك" value={account.bankName} />}
-          {account.type === 'BANK' && <Info label="رقم الحساب / IBAN" value={account.accountNumber} ltr />}
+          {account.type !== 'CASH' && <Info label="البنك" value={account.bankName} />}
+          {account.type !== 'CASH' && <Info label={account.type === 'CARD' ? 'رقم الفيزا' : 'رقم الحساب / IBAN'} value={account.accountNumber} ltr />}
           <Info label="الرصيد الافتتاحي" value={money(account.openingBalance, account.currency)} ltr />
           <Info label="تاريخ الإضافة" value={formatDate(account.createdAt)} />
         </div>

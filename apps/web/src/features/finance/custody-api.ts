@@ -57,7 +57,7 @@ export interface Custody extends Approval, BankPaid {
   agent: { id: number; fullName: string; code: string } | null;
   clearer: { id: number; fullName: string } | null;
   purpose: Purpose | null;
-  sourceAccount: { id: number; name: string; type: 'CASH' | 'BANK'; currency: Currency };
+  sourceAccount: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: Currency };
   beneficiary: { id: number; name: string; kind: string; bankName: string; accountNumber: string } | null;
   transferRef: string | null;
   currency: Currency;
@@ -110,7 +110,7 @@ export interface FeePayment extends Approval, BankPaid {
   amount: string;
   paymentDate: string;
   notes: string | null;
-  account: { id: number; name: string; type: 'CASH' | 'BANK'; currency: Currency };
+  account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: Currency };
   beneficiary: { id: number; name: string; bankName: string; accountNumber: string } | null;
   transferRef: string | null;
 }

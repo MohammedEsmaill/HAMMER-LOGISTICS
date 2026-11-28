@@ -32,6 +32,7 @@ const SOURCE_COLUMN: Record<
   | 'collectionId'
   | 'partyMovementId'
   | 'assetTransactionId'
+  | 'cardPaymentId'
 > = {
   TRANSFER: 'transferId',
   OTHER: 'otherMovementId',
@@ -43,7 +44,11 @@ const SOURCE_COLUMN: Record<
   COLLECTION: 'collectionId',
   PARTY: 'partyMovementId',
   ASSET: 'assetTransactionId',
+  CARD_PAYMENT: 'cardPaymentId',
 };
+
+/** The visa card pays shipment receipts only; it is funded by a transfer or by the management. */
+const CARD_SOURCES: ReadonlySet<MovementSource> = new Set(['CARD_PAYMENT', 'TRANSFER', 'OTHER']);
 
 interface LockedAccount {
   id: number;
@@ -52,6 +57,7 @@ interface LockedAccount {
   balance: Prisma.Decimal;
   is_active: boolean;
   ownership: 'COMPANY' | 'PERSONAL';
+  type: 'CASH' | 'BANK' | 'CARD';
 }
 
 /**
@@ -72,7 +78,7 @@ export class LedgerService {
     const ids = [...new Set(accountIds)].sort((a, b) => a - b);
     const rows = await tx.$queryRaw<LockedAccount[]>`
       SELECT "id", "name", "currency"::text AS "currency", "balance", "is_active",
-             "ownership"::text AS "ownership"
+             "ownership"::text AS "ownership", "type"::text AS "type"
         FROM "money_accounts" WHERE "id" IN (${Prisma.join(ids)})
        ORDER BY "id" FOR UPDATE`;
     return new Map(rows.map((r) => [r.id, r]));
@@ -83,6 +89,11 @@ export class LedgerService {
     if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
     if (!account.is_active && !line.reversalOfId) {
       throw new BadRequestException(`${account.name} موقوف`);
+    }
+    if (account.type === 'CARD' && !CARD_SOURCES.has(line.source) && !line.reversalOfId) {
+      throw new BadRequestException(
+        `${account.name} فيزا: بيتصرف منها إيصالات الشحنات بس («صرف من الفيزا»)`,
+      );
     }
     const delta = line.direction === 'IN' ? line.amount : line.amount.negated();
     const balance = new Prisma.Decimal(account.balance).plus(delta);

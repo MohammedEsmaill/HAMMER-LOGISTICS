@@ -31,6 +31,7 @@ const SOURCE_LABELS = {
   COLLECTION: 'تحصيل من عميل',
   PARTY: 'حساب داخلي',
   ASSET: 'أصل ثابت',
+  CARD_PAYMENT: 'صرف من الفيزا',
 } as const;
 
 @Injectable()
@@ -71,8 +72,11 @@ export class MoneyAccountsService {
   }
 
   async createBank(actor: AuthUser, dto: CreateBankAccountDto) {
-    const { ownership = 'COMPANY', ownerPartyId, ...fields } = dto;
+    const { ownership = 'COMPANY', ownerPartyId, card, ...fields } = dto;
     const personal = ownership === 'PERSONAL';
+    if (card && (personal || dto.currency !== 'EGP')) {
+      throw new BadRequestException('الفيزا حساب للشركة بالجنيه');
+    }
     if (personal && !ownerPartyId) {
       throw new BadRequestException('الحساب الشخصي لازم يتربط بمالك');
     }
@@ -100,7 +104,7 @@ export class MoneyAccountsService {
         data: {
           ...fields,
           accountNumber: dto.accountNumber.toUpperCase(),
-          type: 'BANK',
+          type: card ? 'CARD' : 'BANK',
           openingBalance: opening,
           balance: opening,
           ownership,
@@ -247,6 +251,14 @@ export class MoneyAccountsService {
               id: true,
               client: { select: { name: true } },
               shipment: { select: { fileNo: true } },
+            },
+          },
+          cardPayment: {
+            select: {
+              id: true,
+              reference: true,
+              shipment: { select: { fileNo: true } },
+              expenseType: { select: { name: true } },
             },
           },
           feePayment: {

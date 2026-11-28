@@ -1,4 +1,4 @@
-import { Landmark, Pencil, Plus, Wallet } from 'lucide-react';
+import { CreditCard, Landmark, Pencil, Plus, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -12,7 +12,7 @@ import { AccountDrawer } from './AccountDrawers';
 import { CURRENCIES, money, useAccounts, type Currency, type MoneyAccount } from './api';
 
 function AccountCard({ account, onOpen, onEdit, index }: { account: MoneyAccount; onOpen: () => void; onEdit?: () => void; index: number }) {
-  const Icon = account.type === 'CASH' ? Wallet : Landmark;
+  const Icon = account.type === 'CASH' ? Wallet : account.type === 'CARD' ? CreditCard : Landmark;
   return (
     <motion.div
       role="link"
@@ -33,7 +33,7 @@ function AccountCard({ account, onOpen, onEdit, index }: { account: MoneyAccount
         <div className="min-w-0 flex-1">
           <div className="truncate font-bold">{account.name}</div>
           <div className="truncate text-xs text-muted" dir={account.accountNumber ? 'ltr' : undefined} style={{ textAlign: 'right' }}>
-            {account.type === 'CASH' ? 'خزنة' : `${account.bankName} · ${account.accountNumber}`}
+            {account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? `فيزا · ${account.bankName} · ${account.accountNumber ?? ''}` : `${account.bankName} · ${account.accountNumber}`}
           </div>
         </div>
         {!account.isActive && <Badge tone="muted">موقوف</Badge>}
@@ -96,7 +96,7 @@ export default function TreasuryPage() {
         ],
         rows: c.list.map((a) => [
           a.name,
-          a.type === 'CASH' ? 'خزنة' : 'بنك',
+          a.type === 'CASH' ? 'خزنة' : a.type === 'CARD' ? 'فيزا' : 'بنك',
           a.type === 'CASH' ? '' : `${a.bankName} · ${a.accountNumber}`,
           a.isActive ? 'شغال' : 'موقوف',
           a.balance,
@@ -120,7 +120,7 @@ export default function TreasuryPage() {
                   setAccountOpen(true);
                 }}
               >
-                حساب بنكي
+                حساب بنكي / فيزا
               </Button>
             )}
           </>

@@ -604,6 +604,15 @@ async function main() {
     }
   }
 
+  // what the visa card pays: the yards (أرضيات) to start with
+  if ((await prisma.expenseType.count({ where: { cardItem: true } })) === 0) {
+    await prisma.expenseType.upsert({
+      where: { scope_name: { scope: 'SHIPMENT', name: 'أرضيات' } },
+      update: { cardItem: true },
+      create: { scope: 'SHIPMENT', name: 'أرضيات', cardItem: true },
+    });
+  }
+
   for (const name of FREE_ZONES) {
     await prisma.freeZone.upsert({
       where: { name: U(name) },

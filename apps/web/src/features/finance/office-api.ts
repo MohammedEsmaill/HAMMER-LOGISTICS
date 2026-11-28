@@ -27,7 +27,7 @@ interface EmployeeRef {
 interface AccountRef {
   id: number;
   name: string;
-  type: 'CASH' | 'BANK';
+  type: 'CASH' | 'BANK' | 'CARD';
   currency: 'EGP' | 'USD';
 }
 
@@ -68,7 +68,7 @@ export interface Expense extends Approval, BankPaid {
   receiptNo: string;
   expenseDate: string;
   notes: string | null;
-  account?: { id: number; name: string; type?: 'CASH' | 'BANK' };
+  account?: { id: number; name: string; type?: 'CASH' | 'BANK' | 'CARD' };
 }
 
 export interface SalaryPreview {

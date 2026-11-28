@@ -142,6 +142,7 @@ export class FiscalMonthsService {
         UNION ALL SELECT 'CL-' || "id", "collection_date", 'تحصيل' FROM "collections" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي' FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة' FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'REJECTED')
+        UNION ALL SELECT 'VC-' || "id", "payment_date", 'صرف من الفيزا' FROM "card_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت' FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
       ) p
       WHERE p.d BETWEEN ${start}::date AND ${end}::date
@@ -176,7 +177,7 @@ export class FiscalMonthsService {
         link: '/custodies',
       });
     const banks = await this.prisma.moneyAccount.findMany({
-      where: { type: 'BANK', ownership: 'COMPANY', isActive: true },
+      where: { type: { in: ['BANK', 'CARD'] }, ownership: 'COMPANY', isActive: true },
       select: { id: true, name: true, reconciliations: { where: { toDate: { gte: end } }, take: 1, select: { id: true } } },
     });
     const unreconciled = banks.filter((b) => !b.reconciliations.length);

@@ -25,7 +25,7 @@ export class ShipmentProfitService {
 
   async get(shipmentId: number) {
     const acc = await this.accounts.get(shipmentId);
-    const [custodies, feePayments] = await Promise.all([
+    const [custodies, feePayments, cards] = await Promise.all([
       this.prisma.custody.findMany({
         // a rejected custody was reversed: no money left the box
         where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
@@ -50,6 +50,11 @@ export class ShipmentProfitService {
         : Promise.resolve(
             [] as { currency: Currency; bankCharges: Prisma.Decimal }[],
           ),
+      // the receipts paid with the visa card, with its commission (EGP)
+      this.prisma.cardPayment.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        select: { amount: true, commission: true },
+      }),
     ]);
 
     const final = acc.account.status === 'FINISHED';
@@ -74,7 +79,11 @@ export class ShipmentProfitService {
       const mine = custodies.filter((c) => c.currency === currency);
       const settled = mine.filter((c) => c.status === 'SETTLED');
       const open = mine.filter((c) => c.status === 'OPEN');
-      const spent = sum(settled.map((c) => c.spentAmount));
+      const card =
+        currency === 'EGP'
+          ? sum(cards.map((c) => c.amount.plus(c.commission)))
+          : ZERO;
+      const spent = sum(settled.map((c) => c.spentAmount)).plus(card);
       const openAmount = sum(open.map((c) => c.amount));
       const bankCharges = sum([
         ...mine.map((c) => c.bankCharges),

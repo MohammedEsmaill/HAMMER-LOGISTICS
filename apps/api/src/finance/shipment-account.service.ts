@@ -47,7 +47,8 @@ export function defaultLine(
 }
 
 export interface DraftLine {
-  source: 'ITEM' | 'EXTRA';
+  /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
+  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE';
   id: number;
   description: string;
   defaultDescription?: string;
@@ -193,6 +194,7 @@ export class ShipmentAccountService {
             },
           },
           collections: { select: { currency: true, amount: true } },
+          cardPayments: { select: { amount: true, commission: true } },
         },
         orderBy: { id: 'desc' },
         skip: (q.page - 1) * q.pageSize,
@@ -215,7 +217,12 @@ export class ShipmentAccountService {
         currency,
         actual: s.custodies
           .filter((c) => c.currency === currency)
-          .reduce((t, c) => t.plus(c.spentAmount), ZERO),
+          .reduce((t, c) => t.plus(c.spentAmount), ZERO)
+          .plus(
+            currency === 'EGP'
+              ? s.cardPayments.reduce((t, c) => t.plus(c.amount).plus(c.commission), ZERO)
+              : ZERO,
+          ),
         billed: s.invoices
           .filter((i) => i.currency === currency)
           .reduce((t, i) => t.plus(i.total), ZERO),
@@ -370,9 +377,12 @@ export class ShipmentAccountService {
     };
   }
 
-  /** The client statement as it stands: settled custody items with their overrides, then the extra lines. */
+  /**
+   * The client statement as it stands: settled custody items with their overrides, the
+   * receipts paid with the visa card (each with its commission), then the extra lines.
+   */
   async draft(db: Tx | PrismaService, shipmentId: number) {
-    const [items, extras] = await Promise.all([
+    const [items, extras, cards] = await Promise.all([
       db.custodyItem.findMany({
         where: { custody: { shipmentId, status: 'SETTLED' } },
         include: {
@@ -386,7 +396,42 @@ export class ShipmentAccountService {
         where: { shipmentId },
         orderBy: { id: 'asc' },
       }),
+      db.cardPayment.findMany({
+        where: { shipmentId },
+        include: { expenseType: { select: { name: true } } },
+        orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
+      }),
     ]);
+    // the card pays in EGP
+    const cardLines = (currency: Currency): DraftLine[] =>
+      currency !== 'EGP'
+        ? []
+        : cards.flatMap((c) => [
+            {
+              source: 'CARD' as const,
+              id: c.id,
+              description: RECEIPT_LINE.PAYMENT_RECEIPT(c.reference),
+              amount: c.amount,
+              actualAmount: c.amount,
+              excluded: false,
+              overridden: false,
+              expenseType: c.expenseType.name,
+            },
+            ...(c.commission.gt(0)
+              ? [
+                  {
+                    source: 'CARD_FEE' as const,
+                    id: c.id,
+                    description: 'VISA COMMISSION',
+                    amount: c.commission,
+                    actualAmount: c.commission,
+                    excluded: false,
+                    overridden: false,
+                    expenseType: `عمولة فيزا · ${c.expenseType.name}`,
+                  },
+                ]
+              : []),
+          ]);
     const result = {} as Record<
       Currency,
       { lines: DraftLine[]; total: Prisma.Decimal; actualTotal: Prisma.Decimal }
@@ -413,6 +458,7 @@ export class ShipmentAccountService {
               expenseType: i.expenseType.name,
             };
           }),
+        ...cardLines(currency),
         ...extras
           .filter((e) => e.currency === currency)
           .map((e) => ({
@@ -431,7 +477,8 @@ export class ShipmentAccountService {
           .reduce((t, l) => t.plus(l.amount), ZERO),
         actualTotal: items
           .filter((i) => i.custody.currency === currency)
-          .reduce((t, i) => t.plus(i.amount), ZERO),
+          .reduce((t, i) => t.plus(i.amount), ZERO)
+          .plus(cardLines(currency).reduce((t, l) => t.plus(l.amount), ZERO)),
       };
     }
     return result;

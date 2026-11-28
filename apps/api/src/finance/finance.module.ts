@@ -54,6 +54,8 @@ import { BankReconciliationController } from './bank-reconciliation.controller';
 import { BankReconciliationService } from './bank-reconciliation.service';
 import { AssetsController, AssetTransactionsController } from './assets.controller';
 import { AssetsService } from './assets.service';
+import { CardPaymentsController } from './card-payments.controller';
+import { CardPaymentsService } from './card-payments.service';
 
 @Module({
   controllers: [
@@ -80,6 +82,7 @@ import { AssetsService } from './assets.service';
     BankReconciliationController,
     AssetsController,
     AssetTransactionsController,
+    CardPaymentsController,
   ],
   providers: [
     LedgerService,
@@ -107,6 +110,7 @@ import { AssetsService } from './assets.service';
     FiscalMonthsService,
     BankReconciliationService,
     AssetsService,
+    CardPaymentsService,
   ],
   exports: [
     LedgerService,

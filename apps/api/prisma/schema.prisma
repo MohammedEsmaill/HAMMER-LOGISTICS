@@ -72,6 +72,8 @@ enum Currency {
 enum MoneyAccountType {
   CASH
   BANK
+  /// a prepaid bank card (visa): the clearers pay shipment receipts with it
+  CARD
 }
 
 enum MoneyDirection {
@@ -91,6 +93,7 @@ enum MovementSource {
   COLLECTION
   PARTY
   ASSET
+  CARD_PAYMENT
 }
 
 /// Who holds a custody: an agents-department employee, WAY OUT, the shipment's clearer, or no one (a direct bank payment).
@@ -335,6 +338,8 @@ model Clearer {
   ports         ClearerPort[]
   freeZones     ClearerFreeZone[]
 
+  cardPayments CardPayment[]
+
   @@map("clearers")
 }
 
@@ -453,6 +458,11 @@ model User {
   custodiesCancelled     Custody[]              @relation("CustodyCancelledBy")
   assetsCreated          FixedAsset[]           @relation("AssetCreatedBy")
   assetTxCreated         AssetTransaction[]     @relation("AssetTxCreatedBy")
+  cardPaymentsCreated    CardPayment[]          @relation("CardPaymentCreatedBy")
+  cardPaymentsReviewed   CardPayment[]          @relation("CardPaymentReviewedBy")
+  cardPaymentsManaged    CardPayment[]          @relation("CardPaymentManagerBy")
+  cardPaymentsApproved   CardPayment[]          @relation("CardPaymentApprovedBy")
+  cardPaymentsRejected   CardPayment[]          @relation("CardPaymentRejectedBy")
   assetTxReviewed        AssetTransaction[]     @relation("AssetTxReviewedBy")
   assetTxManaged         AssetTransaction[]     @relation("AssetTxManagerBy")
   assetTxApproved        AssetTransaction[]     @relation("AssetTxApprovedBy")
@@ -718,6 +728,8 @@ model Shipment {
   notifications Notification[]
   inboxItems    InboxItem[]
 
+  cardPayments CardPayment[]
+
   @@index([clientId])
   @@index([operationEmployeeId])
   @@index([clearerId])
@@ -859,6 +871,7 @@ model MoneyAccount {
   partyMovements     PartyMovement[]          @relation("PartyMovementAccount")
   partyPaidInto      PartyMovement[]          @relation("PartyPaidPersonal")
   custodyExtras      Custody[]                @relation("CustodyExtraAccount")
+  cardPayments       CardPayment[]
   ownerParty         InternalParty?           @relation(fields: [ownerPartyId], references: [id], onDelete: Restrict)
 
   @@unique([id, currency]) // target of the composite FKs that lock a document's currency
@@ -884,6 +897,7 @@ model MoneyMovement {
   collectionId       Int?           @map("collection_id")
   partyMovementId    Int?           @map("party_movement_id")
   assetTransactionId Int?           @map("asset_transaction_id")
+  cardPaymentId      Int?           @map("card_payment_id")
   reversalOfId       BigInt?        @unique @map("reversal_of_id")
   createdById        Int            @map("created_by")
   createdAt          DateTime       @default(now()) @map("created_at")
@@ -899,6 +913,7 @@ model MoneyMovement {
   collection       Collection?        @relation(fields: [collectionId], references: [id], onDelete: Restrict)
   partyMovement    PartyMovement?     @relation(fields: [partyMovementId], references: [id], onDelete: Restrict)
   assetTransaction AssetTransaction?  @relation(fields: [assetTransactionId], references: [id], onDelete: Restrict)
+  cardPayment      CardPayment?       @relation(fields: [cardPaymentId], references: [id], onDelete: Restrict)
   reversalOf       MoneyMovement?     @relation("MovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy       MoneyMovement?     @relation("MovementReversal")
   createdBy        User               @relation("MovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
@@ -1100,9 +1115,12 @@ model ExpenseType {
   category  ExpenseCategory?
   createdAt DateTime         @default(now()) @map("created_at")
 
+  /// SHIPMENT types: paid with the visa card (أرضيات ...)
+  cardItem        Boolean          @default(false) @map("card_item")
   generalExpenses GeneralExpense[]
   custodyItems    CustodyItem[]
   settlementItem  SettlementItem?
+  cardPayments    CardPayment[]
 
   @@unique([scope, name])
   @@map("expense_types")
@@ -2083,4 +2101,53 @@ model AssetTransaction {
 
   @@index([assetId])
   @@map("asset_transactions")
+}
+
+/// A shipment receipt paid with the visa card (أرضيات ...): the card's balance goes down
+/// by the amount and its commission; both are on the shipment's actual expenses and its
+/// statement at once, with no custody to settle.
+model CardPayment {
+  id            Int      @id @default(autoincrement())
+  accountId     Int      @map("account_id")
+  shipmentId    Int      @map("shipment_id")
+  /// the clearer who paid it with the card
+  clearerId     Int      @map("clearer_id")
+  expenseTypeId Int      @map("expense_type_id")
+  amount        Decimal  @db.Decimal(14, 2)
+  /// the card's commission: its own line on the statement
+  commission    Decimal  @default(0) @db.Decimal(14, 2)
+  paymentDate   DateTime @map("payment_date") @db.Date
+  /// the receipt or operation number
+  reference     String
+  notes         String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  account     MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  shipment    Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  clearer     Clearer         @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  expenseType ExpenseType     @relation(fields: [expenseTypeId], references: [id], onDelete: Restrict)
+  movements   MoneyMovement[]
+  createdBy   User            @relation("CardPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?           @relation("CardPaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?           @relation("CardPaymentManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?           @relation("CardPaymentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?           @relation("CardPaymentRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId])
+  @@index([accountId])
+  @@map("card_payments")
 }

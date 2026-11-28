@@ -3,7 +3,7 @@ import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import { financeKeys, today, type ApprovalStatus, type Currency } from './api';
 
-export type JournalType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_PAYMENT' | 'COLLECTION' | 'PARTY' | 'ASSET';
+export type JournalType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_PAYMENT' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD';
 export type Flow = 'IN' | 'OUT' | 'MOVE';
 
 export const JOURNAL_TYPES: Record<JournalType, { label: string; restricted?: boolean }> = {
@@ -15,6 +15,7 @@ export const JOURNAL_TYPES: Record<JournalType, { label: string; restricted?: bo
   COLLECTION: { label: 'تحصيل من عميل' },
   PARTY: { label: 'حساب داخلي' },
   ASSET: { label: 'أصل ثابت' },
+  CARD: { label: 'صرف من الفيزا' },
   SALARY: { label: 'مرتب', restricted: true },
   ADVANCE: { label: 'سلفة', restricted: true },
 };
@@ -162,7 +163,7 @@ export interface JournalDay {
   reopenedUntil: string | null;
   reopenedBy: { id: number; email: string } | null;
   reopenCount: number;
-  accounts: { account: { id: number; name: string; type: 'CASH' | 'BANK'; currency: Currency }; opening: string; in: string; out: string; closing: string }[];
+  accounts: { account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: Currency }; opening: string; in: string; out: string; closing: string }[];
 }
 
 export interface JournalDaysQuery {

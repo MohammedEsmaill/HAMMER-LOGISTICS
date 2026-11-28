@@ -35,6 +35,9 @@ export class ClearersController {
     'users.manage',
     'shipments.create',
     'shipments.basic.update',
+    // the visa card's receipts name the clearer who paid
+    'finance.custody.manage',
+    'finance.bank.record',
   )
   options() {
     return this.clearers.options();

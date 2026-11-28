@@ -1,0 +1,233 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/auth/auth-context';
+import { Button } from '@/components/ui/Button';
+import { ComboField } from '@/components/ui/ComboField';
+import { Drawer } from '@/components/ui/Drawer';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { SelectField } from '@/components/ui/SelectField';
+import { TextField } from '@/components/ui/TextField';
+import { toastError, useAction } from '@/lib/mutations';
+import { useClearerOptions } from '../shipments/api';
+import { financeKeys, money, today, useAccounts } from './api';
+import { cardApi, cardKeys, useCardItems, type CardPayment } from './card-api';
+import { useShipmentSearch } from './custody-api';
+import { useEditable } from './finance-helpers';
+import { ApprovalTrail } from './MovementDrawers';
+
+/** أرضيات, the card's usual item, when it is on the list; the first one otherwise. */
+const defaultItem = (items: { id: number; name: string }[]) => (items.find((i) => i.name === 'أرضيات') ?? items[0])?.id ?? '';
+
+const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
+const validFee = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
+
+/**
+ * «صرف من الفيزا»: a shipment receipt (أرضيات ...) paid with the visa card. The card
+ * goes down by the amount and its commission; both go on the shipment's statement at
+ * once (the commission its own line), with no custody to settle.
+ */
+export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPayment | null; open: boolean; onClose: () => void }) {
+  const { can } = useAuth();
+  const editable = useEditable(payment, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
+  const { data: accounts = [] } = useAccounts();
+  const cards = accounts.filter((a) => a.type === 'CARD' && (a.isActive || a.id === payment?.account.id));
+  const { data: items = [] } = useCardItems(open);
+  const { data: clearers = [] } = useClearerOptions();
+  const [search, setSearch] = useState('');
+  const { data: shipments } = useShipmentSearch(search);
+  const [cardId, setCardId] = useState<number | ''>('');
+  const [shipmentId, setShipmentId] = useState<number | ''>('');
+  const [clearerId, setClearerId] = useState<number | ''>('');
+  const [itemId, setItemId] = useState<number | ''>('');
+  const [amount, setAmount] = useState('');
+  const [commission, setCommission] = useState('');
+  const [reference, setReference] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
+  const [newItem, setNewItem] = useState('');
+  const qc = useQueryClient();
+  const shipment = shipments?.items.find((s) => s.id === shipmentId);
+  const card = cards.find((c) => c.id === cardId);
+  const total = (Number(amount) || 0) + (Number(commission) || 0);
+
+  const save = useAction(
+    () =>
+      payment
+        ? cardApi.update(payment.id, {
+            version: payment.version,
+            clearerId: clearerId ? Number(clearerId) : undefined,
+            expenseTypeId: itemId ? Number(itemId) : undefined,
+            amount: Number(amount),
+            commission: Number(commission) || 0,
+            reference: reference.trim(),
+            paymentDate: date,
+            notes: notes.trim() || null,
+          })
+        : cardApi.create({
+            accountId: Number(cardId),
+            shipmentId: Number(shipmentId),
+            clearerId: clearerId ? Number(clearerId) : undefined,
+            expenseTypeId: Number(itemId),
+            amount: Number(amount),
+            commission: Number(commission) || 0,
+            reference: reference.trim(),
+            paymentDate: date,
+            notes: notes.trim() || undefined,
+          }),
+    { success: payment ? 'اتحفظ الصرف من الفيزا' : 'اتسجل الصرف من الفيزا', invalidate: [financeKeys.all, ['shipments']] },
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    save.reset();
+    setProblems({});
+    setSearch('');
+    setAdding(false);
+    setNewItem('');
+    setCardId(payment?.account.id ?? (cards.length === 1 ? cards[0].id : ''));
+    setShipmentId(payment?.shipment.id ?? '');
+    setClearerId(payment?.clearer.id ?? '');
+    setItemId(payment?.expenseType.id ?? defaultItem(items));
+    setAmount(payment?.amount ?? '');
+    setCommission(payment && Number(payment.commission) ? payment.commission : '');
+    setReference(payment?.reference ?? '');
+    setDate(payment?.paymentDate.slice(0, 10) ?? today());
+    setNotes(payment?.notes ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, payment]);
+
+  // the shipment's clearer, unless another was picked
+  useEffect(() => {
+    if (!payment && shipment?.clearer) setClearerId(shipment.clearer.id);
+  }, [shipment, payment]);
+  useEffect(() => {
+    if (open && !payment && itemId === '' && items.length) setItemId(defaultItem(items));
+  }, [open, payment, items, itemId]);
+
+  const addItem = async () => {
+    if (newItem.trim().length < 2) return;
+    try {
+      const item = await cardApi.addItem(newItem.trim());
+      await qc.invalidateQueries({ queryKey: cardKeys.items });
+      setItemId(item.id);
+      setAdding(false);
+      setNewItem('');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!payment && !cardId) p.card = 'اختار الفيزا';
+    if (!payment && !shipmentId) p.shipment = 'اختار الشحنة';
+    if (!clearerId && !payment) p.clearer = 'اختار المستخلص';
+    if (!itemId) p.item = 'اختار البند';
+    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
+    if (!validFee(commission)) p.commission = 'اكتب عمولة صحيحة';
+    if (!reference.trim()) p.reference = 'اكتب رقم الإيصال أو العملية';
+    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} مش كفاية`;
+    setProblems(p);
+    if (Object.keys(p).length) return;
+    save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={payment ? `صرف من الفيزا VC-${payment.id}` : 'صرف من الفيزا'}
+      subtitle={payment ? `${payment.shipment.client.name} · ملف ${payment.shipment.fileNo}` : undefined}
+      footer={
+        editable && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm text-muted">
+              من الفيزا: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={onClose}>
+                إلغاء
+              </Button>
+              <Button form="card-form" type="submit" loading={save.isPending}>
+                {payment ? 'حفظ التعديل' : 'تسجيل'}
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    >
+      <form id="card-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!editable} className="space-y-4">
+          {payment ? (
+            <div className="rounded-xl bg-surface-2 p-3 text-sm">
+              {payment.account.name} · ملف <b dir="ltr">{payment.shipment.fileNo}</b>
+              {payment.shipment.certificateNo && <> · شهادة <span dir="ltr">{payment.shipment.certificateNo}</span></>}
+            </div>
+          ) : (
+            <>
+              <SelectField
+                label="الفيزا"
+                placeholder={cards.length ? 'اختار...' : 'مفيش فيزا: ضيفها من الخزن والحسابات'}
+                options={cards.map((c) => ({ value: c.id, label: `${c.name} · ${money(c.balance, 'EGP')}` }))}
+                value={cardId}
+                error={problems.card}
+                onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
+              />
+              <ComboField
+                label="الشحنة"
+                placeholder="رقم الشهادة أو البوليصة أو الملف أو العميل"
+                options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
+                value={shipmentId}
+                onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+                onQueryChange={setSearch}
+                error={problems.shipment}
+              />
+            </>
+          )}
+          <SelectField
+            label="المستخلص اللي دفع"
+            options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
+            value={clearerId}
+            error={problems.clearer}
+            onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
+          />
+          <SelectField
+            label="البند"
+            options={items.map((i) => ({ value: i.id, label: i.name }))}
+            value={itemId}
+            error={problems.item}
+            onChange={(e) => setItemId(e.target.value ? Number(e.target.value) : '')}
+          />
+          {editable &&
+            can('finance.custody.manage') &&
+            (adding ? (
+              <div className="flex items-end gap-2">
+                <TextField label="بند جديد" className="flex-1" value={newItem} onChange={(e) => setNewItem(e.target.value)} />
+                <Button type="button" variant="ghost" onClick={addItem}>
+                  إضافة
+                </Button>
+              </div>
+            ) : (
+              <button type="button" className="-mt-2 flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding(true)}>
+                <Plus className="size-4" /> بند جديد
+              </button>
+            ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+            <TextField label="العمولة" dir="ltr" inputMode="decimal" placeholder="0" value={commission} error={problems.commission} onChange={(e) => setCommission(e.target.value.replace(/[^\d.]/g, ''))} />
+            <TextField label="رقم الإيصال / العملية" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <TextField label="ملاحظات (الغرض)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+        </fieldset>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {payment && <ApprovalTrail doc={payment} />}
+      </form>
+    </Drawer>
+  );
+}

@@ -65,6 +65,7 @@ const TYPE_OPTIONS = [
   { value: 'COLLECTION', label: 'التحصيل' },
   { value: 'PARTY', label: 'الحسابات الداخلية' },
   { value: 'ASSET', label: 'الأصول الثابتة' },
+  { value: 'CARD', label: 'الصرف من الفيزا' },
 ];
 
 type Tab = 'waiting' | 'rejected' | 'approved' | 'all';

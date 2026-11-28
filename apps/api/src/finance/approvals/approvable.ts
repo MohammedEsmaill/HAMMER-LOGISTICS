@@ -78,6 +78,12 @@ export const APPROVABLE = {
     flow: 'TWO_LEVELS',
     restricted: false,
   },
+  CARD: {
+    table: 'card_payments',
+    label: 'صرف من الفيزا',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
   ASSET: {
     table: 'asset_transactions',
     label: 'أصل ثابت',

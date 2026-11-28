@@ -1,0 +1,282 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import { AuthUser } from '../auth/auth-user';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
+import { claimDocument } from './document-version';
+import {
+  CardPaymentsQueryDto,
+  CreateCardPaymentDto,
+  UpdateCardPaymentDto,
+} from './dto/card-payment.dto';
+import { LedgerService } from './ledger.service';
+import { decimal } from './money';
+import { assertDayEditable, openDate } from './days';
+import { DOCUMENT_INCLUDE } from './transfers.service';
+
+const INCLUDE = {
+  account: { select: { id: true, name: true, type: true, currency: true } },
+  shipment: {
+    select: {
+      id: true,
+      fileNo: true,
+      certificateNo: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
+  clearer: { select: { id: true, fullName: true } },
+  expenseType: { select: { id: true, name: true } },
+} as const;
+
+/**
+ * Shipment receipts paid with the visa card (أرضيات ...): no custody and no settling.
+ * The card's balance goes down by the amount and its commission at once, and both are
+ * on the shipment's actual expenses and its client statement (the commission its own
+ * line) while the shipment account is open. Reviewed then approved like the rest.
+ */
+@Injectable()
+export class CardPaymentsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LedgerService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** The items paid with the card. */
+  items() {
+    return this.prisma.expenseType.findMany({
+      where: { scope: 'SHIPMENT', cardItem: true },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  /** A new item for the card, or an existing shipment item put on it. */
+  async addItem(actor: AuthUser, name: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const clean = name.replace(/\s+/g, ' ').trim();
+      const item = await tx.expenseType.upsert({
+        where: { scope_name: { scope: 'SHIPMENT', name: clean } },
+        update: { cardItem: true },
+        create: { scope: 'SHIPMENT', name: clean, cardItem: true },
+        select: { id: true, name: true },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'card_item',
+          entityId: item.id,
+          after: item,
+        },
+        tx,
+      );
+      return item;
+    });
+  }
+
+  /** Takes an item off the card's list (the payments already made keep it). */
+  async removeItem(actor: AuthUser, id: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.expenseType.findUnique({ where: { id } });
+      if (!before?.cardItem)
+        throw new NotFoundException('البند مش في قايمة الفيزا');
+      await tx.expenseType.update({ where: { id }, data: { cardItem: false } });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'card_item',
+          entityId: id,
+          before,
+        },
+        tx,
+      );
+    });
+  }
+
+  async list(q: CardPaymentsQueryDto) {
+    const where: Prisma.CardPaymentWhereInput = {
+      shipmentId: q.shipmentId,
+      accountId: q.accountId,
+      approvalStatus: q.status,
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.cardPayment.findMany({
+        where,
+        include: INCLUDE,
+        orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.prisma.cardPayment.count({ where }),
+    ]);
+    return { items, total, page: q.page, pageSize: q.pageSize };
+  }
+
+  async get(id: number) {
+    const payment = await this.prisma.cardPayment.findUnique({
+      where: { id },
+      include: { ...INCLUDE, ...DOCUMENT_INCLUDE },
+    });
+    if (!payment) throw new NotFoundException('الصرف من الفيزا غير موجود');
+    return payment;
+  }
+
+  async create(actor: AuthUser, dto: CreateCardPaymentDto) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      const card = await tx.moneyAccount.findUnique({
+        where: { id: dto.accountId },
+      });
+      if (!card || card.type !== 'CARD')
+        throw new BadRequestException('اختار الفيزا اللي اتدفع منها');
+      if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
+      const shipment = await this.openShipment(tx, dto.shipmentId);
+      const clearerId = dto.clearerId ?? shipment.clearerId;
+      await this.assertClearer(tx, clearerId);
+      await this.assertItem(tx, dto.expenseTypeId);
+      const payment = await tx.cardPayment.create({
+        data: {
+          accountId: card.id,
+          shipmentId: shipment.id,
+          clearerId,
+          expenseTypeId: dto.expenseTypeId,
+          amount: decimal(dto.amount),
+          commission: decimal(dto.commission ?? 0),
+          paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
+          reference: dto.reference.toUpperCase(),
+          notes: dto.notes,
+          createdById: actor.id,
+        },
+      });
+      await this.post(tx, payment, actor.id);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'card_payment',
+          entityId: payment.id,
+          after: payment,
+        },
+        tx,
+      );
+      return payment.id;
+    });
+    return this.get(id);
+  }
+
+  async update(actor: AuthUser, id: number, dto: UpdateCardPaymentDto) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'CARD', id, dto.version);
+      const before = await tx.cardPayment.findUniqueOrThrow({ where: { id } });
+      const { resetApproval } = assertCanEdit(actor, before);
+      await assertDayEditable(tx, actor, before.paymentDate);
+      await this.openShipment(tx, before.shipmentId);
+      if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
+      if (dto.expenseTypeId) await this.assertItem(tx, dto.expenseTypeId);
+      const amount =
+        dto.amount !== undefined ? decimal(dto.amount) : before.amount;
+      const commission =
+        dto.commission !== undefined
+          ? decimal(dto.commission)
+          : before.commission;
+      const paymentDate =
+        dto.paymentDate !== undefined
+          ? await openDate(tx, dto.paymentDate, 'تاريخ الصرف', actor)
+          : before.paymentDate;
+      const moneyChanged =
+        !amount.equals(before.amount) ||
+        !commission.equals(before.commission) ||
+        paymentDate.getTime() !== before.paymentDate.getTime();
+      if (moneyChanged)
+        await this.ledger.reverseDocument(tx, 'CARD_PAYMENT', id, actor.id);
+      const after = await tx.cardPayment.update({
+        where: { id },
+        data: {
+          clearerId: dto.clearerId,
+          expenseTypeId: dto.expenseTypeId,
+          amount,
+          commission,
+          paymentDate,
+          reference: dto.reference?.toUpperCase(),
+          notes: dto.notes === undefined ? undefined : dto.notes,
+          ...(resetApproval ? APPROVAL_RESET : {}),
+        },
+      });
+      if (moneyChanged) await this.post(tx, after, actor.id);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'card_payment',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.get(id);
+  }
+
+  /** The shipment, while its account is open: once issued, its statement is frozen. */
+  private async openShipment(tx: Tx, shipmentId: number) {
+    const shipment = await tx.shipment.findUnique({
+      where: { id: shipmentId },
+      select: {
+        id: true,
+        clearerId: true,
+        account: { select: { status: true } },
+      },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    if (shipment.account && shipment.account.status !== 'OPEN') {
+      throw new BadRequestException(
+        'حساب الشحنة اتقفل (اتصدرت فواتيره): افتحه الأول علشان تسجّل عليه',
+      );
+    }
+    return shipment;
+  }
+
+  private async assertClearer(tx: Tx, id: number) {
+    const clearer = await tx.clearer.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!clearer) throw new BadRequestException('المستخلص غير موجود');
+  }
+
+  private async assertItem(tx: Tx, id: number) {
+    const item = await tx.expenseType.findUnique({ where: { id } });
+    if (!item || item.scope !== 'SHIPMENT' || !item.cardItem)
+      throw new BadRequestException('البند ده مش من بنود الفيزا');
+  }
+
+  /** One line out of the card: the amount and its commission. */
+  private post(
+    tx: Tx,
+    p: {
+      id: number;
+      accountId: number;
+      amount: Prisma.Decimal;
+      commission: Prisma.Decimal;
+      paymentDate: Date;
+    },
+    actorId: number,
+  ) {
+    return this.ledger.post(tx, {
+      accountId: p.accountId,
+      direction: 'OUT',
+      amount: p.amount.plus(p.commission),
+      date: p.paymentDate,
+      source: 'CARD_PAYMENT',
+      documentId: p.id,
+      actorId,
+    });
+  }
+}

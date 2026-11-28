@@ -38,7 +38,7 @@ export interface Party {
 interface AccountRef {
   id: number;
   name: string;
-  type: 'CASH' | 'BANK';
+  type: 'CASH' | 'BANK' | 'CARD';
   currency: Currency;
   ownership: 'COMPANY' | 'PERSONAL';
 }

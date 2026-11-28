@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   Currency,
+  MoneyAccountType,
   MoneyDirection,
   PartyMovementKind,
   Prisma,
@@ -403,7 +404,7 @@ export class PartiesService {
    */
   private payment(
     direction: MoneyDirection,
-    account: { type: 'CASH' | 'BANK' },
+    account: { type: MoneyAccountType },
     input: {
       paymentMethod?: BankPayment['paymentMethod'];
       bankCharges?: number;

@@ -19,7 +19,7 @@ import { usePartyOptions } from './parties-api';
 import { api } from '@/lib/api-client';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
-import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedger, type Ledger, type LedgerLine, type MoneyAccount } from './api';
+import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedger, type DocType, type Ledger, type LedgerLine, type MoneyAccount } from './api';
 
 const accountNumber = z
   .string()
@@ -32,7 +32,8 @@ const bankSchema = z.object({
   accountNumber,
   currency: z.enum(['EGP', 'USD']),
   openingBalance: moneyField,
-  ownership: z.enum(['COMPANY', 'PERSONAL']),
+  /** CARD: the company's visa card (the form's choice; the account is the company's) */
+  ownership: z.enum(['COMPANY', 'PERSONAL', 'CARD']),
   ownerPartyId: z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number().int().optional()),
 });
 /** A cash box has no bank and no account number. */
@@ -48,6 +49,10 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
   });
   const ownership = useWatch({ control, name: 'ownership' });
   const personal = (account?.ownership ?? ownership) === 'PERSONAL';
+  const isCard = account ? account.type === 'CARD' : ownership === 'CARD';
+  useEffect(() => {
+    if (isCard && !account) setValue('currency', 'EGP');
+  }, [isCard, account, setValue]);
   // who only sets the accounts up (the moderator) sees no figures: the opening balance stays as it is
   const noFigures = !!account && account.openingBalance === null;
   const { data: parties = [] } = usePartyOptions(open && !account);
@@ -62,6 +67,8 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
       if (!account) {
         return financeApi.createBank({
           ...f,
+          ownership: f.ownership === 'PERSONAL' ? 'PERSONAL' : 'COMPANY',
+          card: f.ownership === 'CARD' || undefined,
           openingBalance: f.ownership === 'PERSONAL' ? 0 : f.openingBalance,
           ownerPartyId: f.ownership === 'PERSONAL' ? f.ownerPartyId : undefined,
         });
@@ -98,7 +105,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
     <Drawer
       open={open}
       onClose={onClose}
-      title={account ? `تعديل ${account.name}` : personal ? 'حساب شخصي لمالك' : 'حساب بنكي جديد'}
+      title={account ? `تعديل ${account.name}` : personal ? 'حساب شخصي لمالك' : isCard ? 'فيزا جديدة' : 'حساب بنكي جديد'}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -125,6 +132,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
               label="نوع الحساب"
               options={[
                 { value: 'COMPANY', label: 'حساب الشركة' },
+                { value: 'CARD', label: 'فيزا (إيصالات الشحنات)' },
                 { value: 'PERSONAL', label: 'حساب شخصي لمالك (قناة دفع)' },
               ]}
               {...register('ownership')}
@@ -147,10 +155,10 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         {!isCash && (
           <>
             <TextField label="اسم البنك" error={e.bankName?.message} {...register('bankName')} />
-            <TextField label="رقم الحساب / IBAN" dir="ltr" error={e.accountNumber?.message} {...register('accountNumber')} />
+            <TextField label={isCard ? 'رقم الفيزا (آخر 4 أرقام)' : 'رقم الحساب / IBAN'} dir="ltr" error={e.accountNumber?.message} {...register('accountNumber')} />
             <SelectField
               label="العملة"
-              disabled={!!account}
+              disabled={!!account || isCard}
               title={account ? 'العملة مبتتغيرش' : undefined}
               options={Object.entries(CURRENCIES).map(([value, c]) => ({ value, label: c.label }))}
               {...register('currency')}
@@ -192,6 +200,7 @@ function describe(l: LedgerLine): string {
   if (l.advance) return l.advance.employee.fullName;
   if (l.custody) return `${l.custody.custodyNo} · ملف ${l.custody.shipment.fileNo}`;
   if (l.collection) return `${l.collection.client.name} · ${l.collection.shipment ? `ملف ${l.collection.shipment.fileNo}` : 'على الحساب'}`;
+  if (l.cardPayment) return `${l.cardPayment.expenseType.name} · ملف ${l.cardPayment.shipment.fileNo} · إيصال ${l.cardPayment.reference}`;
   if (l.feePayment) return `أتعاب ${l.feePayment.fee.clearer.fullName} · ملف ${l.feePayment.fee.shipment.fileNo}`;
   if (l.partyMovement) return `${l.partyMovement.party.name}${l.partyMovement.payee ? ` · ${l.partyMovement.payee}` : ''}`;
   if (l.expense) return `${l.expense.expenseType.name} · ${l.expense.payee} · إيصال ${l.expense.receiptNo}`;
@@ -200,8 +209,8 @@ function describe(l: LedgerLine): string {
 
 /** The document a statement line came from. */
 export const lineDocument = (l: LedgerLine) => ({
-  type: l.source,
-  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id)!,
+  type: (l.source === 'CARD_PAYMENT' ? 'CARD' : l.source) as DocType,
+  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id ?? l.cardPayment?.id)!,
 });
 
 /** The account statement: every line with its running balance, by period, page by page. */

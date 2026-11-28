@@ -63,8 +63,10 @@ function LineRow({ line, editable, shipmentId }: { line: DraftLine; editable: bo
             onChange={(e) => run(() => accountApi.override(line.id, { excluded: !e.target.checked }))}
             className="size-4 accent-[var(--gold)]"
           />
-        ) : (
+        ) : line.source === 'EXTRA' ? (
           <Badge tone="gold">إضافي</Badge>
+        ) : (
+          <Badge tone="info">فيزا</Badge>
         )}
       </td>
       <td className="px-2 py-2">
@@ -74,7 +76,7 @@ function LineRow({ line, editable, shipmentId }: { line: DraftLine; editable: bo
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="h-9 w-full rounded-lg border border-line bg-surface-2 px-2 text-sm outline-none focus:border-gold"
-            disabled={line.source === 'EXTRA'}
+            disabled={line.source !== 'ITEM'}
           />
         ) : (
           <span dir="ltr" className={line.excluded ? 'line-through' : ''}>
@@ -86,6 +88,7 @@ function LineRow({ line, editable, shipmentId }: { line: DraftLine; editable: bo
             {line.expenseType} · {line.custodyNo}
           </div>
         )}
+        {(line.source === 'CARD' || line.source === 'CARD_FEE') && <div className="text-xs text-muted">{line.expenseType} · صرف من الفيزا</div>}
       </td>
       <td className="w-32 px-2 py-2">
         {editable && !line.excluded && line.source === 'ITEM' ? (

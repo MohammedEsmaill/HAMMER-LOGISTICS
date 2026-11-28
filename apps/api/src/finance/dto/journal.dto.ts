@@ -13,6 +13,7 @@ export const JOURNAL_TYPES = [
   'COLLECTION',
   'PARTY',
   'ASSET',
+  'CARD',
 ] as const;
 export type JournalType = (typeof JOURNAL_TYPES)[number];
 

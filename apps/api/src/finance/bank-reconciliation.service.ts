@@ -59,7 +59,8 @@ export class BankReconciliationService {
   /** The company's bank accounts, each with its last reconciliation. */
   async accounts() {
     const rows = await this.prisma.moneyAccount.findMany({
-      where: { type: 'BANK', ownership: 'COMPANY' },
+      // the visa card is matched against its statement too, daily
+      where: { type: { in: ['BANK', 'CARD'] }, ownership: 'COMPANY' },
       orderBy: [{ isActive: 'desc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -288,7 +289,7 @@ export class BankReconciliationService {
   private async bankAccount(id: number, tx: Tx = this.prisma) {
     const account = await tx.moneyAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('الحساب غير موجود');
-    if (account.type !== 'BANK' || account.ownership !== 'COMPANY') throw new BadRequestException('التسوية للحسابات البنكية بتاعة الشركة بس');
+    if (account.type === 'CASH' || account.ownership !== 'COMPANY') throw new BadRequestException('التسوية للحسابات البنكية بتاعة الشركة بس');
     return account;
   }
 

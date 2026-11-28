@@ -63,7 +63,8 @@ export interface PrintHeader {
 }
 
 export interface DraftLine {
-  source: 'ITEM' | 'EXTRA';
+  /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
+  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE';
   id: number;
   description: string;
   defaultDescription?: string;
@@ -83,7 +84,7 @@ export interface Collection extends Approval {
   collectionDate: string;
   reference: string | null;
   notes: string | null;
-  account: { id: number; name: string; type: 'CASH' | 'BANK' };
+  account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD' };
   client?: { id: number; name: string };
   shipment?: { id: number; fileNo: string } | null;
 }

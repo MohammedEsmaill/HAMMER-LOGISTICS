@@ -41,7 +41,7 @@ export interface AssetTx extends Approval {
   assetId: number;
   kind: AssetTxKind;
   amount: string;
-  account: { id: number; name: string; type: 'CASH' | 'BANK'; currency: string } | null;
+  account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: string } | null;
   paymentMethod: BankPaymentMethod | null;
   reference: string | null;
   bankCharges: string;
