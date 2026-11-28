@@ -6,8 +6,10 @@ import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
+import { useAuth } from '@/auth/auth-context';
+import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
-import { BANK_METHODS, CURRENCIES, EXPENSE_CATEGORIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
+import { BANK_METHODS, CURRENCIES, EXPENSE_CATEGORIES, type ExpenseCategory, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
 import { beneficiariesApi, custodyApi, useBeneficiaries, useCustodies, useShipmentSearch, type CustodiesQuery, type Purpose } from './custody-api';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -485,6 +487,27 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const [byBank, setByBank] = useState(!cash);
   const { data: types = [] } = useExpenseTypes();
   const [typeId, setTypeId] = useState<number | ''>('');
+  // a new item on the list, from here (the treasury manager)
+  const { can } = useAuth();
+  const queryClient = useQueryClient();
+  const mayAdd = can('finance.expenses.manage') || can('lookups.manage');
+  const [adding, setAdding] = useState(false);
+  const [newItem, setNewItem] = useState<{ name: string; category: ExpenseCategory | '' }>({ name: '', category: '' });
+  const [addProblem, setAddProblem] = useState('');
+  const addItem = async () => {
+    if (!newItem.category) return setAddProblem('اختار البند الرئيسي');
+    if (newItem.name.trim().length < 2) return setAddProblem('اكتب اسم البند');
+    try {
+      const created = await api.post<{ id: number }>('/finance/expenses/types', { name: newItem.name.trim(), category: newItem.category });
+      await queryClient.invalidateQueries({ queryKey: ['finance', 'expense-types'] });
+      setTypeId(created.id);
+      setAdding(false);
+      setNewItem({ name: '', category: '' });
+      setAddProblem('');
+    } catch (e) {
+      toastError(e);
+    }
+  };
   const [amount, setAmount] = useState('');
   const [accountId, setAccountId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
@@ -502,6 +525,8 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   useEffect(() => {
     if (!open) return;
     setByBank(!cash);
+    setAdding(false);
+    setAddProblem('');
     setTypeId('');
     setAmount('');
     setAccountId('');
@@ -552,6 +577,34 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
           onChange={(v) => setTypeId(v === '' ? '' : Number(v))}
           error={problems.type}
         />
+        {mayAdd &&
+          (adding ? (
+            <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <SelectField
+                  label="البند الرئيسي"
+                  placeholder="اختار"
+                  options={Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label }))}
+                  value={newItem.category}
+                  onChange={(e) => setNewItem({ ...newItem, category: e.target.value as ExpenseCategory })}
+                />
+                <TextField label="اسم البند" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} />
+              </div>
+              {addProblem && <p className="text-xs text-danger">{addProblem}</p>}
+              <div className="flex gap-2">
+                <Button type="button" onClick={addItem}>
+                  إضافة
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                  رجوع
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding(true)}>
+              <Plus className="size-4" /> بند جديد
+            </button>
+          ))}
         <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
         {cash && <PaySegment byBank={byBank} onChange={setByBank} />}
         {!byBank ? (

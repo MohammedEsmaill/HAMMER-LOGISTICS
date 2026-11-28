@@ -17,7 +17,6 @@ import { CURRENCIES, money, STATUS, today, useAccounts, type ApprovalStatus, typ
 import { IssueCustodyDrawer } from './CustodyDrawers';
 import { AccountantExpenseDrawer, ClearerCustodyDrawer, InternalTransferDrawer, ShippingLineDrawer, TreasuryTransferDrawer, type AccountantForm } from './AccountantForms';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
-import { ExpenseDrawer } from './ExpensesPage';
 import { PartyMovementDrawer } from './PartyDrawers';
 import {
   FLOWS,
@@ -172,7 +171,6 @@ export default function JournalPage() {
   // the treasury manager (not the CEO): his own forms
   const isTop = useIsTopManager();
   const treasury = can('finance.custody.manage') && !isTop;
-  const own = accountant || treasury;
   const newKinds = (accountant ? ACCOUNTANT_KINDS : treasury ? TREASURY_KINDS : NEW_KINDS).filter((k) => k.any.some((p) => can(p)));
   const typeOptions = (Object.keys(JOURNAL_TYPES) as JournalType[])
     .filter((t) => salaryData || !JOURNAL_TYPES[t].restricted)
@@ -339,10 +337,11 @@ export default function JournalPage() {
 
       <TransferDrawer transfer={null} open={creating === 'TRANSFER'} onClose={() => setCreating(null)} />
       <OtherDrawer movement={null} open={creating === 'OTHER'} onClose={() => setCreating(null)} />
-      <ExpenseDrawer expense={null} open={!own && creating === 'EXPENSE'} onClose={() => setCreating(null)} />
+
       <ShippingLineDrawer open={creating === 'SHIP'} onClose={() => setCreating(null)} />
       <ClearerCustodyDrawer open={creating === 'CLEARER'} onClose={() => setCreating(null)} cash={treasury} />
-      <AccountantExpenseDrawer open={own && creating === 'EXPENSE'} onClose={() => setCreating(null)} cash={treasury} />
+      {/* the fixed list for everyone; cash too for who pays from the cash box */}
+      <AccountantExpenseDrawer open={creating === 'EXPENSE'} onClose={() => setCreating(null)} cash={can('finance.expenses.manage')} />
       <IssueCustodyDrawer open={creating === 'AGENT'} onClose={() => setCreating(null)} holder="AGENT" title="عهدة مندوب" />
       <IssueCustodyDrawer open={creating === 'WAY_OUT'} onClose={() => setCreating(null)} holder="WAY_OUT" title="إيداع دولاري" />
       <TreasuryTransferDrawer open={creating === 'T_INTERNAL'} onClose={() => setCreating(null)} />

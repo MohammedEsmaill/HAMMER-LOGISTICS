@@ -122,6 +122,8 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
       await ctx.api(accountant).post('/api/finance/expenses/types', { name: 'إنترنت المكتب', category: 'BILLS_UTILITIES' }).expect(403);
       await ctx.api(ctx.ceoToken).post('/api/finance/expenses/types', { name: 'إنترنت المكتب', category: 'BILLS_UTILITIES' }).expect(201);
       await ctx.api(ctx.ceoToken).post('/api/finance/expenses/types', { name: 'إنترنت المكتب', category: 'BILLS_UTILITIES' }).expect(400);
+      // the treasury manager adds an item from the expense form
+      await ctx.api(treasury).post('/api/finance/expenses/types', { name: 'صيانة التكييف', category: 'GENERAL_EXPENSES' }).expect(201);
     });
 
     it('the accountant may not pay from the cash box', async () => {

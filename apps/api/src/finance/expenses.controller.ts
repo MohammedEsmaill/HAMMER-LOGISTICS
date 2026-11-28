@@ -43,9 +43,9 @@ export class ExpensesController {
     return this.expenses.types();
   }
 
-  /** A new item on the fixed list (the CEO and the moderator, from the fixed lists). */
+  /** A new item on the fixed list: from the fixed lists, or the treasury manager from the expense form. */
   @Post('types')
-  @RequirePermissions('lookups.manage')
+  @RequireAnyPermission('lookups.manage', 'finance.expenses.manage')
   createType(@CurrentUser() actor: AuthUser, @Body() dto: CreateExpenseTypeDto) {
     return this.expenses.createType(actor, dto.name, dto.category);
   }
