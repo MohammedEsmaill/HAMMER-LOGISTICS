@@ -1,6 +1,7 @@
 @echo off
 rem HAMMER LINE: start everything with a double-click.
-rem The database (Docker), the API, the web app, and the share link if cloudflared.exe is found.
+rem The database (Docker), the API, the web app, and the fixed link (Tailscale Funnel,
+rem docs/TAILSCALE.md); without Tailscale, a changing link if cloudflared.exe is found.
 setlocal
 cd /d "%~dp0"
 rem --auto: started with Windows (autostart-install.bat): minimized windows, no browser,
@@ -57,6 +58,11 @@ if not exist "apps\web\dist\index.html" (
 rem the share link: the API itself starts cloudflared, checks the link every 30 seconds,
 rem starts it again when it drops, and sends it to the staff WhatsApp group
 set "CF="
+rem Tailscale (the fixed link) comes first: no cloudflared then
+set "TS="
+if exist "%ProgramFiles%\Tailscale\tailscale.exe" set "TS=%ProgramFiles%\Tailscale\tailscale.exe"
+if not defined TS for /f "delims=" %%i in ('where tailscale 2^>nul') do if not defined TS set "TS=%%i"
+if defined TS goto startapi
 if exist "%~dp0ngrok-domain.txt" goto startapi
 if exist "%~dp0cloudflared.exe" set "CF=%~dp0cloudflared.exe"
 if not defined CF if exist "%~dp0..\cloudflared.exe" set "CF=%~dp0..\cloudflared.exe"
@@ -70,6 +76,8 @@ start "HAMMER - API" %MIN% /d "%~dp0apps\api" cmd /k node dist/main.js
 
 echo [3/4] Web app on http://localhost:4173 ...
 start "HAMMER - WEB" %MIN% /d "%~dp0apps\web" cmd /k npx vite preview
+
+if defined TS goto tailscale
 
 rem The web app on Vercel reaches this computer's API through a fixed ngrok link,
 rem when ngrok-domain.txt (next to start.bat) holds the domain, e.g. hammer.ngrok-free.app
@@ -93,6 +101,38 @@ echo.
 echo ================================================================
 echo   The Vercel site works while this computer and the HAMMER windows stay on.
 echo ================================================================
+goto opened
+
+:tailscale
+rem the fixed link: Tailscale Funnel serves the web app (and its /api) on https, for good.
+rem It is turned on once by hand (docs\TAILSCALE.md: tailscale funnel --bg 4173) and stays
+rem on across restarts; here it is only checked, since turning it on may wait for a sign-in.
+echo [4/4] Fixed link (Tailscale Funnel)...
+"%TS%" funnel status >"%TEMP%\hammer-funnel.txt" 2>&1
+findstr /i /c:"Funnel on" "%TEMP%\hammer-funnel.txt" >nul
+if errorlevel 1 goto tsfail
+set "TSNAME="
+for /f "delims=" %%u in ('powershell -NoProfile -Command "try { ((& '%TS%' status --json) | ConvertFrom-Json).Self.DNSName.TrimEnd('.') } catch { '' }"') do set "TSNAME=%%u"
+if not defined TSNAME goto tsfail
+set "LINK=https://%TSNAME%"
+<nul set /p "=%LINK%"| clip
+echo.
+echo ================================================================
+echo   The system's link (fixed, already copied, paste it with Ctrl+V):
+echo(
+echo(  %LINK%
+echo(
+echo   It never changes. It works while this computer is on.
+echo ================================================================
+goto opened
+
+:tsfail
+echo.
+echo The fixed link is not on yet. Tailscale says:
+type "%TEMP%\hammer-funnel.txt"
+echo.
+echo Turn it on once: follow docs\TAILSCALE.md, then run start.bat again.
+echo The system works on this computer meanwhile: http://localhost:4173
 goto opened
 
 :cloudflare

@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 
 /** Tunnel domains allowed to reach the dev / preview server when sharing a local run. */
-const TUNNEL_HOSTS = ['.trycloudflare.com', '.ngrok-free.app', '.ngrok.app'];
+const TUNNEL_HOSTS = ['.ts.net', '.trycloudflare.com', '.ngrok-free.app', '.ngrok.app'];
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
