@@ -484,6 +484,9 @@ const INSPECTION_AUTHORITIES = [
 
 /** English letters are kept in CAPITAL (see the uppercase_text migration). */
 const U = (s: string) => s.toUpperCase();
+/** Names as the shipping papers know them, where the library has another. */
+const NAME_EN: Record<string, string> = { TR: 'TURKEY' };
+
 /** Plain English letters: no accents (Türkiye → TURKIYE), straight apostrophes. */
 const plain = (s: string) =>
   U(s)
@@ -643,7 +646,7 @@ async function seedLookups() {
     await prisma.country.upsert({
       where: { code },
       update: {},
-      create: { code, nameAr, nameEn: plain(nameEn) },
+      create: { code, nameAr, nameEn: NAME_EN[code] ?? plain(nameEn) },
     });
   }
   const countryId = new Map(
