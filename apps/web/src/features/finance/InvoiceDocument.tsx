@@ -107,7 +107,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
               <Field label="Value Date">{printDate(invoice.valueDate)}</Field>
             </>
           ) : (
-            <Field label="Custmoer name :">{s.client.name}</Field>
+            <Field label="Custmoer name :">{s.factory.name}</Field>
           )}
           <Field label="Currency :">{invoice.currency}</Field>
           <Field label="HB/L NO. :">{s.hblNumber}</Field>
@@ -115,7 +115,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
           <Field label="Container Numbers :" small>
             {s.containerNumbers.join(' - ')}
           </Field>
-          <Field label="Shipper :">{s.client.name}</Field>
+          <Field label="Shipper :">{s.factory.name}</Field>
           <Field label="Notify :" />
           <Field label="Certificate No:">{s.certificateNo}</Field>
           <Field label="RELEASE DATE :">{printDate(s.releaseDate)}</Field>
@@ -124,12 +124,12 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
         <div>
           {clearance ? (
             <>
-              <Field label="Bill To :">{s.client.name}</Field>
-              <Field label="Address :" />
-              <div className="py-[3px]">&nbsp;</div>
+              <Field label="Bill To :">{s.factory.name}</Field>
+              <Field label="Address :">{s.factory.address}</Field>
+              <Field label="Tax No :">{s.factory.taxNumber}</Field>
             </>
           ) : (
-            <Field label="Address :" />
+            <Field label="Address :">{s.factory.address}</Field>
           )}
           <Field label="Operation :">{s.fileNo}</Field>
           <Field label="MB/L NO. :">{s.mblNumber}</Field>

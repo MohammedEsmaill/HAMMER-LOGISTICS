@@ -99,6 +99,13 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
 
   afterAll(() => closeTestContext(ctx));
 
+  it("issues in the factory's name, on the client's account", async () => {
+    const res = await account();
+    const factory = await ctx.prisma.factory.findUniqueOrThrow({ where: { id: fx.ids.factoryA } });
+    expect(res.body.shipment.factory).toMatchObject({ id: factory.id, name: factory.name, taxNumber: factory.taxNumber, address: factory.address });
+    expect(res.body.shipment.client.id).toBe(fx.ids.clientA);
+  });
+
   it('builds the client statement from the settled custody items', async () => {
     const agent = await ctx
       .api(treasury)

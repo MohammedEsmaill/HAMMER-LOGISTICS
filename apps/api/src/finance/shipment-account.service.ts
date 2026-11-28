@@ -81,6 +81,8 @@ const SHIPMENT_HEADER = {
     select: {
       id: true,
       name: true,
+      taxNumber: true,
+      address: true,
       quoteFinalBase: true,
       quoteTemporaryBase: true,
       quoteImportExtraContainer: true,
@@ -798,6 +800,8 @@ export class ShipmentAccountService {
       direction: s.direction,
       mode: s.mode,
       client: { id: s.client.id, name: s.client.name },
+      // the invoice is issued in the factory's name; the account stays the client's
+      factory: { id: s.factory.id, name: s.factory.name, taxNumber: s.factory.taxNumber, address: s.factory.address },
       hblNumber: s.hblNumber ?? s.mblNumber,
       mblNumber: s.mblNumber,
       pod: s.dischargePort?.name ?? s.freeZone?.name ?? null,

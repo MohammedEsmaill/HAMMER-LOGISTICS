@@ -46,6 +46,8 @@ export interface PrintHeader {
   fileNo: string;
   direction: 'IMPORT' | 'EXPORT';
   client: { id: number; name: string };
+  /** The invoice is issued in the factory's name; the account is the client's. */
+  factory: { id: number; name: string; taxNumber: string; address: string };
   hblNumber: string | null;
   mblNumber: string | null;
   pod: string | null;

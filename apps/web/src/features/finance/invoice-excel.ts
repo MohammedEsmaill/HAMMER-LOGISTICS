@@ -56,20 +56,22 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
         ['Invoice Date:', printDate(invoice.invoiceDate)],
         ['Value Date', printDate(invoice.valueDate)],
       ]
-    : [['Custmoer name :', s.client.name], ['Date', printDate(invoice.invoiceDate)]];
+    : [['Custmoer name :', s.factory.name], ['Date', printDate(invoice.invoiceDate)]];
   left.push(
     ['Currency :', invoice.currency],
     ['HB/L NO. :', s.hblNumber ?? ''],
     ['POD :', s.pod ?? ''],
     ['Container Numbers :', s.containerNumbers.join(' - ')],
-    ['Shipper :', s.client.name],
+    ['Shipper :', s.factory.name],
     ['Notify :', ''],
     ['Certificate No:', s.certificateNo ?? ''],
     ['RELEASE DATE :', printDate(s.releaseDate)],
   );
   if (clearance) left.push(['Customer Ref :', invoice.customerRef ?? '']);
   const right: [string, string][] = [
-    ...(clearance ? ([['Bill To :', s.client.name], ['Address :', ''], ['', '']] as [string, string][]) : ([['Address :', ''], ['', '']] as [string, string][])),
+    ...(clearance
+      ? ([['Bill To :', s.factory.name], ['Address :', s.factory.address], ['Tax No :', s.factory.taxNumber]] as [string, string][])
+      : ([['Address :', s.factory.address], ['', '']] as [string, string][])),
     ['Operation :', s.fileNo],
     ['MB/L NO. :', s.mblNumber ?? ''],
     ['POL :', s.pol ?? ''],
