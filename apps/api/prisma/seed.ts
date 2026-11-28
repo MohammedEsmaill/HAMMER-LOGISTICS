@@ -482,6 +482,9 @@ const INSPECTION_AUTHORITIES = [
   'حماية مدنية',
 ];
 
+/** English letters are kept in CAPITAL (see the uppercase_text migration). */
+const U = (s: string) => s.toUpperCase();
+
 async function main() {
   await prisma.role.upsert({
     where: { name: 'CEO' },
@@ -569,20 +572,20 @@ async function main() {
   }
   if ((await prisma.partyDocumentType.count()) === 0) {
     await prisma.partyDocumentType.createMany({
-      data: DOCUMENT_TYPES.map((name) => ({ name })),
+      data: DOCUMENT_TYPES.map((name) => ({ name: U(name) })),
       skipDuplicates: true,
     });
   }
   if ((await prisma.settlementItem.count()) === 0) {
     for (const [i, item] of SETTLEMENT_ITEMS.entries()) {
       const type = await prisma.expenseType.upsert({
-        where: { scope_name: { scope: 'SHIPMENT', name: item.name } },
+        where: { scope_name: { scope: 'SHIPMENT', name: U(item.name) } },
         update: {},
-        create: { scope: 'SHIPMENT', name: item.name },
+        create: { scope: 'SHIPMENT', name: U(item.name) },
       });
       await prisma.settlementItem.create({
         data: {
-          name: item.name,
+          name: U(item.name),
           price: item.price,
           perContainer: item.perContainer ?? false,
           sortOrder: i + 1,
@@ -594,16 +597,16 @@ async function main() {
 
   for (const name of FREE_ZONES) {
     await prisma.freeZone.upsert({
-      where: { name },
+      where: { name: U(name) },
       update: {},
-      create: { name },
+      create: { name: U(name) },
     });
   }
   for (const name of INSPECTION_AUTHORITIES) {
     await prisma.inspectionAuthority.upsert({
-      where: { name },
+      where: { name: U(name) },
       update: {},
-      create: { name },
+      create: { name: U(name) },
     });
   }
   await prisma.setting.upsert({
@@ -634,7 +637,7 @@ async function seedLookups() {
     await prisma.country.upsert({
       where: { code },
       update: {},
-      create: { code, nameAr, nameEn },
+      create: { code, nameAr, nameEn: U(nameEn) },
     });
   }
   const countryId = new Map(
@@ -674,10 +677,10 @@ async function seedLookups() {
   ];
   for (const port of ports) {
     await prisma.port.upsert({
-      where: { kind_name: { kind: port.kind, name: port.name } },
+      where: { kind_name: { kind: port.kind, name: U(port.name) } },
       update: {},
       create: {
-        name: port.name,
+        name: U(port.name),
         code: port.code,
         kind: port.kind,
         countryId: countryId.get(port.country)!,
@@ -701,9 +704,9 @@ async function seedLookups() {
   for (const { name, kind, sortOrder } of carriers) {
     // only create: the CEO may have reordered the list since
     await prisma.carrier.upsert({
-      where: { kind_name: { kind, name } },
+      where: { kind_name: { kind, name: U(name) } },
       update: {},
-      create: { name, kind, sortOrder },
+      create: { name: U(name), kind, sortOrder },
     });
   }
 
@@ -711,14 +714,14 @@ async function seedLookups() {
     const port = await prisma.port.findFirstOrThrow({
       where: {
         kind: group.kind,
-        OR: [{ code: group.port }, { name: group.port }],
+        OR: [{ code: group.port }, { name: U(group.port) }],
       },
     });
     for (const name of group.names) {
       await prisma.storageYard.upsert({
-        where: { kind_name: { kind: group.kind, name } },
+        where: { kind_name: { kind: group.kind, name: U(name) } },
         update: {},
-        create: { name, kind: group.kind, portId: port.id },
+        create: { name: U(name), kind: group.kind, portId: port.id },
       });
     }
   }

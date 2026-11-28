@@ -133,7 +133,7 @@ describe('Lookups (e2e)', () => {
       .expect(200);
     expect(res.body.slice(0, 3).map((c: { name: string }) => c.name)).toEqual([
       'MSC',
-      'Maersk',
+      'MAERSK',
       'CMA CGM',
     ]);
     const nutic = res.body.find((c: { name: string }) => c.name === 'NUTIC');

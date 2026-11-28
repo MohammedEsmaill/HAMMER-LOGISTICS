@@ -59,7 +59,7 @@ describe('Employees, clearers, clients (e2e)', () => {
         .expect(201);
       const clerk = await ctx.userWithRole(
         '205',
-        'Records clerk',
+        'RECORDS CLERK',
         'MANAGEMENT',
       );
       const list = await ctx
@@ -179,7 +179,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       const shanghai = ports.find((p) => p.code === 'CNSHA');
       const zone = await ctx.prisma.freeZone.findFirstOrThrow();
       const clearer = await ctx.prisma.clearer.findFirstOrThrow({
-        where: { fullName: 'Clearer One' },
+        where: { fullName: 'CLEARER ONE' },
       });
       if (shanghai) {
         await ctx
@@ -231,7 +231,7 @@ describe('Employees, clearers, clients (e2e)', () => {
 
     it('HR can still open a login account for a clearer', async () => {
       const clearer = await ctx.prisma.clearer.findFirstOrThrow({
-        where: { fullName: 'Clearer One' },
+        where: { fullName: 'CLEARER ONE' },
       });
       const role = await ctx.prisma.role.findUniqueOrThrow({
         where: { name: 'CLEARER' },
@@ -259,7 +259,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       const res = await ctx.api(scan).get('/api/clearers/options').expect(200);
       expect(res.body).toContainEqual({
         id: expect.any(Number),
-        fullName: 'Clearer One',
+        fullName: 'CLEARER ONE',
         portIds: expect.any(Array),
         freeZoneIds: expect.any(Array),
       });
@@ -398,7 +398,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       expect(res.body).toEqual([
         {
           id: expect.any(Number),
-          name: 'EBM Factory 1',
+          name: 'EBM FACTORY 1',
           taxNumber: '111222333',
         },
       ]);

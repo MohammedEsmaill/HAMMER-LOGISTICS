@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { UppercaseTextPipe } from './common/pipes/uppercase-text.pipe';
 import { AppConfig } from './config/env.validation';
 
 /** Shared by main.ts and the e2e tests so both run the same pipeline. */
@@ -24,6 +25,8 @@ export function configureApp(
   app.use(cookieParser());
   app.enableCors({ origin: webOrigin, credentials: true });
   app.useGlobalPipes(
+    // first: English letters in CAPITAL (emails small, passwords as typed)
+    new UppercaseTextPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

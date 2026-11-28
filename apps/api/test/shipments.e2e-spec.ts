@@ -149,7 +149,7 @@ describe('Shipment registration (e2e)', () => {
     ).id;
     ids.egyptair = (
       await prisma.carrier.findFirstOrThrow({
-        where: { name: 'EgyptAir Cargo' },
+        where: { name: 'EGYPTAIR CARGO' },
       })
     ).id;
     ids.freeZone = (await prisma.freeZone.findFirstOrThrow()).id;
