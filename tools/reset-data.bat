@@ -20,7 +20,8 @@ echo   Kept: users, employees, clients and factories, clearers, internal
 echo   parties, the accounts themselves, the lists and the settings.
 echo ================================================================
 set /p OK=Type RESET to go on: 
-if not "%OK%"=="RESET" (
+set "OK=%OK: =%"
+if /i not "%OK%"=="RESET" (
   echo Nothing was changed.
   pause
   exit /b 1
