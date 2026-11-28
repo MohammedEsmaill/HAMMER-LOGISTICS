@@ -482,6 +482,8 @@ model AttendanceLog {
 model Client {
   id                        Int       @id @default(autoincrement())
   name                      String
+  /// SCAN registers this client's shipments (WAY OUT); the others are the operation team's
+  scanRegisters             Boolean   @default(false) @map("scan_registers")
   mobile                    String
   email                     String
   importOperationEmployeeId Int       @map("import_operation_employee_id")

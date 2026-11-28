@@ -1,3 +1,4 @@
+import { isScanOnly } from './access-scope';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -23,6 +24,13 @@ export class ShipmentRegistrationService {
   ) {}
 
   async register(actor: AuthUser, dto: CreateShipmentDto) {
+    // SCAN alone registers the shipments of the clients marked for it (WAY OUT)
+    if (isScanOnly(actor)) {
+      const client = await this.prisma.client.findUnique({ where: { id: dto.clientId ?? 0 }, select: { scanRegisters: true } });
+      if (!client?.scanRegisters) {
+        throw new ForbiddenException('الـ SCAN بيسجل شحنات العملاء المتعلّم عليهم بس (زي WAY OUT)');
+      }
+    }
     const rules = this.validator.rulesFor(dto.direction, dto.mode);
     this.validator.assertFields(rules, dto);
 

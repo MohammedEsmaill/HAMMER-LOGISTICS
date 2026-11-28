@@ -51,6 +51,7 @@ const clientSchema = z.object({
   importReviewerEmployeeId: optionalId,
   exportReviewerEmployeeId: optionalId,
   accountantEmployeeId: optionalId,
+  scanRegisters: z.boolean(),
   quoteFinalBase: money,
   quoteTemporaryBase: money,
   quoteImportExtraContainer: money,
@@ -103,6 +104,7 @@ function ClientFormDrawer({
       importReviewerEmployeeId: client?.importReviewerEmployee?.id ?? '',
       exportReviewerEmployeeId: client?.exportReviewerEmployee?.id ?? '',
       accountantEmployeeId: client?.accountantEmployee?.id ?? '',
+      scanRegisters: client?.scanRegisters ?? false,
       ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, client?.[f.key] ?? ''])),
       factories: [],
     } as ClientForm);
@@ -163,6 +165,10 @@ function ClientFormDrawer({
             options={accountants.map((e) => ({ value: e.id, label: e.fullName }))}
             {...register('accountantEmployeeId')}
           />
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
+            <input type="checkbox" className="size-4 accent-[var(--gold-2)]" {...register('scanRegisters')} />
+            الـ SCAN يسجل شحناته (زي WAY OUT)
+          </label>
         </section>
 
         <section>

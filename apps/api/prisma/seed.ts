@@ -410,6 +410,11 @@ const GRANTS: {
       MODERATOR: ['assets.manage'],
     },
   },
+  {
+    // the operation team edits its shipments' data; SCAN only the ones it registered
+    id: 'operation-edits-shipments',
+    roles: { OPERATION: ['shipments.basic.update'] },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

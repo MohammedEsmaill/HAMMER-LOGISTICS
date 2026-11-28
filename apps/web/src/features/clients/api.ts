@@ -21,6 +21,8 @@ export interface Factory {
 }
 
 export interface Client extends Partial<Record<QuoteKey, string>> {
+  /** SCAN registers its shipments (WAY OUT) */
+  scanRegisters?: boolean;
   id: number;
   name: string;
   mobile: string;

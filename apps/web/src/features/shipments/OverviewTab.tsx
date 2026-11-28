@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMayWorkOn } from './may-work-on';
 import { Pencil, UserCog } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
@@ -106,6 +107,7 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
 
 function OperationCard({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
+  const mine = useMayWorkOn(shipment);
   const air = shipment.mode === 'AIR';
   const [vesselName, setVessel] = useState(shipment.vesselName ?? '');
   const [eta, setEta] = useState(dayValue(shipment.eta));
@@ -128,7 +130,7 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
     setEmployee(String(shipment.operationEmployee.id));
   }, [shipment.vesselName, shipment.eta, shipment.operationEmployee.id]);
 
-  const editable = can('shipments.operation.update');
+  const editable = can('shipments.operation.update') && mine;
   const changed = vesselName !== (shipment.vesselName ?? '') || eta !== dayValue(shipment.eta);
 
   return (
@@ -179,7 +181,10 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
 }
 
 export function OverviewTab({ shipment }: { shipment: Shipment }) {
-  const { can } = useAuth();
+  const { can: canDo } = useAuth();
+  const mine = useMayWorkOn(shipment);
+  // SCAN alone edits the shipments it registered only
+  const can = (p: Parameters<typeof canDo>[0]) => canDo(p) && (p !== 'shipments.basic.update' || mine);
   const [editing, setEditing] = useState(false);
   const rules = SHIPMENT_TYPES[shipment.kind];
   const labels = partyLabels(shipment.direction);

@@ -1,3 +1,4 @@
+import { isScanOnly } from '../shipments/access-scope';
 import { seedFactoryPrices } from '../finance/factory-prices';
 import {
   BadRequestException,
@@ -52,6 +53,14 @@ export class ClientsService {
    * clients: the import ones, or the export ones (whose export falls back to import).
    */
   options(actor: AuthUser, direction?: Direction) {
+    // SCAN alone registers for the clients marked for it (WAY OUT)
+    if (isScanOnly(actor)) {
+      return this.prisma.client.findMany({
+        where: { deletedAt: null, scanRegisters: true },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      });
+    }
     const own =
       !can(actor, 'shipments.view.all') &&
       actor.accountType === 'EMPLOYEE' &&
@@ -143,6 +152,7 @@ export class ClientsService {
           name: dto.name,
           mobile: dto.mobile,
           email: dto.email,
+          scanRegisters: dto.scanRegisters ?? false,
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId ?? null,
           quoteFinalBase: toDecimal(dto.quoteFinalBase),
@@ -216,6 +226,7 @@ export class ClientsService {
           name: dto.name,
           mobile: dto.mobile,
           email: dto.email,
+          scanRegisters: dto.scanRegisters,
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId,
           ...this.quoteData(dto),
@@ -346,6 +357,7 @@ export class ClientsService {
       name: true,
       mobile: true,
       email: true,
+      scanRegisters: true,
       importOperationEmployee: OPERATION_EMPLOYEE,
       exportOperationEmployee: OPERATION_EMPLOYEE,
       importReviewerEmployee: OPERATION_EMPLOYEE,

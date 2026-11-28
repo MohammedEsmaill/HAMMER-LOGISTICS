@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useMayWorkOn } from './may-work-on';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -26,7 +27,8 @@ const valuesOf = (s: Shipment, fields: readonly CustomsField[]): Values =>
 /** The Nafeza tab: the customs fields of this shipment type, saved together. */
 export function CustomsTab({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
-  const editable = can('shipments.customs.update');
+  const mine = useMayWorkOn(shipment);
+  const editable = can('shipments.customs.update') && mine;
   const fields = SHIPMENT_TYPES[shipment.kind].customsFields;
   const initial = useMemo(() => valuesOf(shipment, fields), [shipment, fields]);
   const [values, setValues] = useState<Values>(initial);

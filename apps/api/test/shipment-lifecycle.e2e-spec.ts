@@ -116,7 +116,7 @@ describe('Shipment lifecycle (e2e)', () => {
   });
 
   describe('operation data and reassignment', () => {
-    it('the operation employee edits vessel and ETA of their own shipments only', async () => {
+    it('the operation employee edits the data of their own shipments only', async () => {
       const own = await register();
       const res = await ctx
         .api(fx.tokens.opsA)
@@ -135,13 +135,14 @@ describe('Shipment lifecycle (e2e)', () => {
           vesselName: 'X',
         })
         .expect(404);
+      // the operation team edits its shipments' basic data too
       await ctx
         .api(fx.tokens.opsA)
         .patch(`/api/shipments/${own.id}/basic`, {
           version: res.body.version,
           commodity: 'XX',
         })
-        .expect(403);
+        .expect(200);
     });
 
     it('only the CEO hands a shipment to another operation employee', async () => {

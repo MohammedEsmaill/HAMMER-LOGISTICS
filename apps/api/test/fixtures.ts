@@ -70,6 +70,8 @@ export async function shipmentFixtures(
         name: `Fixture client ${prefix}${suffix}`,
         mobile: '01012345678',
         email: 'c@c.com',
+        // the scan desk registers the fixtures' shipments (like WAY OUT)
+        scanRegisters: true,
         importOperationEmployeeId: opsId,
         ...QUOTE,
         factories: [

@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
-import { shipmentScope } from './access-scope';
+import { assertMayWorkOn, shipmentScope } from './access-scope';
 import {
   AddInspectionDto,
   InspectionItem,
@@ -202,6 +202,7 @@ export class ShipmentCustomsService {
       where: { AND: [{ id }, shipmentScope(actor)] },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    assertMayWorkOn(actor, shipment);
     return shipment;
   }
 

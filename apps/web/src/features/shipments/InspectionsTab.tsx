@@ -1,4 +1,5 @@
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { useMayWorkOn } from './may-work-on';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -90,7 +91,8 @@ function InspectionRow({ shipment, item, authority, editable }: { shipment: Ship
 /** العرض الرقابي: one request per authority, each with its result. */
 export function InspectionsTab({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
-  const editable = can('shipments.customs.update');
+  const mine = useMayWorkOn(shipment);
+  const editable = can('shipments.customs.update') && mine;
   const { data: authorities = [] } = useLookup('inspection-authorities');
   const [authorityId, setAuthorityId] = useState('');
   const [requestedAt, setRequestedAt] = useState(today());

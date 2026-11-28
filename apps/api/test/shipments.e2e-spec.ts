@@ -80,6 +80,8 @@ describe('Shipment registration (e2e)', () => {
             name,
             mobile: '01012345678',
             email: 'c@c.com',
+            // the scan desk registers these test clients' shipments (like WAY OUT)
+            scanRegisters: true,
             importOperationEmployeeId: opsId,
             ...quote,
             factories: [

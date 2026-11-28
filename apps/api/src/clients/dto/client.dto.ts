@@ -1,6 +1,7 @@
 import { Direction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   ArrayMaxSize,
   IsArray,
   IsEmail,
@@ -122,6 +123,11 @@ export class CreateClientDto {
   @Money()
   quoteExportExtraContainer!: number;
 
+  /** SCAN registers this client's shipments (WAY OUT). */
+  @IsOptional()
+  @IsBoolean()
+  scanRegisters?: boolean;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
@@ -196,6 +202,11 @@ export class UpdateClientDto {
   @IsOptional()
   @Money()
   quoteExportExtraContainer?: number;
+
+  /** SCAN registers this client's shipments (WAY OUT). */
+  @IsOptional()
+  @IsBoolean()
+  scanRegisters?: boolean;
 }
 
 export class ClientsQueryDto extends ListQueryDto {}

@@ -9,7 +9,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
 import { Permission } from '../auth/permissions';
 import { PrismaService } from '../prisma/prisma.service';
-import { shipmentScope } from './access-scope';
+import { assertMayWorkOn, shipmentScope } from './access-scope';
 import { MoveStageDto } from './dto/customs.dto';
 import { StageHistoryEntry } from './stage-history';
 import { claimVersion } from './shipment-version';
@@ -41,6 +41,7 @@ export class ShipmentStageService {
       where: { AND: [{ id }, shipmentScope(actor)] },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    assertMayWorkOn(actor, shipment);
 
     const kind = shipmentKind(shipment.direction, shipment.mode);
     const flow = STAGE_FLOWS[kind];

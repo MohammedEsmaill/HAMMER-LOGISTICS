@@ -27,3 +27,21 @@ export function shipmentScope(user: AuthUser): Prisma.ShipmentWhereInput {
   }
   throw new ForbiddenException('ليس لديك صلاحية لعرض الشحنات');
 }
+
+/** The SCAN role: it sees every shipment, and works on the ones it registered only. */
+export const SCAN_ROLE = 'SCAN';
+
+/** A user whose every role is SCAN (another role beside it brings that role's reach). */
+export const isScanOnly = (user: AuthUser) =>
+  !user.role.isSystem && user.roles.length > 0 && user.roles.every((r) => r === SCAN_ROLE);
+
+/**
+ * Editing a shipment, its customs tab, its inspections or its stage: SCAN alone does
+ * it on the shipments it registered (the clients marked for it); the others are for
+ * the operation team, the customs desk and the managers.
+ */
+export function assertMayWorkOn(user: AuthUser, shipment: { createdById: number }) {
+  if (isScanOnly(user) && shipment.createdById !== user.id) {
+    throw new ForbiddenException('الشحنة دي مش إنت اللي مسجلها: تعديلها للأوبريشن');
+  }
+}

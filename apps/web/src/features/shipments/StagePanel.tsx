@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { useMayWorkOn } from './may-work-on';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -107,11 +108,12 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
  */
 export function StageSelect({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
+  const mine = useMayWorkOn(shipment);
   const [target, setTarget] = useState<StageStep | null>(null);
   const current = shipment.stages.findIndex((s) => s.stage === shipment.currentStage);
   const next = shipment.stages[current + 1];
   const finished = !next;
-  const allowed = (s: StageStep, i: number) => i !== current && i <= current + 1 && can(GROUP_PERMISSION[s.group]);
+  const allowed = (s: StageStep, i: number) => mine && i !== current && i <= current + 1 && can(GROUP_PERMISSION[s.group]);
   const movable = shipment.stages.some(allowed);
 
   return (
