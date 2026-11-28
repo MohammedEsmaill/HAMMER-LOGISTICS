@@ -10,8 +10,9 @@ import { pricesApi, useFactoryPrices } from '@/features/finance/prices-api';
 const validPrice = (v: string) => v.trim() !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
 
 /**
- * The CEO: a factory's own prices for the clearer settlement items. Every item is
- * there, at the default price until changed; new settlements take these prices.
+ * The CEO: a factory's own prices for the clearer settlement items. An item without
+ * its own price follows the base price (a change to the base reaches it); setting it
+ * back to the base makes it follow the base again. New settlements take these prices.
  */
 export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: number; name: string } | null; onClose: () => void }) {
   const { data, error, isLoading } = useFactoryPrices(factory?.id ?? null);

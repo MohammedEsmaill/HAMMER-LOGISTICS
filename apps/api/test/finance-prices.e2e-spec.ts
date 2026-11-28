@@ -262,7 +262,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
       expect(chem.price).toBe(chem.defaultPrice);
     });
 
-    it('a new item reaches every factory at its default price', async () => {
+    it('a factory without its own price follows the base, and a new item reaches it', async () => {
       const created = await ctx
         .api(ctx.ceoToken)
         .post('/api/finance/prices/items', {
@@ -270,15 +270,29 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
           price: 75,
         })
         .expect(201);
-      const row = await ctx.prisma.factoryItemPrice.findUniqueOrThrow({
-        where: {
-          factoryId_settlementItemId: {
-            factoryId: fx.ids.factoryB,
-            settlementItemId: created.body.id,
-          },
-        },
-      });
-      expect(Number(row.price)).toBe(75);
+      // nothing stored for the factory: it takes the base price
+      expect(
+        await ctx.prisma.factoryItemPrice.count({ where: { settlementItemId: created.body.id } }),
+      ).toBe(0);
+      const priceIn = async (factoryId: number) =>
+        (await ctx.api(ctx.ceoToken).get(`/api/finance/prices/factories/${factoryId}`).expect(200)).body.items.find(
+          (i: { id: number }) => i.id === created.body.id,
+        ).price;
+      expect(await priceIn(fx.ids.factoryB)).toBe('75');
+      // factory A gets its own price; then the base changes
+      await ctx
+        .api(ctx.ceoToken)
+        .patch(`/api/finance/prices/factories/${fx.ids.factoryA}`, { prices: [{ settlementItemId: created.body.id, price: 90 }] })
+        .expect(200);
+      await ctx.api(ctx.ceoToken).patch(`/api/finance/prices/items/${created.body.id}`, { price: 80 }).expect(200);
+      expect(await priceIn(fx.ids.factoryB)).toBe('80');
+      expect(await priceIn(fx.ids.factoryA)).toBe('90');
+      // set back to the base: it follows the base again
+      await ctx
+        .api(ctx.ceoToken)
+        .patch(`/api/finance/prices/factories/${fx.ids.factoryA}`, { prices: [{ settlementItemId: created.body.id, price: 80 }] })
+        .expect(200);
+      expect(await ctx.prisma.factoryItemPrice.count({ where: { settlementItemId: created.body.id } })).toBe(0);
     });
 
     it('the CEO sets a factory price, and the settlement takes it', async () => {

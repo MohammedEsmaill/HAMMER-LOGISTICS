@@ -14,7 +14,6 @@ import {
   UpdateFeeRateDto,
   UpdateSettlementItemDto,
 } from './dto/prices.dto';
-import { seedFactoryPrices } from './factory-prices';
 import { decimal } from './money';
 
 /** Ports whose sea imports take the fee rates (UN/LOCODE): Alexandria, El Dekheila. */
@@ -133,7 +132,15 @@ export class PricesService {
       const before = await tx.factoryItemPrice.findMany({
         where: { factoryId, settlementItemId: { in: ids } },
       });
+      const defaults = new Map(
+        (await tx.settlementItem.findMany({ where: { id: { in: ids } }, select: { id: true, price: true } })).map((i) => [i.id, i.price]),
+      );
       for (const p of dto.prices) {
+        // the base price again: the factory follows the base from now on
+        if (defaults.get(p.settlementItemId)?.equals(decimal(p.price))) {
+          await tx.factoryItemPrice.deleteMany({ where: { factoryId, settlementItemId: p.settlementItemId } });
+          continue;
+        }
         await tx.factoryItemPrice.upsert({
           where: {
             factoryId_settlementItemId: {
@@ -194,8 +201,6 @@ export class PricesService {
           expenseTypeId: type.id,
         },
       });
-      // every factory gets the new item at its default price
-      await seedFactoryPrices(tx, { itemId: item.id });
       await this.audit.log(
         {
           userId: actor.id,

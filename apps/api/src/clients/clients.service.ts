@@ -1,5 +1,4 @@
 import { isScanOnly } from '../shipments/access-scope';
-import { seedFactoryPrices } from '../finance/factory-prices';
 import {
   BadRequestException,
   ConflictException,
@@ -172,12 +171,6 @@ export class ClientsService {
         },
         select: { id: true, factories: { select: { id: true } } },
       });
-      // each factory starts with every clearer settlement item at its default price
-      if (created.factories.length) {
-        await seedFactoryPrices(tx, {
-          factoryIds: created.factories.map((f) => f.id),
-        });
-      }
       const client = await this.getIn(tx, actor, created.id);
       await this.audit.log(
         {
@@ -289,7 +282,6 @@ export class ClientsService {
         data: { ...dto, ...this.quoteData(dto), clientId },
         select: WITH_QUOTE,
       });
-      await seedFactoryPrices(tx, { factoryIds: [factory.id] });
       await this.audit.log(
         {
           userId: actor.id,
