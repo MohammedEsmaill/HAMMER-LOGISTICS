@@ -21,6 +21,9 @@ export default defineConfig({
   // through a Cloudflare / ngrok tunnel (docs/SHARE.md)
   preview: {
     port: 4173,
+    // every address (IPv4 too): Tailscale Funnel reaches it on 127.0.0.1, while Windows'
+    // "localhost" alone is IPv6 only
+    host: true,
     proxy: { '/api': 'http://localhost:3000' },
     allowedHosts: TUNNEL_HOSTS,
   },
