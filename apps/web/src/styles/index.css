@@ -229,3 +229,10 @@ table:not(:is(.report-page, .invoice-page) table) :is(th, td) {
 table:not(:is(.report-page, .invoice-page) table) td > :is(.flex, .inline-flex) {
   justify-content: center;
 }
+/* a column that reads from the start (the client's name) */
+table:not(:is(.report-page, .invoice-page) table) :is(th, td).cell-start {
+  text-align: start;
+}
+table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .inline-flex) {
+  justify-content: flex-start;
+}
