@@ -23,7 +23,7 @@ export interface InvoiceLine {
 export interface Invoice extends Approval {
   id: number;
   shipmentId: number;
-  type: 'STATEMENT' | 'CLEARANCE';
+  type: 'STATEMENT' | 'CLEARANCE' | 'TRUCKING';
   currency: Currency;
   invoiceNo: string;
   cycle: number;
@@ -107,6 +107,8 @@ export interface ShipmentAccountView {
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
+  /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
+  trucking: { cost: string; claims: number; suggested: string; nights: number; rate: string; demurrage: string; atFactory: number };
   invoices: Invoice[];
   collections: Collection[];
   clearerFee: { id: number; amount: string; clearer: { fullName: string } } | null;
@@ -137,7 +139,7 @@ export interface CompanySettings {
   quoteClearance: boolean;
 }
 
-export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'CASH' | 'TRANSFER' | 'OPENING';
+export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'CASH' | 'TRANSFER' | 'OPENING';
 
 /** The file of a statement line: the balance from before the system, or a collection on the account. */
 export const lineFile = (l: { fileNo: string | null; kind: LedgerLineKind }) => l.fileNo ?? (l.kind === 'OPENING' ? 'رصيد سابق' : 'على الحساب');
@@ -265,6 +267,8 @@ export const accountApi = {
       clearanceLines?: { description: string; quantity: number; unitPrice: number }[];
       clearanceAmount?: number;
       clearanceDescription?: string;
+      truckingAmount?: number;
+      truckingWht?: number;
       invoiceDate?: string;
       valueDate?: string;
       customerRef?: string;

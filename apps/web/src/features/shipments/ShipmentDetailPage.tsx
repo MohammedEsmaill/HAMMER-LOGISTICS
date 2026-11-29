@@ -21,8 +21,9 @@ import { MODE_ICONS } from './mode-icons';
 import { OverviewTab } from './OverviewTab';
 import { SHIPMENT_TYPES, STAGE_LABELS } from './rules';
 import { StageSelect } from './StagePanel';
+import { TransportTab } from '../transport/TransportTab';
 
-type Tab = 'overview' | 'customs' | 'documents' | 'history' | 'profit' | 'audit';
+type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'profit' | 'audit';
 
 const dateTime = (iso: string) => new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -81,6 +82,7 @@ export default function ShipmentDetailPage() {
     { key: 'overview', label: 'البيانات' },
     { key: 'customs', label: 'النافذة', count: shipment.inspections.length || undefined },
     { key: 'documents', label: 'المستندات', count: shipment.documents.length },
+    ...(shipment.direction === 'IMPORT' && shipment.mode === 'SEA' ? [{ key: 'transport' as const, label: 'النقل', count: shipment.containers.length || undefined }] : []),
     { key: 'history', label: 'سجل المراحل' },
     // the CEO, the accounts manager and financial relations
     ...(can('finance.profit.view') ? [{ key: 'profit' as const, label: 'الربحية' }] : []),
@@ -138,6 +140,7 @@ export default function ShipmentDetailPage() {
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.15 }}>
             {tab === 'overview' && <OverviewTab shipment={shipment} />}
+            {tab === 'transport' && <TransportTab shipment={shipment} />}
             {tab === 'customs' && (
               <div className="space-y-6">
                 <StageSelect shipment={shipment} />

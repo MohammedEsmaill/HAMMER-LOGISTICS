@@ -19,7 +19,12 @@ export interface GlAccount {
 /** Assets and expenses grow on the debit side; the others on the credit side. */
 const DEBIT_NATURE: ReadonlySet<GlType> = new Set(['ASSET', 'EXPENSE']);
 
-const g = (code: string, name: string, type: GlType, parent: string | null): GlAccount => ({
+const g = (
+  code: string,
+  name: string,
+  type: GlType,
+  parent: string | null,
+): GlAccount => ({
   key: `G:${code}`,
   code,
   name,
@@ -27,7 +32,13 @@ const g = (code: string, name: string, type: GlType, parent: string | null): GlA
   parent,
   group: true,
 });
-const a = (key: string, code: string, name: string, type: GlType, parent: string): GlAccount => ({
+const a = (
+  key: string,
+  code: string,
+  name: string,
+  type: GlType,
+  parent: string,
+): GlAccount => ({
   key,
   code,
   name,
@@ -52,6 +63,7 @@ const FIXED: GlAccount[] = [
   g('2', 'الالتزامات', 'LIABILITY', null),
   a('CLEARER_PAYABLE', '21', 'أتعاب مستخلصين مستحقة', 'LIABILITY', '2'),
   a('VAT_PAYABLE', '22', 'ضريبة القيمة المضافة المستحقة', 'LIABILITY', '2'),
+  a('TRANSPORT_PAYABLE', '25', 'موردين النقل', 'LIABILITY', '2'),
   g('23', 'الحسابات الداخلية (الشركات الشقيقة والملاك)', 'LIABILITY', '2'),
   g('24', 'حسابات الملاك الشخصية', 'LIABILITY', '2'),
 
@@ -62,6 +74,7 @@ const FIXED: GlAccount[] = [
   g('4', 'الإيرادات', 'REVENUE', null),
   a('CLEARANCE_REVENUE', '41', 'إيراد التخليص', 'REVENUE', '4'),
   a('MARKUP', '42', 'فرق مصاريف الشحنات', 'REVENUE', '4'),
+  a('TRUCKING_REVENUE', '43', 'إيراد النقل', 'REVENUE', '4'),
 
   g('5', 'المصروفات', 'EXPENSE', null),
   a('CLEARER_FEES', '51', 'أتعاب المستخلصين', 'EXPENSE', '5'),
@@ -71,6 +84,7 @@ const FIXED: GlAccount[] = [
   a('ADJUSTMENT', '55', 'فروق وتسويات الخزن', 'EXPENSE', '5'),
   a('DEPRECIATION', '56', 'إهلاك الأصول الثابتة', 'EXPENSE', '5'),
   a('ASSET_DISPOSAL', '57', 'خسائر (أرباح) بيع وتكهين الأصول', 'EXPENSE', '5'),
+  a('TRANSPORT_COST', '58', 'تكلفة النقل', 'EXPENSE', '5'),
 ];
 
 const ZERO = new Prisma.Decimal(0);
@@ -100,16 +114,40 @@ export class GeneralLedgerService {
     return [
       ...FIXED,
       ...company.map((m, i) =>
-        a(`MA:${m.id}`, `11${String(i + 1).padStart(2, '0')}`, m.name, 'ASSET', '11'),
+        a(
+          `MA:${m.id}`,
+          `11${String(i + 1).padStart(2, '0')}`,
+          m.name,
+          'ASSET',
+          '11',
+        ),
       ),
       ...parties.map((p, i) =>
-        a(`PARTY:${p.id}`, `23${String(i + 1).padStart(2, '0')}`, p.name, 'LIABILITY', '23'),
+        a(
+          `PARTY:${p.id}`,
+          `23${String(i + 1).padStart(2, '0')}`,
+          p.name,
+          'LIABILITY',
+          '23',
+        ),
       ),
       ...personal.map((m, i) =>
-        a(`MA:${m.id}`, `24${String(i + 1).padStart(2, '0')}`, m.name, 'LIABILITY', '24'),
+        a(
+          `MA:${m.id}`,
+          `24${String(i + 1).padStart(2, '0')}`,
+          m.name,
+          'LIABILITY',
+          '24',
+        ),
       ),
       ...Object.entries(EXPENSE_CATEGORIES).map(([key, name], i) =>
-        a(`EXP:${key}`, `53${String(i + 1).padStart(2, '0')}`, name, 'EXPENSE', '53'),
+        a(
+          `EXP:${key}`,
+          `53${String(i + 1).padStart(2, '0')}`,
+          name,
+          'EXPENSE',
+          '53',
+        ),
       ),
     ].sort((x, y) => x.code.localeCompare(y.code));
   }
@@ -121,7 +159,13 @@ export class GeneralLedgerService {
    */
   async trialBalance(currency: Currency, from?: Date, to?: Date) {
     const rows = await this.prisma.$queryRaw<
-      { account_key: string; before_d: Prisma.Decimal; before_c: Prisma.Decimal; d: Prisma.Decimal; c: Prisma.Decimal }[]
+      {
+        account_key: string;
+        before_d: Prisma.Decimal;
+        before_c: Prisma.Decimal;
+        d: Prisma.Decimal;
+        c: Prisma.Decimal;
+      }[]
     >`
       SELECT "account_key",
              COALESCE(SUM("debit") FILTER (WHERE ${from ?? null}::date IS NOT NULL AND "entry_date" < ${from ?? null}::date), 0) AS before_d,
@@ -136,43 +180,75 @@ export class GeneralLedgerService {
     const byKey = new Map(rows.map((r) => [r.account_key, r]));
     const totals = new Map<string, { opening: Totals; period: Totals }>();
     const add = (code: string, opening: Totals, period: Totals) => {
-      const t = totals.get(code) ?? { opening: { debit: ZERO, credit: ZERO }, period: { debit: ZERO, credit: ZERO } };
-      t.opening = { debit: t.opening.debit.plus(opening.debit), credit: t.opening.credit.plus(opening.credit) };
-      t.period = { debit: t.period.debit.plus(period.debit), credit: t.period.credit.plus(period.credit) };
+      const t = totals.get(code) ?? {
+        opening: { debit: ZERO, credit: ZERO },
+        period: { debit: ZERO, credit: ZERO },
+      };
+      t.opening = {
+        debit: t.opening.debit.plus(opening.debit),
+        credit: t.opening.credit.plus(opening.credit),
+      };
+      t.period = {
+        debit: t.period.debit.plus(period.debit),
+        credit: t.period.credit.plus(period.credit),
+      };
       totals.set(code, t);
     };
     const parentOf = new Map(chart.map((x) => [x.code, x.parent]));
     for (const acc of chart.filter((x) => !x.group)) {
       const r = byKey.get(acc.key);
       if (!r) continue;
-      const opening = { debit: new Prisma.Decimal(r.before_d), credit: new Prisma.Decimal(r.before_c) };
-      const period = { debit: new Prisma.Decimal(r.d), credit: new Prisma.Decimal(r.c) };
+      const opening = {
+        debit: new Prisma.Decimal(r.before_d),
+        credit: new Prisma.Decimal(r.before_c),
+      };
+      const period = {
+        debit: new Prisma.Decimal(r.d),
+        credit: new Prisma.Decimal(r.c),
+      };
       // the account and every group above it
-      for (let code: string | null = acc.code; code; code = parentOf.get(code) ?? null) add(code, opening, period);
+      for (
+        let code: string | null = acc.code;
+        code;
+        code = parentOf.get(code) ?? null
+      )
+        add(code, opening, period);
     }
     // an account key no chart entry knows (a deleted party): shown on its own
-    const unknown = rows.filter((r) => !chart.some((x) => x.key === r.account_key));
+    const unknown = rows.filter(
+      (r) => !chart.some((x) => x.key === r.account_key),
+    );
 
     const lines = chart
       .filter((x) => totals.has(x.code))
       .map((x) => {
         const t = totals.get(x.code)!;
-        const closing = t.opening.debit.plus(t.period.debit).minus(t.opening.credit).minus(t.period.credit);
+        const closing = t.opening.debit
+          .plus(t.period.debit)
+          .minus(t.opening.credit)
+          .minus(t.period.credit);
         const debitSide = DEBIT_NATURE.has(x.type);
         return {
           ...x,
           level: x.code.length - 1,
-          opening: (debitSide ? t.opening.debit.minus(t.opening.credit) : t.opening.credit.minus(t.opening.debit)).toFixed(2),
+          opening: (debitSide
+            ? t.opening.debit.minus(t.opening.credit)
+            : t.opening.credit.minus(t.opening.debit)
+          ).toFixed(2),
           debit: t.period.debit.toFixed(2),
           credit: t.period.credit.toFixed(2),
           // in the account's own nature: an asset's debit balance, a liability's credit
           closing: (debitSide ? closing : closing.negated()).toFixed(2),
           closingDebit: (closing.isPositive() ? closing : ZERO).toFixed(2),
-          closingCredit: (closing.isNegative() ? closing.negated() : ZERO).toFixed(2),
+          closingCredit: (closing.isNegative()
+            ? closing.negated()
+            : ZERO
+          ).toFixed(2),
         };
       });
     const top = lines.filter((x) => x.parent === null);
-    const sum = (f: (x: (typeof lines)[number]) => string) => top.reduce((s, x) => s.plus(f(x)), ZERO);
+    const sum = (f: (x: (typeof lines)[number]) => string) =>
+      top.reduce((s, x) => s.plus(f(x)), ZERO);
     return {
       currency,
       from: from ?? null,
@@ -234,7 +310,9 @@ export class GeneralLedgerService {
       currency,
       opening: opening.toFixed(2),
       lines: lines.map((l) => {
-        balance = balance.plus(sign(new Prisma.Decimal(l.debit).minus(l.credit)));
+        balance = balance.plus(
+          sign(new Prisma.Decimal(l.debit).minus(l.credit)),
+        );
         return {
           date: l.entry_date,
           sourceType: l.source_type,
@@ -258,18 +336,24 @@ export class GeneralLedgerService {
    */
   async check(): Promise<string[]> {
     const problems: string[] = [];
-    const sides = await this.prisma.$queryRaw<{ currency: string; d: Prisma.Decimal; c: Prisma.Decimal }[]>`
+    const sides = await this.prisma.$queryRaw<
+      { currency: string; d: Prisma.Decimal; c: Prisma.Decimal }[]
+    >`
       SELECT "currency", SUM("debit") AS d, SUM("credit") AS c FROM "gl_lines_v" GROUP BY "currency"`;
     for (const s of sides) {
-      if (!new Prisma.Decimal(s.d).equals(s.c)) problems.push(`${s.currency}: المدين ${s.d} والدائن ${s.c}`);
+      if (!new Prisma.Decimal(s.d).equals(s.c))
+        problems.push(`${s.currency}: المدين ${s.d} والدائن ${s.c}`);
     }
-    const cash = await this.prisma.$queryRaw<{ name: string; balance: Prisma.Decimal; gl: Prisma.Decimal }[]>`
+    const cash = await this.prisma.$queryRaw<
+      { name: string; balance: Prisma.Decimal; gl: Prisma.Decimal }[]
+    >`
       SELECT a."name", a."balance", COALESCE(SUM(g."debit" - g."credit"), 0) AS gl
         FROM "money_accounts" a
         LEFT JOIN "gl_lines_v" g ON g."account_key" = 'MA:' || a."id"
        GROUP BY a."id"`;
     for (const m of cash) {
-      if (!new Prisma.Decimal(m.balance).equals(m.gl)) problems.push(`${m.name}: الرصيد ${m.balance} وفي الدفاتر ${m.gl}`);
+      if (!new Prisma.Decimal(m.balance).equals(m.gl))
+        problems.push(`${m.name}: الرصيد ${m.balance} وفي الدفاتر ${m.gl}`);
     }
     return problems;
   }

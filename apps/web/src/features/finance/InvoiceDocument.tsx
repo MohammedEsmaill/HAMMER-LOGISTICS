@@ -69,7 +69,7 @@ function Signatures({ invoice }: { invoice: PrintableInvoice }) {
 
 export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoice; company: CompanySettings }) {
   const s = invoice.shipment;
-  const clearance = invoice.type === 'CLEARANCE';
+  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE and TRUCKING print alike
   const stamp = stampOf(invoice);
   const [c40, c20, lcl] = containersText(s.containers);
 

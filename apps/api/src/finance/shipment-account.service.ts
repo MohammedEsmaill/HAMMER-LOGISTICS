@@ -26,6 +26,7 @@ import {
   StatementOverrideDto,
 } from './dto/shipment-account.dto';
 import { businessDate, decimal } from './money';
+import { TRUCKING_VAT_RATE, truckingDraft } from '../transport/trucking';
 
 const ZERO = new Prisma.Decimal(0);
 const VAT_RATE = new Prisma.Decimal(10);
@@ -222,7 +223,10 @@ export class ShipmentAccountService {
           .reduce((t, c) => t.plus(c.spentAmount), ZERO)
           .plus(
             currency === 'EGP'
-              ? s.cardPayments.reduce((t, c) => t.plus(c.amount).plus(c.commission), ZERO)
+              ? s.cardPayments.reduce(
+                  (t, c) => t.plus(c.amount).plus(c.commission),
+                  ZERO,
+                )
               : ZERO,
           ),
         billed: s.invoices
@@ -303,6 +307,7 @@ export class ShipmentAccountService {
       clearanceQuote: clearance,
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
+      trucking: await this.truckingSummary(shipmentId),
       invoices,
       collections,
       clearerFee: fee,
@@ -322,6 +327,20 @@ export class ShipmentAccountService {
           outstanding: billed.minus(collected),
         };
       }),
+    };
+  }
+
+  /** What the TRUCKING invoice will carry: the suggested price and the demurrage nights. */
+  private async truckingSummary(shipmentId: number) {
+    const d = await truckingDraft(this.prisma, shipmentId);
+    return {
+      cost: d.cost,
+      claims: d.claims,
+      suggested: d.suggested,
+      nights: d.nights,
+      rate: d.rate,
+      demurrage: d.demurrage,
+      atFactory: d.trips.filter((t) => t.atFactory).length,
     };
   }
 
@@ -675,9 +694,13 @@ export class ShipmentAccountService {
       }
       const clearanceLines = [
         {
-          description: quoted ? 'CLEARANCE' : (dto.clearanceDescription ?? 'CLEARANCE'),
+          description: quoted
+            ? 'CLEARANCE'
+            : (dto.clearanceDescription ?? 'CLEARANCE'),
           quantity: new Prisma.Decimal(1),
-          unitPrice: quoted ? this.clearanceQuote(shipment).amount : decimal(dto.clearanceAmount!),
+          unitPrice: quoted
+            ? this.clearanceQuote(shipment).amount
+            : decimal(dto.clearanceAmount!),
         },
         ...(dto.clearanceLines ?? []).map((l) => ({
           description: l.description,
@@ -710,6 +733,7 @@ export class ShipmentAccountService {
           lines: { create: clearanceLines },
         },
       });
+      await this.issueTrucking(tx, shipment, common, dto);
 
       // issued: the general auditor reviews, then the accounts manager finishes it
       await tx.shipmentAccount.update({
@@ -835,7 +859,12 @@ export class ShipmentAccountService {
       mode: s.mode,
       client: { id: s.client.id, name: s.client.name },
       // the invoice is issued in the factory's name; the account stays the client's
-      factory: { id: s.factory.id, name: s.factory.name, taxNumber: s.factory.taxNumber, address: s.factory.address },
+      factory: {
+        id: s.factory.id,
+        name: s.factory.name,
+        taxNumber: s.factory.taxNumber,
+        address: s.factory.address,
+      },
       hblNumber: s.hblNumber ?? s.mblNumber,
       mblNumber: s.mblNumber,
       pod: s.dischargePort?.name ?? s.freeZone?.name ?? null,
@@ -873,20 +902,114 @@ export class ShipmentAccountService {
     return currency === 'USD' ? `${base}-USD` : base;
   }
 
+  /**
+   * The TRUCKING invoice (HT0001 …): the trucking price (the suppliers' invoices + 15%
+   * unless typed), and the nights the containers waited at the factory at the client's
+   * rate; VAT 14%, less the tax the client withholds. None when there is neither.
+   */
+  private async issueTrucking(
+    tx: Tx,
+    shipment: HeaderShipment,
+    common: {
+      shipmentId: number;
+      invoiceDate: Date;
+      valueDate: Date;
+      customerRef: string | null;
+      createdById: number;
+    },
+    dto: FinishDto,
+  ) {
+    const draft = await truckingDraft(tx, shipment.id);
+    const price =
+      dto.truckingAmount !== undefined
+        ? decimal(dto.truckingAmount)
+        : draft.suggested;
+    const lines = [
+      ...(price.greaterThan(0)
+        ? [
+            {
+              description: 'TRUCKING',
+              quantity: new Prisma.Decimal(1),
+              unitPrice: price,
+            },
+          ]
+        : []),
+      ...(draft.nights > 0 && draft.rate.greaterThan(0)
+        ? [
+            {
+              description: `DEMURRAGE (${draft.nights} ${draft.nights === 1 ? 'NIGHT' : 'NIGHTS'})`,
+              quantity: new Prisma.Decimal(draft.nights),
+              unitPrice: draft.rate,
+            },
+          ]
+        : []),
+    ].map((l, i) => ({
+      ...l,
+      lineNo: i + 1,
+      total: l.quantity.times(l.unitPrice).toDecimalPlaces(2),
+    }));
+    if (!lines.length) {
+      if (dto.truckingWht)
+        throw new BadRequestException('مفيش فاتورة نقل علشان يتخصم منها W.H.T');
+      return;
+    }
+    const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
+    const vatAmount = subtotal
+      .times(TRUCKING_VAT_RATE)
+      .dividedBy(100)
+      .toDecimalPlaces(2);
+    const wht = decimal(dto.truckingWht ?? 0);
+    if (wht.greaterThan(subtotal.plus(vatAmount)))
+      throw new BadRequestException('الـ W.H.T أكبر من فاتورة النقل');
+    const { invoiceNo, cycle } = await this.numbered(
+      tx,
+      shipment.id,
+      'TRUCKING',
+      'trucking_no',
+      'HT',
+    );
+    await tx.invoice.create({
+      data: {
+        ...common,
+        type: 'TRUCKING',
+        currency: 'EGP',
+        invoiceNo,
+        cycle,
+        subtotal,
+        vatRate: TRUCKING_VAT_RATE,
+        vatAmount,
+        wht,
+        total: subtotal.plus(vatAmount).minus(wht),
+        lines: { create: lines },
+      },
+    });
+  }
+
   /** HL0001 … HL9999, then from HL0001 again with the next cycle; kept on a reissue. */
-  private async clearanceNo(tx: Tx, shipmentId: number) {
+  private clearanceNo(tx: Tx, shipmentId: number) {
+    return this.numbered(tx, shipmentId, 'CLEARANCE', 'clearance_no', 'HL');
+  }
+
+  /** The next number of its own series (kept on a reissue), 0001 … 9999 then again. */
+  private async numbered(
+    tx: Tx,
+    shipmentId: number,
+    type: 'CLEARANCE' | 'TRUCKING',
+    key: string,
+    prefix: string,
+  ) {
     const previous = await tx.invoice.findFirst({
-      where: { shipmentId, type: 'CLEARANCE' },
+      where: { shipmentId, type },
       orderBy: { id: 'desc' },
     });
     if (previous)
       return { invoiceNo: previous.invoiceNo, cycle: previous.cycle };
     const [{ value }] = await tx.$queryRaw<{ value: number }[]>`
-      INSERT INTO "sequences" ("key", "value") VALUES ('clearance_no', 1)
+      INSERT INTO "sequences" ("key", "value") VALUES (${key}, 1)
       ON CONFLICT ("key") DO UPDATE SET "value" = "sequences"."value" + 1
       RETURNING "value"`;
     return {
-      invoiceNo: `HL${String(((value - 1) % 9999) + 1).padStart(4, '0')}`,
+      invoiceNo: `${prefix}${String(((value - 1) % 9999) + 1).padStart(4, '0')}`,
       cycle: Math.floor((value - 1) / 9999) + 1,
     };
   }

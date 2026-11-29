@@ -66,6 +66,8 @@ const TYPE_OPTIONS = [
   { value: 'PARTY', label: 'الحسابات الداخلية' },
   { value: 'ASSET', label: 'الأصول الثابتة' },
   { value: 'CARD', label: 'الصرف من الفيزا' },
+  { value: 'TRANSPORT_CLAIM', label: 'فواتير موردين النقل' },
+  { value: 'TRANSPORT', label: 'الصرف لموردين النقل' },
 ];
 
 type Tab = 'waiting' | 'rejected' | 'approved' | 'all';

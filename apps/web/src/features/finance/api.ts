@@ -6,7 +6,7 @@ export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
 export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT';
 export type Direction = 'IN' | 'OUT';
-export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD';
+export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT';
 
 export type BankPaymentMethod = 'TRANSFER' | 'CHEQUE';
 
@@ -125,7 +125,7 @@ export interface LedgerLine {
   balanceAfter: string;
   movementDate: string;
   createdAt: string;
-  source: DocType | 'CARD_PAYMENT';
+  source: DocType | 'CARD_PAYMENT' | 'TRANSPORT_PAYMENT';
   sourceLabel: string;
   reversalOfId: string | null;
   createdBy: UserRef;
@@ -138,6 +138,7 @@ export interface LedgerLine {
   feePayment: { id: number; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } } | null;
   collection: { id: number; client: { name: string }; shipment: { fileNo: string } | null } | null;
   cardPayment?: { id: number; reference: string; shipment: { fileNo: string }; expenseType: { name: string } } | null;
+  transportPayment?: { id: number; reference: string | null; supplier: { id: number; name: string } } | null;
   partyMovement: { id: number; kind: 'FUNDING' | 'PAYMENT' | 'SHARED_DEBT'; payee: string | null; party: { id: number; name: string } } | null;
 }
 
@@ -242,6 +243,8 @@ const DOC_PATH: Record<DocType, string> = {
   PARTY: '/finance/party-movements',
   ASSET: '/finance/asset-transactions',
   CARD: '/finance/card-payments',
+  TRANSPORT_CLAIM: '/finance/transport-claims',
+  TRANSPORT: '/finance/transport-payments',
 };
 
 /** One financial document in full (with its approval trail), for its drawer. */

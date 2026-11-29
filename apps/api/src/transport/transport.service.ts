@@ -1,0 +1,639 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
+import { AuthUser, can } from '../auth/auth-user';
+import { Permission } from '../auth/permissions';
+import {
+  APPROVAL_RESET,
+  assertCanEdit,
+} from '../finance/approvals/approval.service';
+import {
+  assertMayRecordOn,
+  bankPayment,
+  postBankCharges,
+} from '../finance/bank-payment';
+import { assertDayEditable, openDate } from '../finance/days';
+import { claimDocument } from '../finance/document-version';
+import { LedgerService } from '../finance/ledger.service';
+import { businessDate, decimal } from '../finance/money';
+import { DOCUMENT_INCLUDE } from '../finance/transfers.service';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+import { assertMayEdit, shipmentScope } from '../shipments/access-scope';
+import { transportSupplierOf } from '../shipments/transport-supplier';
+import {
+  CreateClaimDto,
+  CreateTransportPaymentDto,
+  TransportDocsQueryDto,
+  TripDto,
+  UpdateClaimDto,
+  UpdateTransportPaymentDto,
+} from './dto';
+import { truckingDraft } from './trucking';
+
+const ZERO = new Prisma.Decimal(0);
+
+/** Who sees a shipment's transport money: what its suppliers billed and the price. */
+export const TRANSPORT_FINANCE: Permission[] = [
+  'finance.custody.manage',
+  'finance.bank.record',
+  'finance.journal.view',
+  'finance.shipment-account.view',
+  'finance.statement.manage',
+  'finance.review',
+  'finance.approve',
+];
+
+const CLAIM_INCLUDE = {
+  supplier: { select: { id: true, name: true } },
+  shipment: {
+    select: {
+      id: true,
+      fileNo: true,
+      certificateNo: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
+} as const;
+
+const PAYMENT_INCLUDE = {
+  supplier: { select: { id: true, name: true } },
+  account: { select: { id: true, name: true, type: true, currency: true } },
+} as const;
+
+/**
+ * A shipment's trucking (spec: transport): each container's trip to the factory and the
+ * nights it waited there; the transport suppliers' invoices (claims), owed to them once
+ * recorded and reviewed like the other documents; the payments to them out of a cash box
+ * or a bank; and each supplier's statement.
+ */
+@Injectable()
+export class TransportService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LedgerService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ───── a shipment's trucking ─────
+
+  async overview(actor: AuthUser, shipmentId: number) {
+    const shipment = await this.prisma.shipment.findFirst({
+      where: { AND: [{ id: shipmentId }, shipmentScope(actor)] },
+      select: {
+        id: true,
+        direction: true,
+        mode: true,
+        loadType: true,
+        transportSupplierId: true,
+        dischargePortId: true,
+        loadingPortId: true,
+        factory: {
+          select: { name: true, contactName: true, contactMobile: true },
+        },
+      },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    const [supplier, draft] = await Promise.all([
+      transportSupplierOf(this.prisma, shipment),
+      truckingDraft(this.prisma, shipmentId),
+    ]);
+    const money = TRANSPORT_FINANCE.some((p) => can(actor, p));
+    const base = {
+      supplier,
+      factory: shipment.factory,
+      hours: draft.hours,
+      route: draft.route,
+      trips: draft.trips,
+      nights: draft.nights,
+    };
+    if (!money) return { ...base, finance: null };
+    const [claims, invoice] = await Promise.all([
+      this.prisma.transportClaim.findMany({
+        where: { shipmentId },
+        include: { supplier: { select: { id: true, name: true } } },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.invoice.findFirst({
+        where: { shipmentId, type: 'TRUCKING', voidedAt: null },
+        select: {
+          id: true,
+          invoiceNo: true,
+          subtotal: true,
+          total: true,
+          approvalStatus: true,
+        },
+      }),
+    ]);
+    return {
+      ...base,
+      finance: {
+        rate: draft.rate,
+        demurrage: draft.demurrage,
+        cost: draft.cost,
+        supplierDemurrage: draft.supplierDemurrage,
+        suggested: draft.suggested,
+        claims,
+        invoice,
+      },
+    };
+  }
+
+  /** A container's arrival at the factory and its leaving (the operation team, SCAN). */
+  async setTrip(
+    actor: AuthUser,
+    shipmentId: number,
+    seq: number,
+    dto: TripDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const shipment = await tx.shipment.findFirst({
+        where: { AND: [{ id: shipmentId }, shipmentScope(actor)] },
+        select: {
+          id: true,
+          createdById: true,
+          containers: { where: { seq }, select: { seq: true } },
+          trips: { where: { seq } },
+        },
+      });
+      if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+      assertMayEdit(actor, shipment);
+      if (!shipment.containers.length)
+        throw new NotFoundException('الحاوية مش على الشحنة');
+      const before = shipment.trips[0] ?? null;
+      const pick = <T>(sent: T | null | undefined, kept: T | null) =>
+        sent === undefined ? kept : sent;
+      const arrivedAt = pick(dto.arrivedAt, before?.arrivedAt ?? null);
+      const leftAt = pick(dto.leftAt, before?.leftAt ?? null);
+      const notes = pick(dto.notes, before?.notes ?? null);
+      // a few minutes of clock difference are let through
+      const soon = Date.now() + 10 * 60_000;
+      if (
+        (arrivedAt && arrivedAt.getTime() > soon) ||
+        (leftAt && leftAt.getTime() > soon)
+      )
+        throw new BadRequestException('الميعاد ده لسه مجاش');
+      if (leftAt && !arrivedAt)
+        throw new BadRequestException('سجّل وصول الحاوية للمصنع الأول');
+      if (arrivedAt && leftAt && leftAt < arrivedAt)
+        throw new BadRequestException('المغادرة لازم تبقى بعد الوصول');
+      const after = await tx.shipmentTrip.upsert({
+        where: { shipmentId_seq: { shipmentId, seq } },
+        update: { arrivedAt, leftAt, notes, updatedById: actor.id },
+        create: {
+          shipmentId,
+          seq,
+          arrivedAt,
+          leftAt,
+          notes,
+          updatedById: actor.id,
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'shipment_trip',
+          entityId: after.id,
+          before,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.overview(actor, shipmentId);
+  }
+
+  // ───── the suppliers' invoices ─────
+
+  async listClaims(q: TransportDocsQueryDto) {
+    const where: Prisma.TransportClaimWhereInput = {
+      shipmentId: q.shipmentId,
+      supplierId: q.supplierId,
+      approvalStatus: q.status,
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.transportClaim.findMany({
+        where,
+        include: CLAIM_INCLUDE,
+        orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.prisma.transportClaim.count({ where }),
+    ]);
+    return { items, total, page: q.page, pageSize: q.pageSize };
+  }
+
+  async getClaim(id: number) {
+    const claim = await this.prisma.transportClaim.findUnique({
+      where: { id },
+      include: { ...CLAIM_INCLUDE, ...DOCUMENT_INCLUDE },
+    });
+    if (!claim) throw new NotFoundException('فاتورة مورد النقل غير موجودة');
+    return claim;
+  }
+
+  async createClaim(actor: AuthUser, dto: CreateClaimDto) {
+    const id = await this.prisma
+      .$transaction(async (tx) => {
+        const shipment = await tx.shipment.findUnique({
+          where: { id: dto.shipmentId },
+          select: {
+            id: true,
+            direction: true,
+            mode: true,
+            loadType: true,
+            transportSupplierId: true,
+            dischargePortId: true,
+            loadingPortId: true,
+          },
+        });
+        if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+        const supplierId =
+          dto.supplierId ?? (await transportSupplierOf(tx, shipment))?.id;
+        if (!supplierId) throw new BadRequestException('اختار مورد النقل');
+        await this.assertSupplier(tx, supplierId);
+        const claim = await tx.transportClaim.create({
+          data: {
+            shipmentId: shipment.id,
+            supplierId,
+            invoiceNo: dto.invoiceNo.toUpperCase(),
+            invoiceDate: businessDate(dto.invoiceDate, 'تاريخ الفاتورة'),
+            amount: decimal(dto.amount),
+            demurrage: decimal(dto.demurrage ?? 0),
+            notes: dto.notes,
+            createdById: actor.id,
+          },
+        });
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'CREATE',
+            entity: 'transport_claim',
+            entityId: claim.id,
+            after: claim,
+          },
+          tx,
+        );
+        return claim.id;
+      })
+      .catch(duplicateInvoice);
+    return this.getClaim(id);
+  }
+
+  async updateClaim(actor: AuthUser, id: number, dto: UpdateClaimDto) {
+    await this.prisma
+      .$transaction(async (tx) => {
+        await claimDocument(tx, 'TRANSPORT_CLAIM', id, dto.version);
+        const before = await tx.transportClaim.findUniqueOrThrow({
+          where: { id },
+        });
+        const { resetApproval } = assertCanEdit(actor, before);
+        if (dto.supplierId) await this.assertSupplier(tx, dto.supplierId);
+        const after = await tx.transportClaim.update({
+          where: { id },
+          data: {
+            supplierId: dto.supplierId,
+            invoiceNo: dto.invoiceNo?.toUpperCase(),
+            invoiceDate:
+              dto.invoiceDate !== undefined
+                ? businessDate(dto.invoiceDate, 'تاريخ الفاتورة')
+                : undefined,
+            amount: dto.amount !== undefined ? decimal(dto.amount) : undefined,
+            demurrage:
+              dto.demurrage !== undefined ? decimal(dto.demurrage) : undefined,
+            notes: dto.notes === undefined ? undefined : dto.notes,
+            ...(resetApproval ? APPROVAL_RESET : {}),
+          },
+        });
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'UPDATE',
+            entity: 'transport_claim',
+            entityId: id,
+            before,
+            after,
+          },
+          tx,
+        );
+      })
+      .catch(duplicateInvoice);
+    return this.getClaim(id);
+  }
+
+  // ───── paying the suppliers ─────
+
+  async listPayments(q: TransportDocsQueryDto) {
+    const where: Prisma.TransportPaymentWhereInput = {
+      supplierId: q.supplierId,
+      approvalStatus: q.status,
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.transportPayment.findMany({
+        where,
+        include: PAYMENT_INCLUDE,
+        orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.prisma.transportPayment.count({ where }),
+    ]);
+    return { items, total, page: q.page, pageSize: q.pageSize };
+  }
+
+  async getPayment(id: number) {
+    const payment = await this.prisma.transportPayment.findUnique({
+      where: { id },
+      include: { ...PAYMENT_INCLUDE, ...DOCUMENT_INCLUDE },
+    });
+    if (!payment) throw new NotFoundException('الصرف لمورد النقل غير موجود');
+    return payment;
+  }
+
+  async createPayment(actor: AuthUser, dto: CreateTransportPaymentDto) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.moneyAccount.findUnique({
+        where: { id: dto.accountId },
+      });
+      if (
+        !account ||
+        account.type === 'CARD' ||
+        account.ownership !== 'COMPANY'
+      )
+        throw new BadRequestException('اختار الخزنة أو البنك اللي اتصرف منه');
+      if (!account.isActive)
+        throw new BadRequestException(`${account.name} موقوف`);
+      if (account.currency !== 'EGP')
+        throw new BadRequestException('الصرف لمورد النقل بالمصري');
+      assertMayRecordOn(actor, account, 'finance.custody.manage');
+      await this.assertSupplier(tx, dto.supplierId);
+      const bank = bankPayment(account, dto);
+      const payment = await tx.transportPayment.create({
+        data: {
+          supplierId: dto.supplierId,
+          accountId: account.id,
+          amount: decimal(dto.amount),
+          bankCharges: bank.bankCharges,
+          paymentMethod: bank.paymentMethod,
+          reference: bank.reference,
+          paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
+          notes: dto.notes,
+          createdById: actor.id,
+        },
+      });
+      await this.post(tx, payment, actor.id);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'transport_payment',
+          entityId: payment.id,
+          after: payment,
+        },
+        tx,
+      );
+      return payment.id;
+    });
+    return this.getPayment(id);
+  }
+
+  async updatePayment(
+    actor: AuthUser,
+    id: number,
+    dto: UpdateTransportPaymentDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'TRANSPORT', id, dto.version);
+      const before = await tx.transportPayment.findUniqueOrThrow({
+        where: { id },
+        include: { account: true },
+      });
+      const { resetApproval } = assertCanEdit(actor, before);
+      await assertDayEditable(tx, actor, before.paymentDate);
+      const bank = bankPayment(before.account, {
+        paymentMethod:
+          dto.paymentMethod !== undefined
+            ? dto.paymentMethod
+            : before.paymentMethod,
+        bankCharges:
+          dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
+        reference:
+          dto.reference !== undefined ? dto.reference : before.reference,
+      });
+      const amount =
+        dto.amount !== undefined ? decimal(dto.amount) : before.amount;
+      const paymentDate =
+        dto.paymentDate !== undefined
+          ? await openDate(tx, dto.paymentDate, 'تاريخ الصرف', actor)
+          : before.paymentDate;
+      const moneyChanged =
+        !amount.equals(before.amount) ||
+        !bank.bankCharges.equals(before.bankCharges) ||
+        paymentDate.getTime() !== before.paymentDate.getTime();
+      if (moneyChanged)
+        await this.ledger.reverseDocument(
+          tx,
+          'TRANSPORT_PAYMENT',
+          id,
+          actor.id,
+        );
+      const after = await tx.transportPayment.update({
+        where: { id },
+        data: {
+          amount,
+          paymentDate,
+          ...bank,
+          notes: dto.notes === undefined ? undefined : dto.notes,
+          ...(resetApproval ? APPROVAL_RESET : {}),
+        },
+      });
+      if (moneyChanged) await this.post(tx, after, actor.id);
+      const { account: _account, ...kept } = before;
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'transport_payment',
+          entityId: id,
+          before: kept,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.getPayment(id);
+  }
+
+  // ───── the suppliers' accounts ─────
+
+  /** Every supplier with what it billed, what it was paid and what it is still owed. */
+  async suppliers() {
+    const [suppliers, claims, payments] = await Promise.all([
+      this.prisma.transportSupplier.findMany({ orderBy: { name: 'asc' } }),
+      this.prisma.transportClaim.groupBy({
+        by: ['supplierId'],
+        where: { approvalStatus: { not: 'REJECTED' } },
+        _sum: { amount: true, demurrage: true },
+      }),
+      this.prisma.transportPayment.groupBy({
+        by: ['supplierId'],
+        _sum: { amount: true },
+        _max: { paymentDate: true },
+      }),
+    ]);
+    return suppliers.map((s) => {
+      const c = claims.find((x) => x.supplierId === s.id);
+      const p = payments.find((x) => x.supplierId === s.id);
+      const billed = (c?._sum.amount ?? ZERO).plus(c?._sum.demurrage ?? ZERO);
+      const paid = p?._sum.amount ?? ZERO;
+      return {
+        id: s.id,
+        name: s.name,
+        isActive: s.isActive,
+        billed,
+        paid,
+        balance: billed.minus(paid),
+        lastPayment: p?._max.paymentDate ?? null,
+      };
+    });
+  }
+
+  /** A supplier's statement: its invoices (owed to it) and the payments, by date. */
+  async statement(supplierId: number, from?: Date, to?: Date) {
+    const supplier = await this.prisma.transportSupplier.findUnique({
+      where: { id: supplierId },
+    });
+    if (!supplier) throw new NotFoundException('مورد النقل غير موجود');
+    const [claims, payments] = await Promise.all([
+      this.prisma.transportClaim.findMany({
+        where: { supplierId, approvalStatus: { not: 'REJECTED' } },
+        include: {
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              containersCount: true,
+              containers: { select: { type: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.transportPayment.findMany({ where: { supplierId } }),
+    ]);
+    const lines = [
+      ...claims.map((c) => ({
+        kind: 'CLAIM' as const,
+        id: c.id,
+        date: c.invoiceDate,
+        fileNo: c.shipment.fileNo,
+        shipmentId: c.shipment.id,
+        description: [
+          `فاتورة ${c.invoiceNo}`,
+          `${c.shipment.containers.length || c.shipment.containersCount || 0} حاوية`,
+          c.demurrage.greaterThan(0) ? `بياتة ${c.demurrage.toFixed(2)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        owed: c.amount.plus(c.demurrage),
+        paid: ZERO,
+        approvalStatus: c.approvalStatus,
+      })),
+      ...payments.map((p) => ({
+        kind: 'PAYMENT' as const,
+        id: p.id,
+        date: p.paymentDate,
+        fileNo: null,
+        shipmentId: null,
+        description: [
+          p.paymentMethod === 'CHEQUE'
+            ? 'صرف بشيك'
+            : p.paymentMethod
+              ? 'صرف تحويل بنكي'
+              : 'صرف نقدي',
+          p.reference,
+          p.notes,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        owed: ZERO,
+        paid: p.amount,
+        approvalStatus: p.approvalStatus,
+      })),
+    ].sort(
+      (a, b) =>
+        a.date.getTime() - b.date.getTime() ||
+        (a.kind === b.kind ? a.id - b.id : a.kind === 'CLAIM' ? -1 : 1),
+    );
+    let balance = ZERO;
+    let opening = ZERO;
+    const shown: ((typeof lines)[number] & { balance: Prisma.Decimal })[] = [];
+    for (const l of lines) {
+      balance = balance.plus(l.owed).minus(l.paid);
+      if (from && l.date < from) {
+        opening = balance;
+        continue;
+      }
+      if (to && l.date > to) continue;
+      shown.push({ ...l, balance });
+    }
+    const sum = (f: (l: (typeof shown)[number]) => Prisma.Decimal) =>
+      shown.reduce((t, l) => t.plus(f(l)), ZERO);
+    return {
+      supplier,
+      opening,
+      lines: shown,
+      totals: {
+        owed: sum((l) => l.owed),
+        paid: sum((l) => l.paid),
+        closing: shown.length ? shown[shown.length - 1].balance : opening,
+      },
+    };
+  }
+
+  private async assertSupplier(tx: Tx, id: number) {
+    const supplier = await tx.transportSupplier.findUnique({ where: { id } });
+    if (!supplier) throw new BadRequestException('مورد النقل غير موجود');
+    if (!supplier.isActive)
+      throw new BadRequestException(`${supplier.name} موقوف`);
+  }
+
+  /** The payment out of its account, and the bank's charges as a second line. */
+  private async post(
+    tx: Tx,
+    p: {
+      id: number;
+      accountId: number;
+      amount: Prisma.Decimal;
+      bankCharges: Prisma.Decimal;
+      paymentDate: Date;
+    },
+    actorId: number,
+  ) {
+    const line = {
+      accountId: p.accountId,
+      date: p.paymentDate,
+      source: 'TRANSPORT_PAYMENT' as const,
+      documentId: p.id,
+      actorId,
+    };
+    await this.ledger.post(tx, { ...line, direction: 'OUT', amount: p.amount });
+    await postBankCharges(this.ledger, tx, { ...line, charges: p.bankCharges });
+  }
+}
+
+/** The same supplier invoice number twice (its unique index). */
+function duplicateInvoice(e: unknown): never {
+  const duplicate =
+    (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') ||
+    (e instanceof Error &&
+      e.message.includes('transport_claims_supplier_invoice'));
+  if (duplicate)
+    throw new ConflictException('رقم فاتورة المورد ده متسجل قبل كده');
+  throw e;
+}

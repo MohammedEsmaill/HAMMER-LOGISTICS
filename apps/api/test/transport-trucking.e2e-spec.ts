@@ -1,0 +1,338 @@
+import { demurrageNights } from '../src/transport/demurrage';
+import { shipmentFixtures, ShipmentFixtures } from './fixtures';
+import { closeTestContext, createTestContext, TestContext } from './helpers';
+
+/** A Cairo wall-clock time, `days` days ago (November: UTC+2). */
+const cairo = (daysAgo: number, hhmm: string) => {
+  const d = new Date(Date.now() - daysAgo * 86_400_000 + 2 * 3_600_000);
+  return `${d.toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
+};
+
+describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', () => {
+  let ctx: TestContext;
+  let fx: ShipmentFixtures;
+  let treasury: string;
+  let accountant: string;
+  let clientAccountant: string;
+  let bank: number;
+  let shipmentId: number;
+  let supplierId: number;
+  let claimId: number;
+
+  beforeAll(async () => {
+    ctx = await createTestContext();
+    fx = await shipmentFixtures(ctx, '84', '84');
+    treasury = (await ctx.userWithRole('8405', 'TREASURY_MANAGER', 'ACCOUNTS'))
+      .token;
+    accountant = (await ctx.userWithRole('8406', 'ACCOUNTANT', 'ACCOUNTS'))
+      .token;
+    clientAccountant = (
+      await ctx.userWithRole('8407', 'CLIENT_ACCOUNTANT', 'ACCOUNTS')
+    ).token;
+    bank = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/accounts', {
+          name: 'بنك النقل',
+          bankName: 'CIB',
+          accountNumber: 'EG8401',
+          currency: 'EGP',
+          openingBalance: 50000,
+        })
+        .expect(201)
+    ).body.id;
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, {
+        unloadingFrom: '08:00',
+        unloadingTo: '18:00',
+      })
+      .expect(200);
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/clients/${fx.ids.clientA}`, { demurrageRate: 300 })
+      .expect(200);
+    shipmentId = (
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({
+            referenceNumber: '8400000000000000001',
+            mblNumber: 'TR84MBL1',
+            containers: [
+              { containerNo: 'MKLU8400015', type: 'HQ40', weight: 1000 },
+              { containerNo: 'MKLU8400020', type: 'HQ40', weight: 1000 },
+            ],
+          }),
+        )
+        .expect(201)
+    ).body.id;
+    supplierId = (
+      await ctx.prisma.transportSupplier.findUniqueOrThrow({
+        where: { name: 'HAMMER LINE TRANSPORT' },
+      })
+    ).id;
+  });
+
+  afterAll(() => closeTestContext(ctx));
+
+  it('counts the nights from the unloading hours: the time outside them is free', () => {
+    const at = (s: string) => new Date(`${s}+02:00`);
+    expect(
+      demurrageNights(at('2026-11-10T22:00'), at('2026-11-11T14:00')),
+    ).toBe(0);
+    expect(
+      demurrageNights(at('2026-11-10T15:00'), at('2026-11-11T11:00')),
+    ).toBe(1);
+    expect(
+      demurrageNights(at('2026-11-10T15:00'), at('2026-11-12T10:00')),
+    ).toBe(2);
+    expect(
+      demurrageNights(at('2026-11-10T06:00'), at('2026-11-10T17:00')),
+    ).toBe(0);
+    expect(
+      demurrageNights(at('2026-11-10T09:00'), at('2026-11-10T19:00')),
+    ).toBe(1);
+  });
+
+  it('keeps each container trip: arrived, left, and the nights it waited', async () => {
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/1`, {
+        arrivedAt: cairo(3, '15:00'),
+        leftAt: cairo(2, '11:00'),
+      })
+      .expect(200);
+    const res = await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/2`, {
+        arrivedAt: cairo(3, '22:00'),
+      })
+      .expect(200);
+    expect(res.body.trips).toMatchObject([
+      { seq: 1, containerNo: 'MKLU8400015', nights: 1, atFactory: false },
+      { seq: 2, atFactory: true },
+    ]);
+    expect(res.body.nights).toBe(1);
+    // the operation team sees no money
+    expect(res.body.finance).toBeNull();
+    expect(res.body.supplier).toMatchObject({
+      name: 'HAMMER LINE TRANSPORT',
+      byRule: true,
+    });
+
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/2`, {
+        leftAt: cairo(4, '10:00'),
+      })
+      .expect(400);
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/9`, {
+        arrivedAt: cairo(3, '22:00'),
+      })
+      .expect(404);
+    const done = await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/2`, {
+        leftAt: cairo(2, '14:00'),
+      })
+      .expect(200);
+    expect(done.body.trips[1]).toMatchObject({ nights: 0, atFactory: false });
+  });
+
+  it("records the supplier's invoice: owed to it, waiting for approval; its number once", async () => {
+    const res = await ctx
+      .api(accountant)
+      .post('/api/finance/transport-claims', {
+        shipmentId,
+        invoiceNo: 'ht-55',
+        amount: 4000,
+        demurrage: 200,
+      })
+      .expect(201);
+    claimId = res.body.id;
+    expect(res.body).toMatchObject({
+      invoiceNo: 'HT-55',
+      supplier: { name: 'HAMMER LINE TRANSPORT' },
+      approvalStatus: 'PENDING',
+    });
+    await ctx
+      .api(accountant)
+      .post('/api/finance/transport-claims', {
+        shipmentId,
+        invoiceNo: 'HT-55',
+        amount: 10,
+      })
+      .expect(409);
+    await ctx
+      .api(fx.tokens.opsA)
+      .post('/api/finance/transport-claims', {
+        shipmentId,
+        invoiceNo: 'X1',
+        amount: 10,
+      })
+      .expect(403);
+    const approvals = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/approvals')
+      .query({ type: 'TRANSPORT_CLAIM' })
+      .expect(200);
+    expect(approvals.body.items[0]).toMatchObject({
+      id: claimId,
+      amount: '4200',
+      approvalStatus: 'PENDING',
+    });
+
+    const view = await ctx
+      .api(clientAccountant)
+      .get(`/api/shipments/${shipmentId}/transport`)
+      .expect(200);
+    expect(view.body.finance).toMatchObject({
+      cost: '4000',
+      supplierDemurrage: '200',
+      suggested: '4600',
+      demurrage: '300',
+    });
+  });
+
+  it('pays the supplier from the bank, with its charges; its statement and balance', async () => {
+    await ctx
+      .api(accountant)
+      .post('/api/finance/transport-payments', {
+        supplierId,
+        accountId: bank,
+        amount: 3000,
+      })
+      .expect(400);
+    await ctx
+      .api(accountant)
+      .post('/api/finance/transport-payments', {
+        supplierId,
+        accountId: bank,
+        amount: 3000,
+        bankCharges: 10,
+        paymentMethod: 'TRANSFER',
+        reference: 'ft8401',
+      })
+      .expect(201);
+    const account = await ctx.prisma.moneyAccount.findUniqueOrThrow({
+      where: { id: bank },
+    });
+    expect(account.balance.toString()).toBe('46990');
+
+    const journal = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/journal')
+      .query({ types: 'TRANSPORT' })
+      .expect(200);
+    expect(journal.body.items[0]).toMatchObject({
+      type: 'TRANSPORT',
+      amount: '3010.00',
+      flow: 'OUT',
+    });
+
+    const statement = await ctx
+      .api(treasury)
+      .get(`/api/finance/transport-suppliers/${supplierId}/statement`)
+      .expect(200);
+    expect(statement.body.totals).toEqual({
+      owed: '4200',
+      paid: '3000',
+      closing: '1200',
+    });
+    const suppliers = await ctx
+      .api(treasury)
+      .get('/api/finance/transport-suppliers')
+      .expect(200);
+    expect(
+      suppliers.body.find((s: { id: number }) => s.id === supplierId),
+    ).toMatchObject({ balance: '1200' });
+  });
+
+  it('books the cost against the supplier, and the payment out of the bank', async () => {
+    const lines = await ctx.prisma.$queryRaw<
+      { account_key: string; debit: string; credit: string }[]
+    >`
+      SELECT "account_key", sum("debit")::text AS debit, sum("credit")::text AS credit FROM "gl_lines_v"
+       WHERE "source_type" IN ('TRANSPORT_CLAIM', 'TRANSPORT') GROUP BY "account_key" ORDER BY "account_key"`;
+    expect(lines).toEqual([
+      { account_key: 'BANK_CHARGES', debit: '10.00', credit: '0' },
+      { account_key: `MA:${bank}`, debit: '0', credit: '3010.00' },
+      { account_key: 'TRANSPORT_COST', debit: '4200.00', credit: '0' },
+      { account_key: 'TRANSPORT_PAYABLE', debit: '3000.00', credit: '4200.00' },
+    ]);
+  });
+
+  it('issues the HT invoice with the others: the price + 15%, the demurrage nights, VAT 14% less W.H.T', async () => {
+    const before = await ctx
+      .api(clientAccountant)
+      .get(`/api/finance/shipment-accounts/${shipmentId}`)
+      .expect(200);
+    expect(before.body.trucking).toMatchObject({
+      suggested: '4600',
+      nights: 1,
+      rate: '300',
+    });
+    const res = await ctx
+      .api(clientAccountant)
+      .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        version: before.body.account.version,
+        confirmNoCertificate: true,
+        truckingWht: 49,
+      })
+      .expect(201);
+    const ht = res.body.invoices.find(
+      (i: { type: string }) => i.type === 'TRUCKING',
+    );
+    expect(ht).toMatchObject({
+      invoiceNo: 'HT0001',
+      subtotal: '4900',
+      vatRate: '14',
+      vatAmount: '686',
+      wht: '49',
+      total: '5537',
+    });
+    expect(
+      ht.lines.map((l: { description: string; total: string }) => [
+        l.description,
+        l.total,
+      ]),
+    ).toEqual([
+      ['TRUCKING', '4600'],
+      ['DEMURRAGE (1 NIGHT)', '300'],
+    ]);
+    const vat = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/gl/vat')
+      .query({ currency: 'EGP' })
+      .expect(200);
+    expect(vat.body.rates.map((r: { rate: string }) => r.rate)).toContain(
+      '14.00',
+    );
+
+    const gl = await ctx.prisma.$queryRaw<
+      { account_key: string; credit: string }[]
+    >`
+      SELECT "account_key", "credit"::text FROM "gl_lines_v" WHERE "source_type" = 'INVOICE' AND "ref" = 'HT0001' AND "credit" > 0 ORDER BY "account_key"`;
+    expect(gl).toEqual([
+      { account_key: 'TRUCKING_REVENUE', credit: '4900.00' },
+      { account_key: 'VAT_PAYABLE', credit: '686.00' },
+    ]);
+
+    const profit = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/shipment-accounts/${shipmentId}/profit`)
+      .expect(200);
+    const egp = profit.body.currencies.find(
+      (c: { currency: string }) => c.currency === 'EGP',
+    );
+    expect(egp).toMatchObject({
+      revenue: { trucking: '4900.00' },
+      cost: { transport: '4200.00' },
+      truckingProfit: '700.00',
+    });
+  });
+});

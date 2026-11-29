@@ -16,7 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
-import { Trim } from '../../common/validation';
+import { Money, Trim } from '../../common/validation';
 import { PositiveMoney } from '../money';
 
 /** How one settlement item shows on the client statement; null clears an override. */
@@ -88,6 +88,19 @@ export class FinishDto {
   @MinLength(2)
   @MaxLength(200)
   clearanceDescription?: string;
+
+  /**
+   * The TRUCKING invoice's price (before VAT): what the transport suppliers billed + 15%
+   * when left out; 0 with no demurrage issues none.
+   */
+  @IsOptional()
+  @Money()
+  truckingAmount?: number;
+
+  /** The tax the client withholds on the TRUCKING invoice (W.H.T). */
+  @IsOptional()
+  @Money()
+  truckingWht?: number;
 
   /** Lines added to the CLEARANCE invoice after the CLEARANCE line from the quote. */
   @IsOptional()

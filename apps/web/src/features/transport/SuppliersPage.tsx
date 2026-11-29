@@ -1,0 +1,245 @@
+import { ArrowRight, Plus, Truck } from 'lucide-react';
+import { motion } from 'motion/react';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useAuth } from '@/auth/auth-context';
+import { ReportButton } from '@/components/report/ReportButton';
+import { filterWords, type TableReport } from '@/components/report/table-report';
+import { Button } from '@/components/ui/Button';
+import { DataTable, type Column } from '@/components/ui/DataTable';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { Badge, PageHeader } from '@/components/ui/misc';
+import { Spinner } from '@/components/ui/Spinner';
+import { TextField } from '@/components/ui/TextField';
+import { formatDate } from '@/lib/format';
+import { money, STATUS } from '../finance/api';
+import { DocumentDrawers, type OpenDocument } from '../finance/DocumentDrawers';
+import { useSupplierBalances, useSupplierStatement, type SupplierStatement } from './api';
+import { TransportPaymentDrawer } from './TransportDrawers';
+
+const RECORD = ['finance.custody.manage', 'finance.bank.record'] as const;
+
+/** «موردين النقل»: what each transport supplier billed, was paid, and is still owed. */
+export default function TransportSuppliersPage() {
+  const { data = [], isLoading, error } = useSupplierBalances();
+  const navigate = useNavigate();
+  const { canAny } = useAuth();
+  const [paying, setPaying] = useState(false);
+
+  const report = (): TableReport => ({
+    title: 'أرصدة موردين النقل',
+    filters: [],
+    signatures: true,
+    sections: [
+      {
+        columns: [{ header: 'المورد', width: 30 }, { header: 'الفواتير', kind: 'money' }, { header: 'اتصرف له', kind: 'money' }, { header: 'الرصيد اللي ليه', kind: 'money' }, { header: 'آخر صرف', kind: 'date' }],
+        rows: data.map((s) => [s.name, s.billed, s.paid, s.balance, s.lastPayment]),
+        totals: [['الإجمالي', sum(data.map((s) => s.billed)), sum(data.map((s) => s.paid)), sum(data.map((s) => s.balance)), null]],
+      },
+    ],
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="موردين النقل"
+        actions={
+          <>
+            <ReportButton build={report} disabled={!data.length} />
+            {canAny(...RECORD) && (
+              <Button icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
+                صرف لمورد النقل
+              </Button>
+            )}
+          </>
+        }
+      />
+      {error ? <ErrorBox error={error} /> : null}
+      {isLoading ? (
+        <div className="grid h-40 place-items-center text-gold">
+          <Spinner className="size-6" />
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {data.map((s, i) => (
+            <motion.div
+              key={s.id}
+              role="link"
+              tabIndex={0}
+              onClick={() => navigate(`/transport-suppliers/${s.id}`)}
+              onKeyDown={(e) => e.key === 'Enter' && navigate(`/transport-suppliers/${s.id}`)}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.04 }}
+              whileHover={{ y: -3 }}
+              className={`card focus-ring cursor-pointer space-y-3 p-4 ${s.isActive ? '' : 'opacity-60'}`}
+            >
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 place-items-center rounded-xl bg-gold/10 text-gold">
+                  <Truck className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1 truncate font-bold">{s.name}</div>
+                {!s.isActive && <Badge>موقوف</Badge>}
+              </div>
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <div className="text-xs text-muted">الرصيد اللي ليه</div>
+                  <b className={`text-xl ${Number(s.balance) > 0 ? 'text-gold' : ''}`} dir="ltr">
+                    {money(s.balance, 'EGP')}
+                  </b>
+                </div>
+                <div className="text-end text-xs text-muted">
+                  <div>
+                    فواتير <span dir="ltr">{money(s.billed)}</span>
+                  </div>
+                  <div>
+                    اتصرف <span dir="ltr">{money(s.paid)}</span>
+                  </div>
+                  {s.lastPayment && <div>آخر صرف {formatDate(s.lastPayment)}</div>}
+                </div>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
+      <TransportPaymentDrawer payment={null} open={paying} onClose={() => setPaying(false)} />
+    </>
+  );
+}
+
+const sum = (xs: string[]) => xs.reduce((t, x) => t + Number(x), 0).toFixed(2);
+
+type Line = SupplierStatement['lines'][number];
+
+/** A transport supplier's statement: its invoices (owed to it) and the payments to it. */
+export function TransportSupplierPage() {
+  const id = Number(useParams().id);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const { data, isLoading, error } = useSupplierStatement(id, from, to);
+  const { canAny } = useAuth();
+  const [paying, setPaying] = useState(false);
+  const [open, setOpen] = useState<OpenDocument | null>(null);
+  const { data: balances = [] } = useSupplierBalances();
+
+  if (isLoading)
+    return (
+      <div className="grid h-64 place-items-center text-gold">
+        <Spinner className="size-8" />
+      </div>
+    );
+  if (error || !data) return <ErrorBox error={error} />;
+
+  const columns: Column<Line>[] = [
+    { header: 'التاريخ', cell: (l) => formatDate(l.date) },
+    {
+      header: 'الملف',
+      cell: (l) =>
+        l.shipmentId ? (
+          <Link to={`/shipments/${l.shipmentId}`} onClick={(e) => e.stopPropagation()} className="hover:text-gold" dir="ltr">
+            {l.fileNo}
+          </Link>
+        ) : null,
+    },
+    { header: 'البيان', cell: (l) => l.description },
+    { header: 'مستحق له', cell: (l) => (Number(l.owed) ? <span dir="ltr">{money(l.owed)}</span> : null) },
+    { header: 'اتصرف', cell: (l) => (Number(l.paid) ? <span className="text-success" dir="ltr">{money(l.paid)}</span> : null) },
+    { header: 'الرصيد', cell: (l) => <b dir="ltr">{money(l.balance)}</b> },
+    { header: 'الحالة', cell: (l) => <Badge tone={STATUS[l.approvalStatus].tone}>{STATUS[l.approvalStatus].label}</Badge> },
+  ];
+
+  const report = (): TableReport => ({
+    title: `كشف حساب ${data.supplier.name}`,
+    filters: filterWords([
+      ['من', from],
+      ['إلى', to],
+    ]),
+    summary: [
+      { label: 'أول المدة', value: money(data.opening, 'EGP') },
+      { label: 'آخر المدة', value: money(data.totals.closing, 'EGP') },
+    ],
+    signatures: true,
+    sections: [
+      {
+        columns: [
+          { header: 'التاريخ', kind: 'date' },
+          { header: 'الملف' },
+          { header: 'البيان', width: 36 },
+          { header: 'مستحق له', kind: 'money' },
+          { header: 'اتصرف', kind: 'money' },
+          { header: 'الرصيد', kind: 'money' },
+          { header: 'الحالة', width: 13 },
+        ],
+        rows: data.lines.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, STATUS[l.approvalStatus].label]),
+        totals: [['', '', 'الإجمالي', data.totals.owed, data.totals.paid, data.totals.closing, '']],
+        empty: 'مفيش حركات في الفترة دي',
+      },
+    ],
+  });
+
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link to="/transport-suppliers" className="focus-ring grid size-10 place-items-center rounded-xl border border-line text-muted hover:text-gold" aria-label="رجوع لموردين النقل">
+            <ArrowRight className="size-5" />
+          </Link>
+          <div>
+            <div className="text-sm text-muted">موردين النقل</div>
+            <h1 className="text-2xl font-bold">{data.supplier.name}</h1>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <ReportButton build={report} />
+          {canAny(...RECORD) && (
+            <Button icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
+              صرف للمورد
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+        {[
+          { label: from ? `قبل ${formatDate(from)}` : 'أول المدة', value: data.opening },
+          { label: 'فواتير', value: data.totals.owed },
+          { label: 'اتصرف له', value: data.totals.paid, tone: 'text-success' },
+          { label: 'الرصيد اللي ليه', value: data.totals.closing, tone: 'text-gold' },
+        ].map((t) => (
+          <div key={t.label} className="card p-4">
+            <div className="text-xs text-muted">{t.label}</div>
+            <b className={`text-xl ${t.tone ?? ''}`} dir="ltr">
+              {money(t.value, 'EGP')}
+            </b>
+          </div>
+        ))}
+      </div>
+
+      <FilterBar active={[from, to].filter(Boolean).length}>
+        <div className="w-44">
+          <TextField label="من" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </div>
+        <div className="w-44">
+          <TextField label="إلى" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </div>
+      </FilterBar>
+
+      <DataTable
+        columns={columns}
+        rows={data.lines}
+        rowKey={(l) => `${l.kind}-${l.id}`}
+        empty="مفيش حركات في الفترة دي"
+        onRowClick={(l) => setOpen({ type: l.kind === 'CLAIM' ? 'TRANSPORT_CLAIM' : 'TRANSPORT', id: l.id })}
+      />
+
+      <TransportPaymentDrawer
+        payment={null}
+        supplier={{ id: data.supplier.id, balance: balances.find((b) => b.id === data.supplier.id)?.balance }}
+        open={paying}
+        onClose={() => setPaying(false)}
+      />
+      <DocumentDrawers open={open} onClose={() => setOpen(null)} />
+    </>
+  );
+}

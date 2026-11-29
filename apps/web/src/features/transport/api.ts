@@ -1,0 +1,140 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api-client';
+import type { Page } from '@/lib/mutations';
+import type { Approval, ApprovalStatus, BankPaymentMethod } from '../finance/api';
+
+export interface Trip {
+  seq: number;
+  containerNo: string | null;
+  type: 'HQ40' | 'HQ20' | 'LCL';
+  arrivedAt: string | null;
+  leftAt: string | null;
+  notes: string | null;
+  nights: number;
+  atFactory: boolean;
+}
+
+/** The transport supplier's invoice for a shipment (مطالبة). */
+export interface TransportClaim extends Approval {
+  id: number;
+  invoiceNo: string;
+  invoiceDate: string;
+  amount: string;
+  demurrage: string;
+  notes: string | null;
+  supplier: { id: number; name: string };
+  shipment?: { id: number; fileNo: string; certificateNo: string | null; client: { id: number; name: string } };
+}
+
+export interface TransportPayment extends Approval {
+  id: number;
+  amount: string;
+  bankCharges: string;
+  paymentDate: string;
+  paymentMethod: BankPaymentMethod | null;
+  reference: string | null;
+  notes: string | null;
+  supplier: { id: number; name: string };
+  account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: string };
+}
+
+export interface ShipmentTransport {
+  supplier: { id: number; name: string; byRule: boolean } | null;
+  factory: { name: string; contactName: string | null; contactMobile: string | null };
+  hours: { from: string; to: string; own: boolean };
+  route: { port: string | null; zone: string | null };
+  trips: Trip[];
+  nights: number;
+  finance: {
+    rate: string;
+    demurrage: string;
+    cost: string;
+    supplierDemurrage: string;
+    suggested: string;
+    claims: TransportClaim[];
+    invoice: { id: number; invoiceNo: string; subtotal: string; total: string; approvalStatus: ApprovalStatus } | null;
+  } | null;
+}
+
+export interface SupplierBalance {
+  id: number;
+  name: string;
+  isActive: boolean;
+  billed: string;
+  paid: string;
+  balance: string;
+  lastPayment: string | null;
+}
+
+export interface SupplierStatement {
+  supplier: { id: number; name: string };
+  opening: string;
+  lines: {
+    kind: 'CLAIM' | 'PAYMENT';
+    id: number;
+    date: string;
+    fileNo: string | null;
+    shipmentId: number | null;
+    description: string;
+    owed: string;
+    paid: string;
+    balance: string;
+    approvalStatus: ApprovalStatus;
+  }[];
+  totals: { owed: string; paid: string; closing: string };
+}
+
+export const transportKeys = {
+  all: ['transport'] as const,
+  shipment: (id: number) => ['transport', 'shipment', id] as const,
+  suppliers: ['transport', 'suppliers'] as const,
+  statement: (id: number, from?: string, to?: string) => ['transport', 'statement', id, from ?? '', to ?? ''] as const,
+};
+
+export const useShipmentTransport = (id: number) =>
+  useQuery({ queryKey: transportKeys.shipment(id), queryFn: () => api.get<ShipmentTransport>(`/shipments/${id}/transport`) });
+
+export const useSupplierBalances = () =>
+  useQuery({ queryKey: transportKeys.suppliers, queryFn: () => api.get<SupplierBalance[]>('/finance/transport-suppliers') });
+
+export const useSupplierStatement = (id: number, from?: string, to?: string) =>
+  useQuery({
+    queryKey: transportKeys.statement(id, from, to),
+    queryFn: () =>
+      api.get<SupplierStatement>(`/finance/transport-suppliers/${id}/statement`, { from: from || undefined, to: to || undefined }),
+  });
+
+export interface ClaimInput {
+  shipmentId: number;
+  supplierId?: number;
+  invoiceNo: string;
+  invoiceDate?: string;
+  amount: number;
+  demurrage?: number;
+  notes?: string;
+}
+
+export interface TransportPaymentInput {
+  supplierId: number;
+  accountId: number;
+  amount: number;
+  bankCharges?: number;
+  paymentDate?: string;
+  paymentMethod?: BankPaymentMethod;
+  reference?: string;
+  notes?: string;
+}
+
+export const transportApi = {
+  setTrip: (shipmentId: number, seq: number, input: { arrivedAt?: string | null; leftAt?: string | null; notes?: string | null }) =>
+    api.put<ShipmentTransport>(`/shipments/${shipmentId}/trips/${seq}`, input),
+  createClaim: (input: ClaimInput) => api.post<TransportClaim>('/finance/transport-claims', input),
+  updateClaim: (id: number, input: Partial<Omit<ClaimInput, 'shipmentId' | 'notes'>> & { version: number; notes?: string | null }) =>
+    api.patch<TransportClaim>(`/finance/transport-claims/${id}`, input),
+  createPayment: (input: TransportPaymentInput) => api.post<TransportPayment>('/finance/transport-payments', input),
+  updatePayment: (
+    id: number,
+    input: Partial<Omit<TransportPaymentInput, 'supplierId' | 'accountId' | 'notes' | 'reference'>> & { version: number; notes?: string | null; reference?: string | null },
+  ) => api.patch<TransportPayment>(`/finance/transport-payments/${id}`, input),
+  claims: (q: { shipmentId?: number; supplierId?: number; page?: number }) => api.get<Page<TransportClaim>>('/finance/transport-claims', q),
+};

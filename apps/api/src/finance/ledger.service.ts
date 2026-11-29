@@ -33,6 +33,7 @@ const SOURCE_COLUMN: Record<
   | 'partyMovementId'
   | 'assetTransactionId'
   | 'cardPaymentId'
+  | 'transportPaymentId'
 > = {
   TRANSFER: 'transferId',
   OTHER: 'otherMovementId',
@@ -45,10 +46,15 @@ const SOURCE_COLUMN: Record<
   PARTY: 'partyMovementId',
   ASSET: 'assetTransactionId',
   CARD_PAYMENT: 'cardPaymentId',
+  TRANSPORT_PAYMENT: 'transportPaymentId',
 };
 
 /** The visa card pays shipment receipts only; it is funded by a transfer or by the management. */
-const CARD_SOURCES: ReadonlySet<MovementSource> = new Set(['CARD_PAYMENT', 'TRANSFER', 'OTHER']);
+const CARD_SOURCES: ReadonlySet<MovementSource> = new Set([
+  'CARD_PAYMENT',
+  'TRANSFER',
+  'OTHER',
+]);
 
 interface LockedAccount {
   id: number;
@@ -90,7 +96,11 @@ export class LedgerService {
     if (!account.is_active && !line.reversalOfId) {
       throw new BadRequestException(`${account.name} موقوف`);
     }
-    if (account.type === 'CARD' && !CARD_SOURCES.has(line.source) && !line.reversalOfId) {
+    if (
+      account.type === 'CARD' &&
+      !CARD_SOURCES.has(line.source) &&
+      !line.reversalOfId
+    ) {
       throw new BadRequestException(
         `${account.name} فيزا: بيتصرف منها إيصالات الشحنات بس («صرف من الفيزا»)`,
       );

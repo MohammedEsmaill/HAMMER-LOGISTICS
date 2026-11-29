@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Currency, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, isTopManager } from '../auth/auth-user';
@@ -11,13 +16,16 @@ const CURRENCIES: Currency[] = ['EGP', 'USD'];
 
 /** "2026-11" → 2026-11-01 */
 export function monthStart(text: string): Date {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) throw new BadRequestException('الشهر لازم يكون YYYY-MM');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text))
+    throw new BadRequestException('الشهر لازم يكون YYYY-MM');
   const [y, m] = text.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1));
 }
 /** The month's last day. */
-export const monthEnd = (start: Date) => new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
-const nextMonth = (start: Date) => new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+export const monthEnd = (start: Date) =>
+  new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+const nextMonth = (start: Date) =>
+  new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
 const text = (d: Date) => d.toISOString().slice(0, 7);
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -54,35 +62,75 @@ export class FiscalMonthsService {
   /** From the first month with any entry to the current one, newest first. */
   async list() {
     const [[first], rows] = await Promise.all([
-      this.prisma.$queryRaw<{ d: Date | null }[]>`SELECT MIN("entry_date") AS d FROM "gl_lines_v"`,
+      this.prisma.$queryRaw<
+        { d: Date | null }[]
+      >`SELECT MIN("entry_date") AS d FROM "gl_lines_v"`,
       this.prisma.fiscalMonth.findMany({
         include: {
-          closedBy: { select: { id: true, email: true, employee: { select: { fullName: true } } } },
-          reopenedBy: { select: { id: true, email: true, employee: { select: { fullName: true } } } },
+          closedBy: {
+            select: {
+              id: true,
+              email: true,
+              employee: { select: { fullName: true } },
+            },
+          },
+          reopenedBy: {
+            select: {
+              id: true,
+              email: true,
+              employee: { select: { fullName: true } },
+            },
+          },
         },
       }),
     ]);
     const today = todayCairo();
-    const current = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+    const current = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1),
+    );
     const byMonth = new Map(rows.map((r) => [text(r.month), r]));
     const months: Date[] = [];
-    for (let m = first.d ? new Date(Date.UTC(first.d.getUTCFullYear(), first.d.getUTCMonth(), 1)) : current; m <= current; m = nextMonth(m))
+    for (
+      let m = first.d
+        ? new Date(Date.UTC(first.d.getUTCFullYear(), first.d.getUTCMonth(), 1))
+        : current;
+      m <= current;
+      m = nextMonth(m)
+    )
       months.push(m);
     const out = [];
     for (const m of months.reverse()) {
       const row = byMonth.get(text(m));
       const closed = row?.status === 'CLOSED';
-      const figures: Record<string, { revenues: string; expenses: string; net: string }> = {};
+      const figures: Record<
+        string,
+        { revenues: string; expenses: string; net: string }
+      > = {};
       for (const c of CURRENCIES) {
-        const snap = closed ? (row?.snapshot as Record<string, Snapshot> | null)?.[c] : null;
-        if (snap) figures[c] = { revenues: snap.revenues, expenses: snap.expenses, net: snap.net };
+        const snap = closed
+          ? (row?.snapshot as Record<string, Snapshot> | null)?.[c]
+          : null;
+        if (snap)
+          figures[c] = {
+            revenues: snap.revenues,
+            expenses: snap.expenses,
+            net: snap.net,
+          };
         else {
           const s = await this.statements.incomeStatement(c, m, monthEnd(m));
-          figures[c] = { revenues: s.revenues.total, expenses: s.expenses.total, net: s.net };
+          figures[c] = {
+            revenues: s.revenues.total,
+            expenses: s.expenses.total,
+            net: s.net,
+          };
         }
       }
-      const who = (u: { email: string; employee: { fullName: string } | null } | null | undefined) =>
-        u ? (u.employee?.fullName ?? u.email) : null;
+      const who = (
+        u:
+          | { email: string; employee: { fullName: string } | null }
+          | null
+          | undefined,
+      ) => (u ? (u.employee?.fullName ?? u.email) : null);
       out.push({
         month: text(m),
         status: closed ? 'CLOSED' : m >= current ? 'CURRENT' : 'OPEN',
@@ -92,7 +140,12 @@ export class FiscalMonthsService {
         reopenedBy: who(row?.reopenedBy),
         reopenReason: row?.reopenReason ?? null,
         figures,
-        changedSinceClose: closed ? await this.changes(m, row?.snapshot as Record<string, Snapshot> | null) : [],
+        changedSinceClose: closed
+          ? await this.changes(
+              m,
+              row?.snapshot as Record<string, Snapshot> | null,
+            )
+          : [],
       });
     }
     return out;
@@ -105,31 +158,54 @@ export class FiscalMonthsService {
     const blockers: Issue[] = [];
     const warnings: Issue[] = [];
     const today = todayCairo();
-    if (end >= today) blockers.push({ kind: 'NOT_ENDED', title: `الشهر لسه ما خلصش (آخره ${day(end)})` });
+    if (end >= today)
+      blockers.push({
+        kind: 'NOT_ENDED',
+        title: `الشهر لسه ما خلصش (آخره ${day(end)})`,
+      });
 
-    const row = await this.prisma.fiscalMonth.findUnique({ where: { month: start } });
-    if (row?.status === 'CLOSED') blockers.push({ kind: 'CLOSED', title: 'الشهر مقفول أصلاً' });
+    const row = await this.prisma.fiscalMonth.findUnique({
+      where: { month: start },
+    });
+    if (row?.status === 'CLOSED')
+      blockers.push({ kind: 'CLOSED', title: 'الشهر مقفول أصلاً' });
 
     // the months before it close first
     const [[first]] = await Promise.all([
-      this.prisma.$queryRaw<{ d: Date | null }[]>`SELECT MIN("entry_date") AS d FROM "gl_lines_v"`,
+      this.prisma.$queryRaw<
+        { d: Date | null }[]
+      >`SELECT MIN("entry_date") AS d FROM "gl_lines_v"`,
     ]);
     if (first.d) {
       const closed = new Set(
-        (await this.prisma.fiscalMonth.findMany({ where: { status: 'CLOSED', month: { lt: start } }, select: { month: true } })).map((r) =>
-          text(r.month),
-        ),
+        (
+          await this.prisma.fiscalMonth.findMany({
+            where: { status: 'CLOSED', month: { lt: start } },
+            select: { month: true },
+          })
+        ).map((r) => text(r.month)),
       );
-      for (let m = new Date(Date.UTC(first.d.getUTCFullYear(), first.d.getUTCMonth(), 1)); m < start; m = nextMonth(m)) {
+      for (
+        let m = new Date(
+          Date.UTC(first.d.getUTCFullYear(), first.d.getUTCMonth(), 1),
+        );
+        m < start;
+        m = nextMonth(m)
+      ) {
         if (!closed.has(text(m))) {
-          blockers.push({ kind: 'EARLIER_OPEN', title: `شهر ${text(m)} لسه مفتوح، واتقفل الأول` });
+          blockers.push({
+            kind: 'EARLIER_OPEN',
+            title: `شهر ${text(m)} لسه مفتوح، واتقفل الأول`,
+          });
           break;
         }
       }
     }
 
     // nothing dated in it waits for approval
-    const pending = await this.prisma.$queryRaw<{ ref: string; d: Date; kind: string }[]>`
+    const pending = await this.prisma.$queryRaw<
+      { ref: string; d: Date; kind: string }[]
+    >`
       SELECT * FROM (
         SELECT 'TR-' || "id" AS ref, "transfer_date" AS d, 'تحويل' AS kind FROM "transfers" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT 'OM-' || "id", "movement_date", 'حركة خزنة' FROM "other_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
@@ -143,6 +219,8 @@ export class FiscalMonthsService {
         UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي' FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة' FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT 'VC-' || "id", "payment_date", 'صرف من الفيزا' FROM "card_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
+        UNION ALL SELECT 'TP-' || "id", "payment_date", 'صرف لمورد النقل' FROM "transport_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
+        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة مورد نقل' FROM "transport_claims" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
         UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت' FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
       ) p
       WHERE p.d BETWEEN ${start}::date AND ${end}::date
@@ -158,7 +236,8 @@ export class FiscalMonthsService {
         link: '/approvals',
       });
 
-    for (const p of await this.gl.check()) blockers.push({ kind: 'GL', title: 'الدفاتر مش متزنة', detail: p });
+    for (const p of await this.gl.check())
+      blockers.push({ kind: 'GL', title: 'الدفاتر مش متزنة', detail: p });
 
     // warnings only: custodies still open, bank accounts not reconciled to the month's end
     const custodies = await this.prisma.custody.findMany({
@@ -172,13 +251,28 @@ export class FiscalMonthsService {
         title: `${custodies.length} عهدة مفتوحة صُرفت لحد آخر الشهر`,
         detail: custodies
           .slice(0, 15)
-          .map((c) => `${c.custodyNo} (${new Prisma.Decimal(c.amount).toFixed(2)} ${c.currency === 'USD' ? '$' : 'ج'})`)
+          .map(
+            (c) =>
+              `${c.custodyNo} (${new Prisma.Decimal(c.amount).toFixed(2)} ${c.currency === 'USD' ? '$' : 'ج'})`,
+          )
           .join(' · '),
         link: '/custodies',
       });
     const banks = await this.prisma.moneyAccount.findMany({
-      where: { type: { in: ['BANK', 'CARD'] }, ownership: 'COMPANY', isActive: true },
-      select: { id: true, name: true, reconciliations: { where: { toDate: { gte: end } }, take: 1, select: { id: true } } },
+      where: {
+        type: { in: ['BANK', 'CARD'] },
+        ownership: 'COMPANY',
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        reconciliations: {
+          where: { toDate: { gte: end } },
+          take: 1,
+          select: { id: true },
+        },
+      },
     });
     const unreconciled = banks.filter((b) => !b.reconciliations.length);
     if (unreconciled.length)
@@ -191,16 +285,27 @@ export class FiscalMonthsService {
 
     const figures: Record<string, Snapshot> = {};
     for (const c of CURRENCIES) figures[c] = await this.snapshot(c, start, end);
-    return { month: monthText, from: day(start), to: day(end), blockers, warnings, figures };
+    return {
+      month: monthText,
+      from: day(start),
+      to: day(end),
+      blockers,
+      warnings,
+      figures,
+    };
   }
 
   async close(actor: AuthUser, monthText: string) {
     const result = await this.check(monthText);
     if (result.blockers.length)
-      throw new BadRequestException(`مينفعش يتقفل: ${result.blockers.map((b) => b.title).join('، ')}`);
+      throw new BadRequestException(
+        `مينفعش يتقفل: ${result.blockers.map((b) => b.title).join('، ')}`,
+      );
     const start = monthStart(monthText);
     await this.prisma.$transaction(async (tx) => {
-      const before = await tx.fiscalMonth.findUnique({ where: { month: start } });
+      const before = await tx.fiscalMonth.findUnique({
+        where: { month: start },
+      });
       const data = {
         status: 'CLOSED' as const,
         closedById: actor.id,
@@ -208,42 +313,92 @@ export class FiscalMonthsService {
         snapshot: result.figures as unknown as Prisma.InputJsonValue,
         warnings: result.warnings as unknown as Prisma.InputJsonValue,
       };
-      const after = await tx.fiscalMonth.upsert({ where: { month: start }, create: { month: start, ...data }, update: data });
-      await this.audit.log({ userId: actor.id, action: 'CLOSE', entity: 'fiscal_month', entityId: monthText, before, after }, tx);
+      const after = await tx.fiscalMonth.upsert({
+        where: { month: start },
+        create: { month: start, ...data },
+        update: data,
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CLOSE',
+          entity: 'fiscal_month',
+          entityId: monthText,
+          before,
+          after,
+        },
+        tx,
+      );
     });
     return { month: monthText, status: 'CLOSED', warnings: result.warnings };
   }
 
   /** The CEO reopens the last closed month, with a reason. */
   async reopen(actor: AuthUser, monthText: string, reason: string) {
-    if (!isTopManager(actor)) throw new ForbiddenException('فتح شهر مقفول للمدير التنفيذي أو المدير العام بس');
+    if (!isTopManager(actor))
+      throw new ForbiddenException(
+        'فتح شهر مقفول للمدير التنفيذي أو المدير العام بس',
+      );
     const start = monthStart(monthText);
     await this.prisma.$transaction(async (tx) => {
-      const before = await tx.fiscalMonth.findUnique({ where: { month: start } });
-      if (before?.status !== 'CLOSED') throw new NotFoundException('الشهر ده مش مقفول');
-      const later = await tx.fiscalMonth.findFirst({ where: { status: 'CLOSED', month: { gt: start } } });
-      if (later) throw new BadRequestException(`افتح شهر ${text(later.month)} الأول: الشهور بتتفتح من الأحدث`);
+      const before = await tx.fiscalMonth.findUnique({
+        where: { month: start },
+      });
+      if (before?.status !== 'CLOSED')
+        throw new NotFoundException('الشهر ده مش مقفول');
+      const later = await tx.fiscalMonth.findFirst({
+        where: { status: 'CLOSED', month: { gt: start } },
+      });
+      if (later)
+        throw new BadRequestException(
+          `افتح شهر ${text(later.month)} الأول: الشهور بتتفتح من الأحدث`,
+        );
       const after = await tx.fiscalMonth.update({
         where: { month: start },
-        data: { status: 'OPEN', reopenedById: actor.id, reopenedAt: new Date(), reopenReason: reason },
+        data: {
+          status: 'OPEN',
+          reopenedById: actor.id,
+          reopenedAt: new Date(),
+          reopenReason: reason,
+        },
       });
-      await this.audit.log({ userId: actor.id, action: 'REOPEN', entity: 'fiscal_month', entityId: monthText, before, after }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'REOPEN',
+          entity: 'fiscal_month',
+          entityId: monthText,
+          before,
+          after,
+        },
+        tx,
+      );
     });
     return { month: monthText, status: 'OPEN' };
   }
 
   /** The closed months whose figures moved after closing (the CEO's edits). */
   async changedMonths(): Promise<{ month: string; changes: string[] }[]> {
-    const rows = await this.prisma.fiscalMonth.findMany({ where: { status: 'CLOSED' }, orderBy: { month: 'asc' } });
+    const rows = await this.prisma.fiscalMonth.findMany({
+      where: { status: 'CLOSED' },
+      orderBy: { month: 'asc' },
+    });
     const out = [];
     for (const r of rows) {
-      const changes = await this.changes(r.month, r.snapshot as Record<string, Snapshot> | null);
+      const changes = await this.changes(
+        r.month,
+        r.snapshot as Record<string, Snapshot> | null,
+      );
       if (changes.length) out.push({ month: text(r.month), changes });
     }
     return out;
   }
 
-  private async snapshot(currency: Currency, start: Date, end: Date): Promise<Snapshot> {
+  private async snapshot(
+    currency: Currency,
+    start: Date,
+    end: Date,
+  ): Promise<Snapshot> {
     const [income, tb] = await Promise.all([
       this.statements.incomeStatement(currency, start, end),
       this.gl.trialBalance(currency, undefined, end),
@@ -252,22 +407,31 @@ export class FiscalMonthsService {
       revenues: income.revenues.total,
       expenses: income.expenses.total,
       net: income.net,
-      closing: Object.fromEntries(tb.lines.filter((l) => !l.group).map((l) => [l.key, l.closing])),
+      closing: Object.fromEntries(
+        tb.lines.filter((l) => !l.group).map((l) => [l.key, l.closing]),
+      ),
     };
   }
 
-  private async changes(start: Date, snap: Record<string, Snapshot> | null): Promise<string[]> {
+  private async changes(
+    start: Date,
+    snap: Record<string, Snapshot> | null,
+  ): Promise<string[]> {
     if (!snap) return [];
     const out: string[] = [];
     for (const c of CURRENCIES) {
       const was = snap[c];
       if (!was) continue;
       const now = await this.snapshot(c, start, monthEnd(start));
-      const keys = new Set([...Object.keys(was.closing), ...Object.keys(now.closing)]);
+      const keys = new Set([
+        ...Object.keys(was.closing),
+        ...Object.keys(now.closing),
+      ]);
       for (const k of keys) {
         const a = new Prisma.Decimal(was.closing[k] ?? 0);
         const b = new Prisma.Decimal(now.closing[k] ?? 0);
-        if (!a.equals(b)) out.push(`${c} ${k}: ${a.toFixed(2)} ← ${b.toFixed(2)}`);
+        if (!a.equals(b))
+          out.push(`${c} ${k}: ${a.toFixed(2)} ← ${b.toFixed(2)}`);
       }
     }
     return out;

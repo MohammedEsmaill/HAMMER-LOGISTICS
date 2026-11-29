@@ -10,6 +10,7 @@ import {
   HandCoins,
   Landmark,
   Building2,
+  Truck,
   Container,
   DatabaseBackup,
   FolderOpen,
@@ -83,6 +84,13 @@ export const NAV: NavItem[] = [
     icon: Building2,
     group: 'finance',
     any: ['finance.parties.view', 'finance.parties.record', 'finance.parties.manage'],
+  },
+  {
+    to: '/transport-suppliers',
+    label: 'موردين النقل',
+    icon: Truck,
+    group: 'finance',
+    any: ['finance.custody.manage', 'finance.bank.record', 'finance.journal.view', 'finance.review', 'finance.approve'],
   },
   {
     to: '/approvals',

@@ -52,10 +52,18 @@ import { FiscalMonthsController } from './fiscal-months.controller';
 import { FiscalMonthsService } from './fiscal-months.service';
 import { BankReconciliationController } from './bank-reconciliation.controller';
 import { BankReconciliationService } from './bank-reconciliation.service';
-import { AssetsController, AssetTransactionsController } from './assets.controller';
+import {
+  AssetsController,
+  AssetTransactionsController,
+} from './assets.controller';
 import { AssetsService } from './assets.service';
 import { CardPaymentsController } from './card-payments.controller';
 import { CardPaymentsService } from './card-payments.service';
+import {
+  ShipmentTransportController,
+  TransportFinanceController,
+} from '../transport/transport.controller';
+import { TransportService } from '../transport/transport.service';
 import { AttachmentsController } from './attachments.controller';
 import { AttachmentsService } from './attachments.service';
 
@@ -85,6 +93,8 @@ import { AttachmentsService } from './attachments.service';
     AssetsController,
     AssetTransactionsController,
     CardPaymentsController,
+    ShipmentTransportController,
+    TransportFinanceController,
     AttachmentsController,
   ],
   providers: [
@@ -114,6 +124,7 @@ import { AttachmentsService } from './attachments.service';
     BankReconciliationService,
     AssetsService,
     CardPaymentsService,
+    TransportService,
     AttachmentsService,
   ],
   exports: [

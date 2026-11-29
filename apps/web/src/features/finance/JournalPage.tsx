@@ -1,5 +1,6 @@
 import { CardPaymentDrawer } from './CardDrawers';
-import { ArrowLeftRight, CalendarDays, Banknote, Briefcase, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
+import { TransportPaymentDrawer } from '../transport/TransportDrawers';
+import { ArrowLeftRight, CalendarDays, Banknote, Briefcase, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
 import { PickFeeDrawer } from './LedgerDrawers';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -36,7 +37,7 @@ import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 
-type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | AccountantForm;
+type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | AccountantForm;
 
 /** What can be recorded from the journal, each by who may record it (the accountant: from a bank). */
 /** The accountant (bank only): four forms of his own. */
@@ -47,6 +48,7 @@ const ACCOUNTANT_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: P
   { kind: 'INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.parties.record'] },
   { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
   { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.bank.record'] },
+  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.bank.record'] },
 ];
 
 /** The treasury manager: his own forms, cash or bank. */
@@ -61,6 +63,7 @@ const TREASURY_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Per
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: ['finance.payroll.manage'] },
   { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
   { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage'] },
+  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage'] },
 ];
 
 const NEW_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] }[] = [
@@ -73,6 +76,7 @@ const NEW_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permissi
   { kind: 'PARTY', label: 'حساب داخلي', icon: Building2, any: ['finance.parties.record'] },
   { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
   { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage', 'finance.bank.record'] },
+  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage', 'finance.bank.record'] },
 ];
 
 const EMPTY: JournalQuery = { page: 1, types: [], accountId: '', currency: '', status: '', flow: '', createdBy: '', search: '' };
@@ -355,6 +359,7 @@ export default function JournalPage() {
       <TreasuryTransferDrawer open={creating === 'T_INTERNAL'} onClose={() => setCreating(null)} />
       <PickFeeDrawer open={creating === 'FEE'} onClose={() => setCreating(null)} />
       <CardPaymentDrawer payment={null} open={creating === 'CARD'} onClose={() => setCreating(null)} />
+      <TransportPaymentDrawer payment={null} open={creating === 'TRUCK'} onClose={() => setCreating(null)} />
       <InternalTransferDrawer open={creating === 'INTERNAL'} onClose={() => setCreating(null)} />
       <IssueCustodyDrawer open={creating === 'CUSTODY'} onClose={() => setCreating(null)} />
       <SalaryDrawer salary={null} open={creating === 'SALARY'} onClose={() => setCreating(null)} />

@@ -31,6 +31,13 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [customerRef, setCustomerRef] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [problem, setProblem] = useState('');
+  // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice or demurrage)
+  const t = view.trucking;
+  const trucked = t.claims > 0 || Number(t.demurrage) > 0;
+  const suggestedTrucking = Number(t.suggested) > 0 ? String(Number(t.suggested)) : '';
+  const [trucking, setTrucking] = useState(trucked);
+  const [truckingAmount, setTruckingAmount] = useState(suggestedTrucking);
+  const [wht, setWht] = useState('');
   const noCertificate = !view.shipment.certificateNo;
   const save = useAction(
     () =>
@@ -42,6 +49,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         valueDate,
         customerRef: customerRef.trim() || undefined,
         confirmNoCertificate: confirm,
+        truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
+        truckingWht: trucking && wht ? Number(wht) : undefined,
       }),
     { success: 'اتقفل حساب الشحنة وطلعت الفواتير', invalidate: [financeKeys.all] },
   );
@@ -56,14 +65,22 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setCustomerRef('');
     setConfirm(false);
     setProblem('');
+    setTrucking(trucked);
+    setTruckingAmount(suggestedTrucking);
+    setWht('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
+  const demurrage = trucking ? Number(t.demurrage) : 0;
+  const truckingSub = trucking ? Number(truckingAmount || 0) + demurrage : 0;
+  const truckingVat = Math.round(truckingSub * 14) / 100;
   const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (view.openCustodies.length) return setProblem(`فيه عهد لسه ما اتصفتش: ${view.openCustodies.join('، ')}`);
     if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('اكتب مبلغ التخليص (CLEARANCE)');
+    if (trucking && (!ok(truckingAmount || '0') || (wht && !ok(wht)))) return setProblem('اكتب مبلغ النقل والـ W.H.T صح');
+    if (trucking && Number(wht || 0) > truckingSub + truckingVat) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
     if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('كمّل بيانات سطور الفاتورة');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة مينفعش يبقى في المستقبل');
     if (noCertificate && !confirm) return setProblem('أكّد إنك عايز تكمل من غير رقم شهادة');
@@ -157,6 +174,62 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             </div>
           </div>
         </section>
+        {trucking ? (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-gold">فاتورة TRUCKING (HT)</h3>
+              {!trucked && (
+                <button type="button" className="text-sm text-muted hover:text-danger" onClick={() => setTrucking(false)}>
+                  من غير فاتورة نقل
+                </button>
+              )}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextField label="سعر النقل (TRUCKING)" type="number" min="0" step="0.01" dir="ltr" value={truckingAmount} onChange={(e) => setTruckingAmount(e.target.value)} />
+              <TextField label="W.H.T (اختياري)" type="number" min="0" step="0.01" dir="ltr" value={wht} onChange={(e) => setWht(e.target.value)} />
+            </div>
+            {t.claims > 0 && (
+              <p className="text-xs text-muted">
+                المقترح: فواتير المورد {money(t.cost)} + 15% = {money(t.suggested, 'EGP')}
+              </p>
+            )}
+            {t.atFactory > 0 && <p className="text-xs text-warning">فيه {t.atFactory} حاوية لسه عند المصنع: بياتتها مش داخلة</p>}
+            <div className="space-y-1 rounded-xl border border-gold/30 bg-gold/5 p-3 text-sm">
+              {demurrage > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted">
+                    DEMURRAGE ({t.nights} × {money(t.rate)})
+                  </span>
+                  <span dir="ltr">{money(demurrage)}</span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-muted">SubTotal</span>
+                <span dir="ltr">{money(truckingSub)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">VAT 14%</span>
+                <span dir="ltr">{money(truckingVat)}</span>
+              </div>
+              {Number(wht) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted">W.H.T</span>
+                  <span dir="ltr">-{money(wht)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold">
+                <span>الإجمالي</span>
+                <span dir="ltr" className="text-gold">
+                  {money(truckingSub + truckingVat - Number(wht || 0), 'EGP')}
+                </span>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <Button type="button" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setTrucking(true)}>
+            فاتورة نقل (TRUCKING)
+          </Button>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField label="Invoice Date" type="date" max={today()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           <TextField label="Value Date" type="date" value={valueDate} onChange={(e) => setValueDate(e.target.value)} />

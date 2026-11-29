@@ -94,6 +94,7 @@ enum MovementSource {
   PARTY
   ASSET
   CARD_PAYMENT
+  TRANSPORT_PAYMENT
 }
 
 /// Who holds a custody: an agents-department employee, WAY OUT, the shipment's clearer, or no one (a direct bank payment).
@@ -149,6 +150,7 @@ enum PaymentStatus {
 enum InvoiceType {
   STATEMENT
   CLEARANCE
+  TRUCKING
 }
 
 enum CollectionMethod {
@@ -391,84 +393,95 @@ model User {
   deletedDocuments      ShipmentDocument[]   @relation("DocumentDeletedBy")
   auditLogs             AuditLog[]
 
-  moneyMovements         MoneyMovement[]        @relation("MovementCreatedBy")
-  createdTransfers       Transfer[]             @relation("TransferCreatedBy")
-  reviewedTransfers      Transfer[]             @relation("TransferReviewedBy")
-  managedTransfers       Transfer[]             @relation("TransferManagerBy")
-  approvedTransfers      Transfer[]             @relation("TransferApprovedBy")
-  rejectedTransfers      Transfer[]             @relation("TransferRejectedBy")
-  createdOtherMovements  OtherMovement[]        @relation("OtherCreatedBy")
-  reviewedOtherMovements OtherMovement[]        @relation("OtherReviewedBy")
-  managedOtherMovements  OtherMovement[]        @relation("OtherManagerBy")
-  approvedOtherMovements OtherMovement[]        @relation("OtherApprovedBy")
-  rejectedOtherMovements OtherMovement[]        @relation("OtherRejectedBy")
-  createdSalaries        SalaryPayment[]        @relation("SalaryCreatedBy")
-  reviewedSalaries       SalaryPayment[]        @relation("SalaryReviewedBy")
-  managedSalaries        SalaryPayment[]        @relation("SalaryManagerBy")
-  approvedSalaries       SalaryPayment[]        @relation("SalaryApprovedBy")
-  rejectedSalaries       SalaryPayment[]        @relation("SalaryRejectedBy")
-  createdAdvances        EmployeeAdvance[]      @relation("AdvanceCreatedBy")
-  reviewedAdvances       EmployeeAdvance[]      @relation("AdvanceReviewedBy")
-  managedAdvances        EmployeeAdvance[]      @relation("AdvanceManagerBy")
-  approvedAdvances       EmployeeAdvance[]      @relation("AdvanceApprovedBy")
-  rejectedAdvances       EmployeeAdvance[]      @relation("AdvanceRejectedBy")
-  createdExpenses        GeneralExpense[]       @relation("ExpenseCreatedBy")
-  reviewedExpenses       GeneralExpense[]       @relation("ExpenseReviewedBy")
-  managedExpenses        GeneralExpense[]       @relation("ExpenseManagerBy")
-  approvedExpenses       GeneralExpense[]       @relation("ExpenseApprovedBy")
-  rejectedExpenses       GeneralExpense[]       @relation("ExpenseRejectedBy")
-  createdCustodies       Custody[]              @relation("CustodyCreatedBy")
-  reviewedCustodies      Custody[]              @relation("CustodyReviewedBy")
-  managedCustodies       Custody[]              @relation("CustodyManagerBy")
-  approvedCustodies      Custody[]              @relation("CustodyApprovedBy")
-  rejectedCustodies      Custody[]              @relation("CustodyRejectedBy")
-  settledCustodies       Custody[]              @relation("CustodySettledBy")
-  createdFeeAdjustments  ClearerFeeAdjustment[] @relation("FeeAdjCreatedBy")
-  reviewedFeeAdjustments ClearerFeeAdjustment[] @relation("FeeAdjReviewedBy")
-  managedFeeAdjustments  ClearerFeeAdjustment[] @relation("FeeAdjManagerBy")
-  approvedFeeAdjustments ClearerFeeAdjustment[] @relation("FeeAdjApprovedBy")
-  rejectedFeeAdjustments ClearerFeeAdjustment[] @relation("FeeAdjRejectedBy")
-  createdFeePayments     ClearerFeePayment[]    @relation("FeePayCreatedBy")
-  reviewedFeePayments    ClearerFeePayment[]    @relation("FeePayReviewedBy")
-  managedFeePayments     ClearerFeePayment[]    @relation("FeePayManagerBy")
-  approvedFeePayments    ClearerFeePayment[]    @relation("FeePayApprovedBy")
-  rejectedFeePayments    ClearerFeePayment[]    @relation("FeePayRejectedBy")
-  computedFees           ClearerFee[]           @relation("FeeComputedBy")
-  createdBeneficiaries   Beneficiary[]          @relation("BeneficiaryCreatedBy")
-  createdInvoices        Invoice[]              @relation("InvoiceCreatedBy")
-  reviewedInvoices       Invoice[]              @relation("InvoiceReviewedBy")
-  managedInvoices        Invoice[]              @relation("InvoiceManagerBy")
-  approvedInvoices       Invoice[]              @relation("InvoiceApprovedBy")
-  rejectedInvoices       Invoice[]              @relation("InvoiceRejectedBy")
-  voidedInvoices         Invoice[]              @relation("InvoiceVoidedBy")
-  createdCollections     Collection[]           @relation("CollectionCreatedBy")
-  reviewedCollections    Collection[]           @relation("CollectionReviewedBy")
-  managedCollections     Collection[]           @relation("CollectionManagerBy")
-  approvedCollections    Collection[]           @relation("CollectionApprovedBy")
-  rejectedCollections    Collection[]           @relation("CollectionRejectedBy")
-  createdPartyMovements  PartyMovement[]        @relation("PartyMovementCreatedBy")
-  reviewedPartyMovements PartyMovement[]        @relation("PartyMovementReviewedBy")
-  managedPartyMovements  PartyMovement[]        @relation("PartyMovementManagerBy")
-  approvedPartyMovements PartyMovement[]        @relation("PartyMovementApprovedBy")
-  rejectedPartyMovements PartyMovement[]        @relation("PartyMovementRejectedBy")
-  finishedAccounts       ShipmentAccount[]      @relation("AccountFinishedBy")
-  statementOverrides     StatementOverride[]    @relation("OverrideBy")
-  statementExtras        StatementExtraLine[]   @relation("ExtraLineBy")
-  reopenedDays           JournalDay[]           @relation("JournalDayReopenedBy")
-  custodiesCancelled     Custody[]              @relation("CustodyCancelledBy")
-  assetsCreated          FixedAsset[]           @relation("AssetCreatedBy")
-  assetTxCreated         AssetTransaction[]     @relation("AssetTxCreatedBy")
-  cardPaymentsCreated    CardPayment[]          @relation("CardPaymentCreatedBy")
-  attachmentsUploaded    FinanceAttachment[]    @relation("AttachmentUploadedBy")
-  attachmentsDeleted     FinanceAttachment[]    @relation("AttachmentDeletedBy")
-  cardPaymentsReviewed   CardPayment[]          @relation("CardPaymentReviewedBy")
-  cardPaymentsManaged    CardPayment[]          @relation("CardPaymentManagerBy")
-  cardPaymentsApproved   CardPayment[]          @relation("CardPaymentApprovedBy")
-  cardPaymentsRejected   CardPayment[]          @relation("CardPaymentRejectedBy")
-  assetTxReviewed        AssetTransaction[]     @relation("AssetTxReviewedBy")
-  assetTxManaged         AssetTransaction[]     @relation("AssetTxManagerBy")
-  assetTxApproved        AssetTransaction[]     @relation("AssetTxApprovedBy")
-  assetTxRejected        AssetTransaction[]     @relation("AssetTxRejectedBy")
+  moneyMovements            MoneyMovement[]        @relation("MovementCreatedBy")
+  createdTransfers          Transfer[]             @relation("TransferCreatedBy")
+  reviewedTransfers         Transfer[]             @relation("TransferReviewedBy")
+  managedTransfers          Transfer[]             @relation("TransferManagerBy")
+  approvedTransfers         Transfer[]             @relation("TransferApprovedBy")
+  rejectedTransfers         Transfer[]             @relation("TransferRejectedBy")
+  createdOtherMovements     OtherMovement[]        @relation("OtherCreatedBy")
+  reviewedOtherMovements    OtherMovement[]        @relation("OtherReviewedBy")
+  managedOtherMovements     OtherMovement[]        @relation("OtherManagerBy")
+  approvedOtherMovements    OtherMovement[]        @relation("OtherApprovedBy")
+  rejectedOtherMovements    OtherMovement[]        @relation("OtherRejectedBy")
+  createdSalaries           SalaryPayment[]        @relation("SalaryCreatedBy")
+  reviewedSalaries          SalaryPayment[]        @relation("SalaryReviewedBy")
+  managedSalaries           SalaryPayment[]        @relation("SalaryManagerBy")
+  approvedSalaries          SalaryPayment[]        @relation("SalaryApprovedBy")
+  rejectedSalaries          SalaryPayment[]        @relation("SalaryRejectedBy")
+  createdAdvances           EmployeeAdvance[]      @relation("AdvanceCreatedBy")
+  reviewedAdvances          EmployeeAdvance[]      @relation("AdvanceReviewedBy")
+  managedAdvances           EmployeeAdvance[]      @relation("AdvanceManagerBy")
+  approvedAdvances          EmployeeAdvance[]      @relation("AdvanceApprovedBy")
+  rejectedAdvances          EmployeeAdvance[]      @relation("AdvanceRejectedBy")
+  createdExpenses           GeneralExpense[]       @relation("ExpenseCreatedBy")
+  reviewedExpenses          GeneralExpense[]       @relation("ExpenseReviewedBy")
+  managedExpenses           GeneralExpense[]       @relation("ExpenseManagerBy")
+  approvedExpenses          GeneralExpense[]       @relation("ExpenseApprovedBy")
+  rejectedExpenses          GeneralExpense[]       @relation("ExpenseRejectedBy")
+  createdCustodies          Custody[]              @relation("CustodyCreatedBy")
+  reviewedCustodies         Custody[]              @relation("CustodyReviewedBy")
+  managedCustodies          Custody[]              @relation("CustodyManagerBy")
+  approvedCustodies         Custody[]              @relation("CustodyApprovedBy")
+  rejectedCustodies         Custody[]              @relation("CustodyRejectedBy")
+  settledCustodies          Custody[]              @relation("CustodySettledBy")
+  createdFeeAdjustments     ClearerFeeAdjustment[] @relation("FeeAdjCreatedBy")
+  reviewedFeeAdjustments    ClearerFeeAdjustment[] @relation("FeeAdjReviewedBy")
+  managedFeeAdjustments     ClearerFeeAdjustment[] @relation("FeeAdjManagerBy")
+  approvedFeeAdjustments    ClearerFeeAdjustment[] @relation("FeeAdjApprovedBy")
+  rejectedFeeAdjustments    ClearerFeeAdjustment[] @relation("FeeAdjRejectedBy")
+  createdFeePayments        ClearerFeePayment[]    @relation("FeePayCreatedBy")
+  reviewedFeePayments       ClearerFeePayment[]    @relation("FeePayReviewedBy")
+  managedFeePayments        ClearerFeePayment[]    @relation("FeePayManagerBy")
+  approvedFeePayments       ClearerFeePayment[]    @relation("FeePayApprovedBy")
+  rejectedFeePayments       ClearerFeePayment[]    @relation("FeePayRejectedBy")
+  computedFees              ClearerFee[]           @relation("FeeComputedBy")
+  createdBeneficiaries      Beneficiary[]          @relation("BeneficiaryCreatedBy")
+  createdInvoices           Invoice[]              @relation("InvoiceCreatedBy")
+  reviewedInvoices          Invoice[]              @relation("InvoiceReviewedBy")
+  managedInvoices           Invoice[]              @relation("InvoiceManagerBy")
+  approvedInvoices          Invoice[]              @relation("InvoiceApprovedBy")
+  rejectedInvoices          Invoice[]              @relation("InvoiceRejectedBy")
+  voidedInvoices            Invoice[]              @relation("InvoiceVoidedBy")
+  createdCollections        Collection[]           @relation("CollectionCreatedBy")
+  reviewedCollections       Collection[]           @relation("CollectionReviewedBy")
+  managedCollections        Collection[]           @relation("CollectionManagerBy")
+  approvedCollections       Collection[]           @relation("CollectionApprovedBy")
+  rejectedCollections       Collection[]           @relation("CollectionRejectedBy")
+  createdPartyMovements     PartyMovement[]        @relation("PartyMovementCreatedBy")
+  reviewedPartyMovements    PartyMovement[]        @relation("PartyMovementReviewedBy")
+  managedPartyMovements     PartyMovement[]        @relation("PartyMovementManagerBy")
+  approvedPartyMovements    PartyMovement[]        @relation("PartyMovementApprovedBy")
+  rejectedPartyMovements    PartyMovement[]        @relation("PartyMovementRejectedBy")
+  finishedAccounts          ShipmentAccount[]      @relation("AccountFinishedBy")
+  statementOverrides        StatementOverride[]    @relation("OverrideBy")
+  statementExtras           StatementExtraLine[]   @relation("ExtraLineBy")
+  reopenedDays              JournalDay[]           @relation("JournalDayReopenedBy")
+  custodiesCancelled        Custody[]              @relation("CustodyCancelledBy")
+  assetsCreated             FixedAsset[]           @relation("AssetCreatedBy")
+  assetTxCreated            AssetTransaction[]     @relation("AssetTxCreatedBy")
+  cardPaymentsCreated       CardPayment[]          @relation("CardPaymentCreatedBy")
+  attachmentsUploaded       FinanceAttachment[]    @relation("AttachmentUploadedBy")
+  attachmentsDeleted        FinanceAttachment[]    @relation("AttachmentDeletedBy")
+  cardPaymentsReviewed      CardPayment[]          @relation("CardPaymentReviewedBy")
+  cardPaymentsManaged       CardPayment[]          @relation("CardPaymentManagerBy")
+  cardPaymentsApproved      CardPayment[]          @relation("CardPaymentApprovedBy")
+  cardPaymentsRejected      CardPayment[]          @relation("CardPaymentRejectedBy")
+  transportClaimsCreated    TransportClaim[]       @relation("TransportClaimCreatedBy")
+  transportPaymentsCreated  TransportPayment[]     @relation("TransportPaymentCreatedBy")
+  transportClaimsReviewed   TransportClaim[]       @relation("TransportClaimReviewedBy")
+  transportPaymentsReviewed TransportPayment[]     @relation("TransportPaymentReviewedBy")
+  transportClaimsManaged    TransportClaim[]       @relation("TransportClaimManagerBy")
+  transportPaymentsManaged  TransportPayment[]     @relation("TransportPaymentManagerBy")
+  transportClaimsApproved   TransportClaim[]       @relation("TransportClaimApprovedBy")
+  transportPaymentsApproved TransportPayment[]     @relation("TransportPaymentApprovedBy")
+  transportClaimsRejected   TransportClaim[]       @relation("TransportClaimRejectedBy")
+  transportPaymentsRejected TransportPayment[]     @relation("TransportPaymentRejectedBy")
+  shipmentTripsUpdated      ShipmentTrip[]         @relation("TripUpdatedBy")
+  assetTxReviewed           AssetTransaction[]     @relation("AssetTxReviewedBy")
+  assetTxManaged            AssetTransaction[]     @relation("AssetTxManagerBy")
+  assetTxApproved           AssetTransaction[]     @relation("AssetTxApprovedBy")
+  assetTxRejected           AssetTransaction[]     @relation("AssetTxRejectedBy")
 
   @@map("users")
 }
@@ -742,7 +755,9 @@ model Shipment {
   notifications Notification[]
   inboxItems    InboxItem[]
 
-  cardPayments CardPayment[]
+  cardPayments    CardPayment[]
+  trips           ShipmentTrip[]
+  transportClaims TransportClaim[]
 
   /// the transport supplier picked by hand; null: the first matching rule's
   transportSupplierId Int?               @map("transport_supplier_id")
@@ -893,6 +908,7 @@ model MoneyAccount {
   partyPaidInto      PartyMovement[]          @relation("PartyPaidPersonal")
   custodyExtras      Custody[]                @relation("CustodyExtraAccount")
   cardPayments       CardPayment[]
+  transportPayments  TransportPayment[]
   ownerParty         InternalParty?           @relation(fields: [ownerPartyId], references: [id], onDelete: Restrict)
 
   @@unique([id, currency]) // target of the composite FKs that lock a document's currency
@@ -919,6 +935,7 @@ model MoneyMovement {
   partyMovementId    Int?           @map("party_movement_id")
   assetTransactionId Int?           @map("asset_transaction_id")
   cardPaymentId      Int?           @map("card_payment_id")
+  transportPaymentId Int?           @map("transport_payment_id")
   reversalOfId       BigInt?        @unique @map("reversal_of_id")
   createdById        Int            @map("created_by")
   createdAt          DateTime       @default(now()) @map("created_at")
@@ -935,6 +952,7 @@ model MoneyMovement {
   partyMovement    PartyMovement?     @relation(fields: [partyMovementId], references: [id], onDelete: Restrict)
   assetTransaction AssetTransaction?  @relation(fields: [assetTransactionId], references: [id], onDelete: Restrict)
   cardPayment      CardPayment?       @relation(fields: [cardPaymentId], references: [id], onDelete: Restrict)
+  transportPayment TransportPayment?  @relation(fields: [transportPaymentId], references: [id], onDelete: Restrict)
   reversalOf       MoneyMovement?     @relation("MovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy       MoneyMovement?     @relation("MovementReversal")
   createdBy        User               @relation("MovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
@@ -2235,6 +2253,8 @@ model TransportSupplier {
 
   rules     TransportRule[]
   shipments Shipment[]
+  claims    TransportClaim[]
+  payments  TransportPayment[]
 
   @@map("transport_suppliers")
 }
@@ -2253,4 +2273,106 @@ model TransportRule {
   supplier   TransportSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
 
   @@map("transport_rules")
+}
+
+/// A container's trip to the factory (import): when it got there and when it left. The
+/// nights it waited are counted from the factory's unloading hours.
+model ShipmentTrip {
+  id          Int       @id @default(autoincrement())
+  shipmentId  Int       @map("shipment_id")
+  /// the container's seq on the shipment
+  seq         Int
+  arrivedAt   DateTime? @map("arrived_at")
+  leftAt      DateTime? @map("left_at")
+  notes       String?
+  updatedById Int       @map("updated_by")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  shipment  Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  updatedBy User     @relation("TripUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, seq])
+  @@map("shipment_trips")
+}
+
+/// The transport supplier's invoice for a shipment (مطالبة): owed to the supplier once in.
+model TransportClaim {
+  id          Int      @id @default(autoincrement())
+  shipmentId  Int      @map("shipment_id")
+  supplierId  Int      @map("supplier_id")
+  /// the supplier's own invoice number
+  invoiceNo   String   @map("invoice_no")
+  invoiceDate DateTime @map("invoice_date") @db.Date
+  /// the trucking price on it
+  amount      Decimal  @db.Decimal(14, 2)
+  /// the supplier's demurrage (بياتة) on it
+  demurrage   Decimal  @default(0) @db.Decimal(14, 2)
+  notes       String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  shipment   Shipment          @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  supplier   TransportSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  createdBy  User              @relation("TransportClaimCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User?             @relation("TransportClaimReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy  User?             @relation("TransportClaimManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy User?             @relation("TransportClaimApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy User?             @relation("TransportClaimRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId])
+  @@index([supplierId])
+  @@map("transport_claims")
+}
+
+/// Money paid to a transport supplier against what it is owed.
+model TransportPayment {
+  id            Int                @id @default(autoincrement())
+  supplierId    Int                @map("supplier_id")
+  accountId     Int                @map("account_id")
+  amount        Decimal            @db.Decimal(14, 2)
+  bankCharges   Decimal            @default(0) @map("bank_charges") @db.Decimal(14, 2)
+  paymentDate   DateTime           @map("payment_date") @db.Date
+  paymentMethod BankPaymentMethod? @map("payment_method")
+  reference     String?
+  notes         String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  supplier   TransportSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  account    MoneyAccount      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  movements  MoneyMovement[]
+  createdBy  User              @relation("TransportPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User?             @relation("TransportPaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy  User?             @relation("TransportPaymentManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy User?             @relation("TransportPaymentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy User?             @relation("TransportPaymentRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  @@index([supplierId])
+  @@map("transport_payments")
 }

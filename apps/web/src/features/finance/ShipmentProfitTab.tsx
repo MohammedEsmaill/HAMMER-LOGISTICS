@@ -8,10 +8,11 @@ import { CURRENCIES, money, type Currency } from './api';
 
 interface CurrencyProfit {
   currency: Currency;
-  revenue: { statement: string; clearance: string; total: string };
-  cost: { spent: string; openCustodies: string; bankCharges: string; clearerFee: string; total: string };
+  revenue: { statement: string; clearance: string; trucking: string; total: string };
+  cost: { spent: string; openCustodies: string; bankCharges: string; clearerFee: string; transport: string; total: string };
   expenseProfit: string;
   clearanceProfit: string;
+  truckingProfit: string;
   net: string;
   margin: number | null;
   custodies: string[];
@@ -116,8 +117,8 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <Kpi label="الإيراد" value={money(p.revenue.total, cur)} hint="كشف الحساب + فاتورة التخليص (من غير الضريبة)" />
-        <Kpi label="التكلفة" value={money(p.cost.total, cur)} tone="text-danger" hint="المصروف الفعلي + المصاريف البنكية + أتعاب المستخلص" />
+        <Kpi label="الإيراد" value={money(p.revenue.total, cur)} hint="كشف الحساب + التخليص + النقل (من غير الضريبة)" />
+        <Kpi label="التكلفة" value={money(p.cost.total, cur)} tone="text-danger" hint="المصروف الفعلي + المصاريف البنكية + أتعاب المستخلص + النقل" />
         <Kpi
           label="صافي الربح"
           value={money(p.net, cur)}
@@ -149,6 +150,14 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
                   <Line label="فاتورة التخليص" value={money(p.revenue.clearance)} />
                   <Line label="أتعاب المستخلص" sub={data.clearer ?? undefined} value={minus(p.cost.clearerFee)} tone="text-danger" />
                   <Line label="ربح التخليص" value={money(p.clearanceProfit)} tone={signed(p.clearanceProfit)} bold />
+                </>
+              )}
+              {(Number(p.revenue.trucking) > 0 || Number(p.cost.transport) > 0) && (
+                <>
+                  <Group title="النقل" />
+                  <Line label="فاتورة النقل (TRUCKING)" value={money(p.revenue.trucking)} />
+                  <Line label="فواتير موردين النقل" value={minus(p.cost.transport)} tone="text-danger" />
+                  <Line label="ربح النقل" value={money(p.truckingProfit)} tone={signed(p.truckingProfit)} bold />
                 </>
               )}
               <tr className="bg-gold/5">

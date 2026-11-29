@@ -30,7 +30,7 @@ export default function InvoicePrintPage() {
   }, []);
 
   useEffect(() => {
-    if (invoice) document.title = `${invoice.type === 'CLEARANCE' ? 'INVOICE' : 'STATEMENT'} ${invoice.invoiceNo}`;
+    if (invoice) document.title = `${invoice.type !== 'STATEMENT' ? 'INVOICE' : 'STATEMENT'} ${invoice.invoiceNo}`;
     return () => {
       document.title = 'HAMMER LINE';
     };

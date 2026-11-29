@@ -84,6 +84,18 @@ export const APPROVABLE = {
     flow: 'TWO_LEVELS',
     restricted: false,
   },
+  TRANSPORT_CLAIM: {
+    table: 'transport_claims',
+    label: 'فاتورة مورد نقل',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
+  TRANSPORT: {
+    table: 'transport_payments',
+    label: 'صرف لمورد النقل',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
   ASSET: {
     table: 'asset_transactions',
     label: 'أصل ثابت',

@@ -15,6 +15,8 @@ import type { AssetTx } from './assets-api';
 import type { PartyMovement } from './parties-api';
 import { CardPaymentDrawer } from './CardDrawers';
 import type { CardPayment } from './card-api';
+import { ClaimDrawer, TransportPaymentDrawer } from '../transport/TransportDrawers';
+import type { TransportClaim, TransportPayment } from '../transport/api';
 
 export interface OpenDocument {
   type: DocType;
@@ -42,6 +44,8 @@ export function DocumentDrawers({ open, onClose }: { open: OpenDocument | null; 
       <InvoiceDrawer invoiceId={open?.type === 'INVOICE' ? open.id : null} onClose={onClose} />
       <PartyMovementDrawer movement={shown('PARTY') as PartyMovement | null} open={!!shown('PARTY')} onClose={onClose} />
       <CardPaymentDrawer payment={shown('CARD') as CardPayment | null} open={!!shown('CARD')} onClose={onClose} />
+      <ClaimDrawer claim={shown('TRANSPORT_CLAIM') as TransportClaim | null} open={!!shown('TRANSPORT_CLAIM')} onClose={onClose} />
+      <TransportPaymentDrawer payment={shown('TRANSPORT') as TransportPayment | null} open={!!shown('TRANSPORT')} onClose={onClose} />
       <AssetTxDrawer tx={shown('ASSET') as AssetTx | null} open={!!shown('ASSET')} onClose={onClose} />
       <FeeAdjustmentDrawer adjustment={shown('FEE_ADJUSTMENT') as FeeAdjustment | null} open={!!shown('FEE_ADJUSTMENT')} onClose={onClose} />
     </>

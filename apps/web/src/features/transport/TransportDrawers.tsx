@@ -1,0 +1,317 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/auth/auth-context';
+import { Button } from '@/components/ui/Button';
+import { ComboField } from '@/components/ui/ComboField';
+import { Drawer } from '@/components/ui/Drawer';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { SelectField } from '@/components/ui/SelectField';
+import { TextField } from '@/components/ui/TextField';
+import { useAction } from '@/lib/mutations';
+import { financeKeys, money, today, useAccounts } from '../finance/api';
+import { Attachments, PendingAttachments, uploadPending, type PendingFile } from '../finance/Attachments';
+import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from '../finance/BankPaymentFields';
+import { useShipmentSearch } from '../finance/custody-api';
+import { accountOptions, useEditable } from '../finance/finance-helpers';
+import { ApprovalTrail } from '../finance/MovementDrawers';
+import { useLookup } from '../lookups/api';
+import { transportApi, transportKeys, type TransportClaim, type TransportPayment } from './api';
+
+const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
+const validOptional = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
+const digits = (v: string) => v.replace(/[^\d.]/g, '');
+
+/**
+ * «فاتورة مورد النقل» (مطالبة): the supplier's invoice number, its trucking price and its
+ * demurrage, with the invoice attached. Owed to the supplier; reviewed then approved.
+ */
+export function ClaimDrawer({
+  claim,
+  shipment,
+  open,
+  onClose,
+}: {
+  claim: TransportClaim | null;
+  /** a new one from the shipment's transport tab */
+  shipment?: { id: number; fileNo: string; supplierId?: number };
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { can } = useAuth();
+  const editable = useEditable(claim, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
+  const { data: suppliers = [] } = useLookup('transport-suppliers');
+  const [search, setSearch] = useState('');
+  const { data: shipments } = useShipmentSearch(search);
+  const [shipmentId, setShipmentId] = useState<number | ''>('');
+  const [supplierId, setSupplierId] = useState<number | ''>('');
+  const [invoiceNo, setInvoiceNo] = useState('');
+  const [date, setDate] = useState(today());
+  const [amount, setAmount] = useState('');
+  const [demurrage, setDemurrage] = useState('');
+  const [notes, setNotes] = useState('');
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const total = (Number(amount) || 0) + (Number(demurrage) || 0);
+
+  const save = useAction(
+    () =>
+      claim
+        ? transportApi.updateClaim(claim.id, {
+            version: claim.version,
+            supplierId: supplierId ? Number(supplierId) : undefined,
+            invoiceNo: invoiceNo.trim(),
+            invoiceDate: date,
+            amount: Number(amount),
+            demurrage: Number(demurrage) || 0,
+            notes: notes.trim() || null,
+          })
+        : transportApi.createClaim({
+            shipmentId: Number(shipmentId),
+            supplierId: supplierId ? Number(supplierId) : undefined,
+            invoiceNo: invoiceNo.trim(),
+            invoiceDate: date,
+            amount: Number(amount),
+            demurrage: Number(demurrage) || 0,
+            notes: notes.trim() || undefined,
+          }),
+    { success: claim ? 'اتحفظت فاتورة المورد' : 'اتسجلت فاتورة المورد', invalidate: [financeKeys.all, transportKeys.all, ['shipment-accounts']] },
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    save.reset();
+    setProblems({});
+    setSearch('');
+    setFiles([]);
+    setShipmentId(claim?.shipment?.id ?? shipment?.id ?? '');
+    setSupplierId(claim?.supplier.id ?? shipment?.supplierId ?? '');
+    setInvoiceNo(claim?.invoiceNo ?? '');
+    setDate(claim?.invoiceDate.slice(0, 10) ?? today());
+    setAmount(claim?.amount ?? '');
+    setDemurrage(claim && Number(claim.demurrage) ? claim.demurrage : '');
+    setNotes(claim?.notes ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, claim]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!claim && !shipmentId) p.shipment = 'اختار الشحنة';
+    if (!supplierId) p.supplier = 'اختار مورد النقل';
+    if (!invoiceNo.trim()) p.invoiceNo = 'اكتب رقم فاتورة المورد';
+    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
+    if (!validOptional(demurrage)) p.demurrage = 'اكتب مبلغ صحيح';
+    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (files.some((f) => f.name.trim().length < 2)) p.files = 'اكتب اسم كل مرفق';
+    setProblems(p);
+    if (Object.keys(p).length) return;
+    save
+      .mutateAsync(undefined)
+      .then(async (saved) => {
+        if (!claim && files.length) await uploadPending('TRANSPORT_CLAIM', saved.id, files);
+        onClose();
+      })
+      .catch(() => undefined);
+  };
+
+  const fileNo = claim?.shipment?.fileNo ?? shipment?.fileNo;
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={claim ? `فاتورة مورد النقل ${claim.invoiceNo}` : 'فاتورة مورد النقل'}
+      subtitle={fileNo ? `ملف ${fileNo}` : undefined}
+      footer={
+        editable && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm text-muted">
+              مستحق للمورد: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={onClose}>
+                إلغاء
+              </Button>
+              <Button form="claim-form" type="submit" loading={save.isPending}>
+                {claim ? 'حفظ التعديل' : 'تسجيل'}
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    >
+      <form id="claim-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!editable} className="space-y-4">
+          {!claim && !shipment && (
+            <ComboField
+              label="الشحنة"
+              placeholder="رقم الشهادة أو البوليصة أو الملف أو العميل"
+              options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
+              value={shipmentId}
+              onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+              onQueryChange={setSearch}
+              error={problems.shipment}
+            />
+          )}
+          <SelectField
+            label="مورد النقل"
+            options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+            value={supplierId}
+            error={problems.supplier}
+            onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="رقم فاتورة المورد" dir="ltr" value={invoiceNo} error={problems.invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
+            <TextField label="تاريخ الفاتورة" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+            <TextField label="سعر النقل" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(digits(e.target.value))} />
+            <TextField label="بياتة المورد" dir="ltr" inputMode="decimal" placeholder="0" value={demurrage} error={problems.demurrage} onChange={(e) => setDemurrage(digits(e.target.value))} />
+          </div>
+          <TextField label="ملاحظات" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+        </fieldset>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {claim ? <Attachments type="TRANSPORT_CLAIM" id={claim.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
+        {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
+        {claim && <ApprovalTrail doc={claim} />}
+      </form>
+    </Drawer>
+  );
+}
+
+/** «صرف لمورد النقل»: out of a cash box or a bank, against what the supplier is owed. */
+export function TransportPaymentDrawer({
+  payment,
+  supplier,
+  open,
+  onClose,
+}: {
+  payment: TransportPayment | null;
+  /** a new one from the supplier's statement */
+  supplier?: { id: number; balance?: string };
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { can } = useAuth();
+  const editable = useEditable(payment, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
+  const { data: accounts = [] } = useAccounts();
+  const { data: suppliers = [] } = useLookup('transport-suppliers');
+  // cash is the treasury manager's; banks the accountant's too
+  const payable = accounts.filter(
+    (a) => a.currency === 'EGP' && a.ownership === 'COMPANY' && (a.type === 'BANK' || (a.type === 'CASH' && can('finance.custody.manage'))),
+  );
+  const [supplierId, setSupplierId] = useState<number | ''>('');
+  const [accountId, setAccountId] = useState<number | ''>('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [bank, setBank] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const account = accounts.find((a) => a.id === (payment?.account.id ?? accountId));
+  const byBank = account?.type === 'BANK';
+
+  const save = useAction(
+    () =>
+      payment
+        ? transportApi.updatePayment(payment.id, {
+            version: payment.version,
+            amount: Number(amount),
+            paymentDate: date,
+            ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
+            notes: notes.trim() || null,
+          })
+        : transportApi.createPayment({
+            supplierId: Number(supplierId),
+            accountId: Number(accountId),
+            amount: Number(amount),
+            paymentDate: date,
+            ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
+            notes: notes.trim() || undefined,
+          }),
+    { success: payment ? 'اتحفظ الصرف' : 'اتسجل الصرف لمورد النقل', invalidate: [financeKeys.all, transportKeys.all] },
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    save.reset();
+    setProblems({});
+    setFiles([]);
+    setSupplierId(payment?.supplier.id ?? supplier?.id ?? '');
+    setAccountId(payment?.account.id ?? '');
+    setAmount(payment?.amount ?? (supplier?.balance && Number(supplier.balance) > 0 ? supplier.balance : ''));
+    setDate(payment?.paymentDate.slice(0, 10) ?? today());
+    setNotes(payment?.notes ?? '');
+    setBank(payment ? bankPaymentOf(payment, payment.reference) : EMPTY_BANK_PAYMENT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, payment]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!supplierId) p.supplier = 'اختار مورد النقل';
+    if (!payment && !accountId) p.account = 'اختار الخزنة أو البنك';
+    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
+    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!payment && account?.type === 'CASH' && Number(amount) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} بس`;
+    if (byBank) Object.assign(p, bankPaymentProblems(bank));
+    if (files.some((f) => f.name.trim().length < 2)) p.files = 'اكتب اسم كل مرفق';
+    setProblems(p);
+    if (Object.keys(p).length) return;
+    save
+      .mutateAsync(undefined)
+      .then(async (saved) => {
+        if (!payment && files.length) await uploadPending('TRANSPORT', saved.id, files);
+        onClose();
+      })
+      .catch(() => undefined);
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={payment ? `صرف لمورد النقل TP-${payment.id}` : 'صرف لمورد النقل'}
+      subtitle={payment ? payment.supplier.name : undefined}
+      footer={
+        editable && (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              إلغاء
+            </Button>
+            <Button form="transport-payment-form" type="submit" loading={save.isPending}>
+              {payment ? 'حفظ التعديل' : 'تسجيل'}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <form id="transport-payment-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!editable} className="space-y-4">
+          <SelectField
+            label="مورد النقل"
+            disabled={!!payment}
+            options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+            value={supplierId}
+            error={problems.supplier}
+            onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
+          />
+          <SelectField
+            label="من"
+            disabled={!!payment}
+            options={accountOptions(payment && account ? [account] : payable, payment?.account.id)}
+            value={payment?.account.id ?? accountId}
+            error={problems.account}
+            onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(digits(e.target.value))} />
+            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
+          <TextField label="ملاحظات" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+        </fieldset>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {payment ? <Attachments type="TRANSPORT" id={payment.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
+        {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
+        {payment && <ApprovalTrail doc={payment} />}
+      </form>
+    </Drawer>
+  );
+}

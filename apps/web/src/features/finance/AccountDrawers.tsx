@@ -201,6 +201,7 @@ function describe(l: LedgerLine): string {
   if (l.custody) return `${l.custody.custodyNo} · ملف ${l.custody.shipment.fileNo}`;
   if (l.collection) return `${l.collection.client.name} · ${l.collection.shipment ? `ملف ${l.collection.shipment.fileNo}` : 'على الحساب'}`;
   if (l.cardPayment) return `${l.cardPayment.expenseType.name} · ملف ${l.cardPayment.shipment.fileNo} · إيصال ${l.cardPayment.reference}`;
+  if (l.transportPayment) return `صرف لمورد النقل · ${l.transportPayment.supplier.name}${l.transportPayment.reference ? ` · ${l.transportPayment.reference}` : ''}`;
   if (l.feePayment) return `أتعاب ${l.feePayment.fee.clearer.fullName} · ملف ${l.feePayment.fee.shipment.fileNo}`;
   if (l.partyMovement) return `${l.partyMovement.party.name}${l.partyMovement.payee ? ` · ${l.partyMovement.payee}` : ''}`;
   if (l.expense) return `${l.expense.expenseType.name} · ${l.expense.payee} · إيصال ${l.expense.receiptNo}`;
@@ -209,8 +210,8 @@ function describe(l: LedgerLine): string {
 
 /** The document a statement line came from. */
 export const lineDocument = (l: LedgerLine) => ({
-  type: (l.source === 'CARD_PAYMENT' ? 'CARD' : l.source) as DocType,
-  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id ?? l.cardPayment?.id)!,
+  type: (l.source === 'CARD_PAYMENT' ? 'CARD' : l.source === 'TRANSPORT_PAYMENT' ? 'TRANSPORT' : l.source) as DocType,
+  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id ?? l.cardPayment?.id ?? l.transportPayment?.id)!,
 });
 
 /** The account statement: every line with its running balance, by period, page by page. */

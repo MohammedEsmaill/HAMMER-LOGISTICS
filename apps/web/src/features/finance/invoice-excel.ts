@@ -16,7 +16,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   });
   ws.columns = [{ width: 18 }, { width: 26 }, { width: 18 }, { width: 22 }, { width: 14 }, { width: 14 }];
   const s = invoice.shipment;
-  const clearance = invoice.type === 'CLEARANCE';
+  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE and TRUCKING print alike
   const border = { style: 'thin' as const };
   const box = { top: border, left: border, bottom: border, right: border };
   const bold = { bold: true };

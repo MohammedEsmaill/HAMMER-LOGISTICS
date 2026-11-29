@@ -22,6 +22,7 @@ export type LineKind = InvoiceType | CollectionMethod | 'OPENING';
 const INVOICE_LABEL: Record<InvoiceType, string> = {
   CLEARANCE: 'فاتورة أتعاب تخليص',
   STATEMENT: 'فاتورة مصروفات (Statement)',
+  TRUCKING: 'فاتورة نقل (Trucking)',
 };
 const COLLECTION_LABEL: Record<CollectionMethod, string> = {
   CASH: 'تحصيل نقدي',

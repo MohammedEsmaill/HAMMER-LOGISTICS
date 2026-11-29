@@ -32,6 +32,7 @@ const SOURCE_LABELS = {
   PARTY: 'حساب داخلي',
   ASSET: 'أصل ثابت',
   CARD_PAYMENT: 'صرف من الفيزا',
+  TRANSPORT_PAYMENT: 'صرف لمورد النقل',
 } as const;
 
 @Injectable()
@@ -251,6 +252,13 @@ export class MoneyAccountsService {
               id: true,
               client: { select: { name: true } },
               shipment: { select: { fileNo: true } },
+            },
+          },
+          transportPayment: {
+            select: {
+              id: true,
+              reference: true,
+              supplier: { select: { id: true, name: true } },
             },
           },
           cardPayment: {

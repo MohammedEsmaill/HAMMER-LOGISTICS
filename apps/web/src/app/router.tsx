@@ -21,6 +21,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/lookups': lazy(() => import('@/features/lookups/LookupsPage')),
   '/treasury': lazy(() => import('@/features/finance/TreasuryPage')),
   '/internal-accounts': lazy(() => import('@/features/finance/InternalAccountsPage')),
+  '/transport-suppliers': lazy(() => import('@/features/transport/SuppliersPage')),
   '/journal': lazy(() => import('@/features/finance/JournalPage')),
   '/fixed-assets': lazy(() => import('@/features/finance/FixedAssetsPage')),
   '/general-ledger': lazy(() => import('@/features/finance/GeneralLedgerPage')),
@@ -47,6 +48,7 @@ const ReportPrintPage = lazy(() => import('@/features/finance/ReportPrintPage'))
 const TableReportPage = lazy(() => import('@/components/report/TableReportPage'));
 const AccountPage = lazy(() => import('@/features/finance/AccountPage'));
 const PartyPage = lazy(() => import('@/features/finance/PartyPage'));
+const TransportSupplierPage = lazy(() => import('@/features/transport/SuppliersPage').then((m) => ({ default: m.TransportSupplierPage })));
 const InvoicePrintPage = lazy(() => import('@/features/finance/InvoicePrintPage'));
 const ShipmentPrintPage = lazy(() => import('@/features/shipments/ShipmentPrintPage'));
 const ReconciliationPrintPage = lazy(() => import('@/features/finance/ReconciliationPrintPage'));
@@ -54,6 +56,15 @@ const StatementsPrintPage = lazy(() => import('@/features/finance/StatementsPrin
 const ShipmentsReportPage = lazy(() => import('@/features/shipments/ShipmentsReportPage'));
 const ClientLedgerPage = lazy(() => import('@/features/finance/ClientLedgerPage'));
 const ClientStatementPrintPage = lazy(() => import('@/features/finance/ClientStatementPrintPage'));
+const TRANSPORT_VIEW = [
+  'finance.custody.manage',
+  'finance.bank.record',
+  'finance.journal.view',
+  'finance.shipment-account.view',
+  'finance.statement.manage',
+  'finance.review',
+  'finance.approve',
+] as const;
 const ACCOUNT_VIEW = [
   'finance.shipment-account.view',
   'finance.statement.manage',
@@ -219,6 +230,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission any={['finance.client-ledger.view']}>
             <ClientLedgerPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'transport-suppliers/:id',
+        element: (
+          <RequirePermission any={[...TRANSPORT_VIEW]}>
+            <TransportSupplierPage />
           </RequirePermission>
         ),
       },
