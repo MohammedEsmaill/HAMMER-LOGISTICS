@@ -2,6 +2,7 @@ import { ApprovalStatus, BankPaymentMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDate,
+  IsNumber,
   IsEnum,
   IsInt,
   IsOptional,
@@ -201,4 +202,19 @@ export class TransportDocsQueryDto extends ListQueryDto {
   @IsOptional()
   @IsEnum(ApprovalStatus)
   status?: ApprovalStatus;
+}
+
+/** A supplier's balance from before the system: + owed to it, - paid to it in advance. */
+export class SupplierOpeningDto {
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+  )
+  openingBalance!: number;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @NotFuture('تاريخ الرصيد السابق')
+  openingDate?: Date;
 }

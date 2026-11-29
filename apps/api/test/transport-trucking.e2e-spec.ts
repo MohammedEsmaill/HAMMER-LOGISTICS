@@ -335,4 +335,65 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       truckingProfit: '700.00',
     });
   });
+
+  it('keeps the balance from before the system: in the statement, the balance and the books; changed by the CEO only', async () => {
+    const set = await ctx
+      .api(accountant)
+      .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
+        openingBalance: 800,
+        openingDate: '2026-01-01',
+      })
+      .expect(200);
+    expect(set.body.lines[0]).toMatchObject({
+      kind: 'OPENING',
+      owed: '800',
+      balance: '800',
+    });
+    expect(set.body).toMatchObject({
+      opening: '800',
+      totals: { owed: '4200', paid: '3000', closing: '2000' },
+    });
+    const suppliers = await ctx
+      .api(treasury)
+      .get('/api/finance/transport-suppliers')
+      .expect(200);
+    expect(
+      suppliers.body.find((s: { id: number }) => s.id === supplierId),
+    ).toMatchObject({ openingBalance: '800', balance: '2000' });
+    // the period after it starts from it
+    const later = await ctx
+      .api(treasury)
+      .get(`/api/finance/transport-suppliers/${supplierId}/statement`)
+      .query({ from: '2026-02-01' })
+      .expect(200);
+    expect(later.body.opening).toBe('800');
+
+    await ctx
+      .api(accountant)
+      .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
+        openingBalance: 900,
+      })
+      .expect(403);
+    await ctx
+      .api(ctx.ceoToken)
+      .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
+        openingBalance: -100,
+        openingDate: '2026-01-01',
+      })
+      .expect(200);
+    const gl = await ctx.prisma.$queryRaw<
+      { account_key: string; debit: string; credit: string }[]
+    >`
+      SELECT "account_key", "debit"::text, "credit"::text FROM "gl_lines_v" WHERE "source_type" = 'SUPPLIER_OPENING' ORDER BY "account_key"`;
+    expect(gl).toEqual([
+      { account_key: 'OPENING', debit: '0', credit: '100.00' },
+      { account_key: 'TRANSPORT_PAYABLE', debit: '100.00', credit: '0' },
+    ]);
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
+        openingBalance: 1,
+      })
+      .expect(403);
+  });
 });

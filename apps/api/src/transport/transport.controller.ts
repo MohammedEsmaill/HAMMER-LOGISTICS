@@ -17,6 +17,7 @@ import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import {
   CreateClaimDto,
   CreateTransportPaymentDto,
+  SupplierOpeningDto,
   TransportDocsQueryDto,
   TripDto,
   UpdateClaimDto,
@@ -132,6 +133,16 @@ export class TransportFinanceController {
   @RequireAnyPermission(...TRANSPORT_FINANCE)
   suppliers() {
     return this.transport.suppliers();
+  }
+
+  @Put('transport-suppliers/:id/opening')
+  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  setOpening(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SupplierOpeningDto,
+  ) {
+    return this.transport.setOpening(actor, id, dto);
   }
 
   @Get('transport-suppliers/:id/statement')

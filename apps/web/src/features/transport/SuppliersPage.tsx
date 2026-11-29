@@ -16,7 +16,7 @@ import { formatDate } from '@/lib/format';
 import { money, STATUS } from '../finance/api';
 import { DocumentDrawers, type OpenDocument } from '../finance/DocumentDrawers';
 import { useSupplierBalances, useSupplierStatement, type SupplierStatement } from './api';
-import { TransportPaymentDrawer } from './TransportDrawers';
+import { OpeningDrawer, TransportPaymentDrawer } from './TransportDrawers';
 
 const RECORD = ['finance.custody.manage', 'finance.bank.record'] as const;
 
@@ -118,8 +118,9 @@ export function TransportSupplierPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const { data, isLoading, error } = useSupplierStatement(id, from, to);
-  const { canAny } = useAuth();
+  const { can, canAny } = useAuth();
   const [paying, setPaying] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [open, setOpen] = useState<OpenDocument | null>(null);
   const { data: balances = [] } = useSupplierBalances();
 
@@ -146,7 +147,7 @@ export function TransportSupplierPage() {
     { header: 'مستحق له', cell: (l) => (Number(l.owed) ? <span dir="ltr">{money(l.owed)}</span> : null) },
     { header: 'اتصرف', cell: (l) => (Number(l.paid) ? <span className="text-success" dir="ltr">{money(l.paid)}</span> : null) },
     { header: 'الرصيد', cell: (l) => <b dir="ltr">{money(l.balance)}</b> },
-    { header: 'الحالة', cell: (l) => <Badge tone={STATUS[l.approvalStatus].tone}>{STATUS[l.approvalStatus].label}</Badge> },
+    { header: 'الحالة', cell: (l) => (l.kind === 'OPENING' ? null : <Badge tone={STATUS[l.approvalStatus].tone}>{STATUS[l.approvalStatus].label}</Badge>) },
   ];
 
   const report = (): TableReport => ({
@@ -171,7 +172,7 @@ export function TransportSupplierPage() {
           { header: 'الرصيد', kind: 'money' },
           { header: 'الحالة', width: 13 },
         ],
-        rows: data.lines.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, STATUS[l.approvalStatus].label]),
+        rows: data.lines.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, l.kind === 'OPENING' ? '' : STATUS[l.approvalStatus].label]),
         totals: [['', '', 'الإجمالي', data.totals.owed, data.totals.paid, data.totals.closing, '']],
         empty: 'مفيش حركات في الفترة دي',
       },
@@ -192,6 +193,11 @@ export function TransportSupplierPage() {
         </div>
         <div className="flex gap-2">
           <ReportButton build={report} />
+          {(Number(data.supplier.openingBalance) ? can('finance.approved.edit') : canAny(...RECORD, 'finance.approved.edit')) && (
+            <Button variant="ghost" onClick={() => setOpening(true)}>
+              رصيد سابق
+            </Button>
+          )}
           {canAny(...RECORD) && (
             <Button icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
               صرف للمورد
@@ -230,7 +236,7 @@ export function TransportSupplierPage() {
         rows={data.lines}
         rowKey={(l) => `${l.kind}-${l.id}`}
         empty="مفيش حركات في الفترة دي"
-        onRowClick={(l) => setOpen({ type: l.kind === 'CLAIM' ? 'TRANSPORT_CLAIM' : 'TRANSPORT', id: l.id })}
+        onRowClick={(l) => (l.kind === 'OPENING' ? undefined : setOpen({ type: l.kind === 'CLAIM' ? 'TRANSPORT_CLAIM' : 'TRANSPORT', id: l.id }))}
       />
 
       <TransportPaymentDrawer
@@ -239,6 +245,7 @@ export function TransportSupplierPage() {
         open={paying}
         onClose={() => setPaying(false)}
       />
+      <OpeningDrawer supplier={data.supplier} open={opening} onClose={() => setOpening(false)} />
       <DocumentDrawers open={open} onClose={() => setOpen(null)} />
     </>
   );

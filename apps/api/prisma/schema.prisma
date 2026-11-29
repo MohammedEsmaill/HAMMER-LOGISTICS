@@ -967,6 +967,7 @@ model MoneyMovement {
   @@index([feePaymentId])
   @@index([collectionId])
   @@index([partyMovementId])
+  @@index([transportPaymentId])
   @@map("money_movements")
 }
 
@@ -2246,10 +2247,14 @@ model Zone {
 
 /// A transport supplier (مورد نقل): an outside office, or the sister company (its party).
 model TransportSupplier {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at")
+  id             Int       @id @default(autoincrement())
+  name           String    @unique
+  isActive       Boolean   @default(true) @map("is_active")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  /// owed to it from before the system (+), or paid to it in advance (-)
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  /// the day the opening balance stood at
+  openingDate    DateTime? @map("opening_date") @db.Date
 
   rules     TransportRule[]
   shipments Shipment[]

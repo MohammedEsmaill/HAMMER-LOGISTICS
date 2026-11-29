@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import { transportSupplierOf } from '../shipments/transport-supplier';
 import {
   CreateClaimDto,
   CreateTransportPaymentDto,
+  SupplierOpeningDto,
   TransportDocsQueryDto,
   TripDto,
   UpdateClaimDto,
@@ -36,6 +38,8 @@ import {
 import { truckingDraft } from './trucking';
 
 const ZERO = new Prisma.Decimal(0);
+/** On the same day: the opening balance, then the invoices, then the payments. */
+const ORDER = { OPENING: 0, CLAIM: 1, PAYMENT: 2 } as const;
 
 /** Who sees a shipment's transport money: what its suppliers billed and the price. */
 export const TRANSPORT_FINANCE: Permission[] = [
@@ -496,9 +500,11 @@ export class TransportService {
         id: s.id,
         name: s.name,
         isActive: s.isActive,
+        openingBalance: s.openingBalance,
+        openingDate: s.openingDate,
         billed,
         paid,
-        balance: billed.minus(paid),
+        balance: s.openingBalance.plus(billed).minus(paid),
         lastPayment: p?._max.paymentDate ?? null,
       };
     });
@@ -526,7 +532,26 @@ export class TransportService {
       }),
       this.prisma.transportPayment.findMany({ where: { supplierId } }),
     ]);
+    const op = supplier.openingBalance;
     const lines = [
+      // the balance from before the system: owed to it (+), or paid in advance (-)
+      ...(op.isZero()
+        ? []
+        : [
+            {
+              kind: 'OPENING' as const,
+              id: supplier.id,
+              date: supplier.openingDate ?? supplier.createdAt,
+              fileNo: null,
+              shipmentId: null,
+              description: op.greaterThan(0)
+                ? 'رصيد سابق (مستحق للمورد)'
+                : 'رصيد سابق (مدفوع مقدم)',
+              owed: op.greaterThan(0) ? op : ZERO,
+              paid: op.lessThan(0) ? op.negated() : ZERO,
+              approvalStatus: 'APPROVED' as const,
+            },
+          ]),
       ...claims.map((c) => ({
         kind: 'CLAIM' as const,
         id: c.id,
@@ -568,7 +593,8 @@ export class TransportService {
     ].sort(
       (a, b) =>
         a.date.getTime() - b.date.getTime() ||
-        (a.kind === b.kind ? a.id - b.id : a.kind === 'CLAIM' ? -1 : 1),
+        ORDER[a.kind] - ORDER[b.kind] ||
+        a.id - b.id,
     );
     let balance = ZERO;
     let opening = ZERO;
@@ -582,11 +608,13 @@ export class TransportService {
       if (to && l.date > to) continue;
       shown.push({ ...l, balance });
     }
+    // the balance from before the system opens the statement; it is not an invoice
+    const moves = shown.filter((l) => l.kind !== 'OPENING');
     const sum = (f: (l: (typeof shown)[number]) => Prisma.Decimal) =>
-      shown.reduce((t, l) => t.plus(f(l)), ZERO);
+      moves.reduce((t, l) => t.plus(f(l)), ZERO);
     return {
       supplier,
-      opening,
+      opening: shown.some((l) => l.kind === 'OPENING') ? op : opening,
       lines: shown,
       totals: {
         owed: sum((l) => l.owed),
@@ -594,6 +622,58 @@ export class TransportService {
         closing: shown.length ? shown[shown.length - 1].balance : opening,
       },
     };
+  }
+
+  /**
+   * A supplier's balance from before the system and the day it stood at. Put in by who
+   * records the suppliers' documents; once set, changed by the CEO only.
+   */
+  async setOpening(
+    actor: AuthUser,
+    supplierId: number,
+    dto: SupplierOpeningDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.transportSupplier.findUnique({
+        where: { id: supplierId },
+      });
+      if (!before) throw new NotFoundException('مورد النقل غير موجود');
+      if (
+        !before.openingBalance.isZero() &&
+        !can(actor, 'finance.approved.edit')
+      )
+        throw new ForbiddenException(
+          'الرصيد السابق اتسجل، وتعديله للمدير التنفيذي بس',
+        );
+      const amount = decimal(dto.openingBalance);
+      const after = await tx.transportSupplier.update({
+        where: { id: supplierId },
+        data: {
+          openingBalance: amount,
+          openingDate: amount.isZero()
+            ? null
+            : businessDate(dto.openingDate, 'تاريخ الرصيد السابق'),
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE_OPENING',
+          entity: 'transport_supplier',
+          entityId: supplierId,
+          before: {
+            openingBalance: before.openingBalance,
+            openingDate: before.openingDate,
+          },
+          after: {
+            openingBalance: after.openingBalance,
+            openingDate: after.openingDate,
+          },
+        },
+        tx,
+      );
+    });
+    return this.statement(supplierId);
   }
 
   private async assertSupplier(tx: Tx, id: number) {

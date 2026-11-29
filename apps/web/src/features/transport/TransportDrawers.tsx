@@ -315,3 +315,64 @@ export function TransportPaymentDrawer({
     </Drawer>
   );
 }
+
+/** «رصيد سابق»: owed to the supplier from before the system (+), or paid to it in advance (−). */
+export function OpeningDrawer({
+  supplier,
+  open,
+  onClose,
+}: {
+  supplier: { id: number; name: string; openingBalance: string; openingDate: string | null };
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [problem, setProblem] = useState('');
+  const save = useAction(
+    () => transportApi.setOpening(supplier.id, { openingBalance: Number(amount || 0), openingDate: Number(amount) ? date : undefined }),
+    { success: 'اتسجل الرصيد السابق', invalidate: [transportKeys.all] },
+  );
+  useEffect(() => {
+    if (!open) return;
+    save.reset();
+    setProblem('');
+    setAmount(Number(supplier.openingBalance) ? supplier.openingBalance : '');
+    setDate(supplier.openingDate?.slice(0, 10) ?? today());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open]);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(amount.trim() || '0')) return setProblem('اكتب مبلغ صحيح');
+    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    setProblem('');
+    save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title="رصيد سابق"
+      subtitle={supplier.name}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button form="opening-form" type="submit" loading={save.isPending}>
+            حفظ
+          </Button>
+        </div>
+      }
+    >
+      <form id="opening-form" noValidate onSubmit={submit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="المبلغ (بالسالب لو مدفوع مقدم)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.-]/g, ''))} />
+          <TextField label="الرصيد في يوم" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        {problem && <p className="text-sm text-danger">{problem}</p>}
+        {save.error ? <ErrorBox error={save.error} /> : null}
+      </form>
+    </Drawer>
+  );
+}

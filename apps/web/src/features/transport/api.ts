@@ -60,6 +60,8 @@ export interface SupplierBalance {
   id: number;
   name: string;
   isActive: boolean;
+  openingBalance: string;
+  openingDate: string | null;
   billed: string;
   paid: string;
   balance: string;
@@ -67,10 +69,10 @@ export interface SupplierBalance {
 }
 
 export interface SupplierStatement {
-  supplier: { id: number; name: string };
+  supplier: { id: number; name: string; openingBalance: string; openingDate: string | null };
   opening: string;
   lines: {
-    kind: 'CLAIM' | 'PAYMENT';
+    kind: 'OPENING' | 'CLAIM' | 'PAYMENT';
     id: number;
     date: string;
     fileNo: string | null;
@@ -136,5 +138,7 @@ export const transportApi = {
     id: number,
     input: Partial<Omit<TransportPaymentInput, 'supplierId' | 'accountId' | 'notes' | 'reference'>> & { version: number; notes?: string | null; reference?: string | null },
   ) => api.patch<TransportPayment>(`/finance/transport-payments/${id}`, input),
+  setOpening: (supplierId: number, input: { openingBalance: number; openingDate?: string }) =>
+    api.put<SupplierStatement>(`/finance/transport-suppliers/${supplierId}/opening`, input),
   claims: (q: { shipmentId?: number; supplierId?: number; page?: number }) => api.get<Page<TransportClaim>>('/finance/transport-claims', q),
 };
