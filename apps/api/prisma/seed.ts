@@ -9,7 +9,7 @@ import { ARGON2_OPTIONS } from '../src/auth/password.service';
 import countries from 'i18n-iso-countries';
 import arabic from 'i18n-iso-countries/langs/ar.json';
 import english from 'i18n-iso-countries/langs/en.json';
-import { ALL_PERMISSIONS, HEAD_MANAGER_ROLE, mayHold, isPermission, Permission } from '../src/auth/permissions';
+import { ALL_PERMISSIONS, HEAD_MANAGER_ROLE, mayHold, isPermission, NOT_TESTER, Permission, TESTER_ROLE } from '../src/auth/permissions';
 import {
   AIRLINES,
   EGYPT_AIRPORTS,
@@ -215,6 +215,11 @@ const ROLES: {
         // the "own" views are for who sees part only
         !['shipments.view.own', 'documents.view.own', 'finance.ledger.own'].includes(p),
     ),
+  },
+  {
+    name: TESTER_ROLE,
+    description: 'تجربة السيستم: كل حاجة ماعدا البيانات الأساسية والإعدادات، وبيعدّل اللي سجّله بس',
+    permissions: ALL_PERMISSIONS.filter((p) => !NOT_TESTER.has(p)),
   },
   {
     name: 'GENERAL_AUDITOR',

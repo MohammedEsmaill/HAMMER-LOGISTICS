@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMayWorkOn } from './may-work-on';
+import { useMayEdit } from './may-work-on';
 import { Pencil, UserCog } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
@@ -107,7 +107,7 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
 
 function OperationCard({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
-  const mine = useMayWorkOn(shipment);
+  const mine = useMayEdit(shipment);
   const air = shipment.mode === 'AIR';
   const [vesselName, setVessel] = useState(shipment.vesselName ?? '');
   const [eta, setEta] = useState(dayValue(shipment.eta));
@@ -182,7 +182,7 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
 
 export function OverviewTab({ shipment }: { shipment: Shipment }) {
   const { can: canDo } = useAuth();
-  const mine = useMayWorkOn(shipment);
+  const mine = useMayEdit(shipment);
   // SCAN alone edits the shipments it registered only
   const can = (p: Parameters<typeof canDo>[0]) => canDo(p) && (p !== 'shipments.basic.update' || mine);
   const [editing, setEditing] = useState(false);

@@ -1,4 +1,5 @@
 import { recomputeClientPayments } from './client-allocation';
+import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
 import {
   BadRequestException,
@@ -300,6 +301,8 @@ export class ShipmentAccountService {
         .map((c) => c.custodyNo),
       draft,
       clearanceQuote: clearance,
+      // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
+      quoteClearance: await quoteClearanceOn(this.prisma),
       invoices,
       collections,
       clearerFee: fee,
@@ -666,12 +669,15 @@ export class ShipmentAccountService {
         });
       }
 
-      const quote = this.clearanceQuote(shipment);
+      const quoted = await quoteClearanceOn(tx);
+      if (!quoted && dto.clearanceAmount === undefined) {
+        throw new BadRequestException('اكتب مبلغ التخليص (CLEARANCE)');
+      }
       const clearanceLines = [
         {
-          description: 'CLEARANCE',
+          description: quoted ? 'CLEARANCE' : (dto.clearanceDescription ?? 'CLEARANCE'),
           quantity: new Prisma.Decimal(1),
-          unitPrice: quote.amount,
+          unitPrice: quoted ? this.clearanceQuote(shipment).amount : decimal(dto.clearanceAmount!),
         },
         ...(dto.clearanceLines ?? []).map((l) => ({
           description: l.description,

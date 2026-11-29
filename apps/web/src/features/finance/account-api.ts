@@ -105,6 +105,8 @@ export interface ShipmentAccountView {
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
+  /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
+  quoteClearance: boolean;
   invoices: Invoice[];
   collections: Collection[];
   clearerFee: { id: number; amount: string; clearer: { fullName: string } } | null;
@@ -131,6 +133,8 @@ export interface CompanySettings {
   taxNumber: string;
   crNumber: string;
   emails: string[];
+  /** the CLEARANCE invoice from the factory's quote (on), or typed with the quote as a suggestion (off) */
+  quoteClearance: boolean;
 }
 
 export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'CASH' | 'TRANSFER' | 'OPENING';
@@ -259,6 +263,8 @@ export const accountApi = {
     input: {
       version: number;
       clearanceLines?: { description: string; quantity: number; unitPrice: number }[];
+      clearanceAmount?: number;
+      clearanceDescription?: string;
       invoiceDate?: string;
       valueDate?: string;
       customerRef?: string;

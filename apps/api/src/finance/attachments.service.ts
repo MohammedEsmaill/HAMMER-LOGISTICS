@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
+import { isOwnOnly } from '../shipments/access-scope';
 import { PrismaService } from '../prisma/prisma.service';
 import { FILE_STORAGE, type FileStorage } from '../storage/file-storage';
 import { toPdf } from '../storage/to-pdf';
@@ -118,10 +119,11 @@ export class AttachmentsService {
     });
     if (!a) throw new NotFoundException('المرفق غير موجود');
     const doc = await this.document(a.docType, a.docId);
-    const mayDelete =
-      can(actor, 'finance.approved.edit') ||
-      can(actor, 'finance.approve') ||
-      (a.uploadedById === actor.id && doc.approval_status !== 'APPROVED');
+    const mayDelete = isOwnOnly(actor)
+      ? a.uploadedById === actor.id && doc.approval_status !== 'APPROVED'
+      : can(actor, 'finance.approved.edit') ||
+        can(actor, 'finance.approve') ||
+        (a.uploadedById === actor.id && doc.approval_status !== 'APPROVED');
     if (!mayDelete)
       throw new ForbiddenException(
         'مسح المرفق لصاحبه قبل الاعتماد، أو للمعتمِد',

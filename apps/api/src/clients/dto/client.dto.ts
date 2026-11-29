@@ -48,20 +48,25 @@ export class CreateFactoryDto {
   address!: string;
 
   /** The factory's CLEARANCE quotation */
+  @IsOptional()
   @Money()
-  quoteFinalBase!: number;
+  quoteFinalBase?: number;
 
+  @IsOptional()
   @Money()
-  quoteTemporaryBase!: number;
+  quoteTemporaryBase?: number;
 
+  @IsOptional()
   @Money()
-  quoteImportExtraContainer!: number;
+  quoteImportExtraContainer?: number;
 
+  @IsOptional()
   @Money()
-  quoteExportBase!: number;
+  quoteExportBase?: number;
 
+  @IsOptional()
   @Money()
-  quoteExportExtraContainer!: number;
+  quoteExportExtraContainer?: number;
 }
 
 export class UpdateFactoryDto {

@@ -37,4 +37,20 @@ export default async function globalSetup() {
       SEED_CEO_PASSWORD: TEST_CEO.password,
     },
   });
+
+  // the tests price the CLEARANCE invoice from the quote; one file turns it off
+  const seeded = new PrismaClient({ datasourceUrl: url });
+  await seeded.setting.upsert({
+    where: { key: 'company' },
+    update: {},
+    create: { key: 'company', value: { quoteClearance: true } },
+  });
+  const row = await seeded.setting.findUniqueOrThrow({
+    where: { key: 'company' },
+  });
+  await seeded.setting.update({
+    where: { key: 'company' },
+    data: { value: { ...(row.value as object), quoteClearance: true } },
+  });
+  await seeded.$disconnect();
 }

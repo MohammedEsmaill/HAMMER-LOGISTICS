@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -14,7 +15,7 @@ import { AuthUser } from '../auth/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { FILE_STORAGE, type FileStorage } from '../storage/file-storage';
 import { shipmentFolder } from '../storage/folders';
-import { shipmentScope } from './access-scope';
+import { isOwnOnly, shipmentScope } from './access-scope';
 
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 
@@ -169,6 +170,8 @@ export class ShipmentDocumentsService {
       select: DOCUMENT_SELECT,
     });
     if (!before) throw new NotFoundException('المستند غير موجود');
+    if (isOwnOnly(actor) && before.uploadedBy.id !== actor.id)
+      throw new ForbiddenException('المستند ده مش إنت اللي رافعه: مينفعش تنقله');
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.shipmentDocument.update({
         where: { id: documentId },
@@ -191,6 +194,8 @@ export class ShipmentDocumentsService {
       select: DOCUMENT_SELECT,
     });
     if (!document) throw new NotFoundException('المستند غير موجود');
+    if (isOwnOnly(actor) && document.uploadedBy.id !== actor.id)
+      throw new ForbiddenException('المستند ده مش إنت اللي رافعه: مينفعش تمسحه');
     await this.prisma.$transaction(async (tx) => {
       await tx.shipmentDocument.update({
         where: { id: documentId },

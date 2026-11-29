@@ -67,6 +67,7 @@ export const PERMISSIONS = {
   'settings.manage': 'إعدادات الشركة (بيانات الفواتير)',
   'notifications.manage': 'ربط واتساب وإدارة إشعارات مجموعة الموظفين',
   'backups.manage': 'النسخ الاحتياطي واسترجاع البيانات',
+  'records.own_only': 'يعدّل اللي سجّله بس (بيانات الشحنة ومستنداتها)',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -97,6 +98,40 @@ export const NOT_HEAD_MANAGER: ReadonlySet<Permission> = new Set([
   'finance.manager_approve',
   'finance.approve',
   'finance.approved.edit',
+  // a restriction, not a right
+  'records.own_only',
+]);
+
+/**
+ * TESTER: the staff trying the system out. Everything but the master data, the
+ * system's own settings and closing months; it edits only what its user recorded.
+ */
+export const TESTER_ROLE = 'TESTER';
+export const NOT_TESTER: ReadonlySet<Permission> = new Set([
+  'roles.manage',
+  'users.manage',
+  'users.signatures',
+  'settings.manage',
+  'notifications.manage',
+  'backups.manage',
+  'finance.months.close',
+  'finance.approved.edit',
+  'finance.fees.adjust',
+  'clients.manage',
+  'employees.manage',
+  'clearers.manage',
+  'lookups.add',
+  'lookups.manage',
+  'finance.prices.manage',
+  'finance.accounts.manage',
+  'finance.parties.manage',
+  'documents.manage',
+  'assets.manage',
+  'shipments.reassign',
+  // the "own" views are for who sees part only
+  'shipments.view.own',
+  'documents.view.own',
+  'finance.ledger.own',
 ]);
 
 /** Whether a role may hold a permission (the CEO role holds them all). */

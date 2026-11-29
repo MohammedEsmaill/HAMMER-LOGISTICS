@@ -181,7 +181,7 @@ export class ClientsService {
             ? {
                 create: dto.factories.map((f) => ({
                   ...f,
-                  ...this.quoteData(f),
+                  ...this.quoteData(f, true),
                 })),
               }
             : undefined,
@@ -306,7 +306,7 @@ export class ClientsService {
     await this.findClient(clientId);
     return this.prisma.$transaction(async (tx) => {
       const factory = await tx.factory.create({
-        data: { ...dto, ...this.quoteData(dto), clientId },
+        data: { ...dto, ...this.quoteData(dto, true), clientId },
         select: WITH_QUOTE,
       });
       await this.audit.log(
@@ -442,13 +442,22 @@ export class ClientsService {
   }
 
   /** Only the quote fields that were sent; the others stay as they are. */
+  /** The quote fields sent; a new factory gets 0 for the others (the quote is optional). */
   private quoteData(
     dto: Partial<Record<(typeof QUOTE_FIELDS)[number], number>>,
-  ): Partial<Record<(typeof QUOTE_FIELDS)[number], Prisma.Decimal>> {
+    create: true,
+  ): Record<(typeof QUOTE_FIELDS)[number], Prisma.Decimal>;
+  private quoteData(
+    dto: Partial<Record<(typeof QUOTE_FIELDS)[number], number>>,
+  ): Partial<Record<(typeof QUOTE_FIELDS)[number], Prisma.Decimal>>;
+  private quoteData(
+    dto: Partial<Record<(typeof QUOTE_FIELDS)[number], number>>,
+    create = false,
+  ) {
     return Object.fromEntries(
-      QUOTE_FIELDS.filter((f) => dto[f] !== undefined).map((f) => [
+      QUOTE_FIELDS.filter((f) => create || dto[f] !== undefined).map((f) => [
         f,
-        toDecimal(dto[f]),
+        toDecimal(dto[f] ?? 0),
       ]),
     );
   }

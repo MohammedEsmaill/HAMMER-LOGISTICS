@@ -38,16 +38,19 @@ import {
   type Factory,
 } from './api';
 
+/** The quote is optional: empty is 0 (the invoices may be priced by hand, company settings). */
+const optionalQuote = z.preprocess((v) => (v === '' || v === undefined ? 0 : v), money);
+
 const factorySchema = z.object({
   name: z.string().trim().min(2, 'اسم المصنع حرفين على الأقل').max(150),
   taxNumber,
   commercialRegister: z.string().trim().min(1, 'اكتب السجل التجاري').max(50),
   address: z.string().trim().min(1, 'اكتب العنوان').max(255),
-  quoteFinalBase: money,
-  quoteTemporaryBase: money,
-  quoteImportExtraContainer: money,
-  quoteExportBase: money,
-  quoteExportExtraContainer: money,
+  quoteFinalBase: optionalQuote,
+  quoteTemporaryBase: optionalQuote,
+  quoteImportExtraContainer: optionalQuote,
+  quoteExportBase: optionalQuote,
+  quoteExportExtraContainer: optionalQuote,
 });
 
 const EMPTY_FACTORY = {
@@ -62,7 +65,7 @@ const EMPTY_FACTORY = {
 function QuoteFields({ field, error }: { field: (key: QuoteKey) => object; error: (key: QuoteKey) => string | undefined }) {
   return (
     <div className="space-y-2 sm:col-span-2">
-      <div className="text-sm font-semibold text-gold">كوتيشن CLEARANCE (جنيه)</div>
+      <div className="text-sm font-semibold text-gold">كوتيشن CLEARANCE (جنيه) <span className="font-normal text-muted">اختياري</span></div>
       <div className="grid gap-3 sm:grid-cols-2">
         {QUOTE_FIELDS.map((f) => (
           <TextField key={f.key} label={f.label} type="number" step="0.01" min="0" dir="ltr" error={error(f.key)} {...field(f.key)} />

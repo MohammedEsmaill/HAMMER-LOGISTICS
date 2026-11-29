@@ -118,6 +118,7 @@ export function PendingAttachments({ value, onChange }: { value: PendingFile[]; 
 /** A saved document's files: open, add (any number, each with its name), remove. */
 export function Attachments({ type, id, editable = true }: { type: DocType; id: number; editable?: boolean }) {
   const { user, can } = useAuth();
+  const ownOnly = !user?.role.isSystem && !!user?.permissions.includes('records.own_only');
   const qc = useQueryClient();
   const { data: files = [] } = useQuery({ queryKey: key(type, id), queryFn: () => api.get<Attachment[]>(`/finance/attachments/${type}/${id}`) });
   const [pending, setPending] = useState<PendingFile[]>([]);
@@ -157,7 +158,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
           >
             <ExternalLink className="size-4" />
           </a>
-          {(a.uploadedBy.id === user?.id || can('finance.approve') || can('finance.approved.edit')) && (
+          {(a.uploadedBy.id === user?.id || (!ownOnly && (can('finance.approve') || can('finance.approved.edit')))) && (
             <IconButton label={`حذف ${a.name}`} tone="danger" onClick={() => remove(a)}>
               <Trash2 className="size-4" />
             </IconButton>

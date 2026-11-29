@@ -21,6 +21,11 @@ const ok = (v: string) => v !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100
 export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountView; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [lines, setLines] = useState<{ description: string; quantity: string; unitPrice: string }[]>([]);
+  // the quote off (company settings): the CLEARANCE typed here, the quote as a suggestion
+  const typed = !view.quoteClearance;
+  const suggested = Number(view.clearanceQuote.amount) > 0 ? String(Number(view.clearanceQuote.amount)) : '';
+  const [clearanceAmount, setClearanceAmount] = useState(suggested);
+  const [clearanceText, setClearanceText] = useState('CLEARANCE');
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [valueDate, setValueDate] = useState(today());
   const [customerRef, setCustomerRef] = useState('');
@@ -31,6 +36,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     () =>
       accountApi.finish(view.shipment.id, {
         version: view.account.version,
+        ...(typed ? { clearanceAmount: Number(clearanceAmount), clearanceDescription: clearanceText.trim() || 'CLEARANCE' } : {}),
         clearanceLines: lines.map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
         invoiceDate,
         valueDate,
@@ -43,6 +49,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     if (!open) return;
     save.reset();
     setLines([]);
+    setClearanceAmount(suggested);
+    setClearanceText('CLEARANCE');
     setInvoiceDate(today());
     setValueDate(today());
     setCustomerRef('');
@@ -51,10 +59,11 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
-  const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), Number(view.clearanceQuote.amount));
+  const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (view.openCustodies.length) return setProblem(`فيه عهد لسه ما اتصفتش: ${view.openCustodies.join('، ')}`);
+    if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('اكتب مبلغ التخليص (CLEARANCE)');
     if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('كمّل بيانات سطور الفاتورة');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة مينفعش يبقى في المستقبل');
     if (noCertificate && !confirm) return setProblem('أكّد إنك عايز تكمل من غير رقم شهادة');
@@ -100,12 +109,22 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         )}
         <section className="space-y-3">
           <h3 className="font-semibold text-gold">فاتورة CLEARANCE</h3>
-          <div className="flex justify-between rounded-xl border border-line p-3 text-sm">
-            <span>
-              CLEARANCE <span className="text-muted">({money(view.clearanceQuote.base)} + {money(view.clearanceQuote.extra)} × {view.clearanceQuote.containers - 1})</span>
-            </span>
-            <b dir="ltr">{money(view.clearanceQuote.amount, 'EGP')}</b>
-          </div>
+          {typed ? (
+            <div className="space-y-1">
+              <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
+                <TextField label="الوصف" dir="ltr" value={clearanceText} onChange={(e) => setClearanceText(e.target.value)} />
+                <TextField label="المبلغ" type="number" min="0.01" step="0.01" dir="ltr" value={clearanceAmount} onChange={(e) => setClearanceAmount(e.target.value)} />
+              </div>
+              {suggested && <p className="text-xs text-muted">المقترح من كوتيشن المصنع: {money(view.clearanceQuote.amount, 'EGP')}</p>}
+            </div>
+          ) : (
+            <div className="flex justify-between rounded-xl border border-line p-3 text-sm">
+              <span>
+                CLEARANCE <span className="text-muted">({money(view.clearanceQuote.base)} + {money(view.clearanceQuote.extra)} × {view.clearanceQuote.containers - 1})</span>
+              </span>
+              <b dir="ltr">{money(view.clearanceQuote.amount, 'EGP')}</b>
+            </div>
+          )}
           {lines.map((l, i) => (
             <div key={i} className="grid items-start gap-2 sm:grid-cols-[1fr_6rem_8rem_auto]">
               <TextField label="الوصف" value={l.description} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, description: e.target.value } : y)))} />

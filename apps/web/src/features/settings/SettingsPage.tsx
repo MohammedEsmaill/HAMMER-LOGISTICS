@@ -12,9 +12,13 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const { data } = useCompany();
   const [f, setF] = useState({ name: '', address: '', taxNumber: '', crNumber: '', emails: '' });
+  const [quote, setQuote] = useState(false);
   const [problem, setProblem] = useState('');
   useEffect(() => {
-    if (data) setF({ ...data, emails: data.emails.join('\n') });
+    if (data) {
+      setF({ name: data.name, address: data.address, taxNumber: data.taxNumber, crNumber: data.crNumber, emails: data.emails.join('\n') });
+      setQuote(data.quoteClearance);
+    }
   }, [data]);
   const save = useAction(
     () =>
@@ -24,6 +28,7 @@ export default function SettingsPage() {
         taxNumber: f.taxNumber.trim(),
         crNumber: f.crNumber.trim(),
         emails: f.emails.split(/[\s,]+/).filter(Boolean),
+        quoteClearance: quote,
       }),
     { success: 'اتحفظت بيانات الشركة' },
   );
@@ -49,6 +54,13 @@ export default function SettingsPage() {
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-muted">الإيميلات (واحد في كل سطر)</span>
           <textarea dir="ltr" rows={4} value={f.emails} onChange={set('emails')} className="w-full rounded-xl border border-line bg-surface-2 p-3 outline-none focus:border-gold" />
+        </label>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+          <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" checked={quote} onChange={(e) => setQuote(e.target.checked)} />
+          <span>
+            <span className="block font-semibold">تسعير التخليص من الكوتيشن</span>
+            <span className="text-sm text-muted">لو مقفول: مبلغ CLEARANCE بيتكتب بالإيد وقت إصدار الفواتير، والكوتيشن بيطلع كاقتراح</span>
+          </span>
         </label>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}

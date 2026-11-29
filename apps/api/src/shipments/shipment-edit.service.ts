@@ -8,7 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { ClearerFeesService } from '../finance/clearer-fees.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
-import { assertMayWorkOn, shipmentScope } from './access-scope';
+import { assertMayEdit, shipmentScope } from './access-scope';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
 import {
   ReassignDto,
@@ -120,7 +120,7 @@ export class ShipmentEditService {
       include: { containers: { orderBy: { seq: 'asc' } } },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-    assertMayWorkOn(actor, shipment);
+    assertMayEdit(actor, shipment);
     return shipment;
   }
 

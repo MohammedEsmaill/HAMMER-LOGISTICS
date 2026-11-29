@@ -62,7 +62,9 @@ export type Permission =
   | 'finance.parties.manage'
   | 'settings.manage'
   | 'notifications.manage'
-  | 'backups.manage';
+  | 'backups.manage'
+  /** a restriction: edits only what the user recorded (the TESTER role) */
+  | 'records.own_only';
 
 export interface Profile {
   id: number;

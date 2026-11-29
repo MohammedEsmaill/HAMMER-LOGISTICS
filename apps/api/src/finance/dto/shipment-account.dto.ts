@@ -74,6 +74,21 @@ export class FinishDto {
   @Min(0)
   version!: number;
 
+  /**
+   * The CLEARANCE line typed by who issues the invoices, while the quote does not price
+   * it (company settings): its amount, and its text (CLEARANCE when left out).
+   */
+  @IsOptional()
+  @PositiveMoney()
+  clearanceAmount?: number;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  clearanceDescription?: string;
+
   /** Lines added to the CLEARANCE invoice after the CLEARANCE line from the quote. */
   @IsOptional()
   @IsArray()

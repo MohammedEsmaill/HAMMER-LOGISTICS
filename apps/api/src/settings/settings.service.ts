@@ -10,6 +10,17 @@ export interface CompanySettings {
   taxNumber: string;
   crNumber: string;
   emails: string[];
+  /**
+   * The CLEARANCE invoice priced from the factory's quote (on), or typed by who issues
+   * the invoices, with the quote as a suggestion (off).
+   */
+  quoteClearance: boolean;
+}
+
+/** Read straight from the settings, for the services outside this module. */
+export async function quoteClearanceOn(db: { setting: PrismaService['setting'] }) {
+  const row = await db.setting.findUnique({ where: { key: 'company' } });
+  return (row?.value as Partial<CompanySettings> | null)?.quoteClearance === true;
 }
 
 const DEFAULTS: CompanySettings = {
@@ -18,6 +29,7 @@ const DEFAULTS: CompanySettings = {
   taxNumber: '',
   crNumber: '',
   emails: [],
+  quoteClearance: false,
 };
 
 /** The company data printed on invoices and statements, edited by the CEO. */

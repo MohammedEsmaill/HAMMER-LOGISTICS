@@ -72,7 +72,8 @@ export class ShipmentProfitService {
         : acc.draft[currency].total;
       const clearance = clearanceInvoices.length
         ? sum(clearanceInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
-        : currency === 'EGP'
+        : // before issuing: the quote, when it prices the invoice (company settings)
+          currency === 'EGP' && acc.quoteClearance
           ? new Prisma.Decimal(acc.clearanceQuote.amount)
           : ZERO;
 

@@ -8,6 +8,7 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  IsBoolean,
 } from 'class-validator';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -48,6 +49,11 @@ export class CompanySettingsDto {
   @IsEmail({}, { each: true, message: 'إيميل غير صحيح' })
   @Type(() => String)
   emails?: string[];
+
+  /** the CLEARANCE invoice from the factory's quote (true), or typed (false) */
+  @IsOptional()
+  @IsBoolean()
+  quoteClearance?: boolean;
 }
 
 @Controller('settings')

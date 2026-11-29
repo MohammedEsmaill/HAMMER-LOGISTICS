@@ -24,6 +24,7 @@ import {
   type ShipmentDocument,
 } from './api';
 import { useShipmentAction } from './use-shipment-action';
+import { useOwnOnly } from './may-work-on';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -80,7 +81,10 @@ function SectionChips({ value, onChange }: { value: DocumentSection | ''; onChan
 
 /** A shipment's PDF files in four sections: pick a section, upload into it, open, move, delete. */
 export function DocumentsTab({ shipment }: { shipment: Shipment }) {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  // TESTER: moves and deletes the files it uploaded only
+  const ownOnly = useOwnOnly();
+  const mineDoc = (d: ShipmentDocument) => !ownOnly || d.uploadedBy.id === user?.id;
   const [section, setSection] = useState<DocumentSection>('SHIPPING_AGENCY');
   const [uploading, setUploading] = useState(false);
   const [uploadType, setUploadType] = useState<number | undefined>(undefined);
@@ -192,12 +196,12 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
             >
               <ExternalLink className="size-4" />
             </a>
-            {can('shipments.documents.upload') && (
+            {can('shipments.documents.upload') && mineDoc(d) && (
               <IconButton label={`نقل ${d.name} لخانة تانية`} onClick={() => setMoving(d)}>
                 <FolderInput className="size-4" />
               </IconButton>
             )}
-            {can('shipments.documents.delete') && (
+            {can('shipments.documents.delete') && mineDoc(d) && (
               <IconButton label={`حذف ${d.name}`} tone="danger" onClick={() => setDeleting(d)}>
                 <Trash2 className="size-4" />
               </IconButton>
