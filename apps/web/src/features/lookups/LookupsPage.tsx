@@ -1,5 +1,6 @@
 import { ExpenseItemsTab } from './ExpenseItemsTab';
 import { ShipmentPapersTab } from './ShipmentPapersTab';
+import { TransportRulesTab } from './TransportRulesTab';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion } from 'motion/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -36,7 +37,7 @@ import {
   type TransportKind,
 } from './api';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-papers';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-papers' | 'transport-rules';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -48,6 +49,9 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'inspection-authorities', label: 'جهات الفحص' },
   { key: 'document-types', label: 'أوراق العملاء' },
   { key: 'shipment-papers', label: 'مستندات الشحنة' },
+  { key: 'zones', label: 'المناطق' },
+  { key: 'transport-suppliers', label: 'موردين النقل' },
+  { key: 'transport-rules', label: 'اختيار مورد النقل' },
   { key: 'declarants', label: 'مقدمُ البيان' },
   { key: 'countries', label: 'الدول' },
   { key: 'fee-rates', label: 'أتعاب المستخلص' },
@@ -63,6 +67,8 @@ const SINGULAR: Record<LookupTab, string> = {
   'inspection-authorities': 'جهة فحص',
   'document-types': 'نوع مستند',
   declarants: 'مقدم بيان',
+  zones: 'منطقة',
+  'transport-suppliers': 'مورد نقل',
 };
 
 const KIND_OPTIONS = Object.entries(KINDS).map(([value, label]) => ({ value, label }));
@@ -82,6 +88,7 @@ const formSchema = z.object({
   countryId: optionalId,
   sortOrder: optionalId,
   portId: optionalId,
+  transportGroup: z.string().trim().max(60).optional(),
 });
 type FormIn = z.input<typeof formSchema>;
 type FormOut = z.output<typeof formSchema>;
@@ -112,7 +119,7 @@ function LookupFormDrawer({
     (f: FormOut): Promise<unknown> => {
       if (tab === 'ports') {
         return row
-          ? lookupsApi.updatePort(row.id, { name: f.name, code: f.code })
+          ? lookupsApi.updatePort(row.id, { name: f.name, code: f.code, transportGroup: f.transportGroup || null })
           : lookupsApi.createPort({ name: f.name, kind: f.kind!, code: f.code, countryId: f.countryId! });
       }
       const extra = {
@@ -139,6 +146,7 @@ function LookupFormDrawer({
       countryId: r?.countryId ?? countries.find((c: Country) => c.code === 'EG')?.id ?? '',
       sortOrder: r?.sortOrder ?? '',
       portId: r?.portId ?? '',
+      transportGroup: r?.transportGroup ?? '',
     } as FormIn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, row]);
@@ -186,6 +194,9 @@ function LookupFormDrawer({
               error={errors.code?.message}
               {...register('code')}
             />
+            {!isNew && (row as Port).isEgyptian && (row as Port).kind === 'SEA' && (
+              <TextField label="مجموعة النقل (اختياري)" placeholder="مثلاً الإسكندرية" {...register('transportGroup')} />
+            )}
             {isNew && (
               <SelectField
                 label="الدولة"
@@ -224,7 +235,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-items';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-papers';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-papers' || tab === 'transport-rules';
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -311,6 +322,7 @@ export default function LookupsPage() {
           </span>
         ),
       },
+      { header: 'مجموعة النقل', cell: (r) => (r as Port).transportGroup ?? '—' },
       actions,
     ],
     carriers: [{ header: '#', className: 'w-0', cell: (r) => (r as LookupRow).sortOrder ?? '—' }, name, kindCol, actions],
@@ -319,6 +331,8 @@ export default function LookupsPage() {
     'inspection-authorities': [name, actions],
     'document-types': [name, actions],
     declarants: [name, actions],
+    zones: [name, actions],
+    'transport-suppliers': [name, actions],
   };
   const countryColumns: Column<Country>[] = [
     { header: 'الكود', className: 'w-0', cell: (c) => <span dir="ltr">{c.code}</span> },
@@ -369,6 +383,8 @@ export default function LookupsPage() {
         <ExpenseItemsTab />
       ) : tab === 'shipment-papers' ? (
         <ShipmentPapersTab />
+      ) : tab === 'transport-rules' ? (
+        <TransportRulesTab />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

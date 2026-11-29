@@ -13,6 +13,14 @@ export type QuoteKey = (typeof QUOTE_FIELDS)[number]['key'];
 
 /** The quotation (CLEARANCE prices) is the factory's own; seen by who manages clients. */
 export interface Factory extends Partial<Record<QuoteKey, string>> {
+  /** the area it is in: the trucking route's end */
+  zone?: { id: number; name: string } | null;
+  zoneId?: number | null;
+  /** مواعيد التعتيق, "08:00" to "18:00" */
+  unloadingFrom?: string | null;
+  unloadingTo?: string | null;
+  contactName?: string | null;
+  contactMobile?: string | null;
   id: number;
   clientId: number;
   name: string;
@@ -39,10 +47,12 @@ export interface Client {
   openingEgp?: string;
   openingUsd?: string;
   openingDate?: string | null;
+  /** بياتة: per truck per night past the factory's unloading hours */
+  demurrageRate?: string;
   _count?: { factories: number };
 }
 
-export type FactoryInput = Omit<Factory, 'id' | 'clientId' | QuoteKey> & Record<QuoteKey, number>;
+export type FactoryInput = Omit<Factory, 'id' | 'clientId' | 'zone' | QuoteKey> & Record<QuoteKey, number>;
 
 export interface ClientInput {
   name: string;
@@ -56,6 +66,7 @@ export interface ClientInput {
   openingEgp?: number;
   openingUsd?: number;
   openingDate?: string;
+  demurrageRate?: number;
   factories?: FactoryInput[];
 }
 

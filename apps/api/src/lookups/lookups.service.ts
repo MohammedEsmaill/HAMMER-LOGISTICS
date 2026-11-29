@@ -24,6 +24,8 @@ export const SIMPLE_LOOKUPS = [
   'inspection-authorities',
   'document-types',
   'declarants',
+  'zones',
+  'transport-suppliers',
 ] as const;
 export type SimpleLookup = (typeof SIMPLE_LOOKUPS)[number];
 
@@ -106,6 +108,10 @@ export class LookupsService {
         });
       case 'declarants':
         return this.prisma.declarant.findMany({ where: { name }, orderBy });
+      case 'zones':
+        return this.prisma.zone.findMany({ where: { name }, orderBy });
+      case 'transport-suppliers':
+        return this.prisma.transportSupplier.findMany({ where: { name }, orderBy });
     }
   }
 
@@ -228,6 +234,10 @@ export class LookupsService {
         return tx.partyDocumentType.create({ data: { name } });
       case 'declarants':
         return tx.declarant.create({ data: { name } });
+      case 'zones':
+        return tx.zone.create({ data: { name } });
+      case 'transport-suppliers':
+        return tx.transportSupplier.create({ data: { name } });
     }
   }
 
@@ -244,7 +254,11 @@ export class LookupsService {
               ? await tx.partyDocumentType.findUnique(where)
               : lookup === 'declarants'
                 ? await tx.declarant.findUnique(where)
-                : await tx.inspectionAuthority.findUnique(where);
+                : lookup === 'zones'
+                  ? await tx.zone.findUnique(where)
+                  : lookup === 'transport-suppliers'
+                    ? await tx.transportSupplier.findUnique(where)
+                    : await tx.inspectionAuthority.findUnique(where);
     if (!row) throw new NotFoundException('غير موجود');
     return row;
   }
@@ -276,6 +290,10 @@ export class LookupsService {
         return tx.partyDocumentType.update({ where, data: { name } });
       case 'declarants':
         return tx.declarant.update({ where, data: { name } });
+      case 'zones':
+        return tx.zone.update({ where, data: { name } });
+      case 'transport-suppliers':
+        return tx.transportSupplier.update({ where, data: { name } });
     }
   }
 
@@ -294,6 +312,10 @@ export class LookupsService {
         return tx.partyDocumentType.delete(args);
       case 'declarants':
         return tx.declarant.delete(args);
+      case 'zones':
+        return tx.zone.delete(args);
+      case 'transport-suppliers':
+        return tx.transportSupplier.delete(args);
     }
   }
 

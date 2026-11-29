@@ -39,6 +39,11 @@ const FACTORY_SELECT = {
   taxNumber: true,
   commercialRegister: true,
   address: true,
+  zone: { select: { id: true, name: true } },
+  unloadingFrom: true,
+  unloadingTo: true,
+  contactName: true,
+  contactMobile: true,
 } satisfies Prisma.FactorySelect;
 
 /** The factory's CLEARANCE quotation: seen by who manages the clients (and the CEO). */
@@ -58,6 +63,7 @@ const OPENING_SELECT = {
   openingEgp: true,
   openingUsd: true,
   openingDate: true,
+  demurrageRate: true,
 } satisfies Prisma.ClientSelect;
 
 const OPERATION_EMPLOYEE = { select: { id: true, fullName: true } } as const;
@@ -175,6 +181,7 @@ export class ClientsService {
           email: dto.email,
           scanRegisters: dto.scanRegisters ?? false,
           ...this.openingData(dto),
+          demurrageRate: toDecimal(dto.demurrageRate ?? 0),
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId ?? null,
           factories: dto.factories?.length
@@ -252,6 +259,7 @@ export class ClientsService {
           email: dto.email,
           scanRegisters: dto.scanRegisters,
           ...opening,
+          demurrageRate: toDecimal(dto.demurrageRate),
           ...team,
           accountantEmployeeId: dto.accountantEmployeeId,
         },

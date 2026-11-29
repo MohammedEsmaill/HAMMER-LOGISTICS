@@ -19,6 +19,8 @@ export interface Port {
   kind: TransportKind;
   countryId: number;
   isEgyptian: boolean;
+  /** the trucking group (الإسكندرية, السخنة ...): picks the transport supplier */
+  transportGroup?: string | null;
   country: { code: string; nameAr: string };
 }
 
@@ -31,7 +33,7 @@ export interface LookupRow {
   port?: { id: number; name: string; code: string | null } | null;
 }
 
-export type SimpleLookup = 'carriers' | 'storage-yards' | 'free-zones' | 'inspection-authorities' | 'document-types' | 'declarants';
+export type SimpleLookup = 'carriers' | 'storage-yards' | 'free-zones' | 'inspection-authorities' | 'document-types' | 'declarants' | 'zones' | 'transport-suppliers';
 
 export interface PortsFilter {
   kind?: TransportKind;
@@ -77,7 +79,7 @@ export const useLookup = (lookup: SimpleLookup, filter: { kind?: TransportKind; 
 export const lookupsApi = {
   createPort: (input: { name: string; kind: TransportKind; code?: string; countryId: number }) =>
     api.post<Port>('/lookups/ports', input),
-  updatePort: (id: number, input: { name?: string; code?: string }) => api.patch<Port>(`/lookups/ports/${id}`, input),
+  updatePort: (id: number, input: { name?: string; code?: string; transportGroup?: string | null }) => api.patch<Port>(`/lookups/ports/${id}`, input),
   removePort: (id: number) => api.delete(`/lookups/ports/${id}`),
   create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number }) =>
     api.post<LookupRow>(`/lookups/${lookup}`, input),

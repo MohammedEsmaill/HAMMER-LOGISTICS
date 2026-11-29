@@ -47,6 +47,32 @@ export class CreateFactoryDto {
   @MaxLength(255)
   address!: string;
 
+  /** the area it is in (المناطق): the trucking route's end; null removes */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  zoneId?: number | null;
+
+  /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 08:00' })
+  unloadingFrom?: string | null;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 18:00' })
+  unloadingTo?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  contactName?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @Matches(EGYPT_MOBILE, { message: 'رقم الموبايل غير صحيح' })
+  contactMobile?: string | null;
+
   /** The factory's CLEARANCE quotation */
   @IsOptional()
   @Money()
@@ -93,6 +119,32 @@ export class UpdateFactoryDto {
   @IsString()
   @MaxLength(255)
   address?: string;
+
+  /** the area it is in (المناطق): the trucking route's end; null removes */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  zoneId?: number | null;
+
+  /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 08:00' })
+  unloadingFrom?: string | null;
+
+  @IsOptional()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 18:00' })
+  unloadingTo?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  contactName?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @Matches(EGYPT_MOBILE, { message: 'رقم الموبايل غير صحيح' })
+  contactMobile?: string | null;
 
   @IsOptional()
   @Money()
@@ -184,6 +236,11 @@ export class CreateClientDto {
   @NotFuture('تاريخ الرصيد السابق')
   openingDate?: Date;
 
+  /** بياتة: per truck per night past the factory's unloading hours */
+  @IsOptional()
+  @Money()
+  demurrageRate?: number;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(50)
@@ -265,6 +322,11 @@ export class UpdateClientDto {
   @IsDate()
   @NotFuture('تاريخ الرصيد السابق')
   openingDate?: Date;
+
+  /** بياتة: per truck per night past the factory's unloading hours */
+  @IsOptional()
+  @Money()
+  demurrageRate?: number;
 }
 
 export class ClientsQueryDto extends ListQueryDto {}

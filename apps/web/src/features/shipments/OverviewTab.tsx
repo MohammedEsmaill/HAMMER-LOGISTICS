@@ -1,3 +1,4 @@
+import { useLookup } from '../lookups/api';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMayEdit } from './may-work-on';
 import { Pencil, UserCog } from 'lucide-react';
@@ -176,7 +177,38 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
         <Info label="موظف الأوبريشن">{shipment.operationEmployee.fullName}</Info>
       )}
       {reassign.error ? <ErrorBox error={reassign.error} /> : null}
+      <TransportSupplierField shipment={shipment} editable={editable} />
     </section>
+  );
+}
+
+/** مورد النقل: from the rules (القوائم الثابتة), or picked by hand for this shipment. */
+function TransportSupplierField({ shipment, editable }: { shipment: Shipment; editable: boolean }) {
+  const { data: suppliers = [] } = useLookup('transport-suppliers');
+  const set = useShipmentAction(
+    shipment.id,
+    (transportSupplierId: number | null) => shipmentsApi.updateOperation(shipment.id, { version: shipment.version, transportSupplierId }),
+    'اتغير مورد النقل',
+  );
+  const current = shipment.transportSupplier;
+  if (!editable)
+    return (
+      <Info label="مورد النقل">
+        {current ? `${current.name}${current.byRule ? ' (تلقائي)' : ''}` : '—'}
+      </Info>
+    );
+  return (
+    <div className="space-y-1">
+      <SelectField
+        label="مورد النقل"
+        placeholder={current?.byRule ? `تلقائي: ${current.name}` : 'تلقائي (من القوانين)'}
+        options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+        value={shipment.transportSupplierId ?? ''}
+        disabled={set.isPending}
+        onChange={(e) => set.mutate(e.target.value ? Number(e.target.value) : null)}
+      />
+      {!current && <p className="text-xs text-warning">مفيش قانون بيختار مورد للشحنة دي: اختار واحد</p>}
+    </div>
   );
 }
 

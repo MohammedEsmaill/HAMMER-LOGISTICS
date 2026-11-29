@@ -42,6 +42,12 @@ export class UpdateOperationDto extends VersionedDto {
   @Type(() => Date)
   @IsDate()
   eta?: Date | null;
+
+  /** the transport supplier picked by hand; null: back to the rules */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  transportSupplierId?: number | null;
 }
 
 export class ReassignDto extends VersionedDto {

@@ -84,7 +84,7 @@ describe('Lookups (e2e)', () => {
     const created = await ctx
       .api(ctx.ceoToken)
       .post('/api/lookups/ports', {
-        name: 'Abu Qir',
+        name: 'El Arish',
         kind: 'SEA',
         countryId: egypt.id,
       })

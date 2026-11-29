@@ -1,3 +1,4 @@
+import { transportSupplierOf } from './transport-supplier';
 import {
   BadRequestException,
   Injectable,
@@ -201,6 +202,8 @@ export class ShipmentsService {
     return {
       ...shipment,
       kind,
+      // the transport supplier: picked by hand, or by the rules
+      transportSupplier: await transportSupplierOf(this.prisma, shipment),
       hblDisplay: shipment.hblNumber ?? shipment.mblNumber,
       stageLabel: stageLabel(kind, shipment.currentStage),
       stages: flow.map((s, i) => ({

@@ -7,3 +7,6 @@ cloudflared.exe
 ngrok-domain.txt
 ngrok.exe
 apps/api/share-link.txt
+
+# client data sent to the office, never in git
+tools/import-clients.sql

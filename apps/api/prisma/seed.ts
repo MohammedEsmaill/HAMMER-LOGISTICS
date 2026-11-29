@@ -18,6 +18,10 @@ import {
   STORAGE_YARDS,
   WORLD_AIRPORTS,
   WORLD_SEA_PORTS,
+  PORT_TRANSPORT_GROUPS,
+  TRANSPORT_RULES,
+  TRANSPORT_SUPPLIERS,
+  ZONES,
 } from './seed-data/lookups';
 
 const prisma = new PrismaClient();
@@ -725,6 +729,26 @@ async function seedLookups() {
         isEgyptian: port.country === 'EG',
       },
     });
+  }
+
+  // the trucking groups of the Egyptian sea ports (only where none is set yet)
+  for (const [name, group] of Object.entries(PORT_TRANSPORT_GROUPS)) {
+    await prisma.port.updateMany({
+      where: { kind: 'SEA', name: U(name), transportGroup: null },
+      data: { transportGroup: group },
+    });
+  }
+  for (const name of ZONES) {
+    await prisma.zone.upsert({ where: { name }, update: {}, create: { name } });
+  }
+  if ((await prisma.transportSupplier.count()) === 0) {
+    for (const name of TRANSPORT_SUPPLIERS) await prisma.transportSupplier.create({ data: { name } });
+    const suppliers = new Map((await prisma.transportSupplier.findMany()).map((x) => [x.name, x.id]));
+    for (const [i, r] of TRANSPORT_RULES.entries()) {
+      await prisma.transportRule.create({
+        data: { sortOrder: i + 1, direction: r.direction, mode: r.mode, loadType: r.loadType, portGroup: r.portGroup, supplierId: suppliers.get(r.supplier)! },
+      });
+    }
   }
 
   const carriers = [

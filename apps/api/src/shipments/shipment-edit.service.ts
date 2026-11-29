@@ -79,7 +79,7 @@ export class ShipmentEditService {
       await claimVersion(tx, id, dto.version);
       await tx.shipment.update({
         where: { id },
-        data: { vesselName: dto.vesselName, eta: dto.eta },
+        data: { vesselName: dto.vesselName, eta: dto.eta, transportSupplierId: dto.transportSupplierId },
       });
       await this.log(tx, actor, 'UPDATE_OPERATION', before, id);
     });

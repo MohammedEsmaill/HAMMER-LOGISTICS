@@ -102,6 +102,13 @@ export class CreatePortDto extends NameDto {
   })
   code?: string;
 
+  /** The trucking group (الإسكندرية, السخنة ...): it picks the transport supplier; null removes. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  transportGroup?: string | null;
+
   @IsInt()
   @Min(1)
   countryId!: number;
@@ -121,4 +128,11 @@ export class UpdatePortDto {
     message: 'الكود لازم يكون UN/LOCODE (EGALY) أو IATA (CAI)',
   })
   code?: string;
+
+  /** The trucking group (الإسكندرية, السخنة ...): it picks the transport supplier; null removes. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  transportGroup?: string | null;
 }

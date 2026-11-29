@@ -152,6 +152,9 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
     vesselName: string | null;
     containers: Container[];
     documents: ShipmentDocument[];
+    /** the transport supplier: picked by hand (byRule false), or by the rules */
+    transportSupplier: { id: number; name: string; byRule: boolean } | null;
+    transportSupplierId: number | null;
     inspections: InspectionItem[];
     stageHistory: StageHistoryEntry[];
     stages: StageStep[];
@@ -304,7 +307,7 @@ export const shipmentsApi = {
     input: Partial<Omit<ShipmentInput, Clearable>> & { version: number } & Partial<Record<Clearable, string | null>>,
   ) =>
     api.patch<Shipment>(path(id, '/basic'), input),
-  updateOperation: (id: number, input: { version: number; vesselName?: string | null; eta?: string | null }) =>
+  updateOperation: (id: number, input: { version: number; vesselName?: string | null; eta?: string | null; transportSupplierId?: number | null }) =>
     api.patch<Shipment>(path(id, '/operation'), input),
   reassign: (id: number, input: { version: number; operationEmployeeId: number }) =>
     api.patch<Shipment>(path(id, '/operation-employee'), input),

@@ -510,6 +510,8 @@ model Client {
   openingEgp                Decimal   @default(0) @map("opening_egp") @db.Decimal(14, 2)
   openingUsd                Decimal   @default(0) @map("opening_usd") @db.Decimal(14, 2)
   openingDate               DateTime? @map("opening_date") @db.Date
+  /// بياتة: what a truck costs the client per night it stays past the factory's unloading hours
+  demurrageRate             Decimal   @default(0) @map("demurrage_rate") @db.Decimal(14, 2)
   // CLEARANCE quotation
   createdAt                 DateTime  @default(now()) @map("created_at")
   updatedAt                 DateTime  @updatedAt @map("updated_at")
@@ -537,6 +539,13 @@ model Factory {
   taxNumber                 String    @map("tax_number")
   commercialRegister        String    @map("commercial_register")
   address                   String
+  /// the area it is in (العبور، العاشر من رمضان ...): the trucking route's end and price
+  zoneId                    Int?      @map("zone_id")
+  /// مواعيد التعتيق: the hours it unloads, "08:00" to "18:00"; outside them the truck waits free
+  unloadingFrom             String?   @map("unloading_from")
+  unloadingTo               String?   @map("unloading_to")
+  contactName               String?   @map("contact_name")
+  contactMobile             String?   @map("contact_mobile")
   /// The CLEARANCE quotation, the factory's own (was the client's)
   quoteFinalBase            Decimal   @map("quote_final_base") @db.Decimal(14, 2)
   quoteTemporaryBase        Decimal   @map("quote_temporary_base") @db.Decimal(14, 2)
@@ -549,6 +558,7 @@ model Factory {
   deletedById               Int?      @map("deleted_by")
 
   client     Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  zone       Zone?              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
   deletedBy  User?              @relation("FactoryDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
   shipments  Shipment[]
   documents  PartyDocument[]
@@ -574,12 +584,14 @@ model Country {
 }
 
 model Port {
-  id         Int           @id @default(autoincrement())
-  name       String
-  code       String?       @unique // UN/LOCODE or IATA
-  kind       TransportKind
-  countryId  Int           @map("country_id")
-  isEgyptian Boolean       @default(false) @map("is_egyptian")
+  id             Int           @id @default(autoincrement())
+  name           String
+  code           String?       @unique // UN/LOCODE or IATA
+  kind           TransportKind
+  countryId      Int           @map("country_id")
+  isEgyptian     Boolean       @default(false) @map("is_egyptian")
+  /// the trucking group it belongs to (الإسكندرية, السخنة ...): picks the transport supplier
+  transportGroup String?       @map("transport_group")
 
   country            Country       @relation(fields: [countryId], references: [id], onDelete: Restrict)
   loadingShipments   Shipment[]    @relation("ShipmentLoadingPort")
@@ -731,6 +743,10 @@ model Shipment {
   inboxItems    InboxItem[]
 
   cardPayments CardPayment[]
+
+  /// the transport supplier picked by hand; null: the first matching rule's
+  transportSupplierId Int?               @map("transport_supplier_id")
+  transportSupplier   TransportSupplier? @relation(fields: [transportSupplierId], references: [id], onDelete: Restrict)
 
   @@index([clientId])
   @@index([operationEmployeeId])
@@ -2199,4 +2215,42 @@ model FinanceAttachment {
 
   @@index([docType, docId])
   @@map("finance_attachments")
+}
+
+/// An area factories are in: the end of a trucking route, and its price.
+model Zone {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  factories Factory[]
+
+  @@map("zones")
+}
+
+/// A transport supplier (مورد نقل): an outside office, or the sister company (its party).
+model TransportSupplier {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  rules     TransportRule[]
+  shipments Shipment[]
+
+  @@map("transport_suppliers")
+}
+
+/// Which supplier trucks a shipment: the rules in order, the first that matches (an empty
+/// condition matches anything).
+model TransportRule {
+  id         Int               @id @default(autoincrement())
+  sortOrder  Int               @default(0) @map("sort_order")
+  direction  Direction?
+  mode       ShipmentMode?
+  loadType   LoadType?         @map("load_type")
+  /// the discharge (import) port's transport group
+  portGroup  String?           @map("port_group")
+  supplierId Int               @map("supplier_id")
+  supplier   TransportSupplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  @@map("transport_rules")
 }

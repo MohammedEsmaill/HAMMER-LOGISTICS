@@ -8,6 +8,7 @@
 export const EGYPT_SEA_PORTS: [string, string | null][] = [
   ['Alexandria', 'EGALY'],
   ['El Dekheila', 'EGEDK'],
+  ['Abu Qir', null],
   ['Damietta', 'EGDAM'],
   ['Port Said', 'EGPSD'],
   ['East Port Said', null],
@@ -217,4 +218,34 @@ export const STORAGE_YARDS: {
   },
   { port: 'CAI', kind: 'AIR', names: ['قرية البضائع - مطار القاهرة'] },
   { port: 'HBE', kind: 'AIR', names: ['مبنى الشحن - مطار برج العرب'] },
+];
+
+/** The trucking group of each Egyptian sea port: it picks the transport supplier. */
+export const PORT_TRANSPORT_GROUPS: Record<string, string> = {
+  Alexandria: 'الإسكندرية',
+  'El Dekheila': 'الإسكندرية',
+  'Abu Qir': 'الإسكندرية',
+  Sokhna: 'السخنة',
+  Damietta: 'دمياط',
+  'Port Said': 'بورسعيد',
+  'East Port Said': 'بورسعيد',
+};
+
+/** The areas factories are in, to start with. */
+export const ZONES = ['العبور', 'العاشر من رمضان', 'بورسعيد', 'الإسماعيلية', 'القاهرة', 'شبرا الخيمة', 'الإسكندرية', 'الصفا مول 113', 'ميدان الزراعه'];
+
+/** The transport suppliers, and which one trucks what: the first rule that matches. */
+export const TRANSPORT_SUPPLIERS = ['HAMMER LINE TRANSPORT', 'EL_HAZZ TRANSPORT', 'ELBAYER TRANSPORT', 'ELNADA TRANSPORT', 'SPEED TRANSPORT'];
+export const TRANSPORT_RULES: {
+  direction?: 'IMPORT' | 'EXPORT';
+  mode?: 'SEA' | 'AIR';
+  loadType?: 'FCL' | 'LCL';
+  portGroup?: string;
+  supplier: string;
+}[] = [
+  { direction: 'IMPORT', mode: 'SEA', loadType: 'FCL', portGroup: 'الإسكندرية', supplier: 'HAMMER LINE TRANSPORT' },
+  { direction: 'IMPORT', mode: 'SEA', loadType: 'LCL', portGroup: 'الإسكندرية', supplier: 'EL_HAZZ TRANSPORT' },
+  { portGroup: 'السخنة', supplier: 'ELBAYER TRANSPORT' },
+  { portGroup: 'دمياط', supplier: 'ELNADA TRANSPORT' },
+  { portGroup: 'بورسعيد', supplier: 'SPEED TRANSPORT' },
 ];
