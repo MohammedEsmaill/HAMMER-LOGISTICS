@@ -53,6 +53,13 @@ export class CreateFactoryDto {
   @Min(1)
   zoneId?: number | null;
 
+  /** the area by its name, typed freely: a new name becomes a new area; empty removes */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  zone?: string | null;
+
   /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
   @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 08:00' })
@@ -125,6 +132,13 @@ export class UpdateFactoryDto {
   @IsInt()
   @Min(1)
   zoneId?: number | null;
+
+  /** the area by its name, typed freely: a new name becomes a new area; empty removes */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  zone?: string | null;
 
   /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
   @IsOptional()

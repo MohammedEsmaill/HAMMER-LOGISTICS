@@ -51,6 +51,26 @@ describe('Transport: zones, unloading hours, suppliers by rule (e2e)', () => {
       .expect(400);
   });
 
+  it('takes the area typed by name: a new one is added, null takes it off', async () => {
+    const res = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, {
+        zone: '  مدينة   السادات ',
+      })
+      .expect(200);
+    expect(res.body.zone.name).toBe('مدينة السادات');
+    const again = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, { zone: 'مدينة السادات' })
+      .expect(200);
+    expect(again.body.zone.id).toBe(res.body.zone.id);
+    const cleared = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, { zone: null })
+      .expect(200);
+    expect(cleared.body.zone).toBeNull();
+  });
+
   it('keeps the demurrage rate on the client', async () => {
     const res = await ctx
       .api(ctx.ceoToken)

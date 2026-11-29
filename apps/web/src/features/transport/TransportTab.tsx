@@ -146,12 +146,6 @@ export function TransportTab({ shipment }: { shipment: Shipment }) {
           </span>
           {!data.hours.own && <span className="text-warning"> (افتراضي: المصنع ملوش مواعيد)</span>}
         </span>
-        {(data.factory.contactName || data.factory.contactMobile) && (
-          <span>
-            <span className="text-muted">المسؤول في المصنع: </span>
-            {data.factory.contactName} <span dir="ltr">{data.factory.contactMobile}</span>
-          </span>
-        )}
       </div>
 
       {f && (

@@ -25,7 +25,6 @@ import { formatMoney } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { egyptMobile, money, requiredId, taxNumber } from '@/lib/schemas';
 import { useEmployeeOptions } from '../employees/api';
-import { useLookup } from '../lookups/api';
 import { FactoryPricesDrawer } from './FactoryPricesDrawer';
 import {
   clientKeys,
@@ -57,11 +56,9 @@ const factorySchema = z.object({
   quoteImportExtraContainer: optionalQuote,
   quoteExportBase: optionalQuote,
   quoteExportExtraContainer: optionalQuote,
-  zoneId: z.preprocess((v) => (v === '' || v == null ? null : v), z.coerce.number().int().positive().nullable()),
+  zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
   unloadingFrom: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 08:00')),
   unloadingTo: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 18:00')),
-  contactName: emptyNull(z.string().trim().max(100)),
-  contactMobile: emptyNull(egyptMobile),
 });
 
 const EMPTY_FACTORY = {
@@ -70,25 +67,20 @@ const EMPTY_FACTORY = {
   commercialRegister: '',
   address: '',
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
-  zoneId: '',
+  zone: '',
   unloadingFrom: '',
   unloadingTo: '',
-  contactName: '',
-  contactMobile: '',
 } as unknown as z.input<typeof factorySchema>;
 
-/** The factory's area, unloading hours and contact: the trucking and the demurrage. */
-function TransportFields({ field, error }: { field: (key: 'zoneId' | 'unloadingFrom' | 'unloadingTo' | 'contactName' | 'contactMobile') => object; error: (key: string) => string | undefined }) {
-  const { data: zones = [] } = useLookup('zones');
+/** The factory's area (typed) and unloading hours: the trucking and the demurrage. */
+function TransportFields({ field, error }: { field: (key: 'zone' | 'unloadingFrom' | 'unloadingTo') => object; error: (key: string) => string | undefined }) {
   return (
     <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-      <SelectField label="المنطقة" placeholder="اختار المنطقة" options={zones.map((zone) => ({ value: zone.id, label: zone.name }))} {...field('zoneId')} />
+      <TextField label="المنطقة" autoComplete="off" error={error('zone')} {...field('zone')} />
       <div className="grid grid-cols-2 gap-2">
         <TextField label="مواعيد التعتيق: من" type="time" dir="ltr" error={error('unloadingFrom')} {...field('unloadingFrom')} />
         <TextField label="إلى" type="time" dir="ltr" error={error('unloadingTo')} {...field('unloadingTo')} />
       </div>
-      <TextField label="اسم التواصل (اختياري)" {...field('contactName')} />
-      <TextField label="موبايل التواصل (اختياري)" dir="ltr" inputMode="tel" maxLength={11} error={error('contactMobile')} {...field('contactMobile')} />
     </div>
   );
 }
@@ -341,7 +333,7 @@ function FactoryDrawer({
         ? ({
             ...EMPTY_FACTORY,
             ...Object.fromEntries(Object.entries(factory).map(([k, v]) => [k, v ?? ''])),
-            zoneId: factory.zone?.id ?? '',
+            zone: factory.zone?.name ?? '',
           } as z.input<typeof factorySchema>)
         : EMPTY_FACTORY,
     );
@@ -478,7 +470,6 @@ function ClientDetailsDrawer({
                         <div className="text-xs text-muted">
                           {f.zone && <>المنطقة: <b className="text-ink">{f.zone.name}</b></>}
                           {f.unloadingFrom && f.unloadingTo && <> · التعتيق <span dir="ltr">{f.unloadingFrom}–{f.unloadingTo}</span></>}
-                          {f.contactMobile && <> · {f.contactName ?? 'تواصل'} <span dir="ltr">{f.contactMobile}</span></>}
                         </div>
                       )}
                       {f.quoteFinalBase !== undefined && (

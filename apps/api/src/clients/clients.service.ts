@@ -186,10 +186,12 @@ export class ClientsService {
           accountantEmployeeId: dto.accountantEmployeeId ?? null,
           factories: dto.factories?.length
             ? {
-                create: dto.factories.map((f) => ({
-                  ...f,
-                  ...this.quoteData(f, true),
-                })),
+                create: await Promise.all(
+                  dto.factories.map(async (f) => ({
+                    ...(await this.zoneData(tx, f)),
+                    ...this.quoteData(f, true),
+                  })),
+                ),
               }
             : undefined,
         },
@@ -314,7 +316,11 @@ export class ClientsService {
     await this.findClient(clientId);
     return this.prisma.$transaction(async (tx) => {
       const factory = await tx.factory.create({
-        data: { ...dto, ...this.quoteData(dto, true), clientId },
+        data: {
+          ...(await this.zoneData(tx, dto)),
+          ...this.quoteData(dto, true),
+          clientId,
+        },
         select: WITH_QUOTE,
       });
       await this.audit.log(
@@ -337,7 +343,7 @@ export class ClientsService {
     return this.prisma.$transaction(async (tx) => {
       const factory = await tx.factory.update({
         where: { id },
-        data: { ...dto, ...this.quoteData(dto) },
+        data: { ...(await this.zoneData(tx, dto)), ...this.quoteData(dto) },
         select: WITH_QUOTE,
       });
       await this.audit.log(
@@ -417,6 +423,26 @@ export class ClientsService {
       (next.openingDate?.getTime() ?? null) ===
         (stored.openingDate?.getTime() ?? null);
     return same ? undefined : next;
+  }
+
+  /**
+   * The factory's fields with its area typed by name (المنطقة): the area of that name,
+   * added when new; empty takes it off. Without a name, the zoneId sent (if any) stays.
+   */
+  private async zoneData<
+    T extends { zone?: string | null; zoneId?: number | null },
+  >(tx: Tx, f: T): Promise<Omit<T, 'zone'>> {
+    const { zone, ...rest } = f;
+    if (zone === undefined) return rest;
+    const name = (zone ?? '').replace(/\s+/g, ' ').trim();
+    if (!name) return { ...rest, zoneId: null };
+    const found = await tx.zone.upsert({
+      where: { name },
+      update: {},
+      create: { name },
+      select: { id: true },
+    });
+    return { ...rest, zoneId: found.id };
   }
 
   private select(actor: AuthUser) {
