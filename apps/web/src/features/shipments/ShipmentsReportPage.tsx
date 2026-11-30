@@ -58,6 +58,10 @@ export const REPORT_COLUMNS = [
   'الوصول المتوقع',
   'المرحلة',
   'رقم الشهادة',
+  'الكشف',
+  'المعاينة',
+  'الاعتماد',
+  'الصرف',
   'مقدمُ البيان',
   'مسؤول التشغيل',
   'المستخلص',
@@ -120,7 +124,7 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
         ))}
       </div>
 
-      <table className="mt-4 w-full border-collapse text-[10px]">
+      <table className="mt-4 w-full border-collapse text-[9px]">
         <thead>
           <tr style={{ background: INK, color: '#f1d27a' }}>
             {REPORT_COLUMNS.map((h) => (
@@ -150,6 +154,11 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
               <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.eta) || '—'}</td>
               <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.stageLabel}</td>
               <td className="border px-1.5 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.certificateNo ?? '—'}</td>
+              {[s.examinationDate, s.inspectionDate, s.approvalDate, s.releaseDate].map((d, j) => (
+                <td key={j} className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>
+                  {reportDay(d) || '—'}
+                </td>
+              ))}
               <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.declarant?.name ?? '—'}</td>
               <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.operationEmployee.fullName}</td>
               <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.clearer.fullName}</td>

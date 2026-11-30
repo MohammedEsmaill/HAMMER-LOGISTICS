@@ -3,7 +3,7 @@ import { logoImage, SheetWriter, type Col } from '../finance/report-excel';
 import type { ShipmentsReport } from './api';
 import { containersText, REPORT_COLUMNS, reportDay } from './ShipmentsReportPage';
 
-const WIDTHS = [5, 13, 30, 18, 16, 8, 16, 22, 13, 18, 12, 20, 18, 18];
+const WIDTHS = [5, 13, 30, 18, 16, 8, 16, 22, 13, 18, 12, 12, 12, 12, 12, 20, 18, 18];
 
 /** The shipments report as an .xlsx on the company letterhead: the summary, then a row per shipment. */
 export async function downloadShipmentsExcel(report: ShipmentsReport, company: CompanySettings, filters: string[]) {
@@ -39,6 +39,10 @@ export async function downloadShipmentsExcel(report: ShipmentsReport, company: C
       reportDay(s.eta),
       s.stageLabel,
       s.certificateNo ?? '',
+      reportDay(s.examinationDate),
+      reportDay(s.inspectionDate),
+      reportDay(s.approvalDate),
+      reportDay(s.releaseDate),
       s.declarant?.name ?? '',
       s.operationEmployee.fullName,
       s.clearer.fullName,

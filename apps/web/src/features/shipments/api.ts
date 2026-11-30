@@ -247,6 +247,10 @@ export interface ReportShipment extends Omit<ShipmentListItem, 'containersCount'
   place: Named | null;
   vesselName: string | null;
   certificateNo: string | null;
+  examinationDate: string | null;
+  inspectionDate: string | null;
+  approvalDate: string | null;
+  releaseDate: string | null;
   packagesCount: number;
   totalWeight: string;
   containers: ContainerType[];
