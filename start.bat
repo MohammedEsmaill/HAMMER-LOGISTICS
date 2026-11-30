@@ -77,6 +77,11 @@ start "HAMMER - API" %MIN% /d "%~dp0apps\api" cmd /k node dist/main.js
 echo [3/4] Web app on http://localhost:4173 ...
 start "HAMMER - WEB" %MIN% /d "%~dp0apps\web" cmd /k npx vite preview
 
+rem the watchdog: after a sleep or a drop, it starts Docker, the database, the API and the
+rem web app again by itself (tools\watchdog.ps1, its notes in watchdog.log)
+taskkill /fi "WINDOWTITLE eq HAMMER - WATCHDOG*" /t /f >nul 2>&1
+start "HAMMER - WATCHDOG" /min powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\watchdog.ps1"
+
 if defined TS goto tailscale
 
 rem The web app on Vercel reaches this computer's API through a fixed ngrok link,
