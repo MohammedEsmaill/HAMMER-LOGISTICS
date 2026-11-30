@@ -26,7 +26,9 @@ import { LocalDiskStorage } from './local-disk.storage';
         disk: LocalDiskStorage,
       ) => {
         const cloud = !!config.get('CLOUDINARY_URL', { infer: true });
-        new Logger('Storage').log(`Uploads kept on disk in ${disk.root}${cloud ? ', and on Cloudinary' : ''}`);
+        new Logger('Storage').log(
+          `Uploads kept on disk in ${disk.root}${cloud ? ', and on Cloudinary' : ''}`,
+        );
         return kept;
       },
     },

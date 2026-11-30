@@ -28,7 +28,11 @@ export class LocalDiskStorage implements FileStorage {
     await mkdir(this.root, { recursive: true });
     const key = `${randomUUID()}.${options?.ext ?? 'pdf'}`;
     await writeFile(join(this.root, key), file);
-    return { url: LocalDiskStorage.url(key), publicId: `local:${key}`, localKey: key };
+    return {
+      url: LocalDiskStorage.url(key),
+      publicId: `local:${key}`,
+      localKey: key,
+    };
   }
 
   static url(key: string) {

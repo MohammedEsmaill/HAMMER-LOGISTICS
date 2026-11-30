@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryStorage } from './cloudinary.storage';
@@ -45,24 +50,46 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
     try {
       const shipments = await this.prisma.shipmentDocument.findMany({
         where: { publicId: { startsWith: 'local:' }, deletedAt: null },
-        select: { id: true, localKey: true, section: true, shipment: { select: { fileNo: true } } },
+        select: {
+          id: true,
+          localKey: true,
+          section: true,
+          shipment: { select: { fileNo: true } },
+        },
         take: BATCH,
       });
       for (const d of shipments) {
-        const up = await this.push(d.localKey, shipmentFolder(d.shipment.fileNo, d.section));
+        const up = await this.push(
+          d.localKey,
+          shipmentFolder(d.shipment.fileNo, d.section),
+        );
         if (!up) continue;
-        await this.prisma.shipmentDocument.update({ where: { id: d.id }, data: up });
+        await this.prisma.shipmentDocument.update({
+          where: { id: d.id },
+          data: up,
+        });
         done++;
       }
       const parties = await this.prisma.partyDocument.findMany({
         where: { publicId: { startsWith: 'local:' } },
-        select: { id: true, localKey: true, client: { select: { name: true } }, factory: { select: { name: true } } },
+        select: {
+          id: true,
+          localKey: true,
+          client: { select: { name: true } },
+          factory: { select: { name: true } },
+        },
         take: BATCH,
       });
       for (const d of parties) {
-        const up = await this.push(d.localKey, partyFolder(d.client, d.factory));
+        const up = await this.push(
+          d.localKey,
+          partyFolder(d.client, d.factory),
+        );
         if (!up) continue;
-        await this.prisma.partyDocument.update({ where: { id: d.id }, data: up });
+        await this.prisma.partyDocument.update({
+          where: { id: d.id },
+          data: up,
+        });
         done++;
       }
       const attachments = await this.prisma.financeAttachment.findMany({
@@ -71,9 +98,15 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
         take: BATCH,
       });
       for (const d of attachments) {
-        const up = await this.push(d.localKey, `hammer/finance/${d.docType.toLowerCase()}/${d.docId}`);
+        const up = await this.push(
+          d.localKey,
+          `hammer/finance/${d.docType.toLowerCase()}/${d.docId}`,
+        );
         if (!up) continue;
-        await this.prisma.financeAttachment.update({ where: { id: d.id }, data: up });
+        await this.prisma.financeAttachment.update({
+          where: { id: d.id },
+          data: up,
+        });
         done++;
       }
     } catch (e) {
@@ -91,11 +124,18 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
     const file = await this.disk.read(localKey);
     if (!file) {
       this.missing.add(localKey);
-      this.logger.error(`${localKey} is not on disk: it cannot go up to Cloudinary`);
+      this.logger.error(
+        `${localKey} is not on disk: it cannot go up to Cloudinary`,
+      );
       return null;
     }
     const ext = localKey.split('.').pop() as FileExt;
-    const stored = await this.cloud.upload(file, { folder, fileName: randomUUID(), ext });
-    return { url: stored.url, publicId: stored.publicId };
+    const stored = await this.cloud.upload(file, {
+      folder,
+      fileName: randomUUID(),
+      ext,
+    });
+    // the link stays on this computer's copy; Cloudinary keeps the other one
+    return { publicId: stored.publicId };
   }
 }

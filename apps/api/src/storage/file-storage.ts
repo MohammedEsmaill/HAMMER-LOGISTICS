@@ -21,7 +21,11 @@ export const isLocal = (publicId: string) => publicId.startsWith('local:');
 
 /** A folder or file name Cloudinary accepts: no slashes or URL-special characters. */
 export const safeName = (name: string) =>
-  name.replace(/[\\/?&#%<>:"|*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '-';
+  name
+    .replace(/[\\/?&#%<>:"|*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80) || '-';
 
 /** The kinds of file kept: PDFs, and photos of papers. */
 export type FileExt = 'pdf' | 'jpg' | 'png';

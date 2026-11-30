@@ -64,6 +64,31 @@ export class CloudinaryStorage implements FileStorage {
     return { url: result.secure_url, publicId: result.public_id };
   }
 
+  /**
+   * A file's bytes from Cloudinary, through a signed API download: not subject to the
+   * account's delivery limits (PDFs are blocked by default on new accounts).
+   */
+  async read(publicId: string): Promise<Buffer | null> {
+    if (!this.configured) return null;
+    const url = cloudinary.utils.private_download_url(publicId, '', {
+      resource_type: 'raw',
+      type: 'upload',
+    });
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) {
+        this.logger.warn(`Cloudinary download of ${publicId}: ${res.status}`);
+        return null;
+      }
+      return Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      this.logger.warn(
+        `Cloudinary download of ${publicId} failed: ${String(e)}`,
+      );
+      return null;
+    }
+  }
+
   async remove(publicId: string, _localKey?: string | null): Promise<void> {
     this.assertConfigured();
     await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });

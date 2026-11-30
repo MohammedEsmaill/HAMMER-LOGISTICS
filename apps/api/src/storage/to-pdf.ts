@@ -8,7 +8,9 @@ const MARGIN = 24;
 const isPdf = (b: Buffer) => b.subarray(0, 5).toString('latin1') === '%PDF-';
 const isJpeg = (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const isPng = (b: Buffer) =>
-  b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  b
+    .subarray(0, 8)
+    .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
 /**
  * Every paper is kept as a PDF: a PDF as it is, a photo (a phone's JPG or PNG) on an A4
@@ -22,7 +24,9 @@ export async function toPdf(buffer: Buffer): Promise<Buffer> {
   const doc = await PDFDocument.create();
   let image;
   try {
-    image = isJpeg(buffer) ? await doc.embedJpg(buffer) : await doc.embedPng(buffer);
+    image = isJpeg(buffer)
+      ? await doc.embedJpg(buffer)
+      : await doc.embedPng(buffer);
   } catch {
     throw new BadRequestException('الصورة دي مش سليمة، صوّرها تاني');
   }
@@ -30,9 +34,18 @@ export async function toPdf(buffer: Buffer): Promise<Buffer> {
   const landscape = image.width > image.height;
   const page = doc.addPage(landscape ? [A4.h, A4.w] : [A4.w, A4.h]);
   const { width, height } = page.getSize();
-  const scale = Math.min((width - 2 * MARGIN) / image.width, (height - 2 * MARGIN) / image.height, 1);
+  const scale = Math.min(
+    (width - 2 * MARGIN) / image.width,
+    (height - 2 * MARGIN) / image.height,
+    1,
+  );
   const w = image.width * scale;
   const h = image.height * scale;
-  page.drawImage(image, { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h });
+  page.drawImage(image, {
+    x: (width - w) / 2,
+    y: (height - h) / 2,
+    width: w,
+    height: h,
+  });
   return Buffer.from(await doc.save());
 }

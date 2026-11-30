@@ -13,5 +13,10 @@ export const shipmentFolder = (fileNo: string, section: DocumentSection) =>
   `hammer/shipments/${safeName(fileNo)}/${SECTION_FOLDERS[section]}`;
 
 /** A client's own papers, or a factory's. */
-export const partyFolder = (client: { name: string }, factory?: { name: string } | null) =>
-  factory ? `hammer/factories/${safeName(factory.name)}` : `hammer/clients/${safeName(client.name)}`;
+export const partyFolder = (
+  client: { name: string },
+  factory?: { name: string } | null,
+) =>
+  factory
+    ? `hammer/factories/${safeName(factory.name)}`
+    : `hammer/clients/${safeName(client.name)}`;
