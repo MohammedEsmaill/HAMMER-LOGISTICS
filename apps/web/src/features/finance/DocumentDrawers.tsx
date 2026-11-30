@@ -28,6 +28,13 @@ export interface OpenDocument {
  * Custodies and invoices load themselves.
  */
 export function DocumentDrawers({ open, onClose }: { open: OpenDocument | null; onClose: () => void }) {
+  // nothing open: no drawer is mounted, so none loads its lists (accounts, items ...)
+  // for a user who may never open one
+  if (!open) return null;
+  return <OpenDrawers open={open} onClose={onClose} />;
+}
+
+function OpenDrawers({ open, onClose }: { open: OpenDocument; onClose: () => void }) {
   const selfLoading = open?.type === 'CUSTODY' || open?.type === 'INVOICE';
   const doc = useDocument<unknown>(open?.type ?? 'TRANSFER', selfLoading ? null : (open?.id ?? null)).data;
   const shown = (type: DocType) => (open?.type === type && doc ? doc : null);

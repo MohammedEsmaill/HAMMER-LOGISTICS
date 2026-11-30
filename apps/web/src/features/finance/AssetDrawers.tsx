@@ -105,7 +105,7 @@ const infoBody = (info: Info) => ({
  * the company already had (its original date and cost, no money moving).
  */
 export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 'existing' | null; onClose: () => void; onSaved: (id: number) => void }) {
-  const { data: accounts = [] } = useAccounts();
+  const { data: accounts = [] } = useAccounts(mode === 'purchase');
   const egp = accounts.filter((a) => a.currency === 'EGP' && a.ownership === 'COMPANY');
   const [info, setInfo] = useState<Info>(EMPTY_INFO);
   const [cost, setCost] = useState('');
@@ -235,9 +235,10 @@ function Stat({ label, value, hint, tone = '' }: { label: string; value: string;
 export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | null; onClose: () => void; onOpenTx: (id: number) => void }) {
   const { can } = useAuth();
   const { data: a, error } = useAsset(assetId);
-  const { data: accounts = [] } = useAccounts();
-  const egp = accounts.filter((x) => x.currency === 'EGP' && x.ownership === 'COMPANY');
+  // only selling picks an account (who registers devices may not see the money)
   const [mode, setMode] = useState<'view' | 'edit' | 'dispose'>('view');
+  const { data: accounts = [] } = useAccounts(mode === 'dispose');
+  const egp = accounts.filter((x) => x.currency === 'EGP' && x.ownership === 'COMPANY');
   const [info, setInfo] = useState<Info>(EMPTY_INFO);
   const [cost, setCost] = useState('');
   const [acquiredOn, setAcquiredOn] = useState('');

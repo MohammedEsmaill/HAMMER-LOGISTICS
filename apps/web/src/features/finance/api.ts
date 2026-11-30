@@ -180,8 +180,9 @@ export const financeKeys = {
   doc: (type: DocType, id: number) => ['finance', 'doc', type, id] as const,
 };
 
-export const useAccounts = () =>
-  useQuery({ queryKey: financeKeys.accounts, queryFn: () => api.get<MoneyAccount[]>('/finance/accounts') });
+/** The cash boxes and bank accounts; `enabled` false until a form needs them. */
+export const useAccounts = (enabled = true) =>
+  useQuery({ queryKey: financeKeys.accounts, queryFn: () => api.get<MoneyAccount[]>('/finance/accounts'), enabled });
 
 export const useLedger = (id: number | null, q: DateRange & { page: number; direction?: 'IN' | 'OUT'; pageSize?: number }) =>
   useQuery({
