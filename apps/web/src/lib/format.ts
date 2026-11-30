@@ -10,3 +10,8 @@ export function formatMoney(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
   return new Intl.NumberFormat(AR, { maximumFractionDigits: 2 }).format(Number(value));
 }
+
+/** Who did it: the employee's (or clearer's) name, else the login before the @. */
+export const personName = (
+  u?: { email: string; name?: string | null; employee?: { fullName: string } | null; clearer?: { fullName: string } | null } | null,
+) => (u ? (u.name ?? u.employee?.fullName ?? u.clearer?.fullName ?? u.email.split('@')[0]) : '');

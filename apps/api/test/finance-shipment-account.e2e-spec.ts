@@ -225,6 +225,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: 0,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
       })
       .expect(400);
     expect(res.body.message).toContain('ما اتصفتش');
@@ -281,6 +282,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: 0,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
         clearanceLines: [
           { description: 'مصاريف عرض مخدرات', quantity: 1, unitPrice: 500 },
         ],
@@ -369,6 +371,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: res.body.account.version,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
         clearanceLines: [
           { description: 'مصاريف عرض مخدرات', quantity: 1, unitPrice: 500 },
         ],
@@ -574,6 +577,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: reopened.body.account.version,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
       })
       .expect(201);
     const live = again.body.invoices.filter(

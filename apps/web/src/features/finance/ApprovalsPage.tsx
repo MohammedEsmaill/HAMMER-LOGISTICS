@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
@@ -123,7 +124,7 @@ function RejectDrawer({ op, onClose, onDone }: { op: Operation | null; onClose: 
       <div className="space-y-4">
         {op && (
           <p className="rounded-xl bg-surface-2 p-3 text-sm">
-            {op.typeLabel} بمبلغ <b dir="ltr">{money(op.amount, op.currency)}</b> سجّلها {op.createdBy.email.split('@')[0]}
+            {op.typeLabel} بمبلغ <b dir="ltr">{money(op.amount, op.currency)}</b> سجّلها {personName(op.createdBy)}
           </p>
         )}
         <TextField label="سبب الرفض" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} error={problem || undefined} />
@@ -190,6 +191,7 @@ export default function ApprovalsPage() {
         {
           columns: [
             { header: 'الحركة', width: 24 },
+            { header: 'الطرف', width: 24 },
             { header: 'سجّلها', width: 14 },
             { header: 'التاريخ', kind: 'date' },
             { header: 'العملة', width: 7 },
@@ -199,7 +201,8 @@ export default function ApprovalsPage() {
           ],
           rows: items.map((o) => [
             `${o.typeLabel} #${o.id}`,
-            o.createdBy.email.split('@')[0],
+            [o.party, o.fileNo].filter(Boolean).join(' · '),
+            personName(o.createdBy),
             o.date,
             o.currency === 'USD' ? 'دولار' : 'جنيه',
             o.amount,
@@ -282,7 +285,20 @@ export default function ApprovalsPage() {
           <div className="font-semibold">
             {o.typeLabel} #{o.id}
           </div>
-          <div className="text-xs text-muted">{o.createdBy.email.split('@')[0]}</div>
+          <div className="text-xs text-muted">{personName(o.createdBy)}</div>
+        </div>
+      ),
+    },
+    {
+      header: 'الطرف',
+      cell: (o) => (
+        <div className="min-w-0">
+          <div className="truncate">{o.party ?? '—'}</div>
+          {o.fileNo && (
+            <div className="text-xs text-muted" dir="ltr">
+              {o.fileNo}
+            </div>
+          )}
         </div>
       ),
     },
@@ -356,7 +372,7 @@ export default function ApprovalsPage() {
               اختار الكل ({actable.length})
             </label>
             <Button icon={<Check className="size-4" />} disabled={picked.size === 0} loading={bulkBusy} onClick={bulk}>
-              {picked.size > 1 ? `تنفيذ للكل (${picked.size})` : 'تنفيذ'}
+              {picked.size > 1 ? `اعتماد المحدد (${picked.size})` : 'اعتماد المحدد'}
             </Button>
           </div>
         )}

@@ -20,7 +20,7 @@ export interface JournalRow {
   fileNo: string | null;
   description: string;
   approvalStatus: string;
-  createdBy: { id: number; email: string };
+  createdBy: { id: number; email: string; name: string };
   createdAt: Date;
 }
 
@@ -50,6 +50,7 @@ interface RawRow {
   approval_status: string;
   created_by: number;
   created_email: string;
+  created_name: string;
   created_at: Date;
 }
 
@@ -90,11 +91,12 @@ export class JournalService {
     const restricted = canSeeRestricted(actor)
       ? Prisma.empty
       : Prisma.sql`WHERE NOT j."restricted"`;
-    return this.prisma.$queryRaw<{ id: number; email: string }[]>`
-      SELECT DISTINCT u."id", u."email"
+    return this.prisma.$queryRaw<{ id: number; email: string; name: string }[]>`
+      SELECT DISTINCT u."id", u."email", COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS "name"
         FROM "journal_v" j JOIN "users" u ON u."id" = j."created_by"
+        LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
         ${restricted}
-       ORDER BY u."email"`;
+       ORDER BY "name"`;
   }
 
   /** Every matching row, oldest first, for a report (capped). */
@@ -147,11 +149,12 @@ export class JournalService {
       ? Prisma.sql`j."operation_date" ASC, j."created_at" ASC`
       : Prisma.sql`j."operation_date" DESC, j."created_at" DESC`;
     const raw = await this.prisma.$queryRaw<RawRow[]>`
-      SELECT j.*, fa."name" AS from_name, ta."name" AS to_name, u."email" AS created_email
+      SELECT j.*, fa."name" AS from_name, ta."name" AS to_name, u."email" AS created_email, COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS created_name
         FROM "journal_v" j
         LEFT JOIN "money_accounts" fa ON fa."id" = j."from_account_id"
         LEFT JOIN "money_accounts" ta ON ta."id" = j."to_account_id"
         JOIN "users" u ON u."id" = j."created_by"
+        LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
         ${where}
        ORDER BY ${order}, j."type", j."id"
        LIMIT ${take} OFFSET ${skip}`;
@@ -173,7 +176,11 @@ export class JournalService {
       fileNo: r.file_no,
       description: r.description,
       approvalStatus: r.approval_status,
-      createdBy: { id: r.created_by, email: r.created_email },
+      createdBy: {
+        id: r.created_by,
+        email: r.created_email,
+        name: r.created_name,
+      },
       createdAt: r.created_at,
     }));
   }

@@ -130,6 +130,11 @@ export class FinishDto {
   @IsOptional()
   @IsBoolean()
   confirmNoCertificate?: boolean;
+
+  /** The shipment has not reached its last stage (released): issue anyway (a warning). */
+  @IsOptional()
+  @IsBoolean()
+  confirmEarlyStage?: boolean;
 }
 
 export class ReopenDto {

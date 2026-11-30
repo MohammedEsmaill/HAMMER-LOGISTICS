@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CollectionDrawer } from './AccountActionDrawers';
 import { TransportPaymentDrawer } from '../transport/TransportDrawers';
@@ -139,7 +140,7 @@ export function JournalTable({
       ),
     },
     { header: 'الحالة', cell: (r) => <Badge tone={STATUS[r.approvalStatus].tone}>{STATUS[r.approvalStatus].label}</Badge> },
-    { header: 'سجّلها', cell: (r) => <span className="text-sm text-muted">{r.createdBy.email.split('@')[0]}</span> },
+    { header: 'سجّلها', cell: (r) => <span className="text-sm text-muted">{personName(r.createdBy)}</span> },
   ];
   return <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.type}-${r.id}`} loading={loading} error={error} empty={empty} onRowClick={onOpen} />;
 }
@@ -308,7 +309,7 @@ export default function JournalPage() {
           <SelectField
             label="سجّلها"
             placeholder="الكل"
-            options={authors.map((a) => ({ value: a.id, label: a.email.split('@')[0] }))}
+            options={authors.map((a) => ({ value: a.id, label: personName(a) }))}
             value={q.createdBy}
             onChange={(e) => set({ createdBy: e.target.value ? Number(e.target.value) : '' })}
           />

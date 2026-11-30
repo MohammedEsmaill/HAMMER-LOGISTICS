@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FileText, Paperclip, Trash2 } from 'lucide-react';
 import { useRef, useState, type MouseEvent } from 'react';
@@ -147,7 +148,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
         <div key={a.id} className="flex items-center gap-2 text-sm">
           <FileText className="size-4 shrink-0 text-danger" />
           <span className="min-w-0 flex-1 truncate">{a.name}</span>
-          <span className="text-xs text-muted">{a.uploadedBy.email.split('@')[0]}</span>
+          <span className="text-xs text-muted">{personName(a.uploadedBy)}</span>
           <a
             href={a.url}
             target="_blank"

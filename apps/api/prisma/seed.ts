@@ -9,7 +9,15 @@ import { ARGON2_OPTIONS } from '../src/auth/password.service';
 import countries from 'i18n-iso-countries';
 import arabic from 'i18n-iso-countries/langs/ar.json';
 import english from 'i18n-iso-countries/langs/en.json';
-import { ALL_PERMISSIONS, HEAD_MANAGER_ROLE, mayHold, isPermission, NOT_TESTER, Permission, TESTER_ROLE } from '../src/auth/permissions';
+import {
+  ALL_PERMISSIONS,
+  HEAD_MANAGER_ROLE,
+  mayHold,
+  isPermission,
+  NOT_TESTER,
+  Permission,
+  TESTER_ROLE,
+} from '../src/auth/permissions';
 import {
   AIRLINES,
   EGYPT_AIRPORTS,
@@ -92,7 +100,8 @@ const ROLES: {
   {
     name: 'AGENT',
     description: 'مندوب توكيلات',
-    permissions: ['shipments.view.all'],
+    // the shipments he holds a custody on
+    permissions: ['shipments.view.own'],
   },
   {
     name: 'CLEARER',
@@ -212,17 +221,23 @@ const ROLES: {
   {
     // second after the CEO: everything but managing roles and approving
     name: HEAD_MANAGER_ROLE,
-    description: 'المدير العام: كل الصلاحيات ما عدا إدارة الأدوار والاعتماد المالي',
+    description:
+      'المدير العام: كل الصلاحيات ما عدا إدارة الأدوار والاعتماد المالي',
     permissions: ALL_PERMISSIONS.filter(
       (p) =>
         mayHold(HEAD_MANAGER_ROLE, p) &&
         // the "own" views are for who sees part only
-        !['shipments.view.own', 'documents.view.own', 'finance.ledger.own'].includes(p),
+        ![
+          'shipments.view.own',
+          'documents.view.own',
+          'finance.ledger.own',
+        ].includes(p),
     ),
   },
   {
     name: TESTER_ROLE,
-    description: 'تجربة السيستم: كل حاجة ماعدا البيانات الأساسية والإعدادات، وبيعدّل اللي سجّله بس',
+    description:
+      'تجربة السيستم: كل حاجة ماعدا البيانات الأساسية والإعدادات، وبيعدّل اللي سجّله بس',
     permissions: ALL_PERMISSIONS.filter((p) => !NOT_TESTER.has(p)),
   },
   {
@@ -234,6 +249,7 @@ const ROLES: {
       'finance.review',
       'finance.journal.view',
       'finance.parties.view',
+      'finance.client-ledger.view',
     ],
   },
 ];
@@ -248,6 +264,16 @@ const GRANTS: {
   /** Permissions the release takes away, once, from roles that still have them. */
   revoke?: Record<string, Permission[]>;
 }[] = [
+  {
+    // after the full test (Nov 2026): the agent sees the shipments he holds a custody on;
+    // the general auditor reads the clients' statements
+    id: 'qa-2026-11-30',
+    roles: {
+      AGENT: ['shipments.view.own'],
+      GENERAL_AUDITOR: ['finance.client-ledger.view'],
+    },
+    revoke: { AGENT: ['shipments.view.all'] },
+  },
   {
     id: 'finance-phase-1',
     roles: {
@@ -434,9 +460,24 @@ const FEE_RATES = [
 
 /** The kinds of client and factory papers the documents center starts with. */
 /** The shipment papers to start from, per section (none required at first). */
-const SHIPMENT_DOCUMENT_TYPES: { section: 'SHIPPING_AGENCY' | 'CUSTOMS' | 'TRANSPORT' | 'SCANS'; names: string[] }[] = [
-  { section: 'SHIPPING_AGENCY', names: ['بوليصة الشحن', 'إذن التسليم (D/O)', 'فاتورة التوكيل الملاحي'] },
-  { section: 'CUSTOMS', names: ['الفاتورة التجارية', 'قائمة التعبئة', 'شهادة المنشأ', 'الشهادة الجمركية', 'إيصال سداد الرسوم'] },
+const SHIPMENT_DOCUMENT_TYPES: {
+  section: 'SHIPPING_AGENCY' | 'CUSTOMS' | 'TRANSPORT' | 'SCANS';
+  names: string[];
+}[] = [
+  {
+    section: 'SHIPPING_AGENCY',
+    names: ['بوليصة الشحن', 'إذن التسليم (D/O)', 'فاتورة التوكيل الملاحي'],
+  },
+  {
+    section: 'CUSTOMS',
+    names: [
+      'الفاتورة التجارية',
+      'قائمة التعبئة',
+      'شهادة المنشأ',
+      'الشهادة الجمركية',
+      'إيصال سداد الرسوم',
+    ],
+  },
   { section: 'TRANSPORT', names: ['بوليصة النقل', 'إذن الخروج'] },
   { section: 'SCANS', names: ['سكان المستندات'] },
 ];
@@ -623,7 +664,13 @@ async function main() {
 
   if ((await prisma.shipmentDocumentType.count()) === 0) {
     await prisma.shipmentDocumentType.createMany({
-      data: SHIPMENT_DOCUMENT_TYPES.flatMap((g) => g.names.map((name, i) => ({ section: g.section, name, sortOrder: i + 1 }))),
+      data: SHIPMENT_DOCUMENT_TYPES.flatMap((g) =>
+        g.names.map((name, i) => ({
+          section: g.section,
+          name,
+          sortOrder: i + 1,
+        })),
+      ),
       skipDuplicates: true,
     });
   }
@@ -742,11 +789,21 @@ async function seedLookups() {
     await prisma.zone.upsert({ where: { name }, update: {}, create: { name } });
   }
   if ((await prisma.transportSupplier.count()) === 0) {
-    for (const name of TRANSPORT_SUPPLIERS) await prisma.transportSupplier.create({ data: { name } });
-    const suppliers = new Map((await prisma.transportSupplier.findMany()).map((x) => [x.name, x.id]));
+    for (const name of TRANSPORT_SUPPLIERS)
+      await prisma.transportSupplier.create({ data: { name } });
+    const suppliers = new Map(
+      (await prisma.transportSupplier.findMany()).map((x) => [x.name, x.id]),
+    );
     for (const [i, r] of TRANSPORT_RULES.entries()) {
       await prisma.transportRule.create({
-        data: { sortOrder: i + 1, direction: r.direction, mode: r.mode, loadType: r.loadType, portGroup: r.portGroup, supplierId: suppliers.get(r.supplier)! },
+        data: {
+          sortOrder: i + 1,
+          direction: r.direction,
+          mode: r.mode,
+          loadType: r.loadType,
+          portGroup: r.portGroup,
+          supplierId: suppliers.get(r.supplier)!,
+        },
       });
     }
   }

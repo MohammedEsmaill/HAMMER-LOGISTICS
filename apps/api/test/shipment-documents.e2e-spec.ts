@@ -202,6 +202,7 @@ describe('Shipment documents (e2e)', () => {
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: 0,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
       })
       .expect(400)
       .expect((r) => expect(r.body.message).toContain('الفاتورة التجارية'));

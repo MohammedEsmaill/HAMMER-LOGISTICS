@@ -118,6 +118,7 @@ describe('The TESTER role, and the CLEARANCE typed by hand (e2e)', () => {
         .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
           version: view.body.account.version,
           confirmNoCertificate: true,
+          confirmEarlyStage: true,
           ...body,
         });
     await finish({}).expect(400);

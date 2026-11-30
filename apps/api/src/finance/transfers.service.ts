@@ -26,7 +26,15 @@ import { decimal } from './money';
 const ACCOUNT = {
   select: { id: true, name: true, type: true, currency: true },
 } as const;
-const USER = { select: { id: true, email: true } } as const;
+/** who: the employee's (or clearer's) name with the login */
+const USER = {
+  select: {
+    id: true,
+    email: true,
+    employee: { select: { fullName: true } },
+    clearer: { select: { fullName: true } },
+  },
+} as const;
 
 export const DOCUMENT_INCLUDE = {
   createdBy: USER,

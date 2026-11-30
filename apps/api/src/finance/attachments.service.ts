@@ -25,7 +25,14 @@ export const ATTACHMENT_SELECT = {
   url: true,
   size: true,
   createdAt: true,
-  uploadedBy: { select: { id: true, email: true } },
+  uploadedBy: {
+    select: {
+      id: true,
+      email: true,
+      employee: { select: { fullName: true } },
+      clearer: { select: { fullName: true } },
+    },
+  },
 } satisfies Prisma.FinanceAttachmentSelect;
 
 export const attachmentFolder = (type: string, id: number) =>

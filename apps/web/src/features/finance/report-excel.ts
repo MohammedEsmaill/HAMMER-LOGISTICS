@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { AR } from '@/lib/format';
 import type { Workbook, Worksheet } from 'exceljs';
 import type { CompanySettings } from './account-api';
@@ -190,7 +191,7 @@ function operations(sheet: SheetWriter, rows: JournalRow[], totals: JournalTotal
       r.flow === 'OUT' ? n(r.amount) : null,
       r.flow === 'MOVE' ? n(r.amount) : null,
       STATUS[r.approvalStatus].label,
-      r.createdBy.email.split('@')[0],
+      personName(r.createdBy),
     ]),
     totals.map((t) => [
       '',

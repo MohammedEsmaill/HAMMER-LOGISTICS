@@ -2,6 +2,9 @@ import { demurrageNights } from '../src/transport/demurrage';
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
+/** The first day of this month (Cairo): dates in a month no other test closes. */
+const monthStart = `${new Date(Date.now() + 2 * 3_600_000).toISOString().slice(0, 7)}-01`;
+
 /** A Cairo wall-clock time, `days` days ago (November: UTC+2). */
 const cairo = (daysAgo: number, hhmm: string) => {
   const d = new Date(Date.now() - daysAgo * 86_400_000 + 2 * 3_600_000);
@@ -281,6 +284,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
         version: before.body.account.version,
         confirmNoCertificate: true,
+        confirmEarlyStage: true,
         truckingWht: 49,
       })
       .expect(201);
@@ -347,7 +351,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .api(accountant)
       .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
         openingBalance: 800,
-        openingDate: '2026-01-01',
+        openingDate: monthStart,
       })
       .expect(200);
     expect(set.body.lines[0]).toMatchObject({
@@ -366,13 +370,13 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     expect(
       suppliers.body.find((s: { id: number }) => s.id === supplierId),
     ).toMatchObject({ openingBalance: '800', balance: '2000' });
-    // the period after it starts from it
+    // a period after everything: it all opens it
     const later = await ctx
       .api(treasury)
       .get(`/api/finance/transport-suppliers/${supplierId}/statement`)
-      .query({ from: '2026-02-01' })
+      .query({ from: '2099-01-01' })
       .expect(200);
-    expect(later.body.opening).toBe('800');
+    expect(later.body).toMatchObject({ opening: '2000', lines: [] });
 
     await ctx
       .api(accountant)
@@ -384,7 +388,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .api(ctx.ceoToken)
       .put(`/api/finance/transport-suppliers/${supplierId}/opening`, {
         openingBalance: -100,
-        openingDate: '2026-01-01',
+        openingDate: monthStart,
       })
       .expect(200);
     const gl = await ctx.prisma.$queryRaw<

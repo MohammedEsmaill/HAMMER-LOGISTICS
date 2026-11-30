@@ -32,6 +32,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [valueDate, setValueDate] = useState(today());
   const [customerRef, setCustomerRef] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [confirmStage, setConfirmStage] = useState(false);
+  const early = !view.release.released;
   const [problem, setProblem] = useState('');
   // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice or demurrage)
   const t = view.trucking;
@@ -51,6 +53,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         valueDate,
         customerRef: customerRef.trim() || undefined,
         confirmNoCertificate: confirm,
+        confirmEarlyStage: confirmStage,
         truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
         truckingWht: trucking && wht ? Number(wht) : undefined,
       }),
@@ -66,6 +69,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setValueDate(today());
     setCustomerRef('');
     setConfirm(false);
+    setConfirmStage(false);
     setProblem('');
     setTrucking(trucked);
     setTruckingAmount(suggestedTrucking);
@@ -86,6 +90,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('كمّل بيانات سطور الفاتورة');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة مينفعش يبقى في المستقبل');
     if (noCertificate && !confirm) return setProblem('أكّد إنك عايز تكمل من غير رقم شهادة');
+    if (early && !confirmStage) return setProblem(`أكّد إنك عايز تصدر الفواتير والشحنة لسه ما وصلتش «${view.release.finalStage}»`);
     setProblem('');
     save.mutateAsync(undefined).then(
       (v) => {
@@ -246,6 +251,15 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             </span>
           </label>
         )}
+        {early && (
+          <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
+            <input type="checkbox" checked={confirmStage} onChange={(e) => setConfirmStage(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
+            <span>
+              <AlertTriangle className="me-1 inline size-4" />
+              الشحنة لسه في مرحلة «{view.release.stage}» وما وصلتش «{view.release.finalStage}». أكّد إنك عايز تصدر الفواتير.
+            </span>
+          </label>
+        )}
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
@@ -320,7 +334,7 @@ export function CollectionDrawer({
   onClose: () => void;
 }) {
   const editable = useEditable(collection, 'finance.collections.manage');
-  const { data: accounts = [] } = useAccounts();
+  const { data: accounts = [] } = useAccounts(open);
   const [clientId, setClientId] = useState<number | ''>('');
   const { data: clients = [] } = useClientOptions();
   // the picked client's account: what it owes in each currency

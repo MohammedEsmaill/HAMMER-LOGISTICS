@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { financeKeys, STATUS, type ApprovalStatus, type Currency, type ExpenseCategory, type MoneyAccount } from './api';
@@ -129,7 +130,7 @@ export function describeFilters(q: ReportQuery, accounts: MoneyAccount[], author
   if (q.currency) out.push(`العملة: ${q.currency === 'EGP' ? 'جنيه' : 'دولار'}`);
   if (q.status) out.push(`الحالة: ${STATUS[q.status].label}`);
   if (q.flow) out.push(`الحركة: ${FLOWS[q.flow].label}`);
-  if (q.createdBy) out.push(`سجّلها: ${authors.find((a) => a.id === q.createdBy)?.email.split('@')[0] ?? q.createdBy}`);
+  if (q.createdBy) out.push(`سجّلها: ${personName(authors.find((a) => a.id === q.createdBy)) || q.createdBy}`);
   if (q.search) out.push(`بحث: «${q.search}»`);
   return out;
 }

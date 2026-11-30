@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -33,10 +34,12 @@ interface Dashboard {
     type: DocType;
     typeLabel: string;
     id: number;
+    party: string | null;
+    fileNo: string | null;
     version: number;
     amount: string;
     currency: Currency;
-    createdBy: { email: string };
+    createdBy: { email: string; name?: string | null };
     action: string | null;
   }[];
   custodiesToSettle?: { id: number; custodyNo: string; holder: string; fileNo: string; amount: string; currency: Currency; days: number }[];
@@ -144,7 +147,7 @@ function ApprovalQueue({ items, onOpen }: { items: NonNullable<Dashboard['approv
           loading={bulk.isPending}
           onClick={() => bulk.mutateAsync(undefined).then(() => setPicked(new Set()), () => undefined)}
         >
-          اعتمد المختار{picked.size ? ` (${picked.size})` : ''}
+          اعتماد المحدد{picked.size ? ` (${picked.size})` : ''}
         </Button>
       }
     >
@@ -159,7 +162,9 @@ function ApprovalQueue({ items, onOpen }: { items: NonNullable<Dashboard['approv
             onChange={() => toggle(keyOf(i))}
           />
           <button type="button" className="focus-ring min-w-0 flex-1 truncate text-start hover:text-gold" onClick={() => onOpen({ type: i.type, id: i.id })}>
-            {i.typeLabel} #{i.id} <span className="text-xs text-muted">· {i.createdBy.email.split('@')[0]}</span>
+            {i.typeLabel} #{i.id}
+            {i.party && <span className="text-muted"> · {i.party}</span>}
+            <span className="text-xs text-muted"> · {personName(i.createdBy)}</span>
           </button>
           <Badge tone={i.action === 'review' ? 'muted' : 'gold'}>{i.action === 'review' ? 'مراجعة' : 'اعتماد'}</Badge>
           <b dir="ltr">{money(i.amount, i.currency)}</b>

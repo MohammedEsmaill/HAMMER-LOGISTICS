@@ -108,6 +108,8 @@ export interface ShipmentAccountView {
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
+  /** the shipment's stage: invoices before it is released ask to confirm */
+  release: { stage: string; finalStage: string; released: boolean };
   trucking: { cost: string; claims: number; suggested: string; nights: number; rate: string; demurrage: string; atFactory: number };
   invoices: Invoice[];
   collections: Collection[];
@@ -273,6 +275,7 @@ export const accountApi = {
       valueDate?: string;
       customerRef?: string;
       confirmNoCertificate?: boolean;
+      confirmEarlyStage?: boolean;
     },
   ) => api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/finish`, input),
   reopen: (shipmentId: number, input: { version: number; reason: string }) =>

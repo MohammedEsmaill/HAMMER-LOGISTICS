@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { ExternalLink, FileText, FolderInput, Images, Landmark, Ship, Trash2, Truck, UploadCloud, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { toast } from 'sonner';
@@ -182,7 +183,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold">{d.name}</div>
               <div className="truncate text-xs text-muted">
-                <bdi>{sizeLabel(d.size)}</bdi> · <bdi>{formatDate(d.createdAt)}</bdi> · <bdi>{d.uploadedBy.email.split('@')[0]}</bdi>
+                <bdi>{sizeLabel(d.size)}</bdi> · <bdi>{formatDate(d.createdAt)}</bdi> · <bdi>{personName(d.uploadedBy)}</bdi>
               </div>
             </div>
             <a

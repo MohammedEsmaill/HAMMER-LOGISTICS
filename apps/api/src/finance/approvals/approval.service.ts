@@ -160,6 +160,9 @@ export interface FinancialOperation {
   created_at: Date;
   version: number;
   rejection_reason: string | null;
+  /** who the document is with: client, supplier, clearer, employee ... */
+  party: string | null;
+  file_no: string | null;
 }
 
 /**
@@ -382,10 +385,14 @@ export class ApprovalService {
       : Prisma.empty;
     const [rows, [{ total }]] = await Promise.all([
       this.prisma.$queryRaw<
-        (FinancialOperation & { created_by_email: string })[]
+        (FinancialOperation & {
+          created_by_email: string;
+          created_by_name: string;
+        })[]
       >`
-        SELECT v.*, u."email" AS "created_by_email"
+        SELECT v.*, u."email" AS "created_by_email", COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS "created_by_name"
           FROM "financial_operations_v" v JOIN "users" u ON u."id" = v."created_by"
+          LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
           ${filter}
          ORDER BY v."created_at" ${Prisma.raw(q.waiting ? 'ASC' : 'DESC')}
          LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
@@ -396,12 +403,18 @@ export class ApprovalService {
       items: rows.map((r) => ({
         type: r.type,
         typeLabel: APPROVABLE[r.type].label,
+        party: r.party,
+        fileNo: r.file_no,
         id: r.id,
         currency: r.currency,
         amount: r.amount,
         date: r.operation_date,
         approvalStatus: r.approval_status,
-        createdBy: { id: r.created_by, email: r.created_by_email },
+        createdBy: {
+          id: r.created_by,
+          email: r.created_by_email,
+          name: r.created_by_name,
+        },
         createdAt: r.created_at,
         version: r.version,
         rejectionReason: r.rejection_reason,
@@ -442,10 +455,14 @@ export class ApprovalService {
     const filter = Prisma.sql`"created_by" <> ${actor.id} AND (${Prisma.join(turns, ' OR ')})`;
     const [rows, [counts]] = await Promise.all([
       this.prisma.$queryRaw<
-        (FinancialOperation & { created_by_email: string })[]
+        (FinancialOperation & {
+          created_by_email: string;
+          created_by_name: string;
+        })[]
       >`
-        SELECT v.*, u."email" AS "created_by_email"
+        SELECT v.*, u."email" AS "created_by_email", COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS "created_by_name"
           FROM "financial_operations_v" v JOIN "users" u ON u."id" = v."created_by"
+          LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
          WHERE ${filter}
          ORDER BY v."created_at" ASC
          LIMIT ${limit}`,
@@ -461,13 +478,19 @@ export class ApprovalService {
       items: rows.map((r) => ({
         type: r.type,
         typeLabel: APPROVABLE[r.type].label,
+        party: r.party,
+        fileNo: r.file_no,
         id: r.id,
         currency: r.currency,
         amount: r.amount,
         date: r.operation_date,
         approvalStatus: r.approval_status,
         version: r.version,
-        createdBy: { id: r.created_by, email: r.created_by_email },
+        createdBy: {
+          id: r.created_by,
+          email: r.created_by_email,
+          name: r.created_by_name,
+        },
         action: this.nextAction(r.type, r.approval_status),
       })),
     };

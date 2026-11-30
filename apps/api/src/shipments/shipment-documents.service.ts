@@ -29,7 +29,14 @@ export const DOCUMENT_SELECT = {
   mimeType: true,
   size: true,
   createdAt: true,
-  uploadedBy: { select: { id: true, email: true } },
+  uploadedBy: {
+    select: {
+      id: true,
+      email: true,
+      employee: { select: { fullName: true } },
+      clearer: { select: { fullName: true } },
+    },
+  },
 } satisfies Prisma.ShipmentDocumentSelect;
 
 export interface UploadedFile {
@@ -42,15 +49,28 @@ export interface UploadedFile {
  * The required papers of a shipment (its direction's) that are not on it yet. Its
  * invoices are not issued while one is missing.
  */
-export async function missingDocuments(db: Tx | PrismaService, shipmentId: number) {
-  const shipment = await db.shipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { direction: true } });
+export async function missingDocuments(
+  db: Tx | PrismaService,
+  shipmentId: number,
+) {
+  const shipment = await db.shipment.findUniqueOrThrow({
+    where: { id: shipmentId },
+    select: { direction: true },
+  });
   const [types, present] = await Promise.all([
     db.shipmentDocumentType.findMany({
-      where: { required: true, isActive: true, OR: [{ direction: null }, { direction: shipment.direction }] },
+      where: {
+        required: true,
+        isActive: true,
+        OR: [{ direction: null }, { direction: shipment.direction }],
+      },
       orderBy: [{ section: 'asc' }, { sortOrder: 'asc' }],
       select: { id: true, name: true, section: true },
     }),
-    db.shipmentDocument.findMany({ where: { shipmentId, deletedAt: null, typeId: { not: null } }, select: { typeId: true } }),
+    db.shipmentDocument.findMany({
+      where: { shipmentId, deletedAt: null, typeId: { not: null } },
+      select: { typeId: true },
+    }),
   ]);
   const have = new Set(present.map((d) => d.typeId));
   return types.filter((t) => !have.has(t.id));
@@ -81,7 +101,11 @@ export class ShipmentDocumentsService {
     const shipment = await this.findShipment(actor, shipmentId);
     const [types, present] = await Promise.all([
       this.prisma.shipmentDocumentType.findMany({
-        where: { required: true, isActive: true, OR: [{ direction: null }, { direction: shipment.direction }] },
+        where: {
+          required: true,
+          isActive: true,
+          OR: [{ direction: null }, { direction: shipment.direction }],
+        },
         orderBy: [{ section: 'asc' }, { sortOrder: 'asc' }],
         select: { id: true, name: true, section: true },
       }),
@@ -104,13 +128,18 @@ export class ShipmentDocumentsService {
     let name: string;
     let section: DocumentSection;
     if (input.typeId) {
-      const type = await this.prisma.shipmentDocumentType.findUnique({ where: { id: input.typeId } });
-      if (!type || !type.isActive) throw new BadRequestException('نوع المستند مش في القايمة');
+      const type = await this.prisma.shipmentDocumentType.findUnique({
+        where: { id: input.typeId },
+      });
+      if (!type || !type.isActive)
+        throw new BadRequestException('نوع المستند مش في القايمة');
       name = type.name;
       section = type.section;
     } else {
       if (!input.name || !input.section)
-        throw new BadRequestException('اختار نوع المستند، أو «أخرى» واكتب اسمه وخانته');
+        throw new BadRequestException(
+          'اختار نوع المستند، أو «أخرى» واكتب اسمه وخانته',
+        );
       name = input.name;
       section = input.section;
     }
@@ -129,7 +158,10 @@ export class ShipmentDocumentsService {
             name,
             section,
             typeId: input.typeId ?? null,
-            fileName: decodeFileName(file.originalname).replace(/\.(jpe?g|png)$/i, '.pdf'),
+            fileName: decodeFileName(file.originalname).replace(
+              /\.(jpe?g|png)$/i,
+              '.pdf',
+            ),
             url: stored.url,
             publicId: stored.publicId,
             localKey: stored.localKey,
@@ -163,7 +195,12 @@ export class ShipmentDocumentsService {
   }
 
   /** Moves a document to another section (its file stays where it is). */
-  async move(actor: AuthUser, shipmentId: number, documentId: number, section: DocumentSection) {
+  async move(
+    actor: AuthUser,
+    shipmentId: number,
+    documentId: number,
+    section: DocumentSection,
+  ) {
     await this.findShipment(actor, shipmentId);
     const before = await this.prisma.shipmentDocument.findFirst({
       where: { id: documentId, shipmentId, deletedAt: null },
@@ -171,7 +208,9 @@ export class ShipmentDocumentsService {
     });
     if (!before) throw new NotFoundException('المستند غير موجود');
     if (isOwnOnly(actor) && before.uploadedBy.id !== actor.id)
-      throw new ForbiddenException('المستند ده مش إنت اللي رافعه: مينفعش تنقله');
+      throw new ForbiddenException(
+        'المستند ده مش إنت اللي رافعه: مينفعش تنقله',
+      );
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.shipmentDocument.update({
         where: { id: documentId },
@@ -179,7 +218,14 @@ export class ShipmentDocumentsService {
         select: DOCUMENT_SELECT,
       });
       await this.audit.log(
-        { userId: actor.id, action: 'UPDATE', entity: 'shipment_document', entityId: documentId, before, after },
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'shipment_document',
+          entityId: documentId,
+          before,
+          after,
+        },
         tx,
       );
       return after;
@@ -195,7 +241,9 @@ export class ShipmentDocumentsService {
     });
     if (!document) throw new NotFoundException('المستند غير موجود');
     if (isOwnOnly(actor) && document.uploadedBy.id !== actor.id)
-      throw new ForbiddenException('المستند ده مش إنت اللي رافعه: مينفعش تمسحه');
+      throw new ForbiddenException(
+        'المستند ده مش إنت اللي رافعه: مينفعش تمسحه',
+      );
     await this.prisma.$transaction(async (tx) => {
       await tx.shipmentDocument.update({
         where: { id: documentId },

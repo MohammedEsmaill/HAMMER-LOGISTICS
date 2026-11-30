@@ -1,3 +1,4 @@
+import { personName } from '@/lib/format';
 import { Attachments } from './Attachments';
 import { AR } from '@/lib/format';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -29,7 +30,7 @@ import {
 
 const dateTime = (iso?: string | null) =>
   iso ? new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '';
-const who = (u?: { email: string } | null) => u?.email.split('@')[0] ?? '';
+const who = personName;
 
 /**
  * The document's way through approval: the general auditor reviews, then the accounts

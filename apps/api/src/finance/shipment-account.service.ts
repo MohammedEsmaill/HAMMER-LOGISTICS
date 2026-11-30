@@ -1,6 +1,7 @@
 import { recomputeClientPayments } from './client-allocation';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
+import { finalStage, shipmentKind, stageLabel } from '../shipments/stages';
 import {
   BadRequestException,
   ConflictException,
@@ -308,6 +309,8 @@ export class ShipmentAccountService {
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
       trucking: await this.truckingSummary(shipmentId),
+      // invoices before the shipment is released: the issuing asks to confirm
+      release: await this.releaseState(shipmentId),
       invoices,
       collections,
       clearerFee: fee,
@@ -327,6 +330,20 @@ export class ShipmentAccountService {
           outstanding: billed.minus(collected),
         };
       }),
+    };
+  }
+
+  /** The shipment's stage, and whether it reached its last one (released). */
+  private async releaseState(shipmentId: number) {
+    const s = await this.prisma.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+      select: { direction: true, mode: true, currentStage: true },
+    });
+    const kind = shipmentKind(s.direction, s.mode);
+    return {
+      stage: stageLabel(kind, s.currentStage),
+      finalStage: stageLabel(kind, finalStage(kind)),
+      released: s.currentStage === finalStage(kind),
     };
   }
 
@@ -645,6 +662,17 @@ export class ShipmentAccountService {
       if (!shipment.certificateNo && !dto.confirmNoCertificate) {
         throw new ConflictException(
           'رقم الشهادة مش متسجل، والـ STATEMENT هياخد رقم الملف. أكّد علشان تكمل',
+        );
+      }
+      // billed before it is released: a warning, the accountant may go on
+      const stage = await tx.shipment.findUniqueOrThrow({
+        where: { id: shipmentId },
+        select: { direction: true, mode: true, currentStage: true },
+      });
+      const kind = shipmentKind(stage.direction, stage.mode);
+      if (stage.currentStage !== finalStage(kind) && !dto.confirmEarlyStage) {
+        throw new ConflictException(
+          `الشحنة لسه في مرحلة «${stageLabel(kind, stage.currentStage)}» وما وصلتش «${stageLabel(kind, finalStage(kind))}». أكّد علشان تصدر الفواتير`,
         );
       }
       const invoiceDate = businessDate(dto.invoiceDate, 'تاريخ الفاتورة');

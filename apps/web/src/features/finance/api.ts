@@ -79,6 +79,10 @@ interface AccountRef {
 interface UserRef {
   id: number;
   email: string;
+  /** the employee's (or clearer's) name, where the server sends it */
+  name?: string | null;
+  employee?: { fullName: string } | null;
+  clearer?: { fullName: string } | null;
 }
 
 export interface Approval {
@@ -152,6 +156,9 @@ export interface Operation {
   type: DocType;
   typeLabel: string;
   id: number;
+  /** who it is with (client, supplier, clearer, employee ...) and its file */
+  party: string | null;
+  fileNo: string | null;
   currency: Currency;
   amount: string;
   date: string;
