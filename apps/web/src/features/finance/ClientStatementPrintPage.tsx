@@ -113,7 +113,7 @@ function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a:
         rows={[[a.summary.billed, a.summary.collected, a.summary.balance, a.aging.upTo30, a.aging.from31To60, a.aging.from61To90, a.aging.over90].map((v) => ltr(signed(v, c)))]}
       />
       <p className="mt-1 text-[10px]" style={{ color: '#6b6b6b' }}>
-        الأرصدة على المستندات المعتمدة فقط. الأرقام بين قوسين رصيد للعميل. أعمار المستحقات من تاريخ الفاتورة.
+        الأرصدة على الفواتير المعتمدة والتحصيلات المسجلة. الأرقام بين قوسين رصيد للعميل. أعمار المستحقات من تاريخ الفاتورة.
       </p>
 
       <Title n={2}>كشف الحساب</Title>

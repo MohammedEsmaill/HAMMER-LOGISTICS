@@ -265,7 +265,7 @@ export default function ClientLedgerPage() {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi label="إجمالي الفواتير المعتمدة" value={money(a.summary.billed, a.currency)} tone="text-debit" />
-            <Kpi label="إجمالي التحصيل المعتمد" value={money(a.summary.collected, a.currency)} tone="text-credit" />
+            <Kpi label="إجمالي التحصيل" value={money(a.summary.collected, a.currency)} tone="text-credit" />
             <Kpi
               label={Number(a.summary.balance) < 0 ? 'رصيد للعميل' : 'المستحق على العميل'}
               value={money(Math.abs(Number(a.summary.balance)), a.currency)}

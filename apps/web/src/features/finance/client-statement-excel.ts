@@ -34,7 +34,7 @@ export async function downloadClientStatementExcel(ledger: ClientLedger, a: Clie
   ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   ws.headerFooter = { oddFooter: `&C${title} — صفحة &P من &N` };
   const sheet = new SheetWriter(ws, STATEMENT.length);
-  sheet.letterhead(company, title, `${statementPeriod(ledger)} — بال${cur}`, [`الأرصدة على المستندات المعتمدة فقط  ·  ${new Date(ledger.generatedAt).toLocaleString('en-GB')}`], logo);
+  sheet.letterhead(company, title, `${statementPeriod(ledger)} — بال${cur}`, [`الأرصدة على الفواتير المعتمدة والتحصيلات المسجلة  ·  ${new Date(ledger.generatedAt).toLocaleString('en-GB')}`], logo);
 
   sheet.heading('الملخص');
   sheet.table(
