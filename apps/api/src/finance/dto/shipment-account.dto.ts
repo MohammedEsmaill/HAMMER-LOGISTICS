@@ -145,13 +145,13 @@ export class ReopenDto {
 }
 
 export class CreateCollectionDto {
-  /** On a shipment: pays that shipment first. Without one, it goes on the client's account. */
+  /** No longer taken: a collection is a payment on the client's account (refused when sent). */
   @IsOptional()
   @IsInt()
   @Min(1)
   shipmentId?: number;
 
-  /** The client, when the collection is on the account (no shipment). */
+  /** The client paying: the payment goes on its account, oldest first. */
   @IsOptional()
   @IsInt()
   @Min(1)

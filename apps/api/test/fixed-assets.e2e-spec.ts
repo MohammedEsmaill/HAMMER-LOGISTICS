@@ -47,8 +47,11 @@ describe('Fixed assets (e2e)', () => {
     const lines = (await tb()).lines;
     expect(closing(lines, 'FIXED_ASSETS')).toBe(24000);
     expect(closing(lines, 'ACC_DEPRECIATION')).toBe(-Number(res.body.depreciation.accumulated));
-    // it entered the books today: what it lost before is in its opening entry, not this year's expense
-    expect(closing(lines, 'DEPRECIATION')).toBe(0);
+    // it entered the books today: what it lost before is in its opening entry, not this year's
+    // expense; registered on a month's last day, that month's share is the month's expense
+    const now = new Date();
+    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate() === now.getUTCDate();
+    expect(closing(lines, 'DEPRECIATION')).toBe(monthEnd ? 400 : 0);
   });
 
   it('buys a laptop from the cash box: money out, the approval cycle, HR may not', async () => {

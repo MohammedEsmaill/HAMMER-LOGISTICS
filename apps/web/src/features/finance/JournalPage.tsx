@@ -1,4 +1,5 @@
 import { CardPaymentDrawer } from './CardDrawers';
+import { CollectionDrawer } from './AccountActionDrawers';
 import { TransportPaymentDrawer } from '../transport/TransportDrawers';
 import { ArrowLeftRight, CalendarDays, Banknote, Briefcase, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
 import { PickFeeDrawer } from './LedgerDrawers';
@@ -37,7 +38,7 @@ import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 
-type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | AccountantForm;
+type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | 'COLLECT' | AccountantForm;
 
 /** What can be recorded from the journal, each by who may record it (the accountant: from a bank). */
 /** The accountant (bank only): four forms of his own. */
@@ -77,6 +78,7 @@ const NEW_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permissi
   { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
   { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage', 'finance.bank.record'] },
   { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage', 'finance.bank.record'] },
+  { kind: 'COLLECT', label: 'تحصيل من عميل', icon: HandCoins, any: ['finance.collections.manage'] },
 ];
 
 const EMPTY: JournalQuery = { page: 1, types: [], accountId: '', currency: '', status: '', flow: '', createdBy: '', search: '' };
@@ -360,6 +362,7 @@ export default function JournalPage() {
       <PickFeeDrawer open={creating === 'FEE'} onClose={() => setCreating(null)} />
       <CardPaymentDrawer payment={null} open={creating === 'CARD'} onClose={() => setCreating(null)} />
       <TransportPaymentDrawer payment={null} open={creating === 'TRUCK'} onClose={() => setCreating(null)} />
+      <CollectionDrawer collection={null} open={creating === 'COLLECT'} onClose={() => setCreating(null)} />
       <InternalTransferDrawer open={creating === 'INTERNAL'} onClose={() => setCreating(null)} />
       <IssueCustodyDrawer open={creating === 'CUSTODY'} onClose={() => setCreating(null)} />
       <SalaryDrawer salary={null} open={creating === 'SALARY'} onClose={() => setCreating(null)} />

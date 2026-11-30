@@ -71,8 +71,8 @@ export function openingOf(
 }
 
 /**
- * The live picture the payment statuses and the collection checks use: the live
- * invoices and the collections, those under review included (not the rejected).
+ * The live picture the payment statuses use: the invoices the accounts manager approved,
+ * and the collections from when they are recorded (not the rejected).
  */
 export async function clientAccount(tx: Tx, clientId: number) {
   const [client, invoices, collections] = await Promise.all([
@@ -88,7 +88,7 @@ export async function clientAccount(tx: Tx, clientId: number) {
     tx.invoice.findMany({
       where: {
         voidedAt: null,
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: 'APPROVED',
         shipment: { clientId },
       },
       select: {

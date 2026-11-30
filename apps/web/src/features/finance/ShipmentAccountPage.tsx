@@ -418,7 +418,6 @@ export default function ShipmentAccountPage() {
   const [tab, setTab] = useState<Tab>('statement');
   const [finishing, setFinishing] = useState(false);
   const [reopening, setReopening] = useState(false);
-  const [collecting, setCollecting] = useState(false);
   const [collection, setCollection] = useState<Collection | null>(null);
   const [custodyId, setCustodyId] = useState<number | null>(null);
 
@@ -471,9 +470,9 @@ export default function ShipmentAccountPage() {
           </Button>
         )}
         {finished && owes && can('finance.collections.manage') && (
-          <Button icon={<Wallet className="size-4" />} onClick={() => setCollecting(true)}>
-            تحصيل
-          </Button>
+          <Link to={`/client-ledgers/${view.shipment.client.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line px-4 hover:border-gold/60 hover:text-gold">
+            <Wallet className="size-4" /> تحصيل من حساب العميل
+          </Link>
         )}
       </header>
 
@@ -527,8 +526,7 @@ export default function ShipmentAccountPage() {
 
       <FinishDrawer view={view} open={finishing} onClose={() => setFinishing(false)} />
       <ReopenDrawer view={view} open={reopening} onClose={() => setReopening(false)} />
-      <CollectionDrawer view={view} collection={null} open={collecting} onClose={() => setCollecting(false)} />
-      <CollectionDrawer view={view} collection={collection} open={!!collection} onClose={() => setCollection(null)} />
+      <CollectionDrawer collection={collection} open={!!collection} onClose={() => setCollection(null)} />
       <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
     </div>
   );

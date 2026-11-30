@@ -28,6 +28,7 @@ const CLIENT_PICKERS = [
   'shipments.view.own',
   'finance.shipment-account.view',
   'finance.client-ledger.view',
+  'finance.collections.manage',
 ] as const;
 import { ClientsService } from './clients.service';
 import {

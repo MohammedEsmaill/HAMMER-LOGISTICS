@@ -304,6 +304,12 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       ['TRUCKING', '4600'],
       ['DEMURRAGE (1 NIGHT)', '300'],
     ]);
+    // in the VAT and the books once the accounts manager approves it
+    expect(ht.approvalStatus).toBe('PENDING');
+    await ctx.prisma.invoice.updateMany({
+      where: { shipmentId, voidedAt: null },
+      data: { approvalStatus: 'APPROVED' },
+    });
     const vat = await ctx
       .api(ctx.ceoToken)
       .get('/api/finance/gl/vat')

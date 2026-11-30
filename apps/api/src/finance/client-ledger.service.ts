@@ -53,9 +53,17 @@ export interface ClientLedgerQuery {
   to?: Date;
 }
 
-const approved = (i: Item) => i.approvalStatus === 'APPROVED';
+/**
+ * What makes the balance: an invoice once the accounts manager approved it; a collection
+ * from when it is recorded (the money is in); the opening balance.
+ */
+const approved = (i: Item) =>
+  i.collectionId !== null || i.approvalStatus === 'APPROVED';
+/** Invoices still under review: listed apart, for the record. */
 const pending = (i: Item) =>
-  i.approvalStatus !== 'APPROVED' && i.approvalStatus !== 'REJECTED';
+  i.invoiceId !== null &&
+  i.approvalStatus !== 'APPROVED' &&
+  i.approvalStatus !== 'REJECTED';
 const sum = (items: Item[], k: 'debit' | 'credit') =>
   items.reduce((t, i) => t.plus(i[k]), ZERO);
 const byDate = (a: Item, b: Item) =>
@@ -67,8 +75,8 @@ const byDate = (a: Item, b: Item) =>
  * Client accounts (spec section 14), per currency: one running account. It starts with
  * the balance from before the system; a collection on a shipment pays that shipment
  * first, and the rest pays the oldest first (the opening balance, then the oldest
- * invoices). The balance counts approved documents only; those still under review are
- * listed apart. What is left unpaid is aged by its date.
+ * invoices). The balance counts approved invoices and the collections recorded; the
+ * invoices still under review are listed apart. What is left unpaid is aged by its date.
  */
 @Injectable()
 export class ClientLedgerService {

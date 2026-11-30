@@ -144,14 +144,11 @@ describe("The client's running account (e2e)", () => {
     await collect({ clientId, amount: 3000 }).expect(201);
     expect(await status(first)).toBe('PAID');
     expect(await status(second)).toBe('PARTIAL');
-    // never more than the account still owes (1500 left)
-    const over = await collect({ clientId, amount: 2000 }).expect(400);
-    expect(over.body.message).toContain('1,500');
-    // nothing owed in dollars: the opening paid ahead
-    await collect({ clientId, amount: 10, currency: 'USD' }).expect(400);
-    // a shipment picked by hand
-    await collect({ shipmentId: second, amount: 1500 }).expect(201);
+    // more than the account owes (1500 left): the rest waits as paid in advance
+    await collect({ clientId, amount: 2000 }).expect(201);
     expect(await status(second)).toBe('PAID');
+    // payments only: never on a shipment picked by hand
+    await collect({ shipmentId: second, amount: 1500 }).expect(400);
   });
 
   it('shows the account: the balance from before first, then the shipments, with what paid them', async () => {
@@ -173,8 +170,9 @@ describe("The client's running account (e2e)", () => {
     });
     expect(egp.summary).toMatchObject({
       billed: '6000',
-      collected: '6000',
-      balance: '0',
+      collected: '6500',
+      balance: '-500',
+      advance: '500',
       opening: '1000',
     });
     expect(egp.shipments[0]).toMatchObject({ opening: true, remaining: '0' });

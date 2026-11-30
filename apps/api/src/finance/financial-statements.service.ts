@@ -5,7 +5,9 @@ import { GeneralLedgerService } from './general-ledger.service';
 
 const ZERO = new Prisma.Decimal(0);
 
-type TrialLine = Awaited<ReturnType<GeneralLedgerService['trialBalance']>>['lines'][number];
+type TrialLine = Awaited<
+  ReturnType<GeneralLedgerService['trialBalance']>
+>['lines'][number];
 
 export interface StatementLine {
   key: string;
@@ -17,13 +19,28 @@ export interface StatementLine {
 }
 
 /** The lines under a top group (1 … 5), the top group itself left out, each with its amount. */
-const section = (lines: TrialLine[], top: string, amount: (l: TrialLine) => Prisma.Decimal): StatementLine[] =>
+const section = (
+  lines: TrialLine[],
+  top: string,
+  amount: (l: TrialLine) => Prisma.Decimal,
+): StatementLine[] =>
   lines
     .filter((l) => l.code !== top && l.code.startsWith(top))
-    .map((l) => ({ key: l.key, code: l.code, name: l.name, level: l.level - 1, group: l.group, amount: amount(l).toFixed(2) }))
+    .map((l) => ({
+      key: l.key,
+      code: l.code,
+      name: l.name,
+      level: l.level - 1,
+      group: l.group,
+      amount: amount(l).toFixed(2),
+    }))
     .filter((l) => !new Prisma.Decimal(l.amount).isZero());
 
-const topTotal = (lines: TrialLine[], top: string, amount: (l: TrialLine) => Prisma.Decimal) => {
+const topTotal = (
+  lines: TrialLine[],
+  top: string,
+  amount: (l: TrialLine) => Prisma.Decimal,
+) => {
   const t = lines.find((l) => l.code === top);
   return t ? amount(t) : ZERO;
 };
@@ -43,8 +60,10 @@ export class FinancialStatementsService {
   /** Revenues less expenses within the period. */
   async incomeStatement(currency: Currency, from?: Date, to?: Date) {
     const { lines } = await this.gl.trialBalance(currency, from, to);
-    const revenue = (l: TrialLine) => new Prisma.Decimal(l.credit).minus(l.debit);
-    const expense = (l: TrialLine) => new Prisma.Decimal(l.debit).minus(l.credit);
+    const revenue = (l: TrialLine) =>
+      new Prisma.Decimal(l.credit).minus(l.debit);
+    const expense = (l: TrialLine) =>
+      new Prisma.Decimal(l.debit).minus(l.credit);
     const revenues = topTotal(lines, '4', revenue);
     const expenses = topTotal(lines, '5', expense);
     const net = revenues.minus(expenses);
@@ -52,11 +71,19 @@ export class FinancialStatementsService {
       currency,
       from: from ?? null,
       to: to ?? null,
-      revenues: { lines: section(lines, '4', revenue), total: revenues.toFixed(2) },
-      expenses: { lines: section(lines, '5', expense), total: expenses.toFixed(2) },
+      revenues: {
+        lines: section(lines, '4', revenue),
+        total: revenues.toFixed(2),
+      },
+      expenses: {
+        lines: section(lines, '5', expense),
+        total: expenses.toFixed(2),
+      },
       net: net.toFixed(2),
       /** net profit as a share of revenue, in percent */
-      margin: revenues.isZero() ? null : net.div(revenues).times(100).toFixed(1),
+      margin: revenues.isZero()
+        ? null
+        : net.div(revenues).times(100).toFixed(1),
     };
   }
 
@@ -71,18 +98,30 @@ export class FinancialStatementsService {
     const assets = topTotal(lines, '1', closing);
     const liabilities = topTotal(lines, '2', closing);
     const equity = topTotal(lines, '3', closing);
-    const profit = topTotal(lines, '4', closing).minus(topTotal(lines, '5', closing));
+    const profit = topTotal(lines, '4', closing).minus(
+      topTotal(lines, '5', closing),
+    );
     const equityLines = section(lines, '3', closing);
     // the closed months' profit is retained; what follows them is the open months' profit
     const closedEnd = await this.lastClosedEnd(asOf);
     let retained = new Prisma.Decimal(0);
     if (closedEnd) {
-      const upTo = (await this.gl.trialBalance(currency, undefined, closedEnd)).lines;
-      retained = topTotal(upTo, '4', closing).minus(topTotal(upTo, '5', closing));
+      const upTo = (await this.gl.trialBalance(currency, undefined, closedEnd))
+        .lines;
+      retained = topTotal(upTo, '4', closing).minus(
+        topTotal(upTo, '5', closing),
+      );
     }
     const open = profit.minus(retained);
     if (!retained.isZero())
-      equityLines.push({ key: 'RETAINED', code: '38', name: 'أرباح مرحّلة (الشهور المقفولة)', level: 0, group: false, amount: retained.toFixed(2) });
+      equityLines.push({
+        key: 'RETAINED',
+        code: '38',
+        name: 'أرباح مرحّلة (الشهور المقفولة)',
+        level: 0,
+        group: false,
+        amount: retained.toFixed(2),
+      });
     if (!open.isZero())
       equityLines.push({
         key: 'PROFIT',
@@ -97,7 +136,10 @@ export class FinancialStatementsService {
       currency,
       asOf: asOf ?? null,
       assets: { lines: section(lines, '1', closing), total: assets.toFixed(2) },
-      liabilities: { lines: section(lines, '2', closing), total: liabilities.toFixed(2) },
+      liabilities: {
+        lines: section(lines, '2', closing),
+        total: liabilities.toFixed(2),
+      },
       equity: { lines: equityLines, total: equity.plus(profit).toFixed(2) },
       totalLiabilitiesAndEquity: right.toFixed(2),
       balanced: assets.equals(right),
@@ -106,15 +148,21 @@ export class FinancialStatementsService {
 
   /** The last day of the latest closed month ending on or before the date. */
   private async lastClosedEnd(asOf?: Date): Promise<Date | null> {
-    const rows = await this.prisma.fiscalMonth.findMany({ where: { status: 'CLOSED' }, orderBy: { month: 'desc' }, select: { month: true } });
+    const rows = await this.prisma.fiscalMonth.findMany({
+      where: { status: 'CLOSED' },
+      orderBy: { month: 'desc' },
+      select: { month: true },
+    });
     for (const r of rows) {
-      const end = new Date(Date.UTC(r.month.getUTCFullYear(), r.month.getUTCMonth() + 1, 0));
+      const end = new Date(
+        Date.UTC(r.month.getUTCFullYear(), r.month.getUTCMonth() + 1, 0),
+      );
       if (!asOf || end <= asOf) return end;
     }
     return null;
   }
 
-  /** The VAT on the invoices issued in the period, by rate, with each invoice. */
+  /** The VAT on the invoices approved, issued in the period, by rate, with each invoice. */
   async vatReport(currency: Currency, from?: Date, to?: Date) {
     const invoices = await this.prisma.$queryRaw<
       {
@@ -137,28 +185,57 @@ export class FinancialStatementsService {
         FROM "invoices" i
         JOIN "shipments" s ON s."id" = i."shipment_id"
         JOIN "clients" c ON c."id" = s."client_id"
-       WHERE i."voided_at" IS NULL AND i."type"::text <> 'STATEMENT' AND i."currency"::text = ${currency}
+       WHERE i."voided_at" IS NULL AND i."approval_status" = 'APPROVED' AND i."type"::text <> 'STATEMENT' AND i."currency"::text = ${currency}
          AND (${from ?? null}::date IS NULL OR i."invoice_date" >= ${from ?? null}::date)
          AND (${to ?? null}::date IS NULL OR i."invoice_date" <= ${to ?? null}::date)
        ORDER BY i."invoice_date", i."invoice_no"`;
-    const byRate = new Map<string, { rate: string; count: number; subtotal: Prisma.Decimal; vat: Prisma.Decimal; total: Prisma.Decimal }>();
+    const byRate = new Map<
+      string,
+      {
+        rate: string;
+        count: number;
+        subtotal: Prisma.Decimal;
+        vat: Prisma.Decimal;
+        total: Prisma.Decimal;
+      }
+    >();
     for (const i of invoices) {
       const rate = new Prisma.Decimal(i.vat_rate).toFixed(2);
-      const r = byRate.get(rate) ?? { rate, count: 0, subtotal: ZERO, vat: ZERO, total: ZERO };
+      const r = byRate.get(rate) ?? {
+        rate,
+        count: 0,
+        subtotal: ZERO,
+        vat: ZERO,
+        total: ZERO,
+      };
       r.count += 1;
       r.subtotal = r.subtotal.plus(i.subtotal);
       r.vat = r.vat.plus(i.vat_amount);
       r.total = r.total.plus(i.total);
       byRate.set(rate, r);
     }
-    const rates = [...byRate.values()].sort((a, b) => Number(b.rate) - Number(a.rate));
-    const sum = (f: (r: (typeof rates)[number]) => Prisma.Decimal) => rates.reduce((s, r) => s.plus(f(r)), ZERO).toFixed(2);
+    const rates = [...byRate.values()].sort(
+      (a, b) => Number(b.rate) - Number(a.rate),
+    );
+    const sum = (f: (r: (typeof rates)[number]) => Prisma.Decimal) =>
+      rates.reduce((s, r) => s.plus(f(r)), ZERO).toFixed(2);
     return {
       currency,
       from: from ?? null,
       to: to ?? null,
-      rates: rates.map((r) => ({ rate: r.rate, count: r.count, subtotal: r.subtotal.toFixed(2), vat: r.vat.toFixed(2), total: r.total.toFixed(2) })),
-      totals: { count: invoices.length, subtotal: sum((r) => r.subtotal), vat: sum((r) => r.vat), total: sum((r) => r.total) },
+      rates: rates.map((r) => ({
+        rate: r.rate,
+        count: r.count,
+        subtotal: r.subtotal.toFixed(2),
+        vat: r.vat.toFixed(2),
+        total: r.total.toFixed(2),
+      })),
+      totals: {
+        count: invoices.length,
+        subtotal: sum((r) => r.subtotal),
+        vat: sum((r) => r.vat),
+        total: sum((r) => r.total),
+      },
       invoices: invoices.map((i) => ({
         id: i.id,
         invoiceNo: i.invoice_no,

@@ -101,8 +101,15 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
 
   it("issues in the factory's name, on the client's account", async () => {
     const res = await account();
-    const factory = await ctx.prisma.factory.findUniqueOrThrow({ where: { id: fx.ids.factoryA } });
-    expect(res.body.shipment.factory).toMatchObject({ id: factory.id, name: factory.name, taxNumber: factory.taxNumber, address: factory.address });
+    const factory = await ctx.prisma.factory.findUniqueOrThrow({
+      where: { id: fx.ids.factoryA },
+    });
+    expect(res.body.shipment.factory).toMatchObject({
+      id: factory.id,
+      name: factory.name,
+      taxNumber: factory.taxNumber,
+      address: factory.address,
+    });
     expect(res.body.shipment.client.id).toBe(fx.ids.clientA);
   });
 
@@ -488,8 +495,8 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .expect(400);
   });
 
-  it('collects in the invoice currency, never more than is owed', async () => {
-    await ctx
+  it('collects payments on the client account (no shipment), paying the oldest first', async () => {
+    const onShipment = await ctx
       .api(relations)
       .post('/api/finance/collections', {
         shipmentId,
@@ -497,23 +504,22 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         amount: 5000,
         method: 'CASH',
       })
-      .expect(201);
-    expect((await account()).body.account.paymentStatus).toBe('PARTIAL');
-    const over = await ctx
-      .api(relations)
-      .post('/api/finance/collections', {
-        shipmentId,
-        currency: 'EGP',
-        amount: 7100,
-        method: 'TRANSFER',
-        bankAccountId: bankEgp,
-      })
       .expect(400);
-    expect(over.body.message).toContain('7,050.00'); // 3800 + 8250 − 5000
+    expect(onShipment.body.message).toContain('دفعات');
     await ctx
       .api(relations)
       .post('/api/finance/collections', {
-        shipmentId,
+        clientId: fx.ids.clientA,
+        currency: 'EGP',
+        amount: 5000,
+        method: 'CASH',
+      })
+      .expect(201);
+    expect((await account()).body.account.paymentStatus).toBe('PARTIAL');
+    await ctx
+      .api(relations)
+      .post('/api/finance/collections', {
+        clientId: fx.ids.clientA,
         currency: 'EGP',
         amount: 7050,
         method: 'TRANSFER',
@@ -525,7 +531,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     await ctx
       .api(relations)
       .post('/api/finance/collections', {
-        shipmentId,
+        clientId: fx.ids.clientA,
         currency: 'USD',
         amount: 800,
         method: 'CASH',
@@ -576,8 +582,8 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     expect(
       live.find((i: { type: string }) => i.type === 'CLEARANCE'),
     ).toMatchObject({ invoiceNo: clearanceNo, total: '7700' });
-    // without the extra line the clearance is 7000 + VAT; EGP collected 12050 ≥ 3800 + 7700
-    expect(again.body.account.paymentStatus).toBe('PAID');
+    // the reissued invoices count once approved: until then the payments wait on the account
+    expect(again.body.account.paymentStatus).toBe('UNPAID');
   });
 
   it('keeps the client statement per currency: invoices in, collections out', async () => {
@@ -588,11 +594,11 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const egp = res.body.currencies.find(
       (c: { currency: string }) => c.currency === 'EGP',
     );
-    // nothing approved yet: the balance counts approved documents only
-    expect(egp.summary.balance).toBe('0');
+    // the reissued invoices wait for approval; the payments count from when recorded
+    expect(egp.summary.balance).toBe('-12050');
     expect(egp.summary.pending).toMatchObject({
       billed: '11500',
-      collected: '12050',
+      collected: '0',
     });
     expect(egp.pending.length).toBe(egp.summary.pending.count);
 
