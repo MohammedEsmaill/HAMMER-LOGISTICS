@@ -41,11 +41,8 @@ export class CloudinaryStorage implements FileStorage {
         {
           folder: options.folder,
           resource_type: 'raw',
-          // raw files keep their type in the name; PDFs were stored without it
-          public_id:
-            options.ext && options.ext !== 'pdf'
-              ? `${options.fileName}.${options.ext}`
-              : options.fileName,
+          // raw files keep their type in the name only: a download opens as a PDF
+          public_id: `${options.fileName}.${options.ext ?? 'pdf'}`,
           use_filename: false,
           unique_filename: true,
           // offline, give up soon: the file waits on disk and goes up later
@@ -87,6 +84,16 @@ export class CloudinaryStorage implements FileStorage {
       );
       return null;
     }
+  }
+
+  /** Gives a file its type in its name (the PDFs uploaded before had none); the new id. */
+  async addExtension(publicId: string, ext: FileExt): Promise<string> {
+    const to = `${publicId}.${ext}`;
+    const result = (await cloudinary.uploader.rename(publicId, to, {
+      resource_type: 'raw',
+      overwrite: false,
+    })) as { public_id: string };
+    return result.public_id;
   }
 
   async remove(publicId: string, _localKey?: string | null): Promise<void> {

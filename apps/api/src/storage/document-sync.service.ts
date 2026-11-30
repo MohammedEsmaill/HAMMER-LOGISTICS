@@ -109,6 +109,7 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
         });
         done++;
       }
+      done += await this.nameOldFiles();
     } catch (e) {
       // still offline: the next pass tries again
       this.logger.warn(`Upload pass stopped: ${String(e)}`);
@@ -117,6 +118,82 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
     }
     if (done) this.logger.log(`Uploaded ${done} file(s) to Cloudinary`);
     return done;
+  }
+
+  /**
+   * The files that went up before their names carried their type (a download had no
+   * .pdf and Windows could not open it): renamed on Cloudinary, a few each pass.
+   */
+  private async nameOldFiles(): Promise<number> {
+    const unnamed = {
+      AND: [
+        { NOT: { publicId: { startsWith: 'local:' } } },
+        { NOT: { publicId: { endsWith: '.pdf' } } },
+        { NOT: { publicId: { endsWith: '.jpg' } } },
+        { NOT: { publicId: { endsWith: '.png' } } },
+      ],
+    };
+    const select = { id: true, publicId: true, localKey: true } as const;
+    const tables = [
+      {
+        rows: await this.prisma.shipmentDocument.findMany({
+          where: unnamed,
+          select,
+          take: BATCH,
+        }),
+        save: (id: number, publicId: string) =>
+          this.prisma.shipmentDocument.update({
+            where: { id },
+            data: { publicId },
+          }),
+      },
+      {
+        rows: await this.prisma.partyDocument.findMany({
+          where: unnamed,
+          select,
+          take: BATCH,
+        }),
+        save: (id: number, publicId: string) =>
+          this.prisma.partyDocument.update({
+            where: { id },
+            data: { publicId },
+          }),
+      },
+      {
+        rows: await this.prisma.financeAttachment.findMany({
+          where: unnamed,
+          select,
+          take: BATCH,
+        }),
+        save: (id: number, publicId: string) =>
+          this.prisma.financeAttachment.update({
+            where: { id },
+            data: { publicId },
+          }),
+      },
+    ];
+    let renamed = 0;
+    for (const t of tables) {
+      for (const r of t.rows) {
+        if (this.missing.has(r.publicId)) continue;
+        const ext = (r.localKey?.split('.').pop() ?? 'pdf') as FileExt;
+        try {
+          await t.save(r.id, await this.cloud.addExtension(r.publicId, ext));
+          renamed++;
+        } catch (e) {
+          // not on Cloudinary (deleted there by hand): left as it is
+          this.missing.add(r.publicId);
+          this.logger.warn(
+            `Could not rename ${r.publicId} on Cloudinary: ${String(e)}`,
+          );
+        }
+      }
+    }
+    if (renamed)
+      this.logger.log(
+        `Renamed ${renamed} file(s) on Cloudinary to carry their type`,
+      );
+    return 0;
   }
 
   private async push(localKey: string | null, folder: string) {
