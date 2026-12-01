@@ -10,6 +10,7 @@ import {
   HandCoins,
   Landmark,
   Building2,
+  BookOpen,
   Truck,
   Container,
   DatabaseBackup,
@@ -183,4 +184,5 @@ export const NAV: NavItem[] = [
   },
   { to: '/audit', label: 'سجل العمليات', icon: ScrollText, group: 'admin', any: ['audit.view'] },
   { to: '/backups', label: 'النسخ الاحتياطي والفحص', icon: DatabaseBackup, group: 'admin', any: ['backups.manage'] },
+  { to: '/guide', label: 'دليل الاستخدام', icon: BookOpen, any: [] },
 ];

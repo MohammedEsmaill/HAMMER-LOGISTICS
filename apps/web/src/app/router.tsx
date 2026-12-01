@@ -38,6 +38,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/backups': lazy(() => import('@/features/backups/BackupsPage')),
   '/audit': lazy(() => import('@/features/audit/AuditLogPage')),
   '/documents': lazy(() => import('@/features/documents/DocumentsCenterPage')),
+  '/guide': lazy(() => import('@/features/guide/GuidePage')),
 };
 
 const NewShipmentPage = lazy(() => import('@/features/shipments/NewShipmentPage'));
@@ -54,6 +55,7 @@ const ShipmentPrintPage = lazy(() => import('@/features/shipments/ShipmentPrintP
 const ReconciliationPrintPage = lazy(() => import('@/features/finance/ReconciliationPrintPage'));
 const StatementsPrintPage = lazy(() => import('@/features/finance/StatementsPrintPage'));
 const ShipmentsReportPage = lazy(() => import('@/features/shipments/ShipmentsReportPage'));
+const GuidePrintPage = lazy(() => import('@/features/guide/GuidePrintPage'));
 const ClientLedgerPage = lazy(() => import('@/features/finance/ClientLedgerPage'));
 const ClientStatementPrintPage = lazy(() => import('@/features/finance/ClientStatementPrintPage'));
 const TRANSPORT_VIEW = [
@@ -81,9 +83,11 @@ const sections = NAV.filter((n) => n.to !== '/').map((item) => {
   return {
     path: item.to.slice(1),
     element: (
-      <RequirePermission any={item.any}>
-        {Page ? <Page /> : <ComingSoonPage title={item.label} />}
-      </RequirePermission>
+      item.any.length === 0 ? (
+        Page ? <Page /> : <ComingSoonPage title={item.label} />
+      ) : (
+        <RequirePermission any={item.any}>{Page ? <Page /> : <ComingSoonPage title={item.label} />}</RequirePermission>
+      )
     ),
   };
 });
@@ -143,6 +147,17 @@ export const router = createBrowserRouter([
       <RequireAuth>
         <Suspense fallback={null}>
           <TableReportPage />
+        </Suspense>
+      </RequireAuth>
+    ),
+  },
+  {
+    // a role's guide on paper, for whoever may read it
+    path: '/print/guide/:role',
+    element: (
+      <RequireAuth>
+        <Suspense fallback={null}>
+          <GuidePrintPage />
         </Suspense>
       </RequireAuth>
     ),

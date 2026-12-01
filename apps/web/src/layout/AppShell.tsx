@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { NavLink, useLocation, useOutlet } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { Bell } from '@/features/inbox/Bell';
+import { HelpButton } from '@/features/guide/HelpButton';
 import { useWaitingCount } from '@/features/inbox/use-inbox';
 import { QuickSearch } from '@/features/search/QuickSearch';
 import { Spinner } from '@/components/ui/Spinner';
@@ -209,6 +210,7 @@ export function AppShell() {
           <h1 className="min-w-0 truncate text-lg font-semibold">{current?.label ?? ''}</h1>
           <div className="ms-auto flex items-center gap-2">
             <QuickSearch />
+            <HelpButton />
             <Bell />
             <button
               onClick={toggle}
