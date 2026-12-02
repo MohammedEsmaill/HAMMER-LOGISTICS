@@ -229,6 +229,11 @@ table:not(:is(.report-page, .invoice-page) table) :is(th, td) {
 table:not(:is(.report-page, .invoice-page) table) td > :is(.flex, .inline-flex) {
   justify-content: center;
 }
+/* left-to-right text (a file number, an amount) kept right-aligned elsewhere: centred too in a table */
+table:not(:is(.report-page, .invoice-page) table) td:not(.cell-start) [style*='text-align: right'],
+table:not(:is(.report-page, .invoice-page) table) td:not(.cell-start)[style*='text-align: right'] {
+  text-align: center !important;
+}
 /* a column that reads from the start (the client's name) */
 table:not(:is(.report-page, .invoice-page) table) :is(th, td).cell-start {
   text-align: start;
