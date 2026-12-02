@@ -270,7 +270,7 @@ export default function JournalPage() {
       <section className="card mb-4 space-y-4 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-60 flex-1">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالبيان أو المرجع أو رقم الملف أو المبلغ..." />
+            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو اللي سجّلها..." />
           </div>
           <MultiSelect
             label="فلترة حسب"

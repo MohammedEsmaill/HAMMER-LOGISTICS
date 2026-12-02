@@ -57,6 +57,35 @@ interface RawRow {
 /** At most this many rows go into one report or export. */
 export const JOURNAL_EXPORT_LIMIT = 20_000;
 
+/** Arabic spellings that should match each other: أ إ آ ٱ → ا, ى → ي, ة → ه. */
+const norm = (expr: Prisma.Sql) => Prisma.sql`translate(${expr}, 'أإآٱىة', 'اااايه')`;
+
+/**
+ * What the journal's search box looks in: the reference, the description, the party,
+ * the file number, the cash box / bank on either side, who recorded it, and the amount.
+ * Arabic letter forms are matched loosely (أحمد = احمد, رمضانه = رمضانة).
+ */
+export function journalSearch(text: string): Prisma.Sql {
+  const clean = text.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+  const like = norm(Prisma.sql`${`%${clean}%`}::text`);
+  const amount = Number(text.replace(/,/g, ''));
+  const byAmount =
+    Number.isFinite(amount) && /\d/.test(text) ? Prisma.sql` OR j."amount" = ${amount}` : Prisma.empty;
+  return Prisma.sql`(
+    ${norm(Prisma.sql`j."ref"`)} ILIKE ${like}
+    OR ${norm(Prisma.sql`coalesce(j."description", '')`)} ILIKE ${like}
+    OR ${norm(Prisma.sql`coalesce(j."counterparty", '')`)} ILIKE ${like}
+    OR coalesce(j."file_no", '') ILIKE ${like}
+    OR EXISTS (SELECT 1 FROM "money_accounts" a
+                WHERE a."id" IN (j."from_account_id", j."to_account_id") AND ${norm(Prisma.sql`a."name"`)} ILIKE ${like})
+    OR EXISTS (SELECT 1 FROM "users" u
+                 LEFT JOIN "employees" ue ON ue."id" = u."employee_id"
+                 LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
+                WHERE u."id" = j."created_by"
+                  AND (${norm(Prisma.sql`coalesce(ue."full_name", uc."full_name", u."email")`)} ILIKE ${like}))${byAmount}
+  )`;
+}
+
 /**
  * The journal: every money operation of the office in one list (the journal_v view),
  * filtered and paged in the database. Salaries and advances only reach who may see them.
@@ -125,15 +154,7 @@ export class JournalService {
     if (q.status) parts.push(Prisma.sql`j."approval_status" = ${q.status}`);
     if (q.flow) parts.push(Prisma.sql`j."flow" = ${q.flow}`);
     if (q.createdBy) parts.push(Prisma.sql`j."created_by" = ${q.createdBy}`);
-    if (q.search) {
-      const like = `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-      const amount = Number(q.search.replace(/,/g, ''));
-      parts.push(
-        Number.isFinite(amount) && /\d/.test(q.search)
-          ? Prisma.sql`(j."ref" ILIKE ${like} OR j."description" ILIKE ${like} OR j."counterparty" ILIKE ${like} OR j."file_no" ILIKE ${like} OR j."amount" = ${amount})`
-          : Prisma.sql`(j."ref" ILIKE ${like} OR j."description" ILIKE ${like} OR j."counterparty" ILIKE ${like} OR j."file_no" ILIKE ${like})`,
-      );
-    }
+    if (q.search) parts.push(journalSearch(q.search));
     return parts.length
       ? Prisma.sql`WHERE ${Prisma.join(parts, ' AND ')}`
       : Prisma.empty;

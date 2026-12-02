@@ -12,6 +12,7 @@ import { AuthUser } from '../auth/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { canSeeRestricted } from './approvals/approval.service';
 import { JournalDaysQueryDto } from './dto/journal.dto';
+import { journalSearch } from './journal.service';
 import { isMonthClosed } from './days';
 import { todayCairo } from './money';
 
@@ -120,13 +121,7 @@ export class JournalDaysService implements OnModuleInit, OnModuleDestroy {
     if (!canSeeRestricted(actor)) parts.push(Prisma.sql`NOT j."restricted"`);
     if (q.from) parts.push(Prisma.sql`j."operation_date" >= ${q.from}::date`);
     if (q.to) parts.push(Prisma.sql`j."operation_date" <= ${q.to}::date`);
-    if (q.search) {
-      const like = `%${q.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-      // a file number or a party (employee, clearer, agent, client)
-      parts.push(
-        Prisma.sql`(j."file_no" ILIKE ${like} OR j."counterparty" ILIKE ${like} OR j."ref" ILIKE ${like})`,
-      );
-    }
+    if (q.search) parts.push(journalSearch(q.search));
     const where = parts.length
       ? Prisma.sql`WHERE ${Prisma.join(parts, ' AND ')}`
       : Prisma.empty;

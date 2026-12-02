@@ -272,6 +272,25 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     expect(plain.category).toBe('GENERAL_EXPENSES');
   });
 
+  it('the journal search finds the bank by name and the Arabic spellings loosely', async () => {
+    const find = async (search: string) =>
+      (
+        await ctx
+          .api(ctx.ceoToken)
+          .get('/api/finance/journal')
+          .query({ search })
+          .expect(200)
+      ).body.items.map((r: { ref: string }) => r.ref);
+    const doc = (await other(accountant, bank, 123.45).expect(201)).body;
+    const ref = (
+      await ctx.api(ctx.ceoToken).get('/api/finance/journal').query({ search: '123.45' }).expect(200)
+    ).body.items[0].ref;
+    expect(await find('بنك تجربة 86')).toContain(ref);
+    // تمويل للتجربه (ه for ة) still finds تمويل للتجربة
+    expect(await find('تمويل للتجربه')).toContain(ref);
+    expect(doc.id).toBeTruthy();
+  });
+
   it('nobody reviews his own', async () => {
     const doc = (await other(ctx.ceoToken, cash, 50).expect(201)).body;
     const res = await ctx

@@ -126,7 +126,7 @@ export function JournalArchive({ onOpen, initialDay = null }: { onOpen: (d: Open
     <>
       <section className="card mb-4 flex flex-wrap items-end gap-3 p-4">
         <div className="min-w-60 flex-1">
-          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="رقم الملف أو اسم الطرف (موظف، مستخلص، مندوب، عميل)" />
+          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو اللي سجّلها..." />
         </div>
         <TextField label="من" type="date" className="w-40" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
         <TextField label="إلى" type="date" className="w-40" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
