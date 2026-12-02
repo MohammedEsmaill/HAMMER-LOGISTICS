@@ -9,9 +9,9 @@ import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
-import { BANK_METHODS, CURRENCIES, EXPENSE_CATEGORIES, type ExpenseCategory, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
+import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
 import { beneficiariesApi, custodyApi, useBeneficiaries, useCustodies, useShipmentSearch, type CustodiesQuery, type Purpose } from './custody-api';
-import { officeApi, useCategoryOptions, useExpenseTypes } from './office-api';
+import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
 
 /**
@@ -486,24 +486,22 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const box = egpBox(accounts);
   const [byBank, setByBank] = useState(!cash);
   const { data: types = [] } = useExpenseTypes();
-  const categoryOptions = useCategoryOptions();
   const [typeId, setTypeId] = useState<number | ''>('');
   // a new item on the list, from here (the treasury manager)
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const mayAdd = can('finance.expenses.manage') || can('lookups.manage');
   const [adding, setAdding] = useState(false);
-  const [newItem, setNewItem] = useState<{ name: string; category: ExpenseCategory | '' }>({ name: '', category: '' });
+  const [newItem, setNewItem] = useState<{ name: string }>({ name: '' });
   const [addProblem, setAddProblem] = useState('');
   const addItem = async () => {
-    if (!newItem.category) return setAddProblem('اختار البند الرئيسي');
     if (newItem.name.trim().length < 2) return setAddProblem('اكتب اسم البند');
     try {
-      const created = await api.post<{ id: number }>('/finance/expenses/types', { name: newItem.name.trim(), category: newItem.category });
+      const created = await api.post<{ id: number }>('/finance/expenses/types', { name: newItem.name.trim() });
       await queryClient.invalidateQueries({ queryKey: ['finance', 'expense-types'] });
       setTypeId(created.id);
       setAdding(false);
-      setNewItem({ name: '', category: '' });
+      setNewItem({ name: '' });
       setAddProblem('');
     } catch (e) {
       toastError(e);
@@ -521,7 +519,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const account = banks.find((a) => a.id === accountId);
   const type = types.find((t) => t.id === typeId);
   // grouped under their main item
-  const sorted = [...types].sort((a, b) => (a.category ?? '').localeCompare(b.category ?? '') || a.name.localeCompare(b.name, 'ar'));
+  const sorted = [...types].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
   useEffect(() => {
     if (!open) return;
@@ -573,7 +571,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         <ComboField
           label="البند"
           placeholder="اختار البند"
-          options={sorted.map((t) => ({ value: t.id, label: `${t.category ? `${EXPENSE_CATEGORIES[t.category]} · ` : ''}${t.name}` }))}
+          options={sorted.map((t) => ({ value: t.id, label: t.name }))}
           value={typeId}
           onChange={(v) => setTypeId(v === '' ? '' : Number(v))}
           error={problems.type}
@@ -581,16 +579,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         {mayAdd &&
           (adding ? (
             <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <SelectField
-                  label="البند الرئيسي"
-                  placeholder="اختار"
-                  options={categoryOptions}
-                  value={newItem.category}
-                  onChange={(e) => setNewItem({ ...newItem, category: e.target.value as ExpenseCategory })}
-                />
-                <TextField label="اسم البند" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} />
-              </div>
+              <TextField label="اسم البند" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} />
               {addProblem && <p className="text-xs text-danger">{addProblem}</p>}
               <div className="flex gap-2">
                 <Button type="button" onClick={addItem}>

@@ -291,19 +291,15 @@ function expensesSheets(wb: Workbook, report: ExpensesReport, head: Head) {
       { header: 'النسبة %', width: 12 },
     ],
     [
-      // each main item, then its types under it
-      ...report.summary.byCategory.flatMap((c) => [
-        [
-          c.label,
-          CURRENCIES[c.currency].label,
-          c.count,
-          n(c.total),
-          totals.get(c.currency) ? Math.round((n(c.total) / totals.get(c.currency)!) * 1000) / 10 : null,
-        ],
-        ...report.summary.byItem
-          .filter((b) => b.category === c.category && b.currency === c.currency)
-          .map((b) => [`    ${b.name}`, '', b.count, n(b.total), null]),
-      ]),
+      ...[...report.summary.byItem]
+        .sort((x, y) => x.currency.localeCompare(y.currency) || n(y.total) - n(x.total))
+        .map((b) => [
+          b.name,
+          CURRENCIES[b.currency].label,
+          b.count,
+          n(b.total),
+          totals.get(b.currency) ? Math.round((n(b.total) / totals.get(b.currency)!) * 1000) / 10 : null,
+        ]),
       ...(n(report.summary.bankCharges) > 0 ? [['مصاريف بنكية على المصروفات', CURRENCIES.EGP.label, null, n(report.summary.bankCharges), null]] : []),
     ],
     report.summary.totals.map((t) => [`الإجمالي (${CURRENCIES[t.currency].label})`, CURRENCIES[t.currency].label, t.count, n(t.out), 100]),

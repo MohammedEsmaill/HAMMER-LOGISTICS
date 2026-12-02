@@ -232,7 +232,7 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     expect(Number(d2.closing)).toBe(await balance(bank));
   });
 
-  it('expense items: the CEO deletes an unused one, never one with expenses; a main item goes once empty', async () => {
+  it('expense items: the CEO deletes an unused one, never one with expenses', async () => {
     const add = (name: string, category: string) =>
       ctx
         .api(ctx.ceoToken)
@@ -262,26 +262,14 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
       .expect(400);
     expect(refused.body.message).toContain('اتسجل عليه');
 
-    // a main item with something under it stays
-    const busy = await ctx
-      .api(ctx.ceoToken)
-      .delete('/api/finance/expenses/categories/COMMISSIONS')
-      .expect(400);
-    expect(busy.body.message).toContain('امسحهم الأول');
-    await ctx.api(ctx.ceoToken).delete('/api/finance/expenses/categories/PETTY').expect(200);
-    const cats = (
-      await ctx.api(ctx.ceoToken).get('/api/finance/expenses/categories').expect(200)
+    // a new item needs only its name, and goes to the general expenses account
+    const plain = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/expenses/types', { name: 'بند تجربة 86 ج' })
+        .expect(201)
     ).body;
-    expect(cats.find((c: { key: string }) => c.key === 'PETTY').hidden).toBe(true);
-    // nothing new under a deleted main item
-    await ctx
-      .api(ctx.ceoToken)
-      .post('/api/finance/expenses/types', { name: 'بند تجربة 86 ج', category: 'PETTY' })
-      .expect(400);
-    await ctx
-      .api(ctx.ceoToken)
-      .post('/api/finance/expenses/categories/PETTY/restore')
-      .expect(201);
+    expect(plain.category).toBe('GENERAL_EXPENSES');
   });
 
   it('nobody reviews his own', async () => {

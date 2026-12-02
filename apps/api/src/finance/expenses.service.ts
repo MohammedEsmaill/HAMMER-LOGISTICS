@@ -127,7 +127,7 @@ export class ExpensesService {
   }
 
   /** A new item on the fixed list of general expenses (the fixed lists screen). */
-  async createType(actor: AuthUser, name: string, category: ExpenseCategory) {
+  async createType(actor: AuthUser, name: string, category: ExpenseCategory = 'GENERAL_EXPENSES') {
     return this.prisma.$transaction(async (tx) => {
       await this.assertCategoryOpen(tx, category);
       const clean = name.replace(/\s+/g, ' ').trim();
@@ -411,14 +411,9 @@ export class ExpensesService {
     if (found) return found;
     if (!mayAdd)
       throw new BadRequestException(`«${clean}» مش في قايمة بنود المصروفات. البنود بتتضاف من «القوائم الثابتة»`);
-    if (!category) {
-      throw new BadRequestException(
-        `«${clean}» نوع جديد: اختار البند الرئيسي بتاعه`,
-      );
-    }
-    await this.assertCategoryOpen(tx, category);
+    // the items stand on their own: a new one goes to the general expenses account
     return tx.expenseType.create({
-      data: { scope: 'GENERAL', name: clean, category },
+      data: { scope: 'GENERAL', name: clean, category: category ?? 'GENERAL_EXPENSES' },
     });
   }
 

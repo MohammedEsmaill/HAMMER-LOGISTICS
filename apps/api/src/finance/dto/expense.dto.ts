@@ -185,6 +185,8 @@ export class CreateExpenseTypeDto {
   @MaxLength(100)
   name!: string;
 
+  /** every item is on its own now: all of them go to the general expenses account */
+  @IsOptional()
   @IsEnum(ExpenseCategory)
-  category!: ExpenseCategory;
+  category?: ExpenseCategory;
 }

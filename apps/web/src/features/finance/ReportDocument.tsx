@@ -288,36 +288,19 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
   const totals = new Map(report.summary.totals.map((t) => [t.currency, Number(t.out)]));
   return (
     <>
-      <SectionTitle n={1}>ملخص التقرير بالبنود الرئيسية</SectionTitle>
+      <SectionTitle n={1}>ملخص التقرير بالبنود</SectionTitle>
       <Table head={['البند', 'العملة', 'عدد', 'الإجمالي', 'النسبة']}>
-        {report.summary.byCategory.map((c) => (
-          <Fragment key={`${c.category}-${c.currency}`}>
-            <tr style={{ background: '#f3ecd9' }}>
-              <Td strong>{c.label}</Td>
-              <Td>{CURRENCIES[c.currency].label}</Td>
-              <Td strong>{c.count}</Td>
-              <Td ltr strong>
-                {money(c.total, c.currency)}
-              </Td>
-              <Td ltr strong>
-                {totals.get(c.currency) ? `${((Number(c.total) / totals.get(c.currency)!) * 100).toFixed(1)}%` : '—'}
-              </Td>
+        {[...report.summary.byItem]
+          .sort((x, y) => x.currency.localeCompare(y.currency) || Number(y.total) - Number(x.total))
+          .map((b) => (
+            <tr key={`${b.name}-${b.currency}`}>
+              <Td strong>{b.name}</Td>
+              <Td>{CURRENCIES[b.currency].label}</Td>
+              <Td>{b.count}</Td>
+              <Td ltr>{money(b.total, b.currency)}</Td>
+              <Td ltr>{totals.get(b.currency) ? `${((Number(b.total) / totals.get(b.currency)!) * 100).toFixed(1)}%` : '—'}</Td>
             </tr>
-            {report.summary.byItem
-              .filter((b) => b.category === c.category && b.currency === c.currency)
-              .map((b) => (
-                <tr key={`${b.name}-${b.currency}`}>
-                  <Td>
-                    <span style={{ paddingInlineStart: 14, display: 'inline-block' }}>{b.name}</span>
-                  </Td>
-                  <Td />
-                  <Td>{b.count}</Td>
-                  <Td ltr>{money(b.total, b.currency)}</Td>
-                  <Td />
-                </tr>
-              ))}
-          </Fragment>
-        ))}
+          ))}
         {Number(report.summary.bankCharges) > 0 && (
           <tr>
             <Td strong>مصاريف بنكية على المصروفات</Td>

@@ -40,7 +40,7 @@ export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
 
   @Get('types')
-  @RequireAnyPermission(...READ)
+  @RequireAnyPermission(...READ, 'lookups.add', 'lookups.manage')
   types() {
     return this.expenses.types();
   }

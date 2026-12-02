@@ -256,21 +256,11 @@ describe('Finance: salaries, advances, general expenses (e2e)', () => {
   describe('general expenses', () => {
     it('adds a new expense type the first time it is typed', async () => {
       const start = await balance(cashEgp);
-      // a new type needs its main item
-      await ctx
-        .api(treasury)
-        .post('/api/finance/expenses', {
-          expenseType: 'كهربا',
-          payee: 'شركة الكهرباء',
-          amount: 1200,
-          receiptNo: 'e-5531',
-        })
-        .expect(400);
+      // a new item needs nothing but its name (the items stand on their own)
       const res = await ctx
         .api(treasury)
         .post('/api/finance/expenses', {
           expenseType: 'كهربا',
-          category: 'BILLS_UTILITIES',
           payee: 'شركة الكهرباء',
           amount: 1200,
           receiptNo: 'e-5531',

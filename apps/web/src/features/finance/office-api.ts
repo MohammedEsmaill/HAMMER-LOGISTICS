@@ -177,17 +177,6 @@ export const useExpenseReport = (q: Omit<ExpensesQuery, 'page'>, enabled: boolea
     placeholderData: keepPreviousData,
   });
 
-/** The main items, with the ones taken off the list. */
-export const useExpenseCategories = () =>
-  useQuery({
-    queryKey: [...officeKeys.types, 'categories'] as const,
-    queryFn: () => api.get<{ key: ExpenseCategory; label: string; hidden: boolean }[]>('/finance/expenses/categories'),
-  });
-
-/** The main items a new expense type may go under, as select options. */
-export const useCategoryOptions = () =>
-  (useExpenseCategories().data ?? []).filter((c) => !c.hidden).map((c) => ({ value: c.key, label: c.label }));
-
 export const useExpenseTypes = () =>
   useQuery({
     queryKey: officeKeys.types,
