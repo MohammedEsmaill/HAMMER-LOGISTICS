@@ -213,9 +213,6 @@ export default function JournalPage() {
             <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(day, day, q)}>
               تقرير اليوم
             </Button>
-            <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(`${day.slice(0, 7)}-01`, day, q)}>
-              تقرير الشهر
-            </Button>
             {newKinds.length > 0 && (
               <Button icon={<Plus className="size-4" />} onClick={() => setPicker(true)}>
                 معاملة جديدة

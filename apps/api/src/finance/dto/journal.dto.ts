@@ -66,6 +66,11 @@ export class JournalQueryDto extends ListQueryDto {
   @IsInt()
   @Min(1)
   createdBy?: number;
+
+  /** The journal report's cash and bank balances: for the whole period, or day by day. */
+  @IsOptional()
+  @IsIn(['period', 'day'])
+  balances?: 'period' | 'day';
 }
 
 /** The days list: a period, and a file number or a party to look for. */

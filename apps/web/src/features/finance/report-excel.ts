@@ -232,6 +232,29 @@ function kpis(sheet: SheetWriter, totals: JournalTotals[]) {
 }
 
 function journalSheets(wb: Workbook, report: JournalReport, head: Head) {
+  const balances = head(wb.addWorksheet('أرصدة الخزن والبنوك'), 6);
+  const balanceCols: Col[] = [
+    { header: 'الخزنة / الحساب', width: 28 },
+    { header: 'العملة', width: 10 },
+    { header: 'الرصيد الافتتاحي', width: 18, money: true },
+    { header: 'وارد', width: 18, money: true },
+    { header: 'منصرف', width: 18, money: true },
+    { header: 'الرصيد الختامي', width: 18, money: true },
+  ];
+  for (const p of report.balances.periods) {
+    balances.heading(report.balances.by === 'day' ? `أرصدة ${p.from}` : 'أرصدة الخزن والبنوك');
+    for (const c of ['EGP', 'USD'] as Currency[]) {
+      const list = p.accounts.filter((a) => a.currency === c);
+      if (!list.length) continue;
+      const sum = (k: 'opening' | 'in' | 'out' | 'closing') => list.reduce((s, a) => s + n(a[k]), 0);
+      balances.table(
+        balanceCols,
+        list.map((a) => [a.name, CURRENCIES[c].label, n(a.opening), n(a.in), n(a.out), n(a.closing)]),
+        [[`إجمالي ${CURRENCIES[c].label}`, CURRENCIES[c].label, sum('opening'), sum('in'), sum('out'), sum('closing')]],
+        [null, null, null, 'in', 'out', null],
+      );
+    }
+  }
   const summary = head(wb.addWorksheet('الملخص'), 6);
   summary.heading('ملخص التقرير');
   kpis(summary, report.summary.totals);

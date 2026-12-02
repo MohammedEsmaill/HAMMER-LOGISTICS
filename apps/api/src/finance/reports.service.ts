@@ -75,6 +75,7 @@ export class ReportsService {
       byType.set(key, t);
     }
     return {
+      balances: await this.balances(q.from!, q.to!, q.balances ?? 'period'),
       summary: {
         totals,
         byType: [...byType.values()].map((t) => ({
@@ -87,6 +88,76 @@ export class ReportsService {
       rows,
       truncated,
     };
+  }
+
+  /**
+   * The company's cash boxes, banks and cards: each one's opening, in, out and closing,
+   * worked out from its ledger lines (the same figures as its statement), for the
+   * whole period or for each day of it. The journal filters do not change them.
+   */
+  private async balances(from: Date, to: Date, by: 'period' | 'day') {
+    const dayCount = Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
+    if (by === 'day' && dayCount > 92) {
+      throw new BadRequestException(
+        'الأرصدة يوم بيوم لفترة 3 شهور بالكتير، اختار الفترة كلها أو فترة أقصر',
+      );
+    }
+    const periods =
+      by === 'day'
+        ? Prisma.sql`SELECT d::date AS "start", d::date AS "end"
+                       FROM generate_series(${from}::date, ${to}::date, interval '1 day') d`
+        : Prisma.sql`SELECT ${from}::date AS "start", ${to}::date AS "end"`;
+    const rows = await this.prisma.$queryRaw<
+      {
+        start: Date;
+        end: Date;
+        account_id: number;
+        name: string;
+        type: string;
+        currency: string;
+        active: boolean;
+        opening: Prisma.Decimal;
+        in: Prisma.Decimal;
+        out: Prisma.Decimal;
+      }[]
+    >`
+      WITH p AS (${periods})
+      SELECT p."start", p."end", a."id" AS account_id, a."name", a."type"::text AS type,
+             a."currency"::text AS currency, a."is_active" AS active,
+             a."opening_balance" + coalesce(sum(CASE WHEN m."movement_date" < p."start"
+               THEN CASE WHEN m."direction" = 'IN' THEN m."amount" ELSE -m."amount" END END), 0) AS opening,
+             coalesce(sum(m."amount") FILTER (WHERE m."movement_date" >= p."start" AND m."direction" = 'IN'), 0) AS "in",
+             coalesce(sum(m."amount") FILTER (WHERE m."movement_date" >= p."start" AND m."direction" = 'OUT'), 0) AS "out"
+        FROM p CROSS JOIN "money_accounts" a
+        LEFT JOIN "money_movements" m ON m."account_id" = a."id" AND m."movement_date" <= p."end"
+       WHERE a."ownership" = 'COMPANY'
+       GROUP BY p."start", p."end", a."id"
+       ORDER BY p."start", CASE a."type" WHEN 'CASH' THEN 0 WHEN 'BANK' THEN 1 ELSE 2 END, a."currency", a."name"`;
+    const groups = new Map<string, { from: string; to: string; accounts: unknown[] }>();
+    for (const r of rows) {
+      const opening = new Prisma.Decimal(r.opening);
+      const closing = opening.plus(r.in).minus(r.out);
+      // a stopped account with nothing on it stays out
+      if (!r.active && opening.isZero() && closing.isZero() && new Prisma.Decimal(r.in).isZero()) continue;
+      const key = r.start.toISOString();
+      const g = groups.get(key) ?? {
+        from: r.start.toISOString().slice(0, 10),
+        to: r.end.toISOString().slice(0, 10),
+        accounts: [],
+      };
+      g.accounts.push({
+        accountId: r.account_id,
+        name: r.name,
+        type: r.type,
+        currency: r.currency,
+        opening: fixed(opening),
+        in: fixed(r.in),
+        out: fixed(r.out),
+        closing: fixed(closing),
+      });
+      groups.set(key, g);
+    }
+    return { by, periods: [...groups.values()] };
   }
 
   /** Expense totals per expense type, then every expense. */

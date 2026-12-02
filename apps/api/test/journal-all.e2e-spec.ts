@@ -192,6 +192,46 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     ).toBe('APPROVED');
   });
 
+  it('the journal report carries each cash box, bank and card: opening, in, out, closing', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const period = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/journal/reports/journal')
+        .query({ from: yesterday, to: today })
+        .expect(200)
+    ).body.balances;
+    expect(period.by).toBe('period');
+    expect(period.periods).toHaveLength(1);
+    const row = period.periods[0].accounts.find(
+      (a: { accountId: number }) => a.accountId === bank,
+    );
+    expect(Number(row.closing)).toBe(await balance(bank));
+    expect(Number(row.opening) + Number(row.in) - Number(row.out)).toBe(
+      Number(row.closing),
+    );
+
+    const days = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/journal/reports/journal')
+        .query({ from: yesterday, to: today, balances: 'day' })
+        .expect(200)
+    ).body.balances;
+    expect(days.periods.map((p: { from: string }) => p.from)).toEqual([
+      yesterday,
+      today,
+    ]);
+    const [d1, d2] = days.periods.map(
+      (p: { accounts: { accountId: number; opening: string; closing: string }[] }) =>
+        p.accounts.find((a) => a.accountId === bank)!,
+    );
+    // a day closes where the next one opens
+    expect(d2.opening).toBe(d1.closing);
+    expect(Number(d2.closing)).toBe(await balance(bank));
+  });
+
   it('nobody reviews his own', async () => {
     const doc = (await other(ctx.ceoToken, cash, 50).expect(201)).body;
     const res = await ctx

@@ -23,6 +23,8 @@ export interface ReportQuery {
   flow?: Flow | '';
   createdBy?: number | '';
   search?: string;
+  /** the journal report's cash and bank balances: the whole period, or day by day */
+  balances?: 'period' | 'day' | '';
 }
 
 interface ReportHead {
@@ -42,8 +44,21 @@ export interface TypeTotal {
   count: number;
 }
 
+/** One cash box, bank or card: its opening, in, out and closing over a period (or a day). */
+export interface BalanceRow {
+  accountId: number;
+  name: string;
+  type: 'CASH' | 'BANK' | 'CARD';
+  currency: Currency;
+  opening: string;
+  in: string;
+  out: string;
+  closing: string;
+}
+
 export interface JournalReport extends ReportHead {
   kind: 'journal';
+  balances: { by: 'period' | 'day'; periods: { from: string; to: string; accounts: BalanceRow[] }[] };
   summary: { totals: JournalTotals[]; byType: TypeTotal[] };
   rows: JournalRow[];
 }
@@ -119,6 +134,7 @@ export function readReportSearch(params: URLSearchParams): ReportQuery | null {
     flow: (params.get('flow') as Flow | null) ?? '',
     createdBy: params.get('createdBy') ? Number(params.get('createdBy')) : '',
     search: params.get('search') ?? '',
+    balances: (params.get('balances') as 'period' | 'day' | null) ?? '',
   };
 }
 

@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { JOURNAL_TYPES, type JournalRow, type JournalTotals } from './journal-api';
-import { REPORT_KINDS, type AccountsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { REPORT_KINDS, type AccountsReport, type BalanceRow, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { dayTitle } from './journal-api';
 
 const INK = '#141414';
 const GOLD = '#a8791f';
@@ -190,10 +191,69 @@ function OperationsTable({ rows, totals }: { rows: JournalRow[]; totals: Journal
   );
 }
 
+/** The cash boxes, banks and cards: opening, in, out, closing; a total per currency. */
+function BalancesTable({ rows }: { rows: BalanceRow[] }) {
+  const sum = (list: BalanceRow[], k: 'opening' | 'in' | 'out' | 'closing') => list.reduce((s, a) => s + Number(a[k]), 0);
+  return (
+    <Table head={['الخزنة / الحساب', 'العملة', 'الرصيد الافتتاحي', 'وارد', 'منصرف', 'الرصيد الختامي']} widths={['30%', '10%', '15%', '15%', '15%', '15%']}>
+      {(['EGP', 'USD'] as Currency[]).map((c) => {
+        const list = rows.filter((r) => r.currency === c);
+        if (!list.length) return null;
+        return (
+          <Fragment key={c}>
+            {list.map((a) => (
+              <tr key={a.accountId}>
+                <Td strong>{a.name}</Td>
+                <Td>{CURRENCIES[c].label}</Td>
+                <Td ltr>{num(a.opening)}</Td>
+                <Td ltr tone="in">
+                  {Number(a.in) ? num(a.in) : '—'}
+                </Td>
+                <Td ltr tone="out">
+                  {Number(a.out) ? num(a.out) : '—'}
+                </Td>
+                <Td ltr strong>
+                  {num(a.closing)}
+                </Td>
+              </tr>
+            ))}
+            <TotalRow
+              cells={[
+                <Td key="l" strong>{`إجمالي ${CURRENCIES[c].label}`}</Td>,
+                <Td key="c" />,
+                <Td key="o" ltr strong>{money(sum(list, 'opening'), c)}</Td>,
+                <Td key="i" ltr strong tone="in">{money(sum(list, 'in'), c)}</Td>,
+                <Td key="u" ltr strong tone="out">{money(sum(list, 'out'), c)}</Td>,
+                <Td key="e" ltr strong>{money(sum(list, 'closing'), c)}</Td>,
+              ]}
+            />
+          </Fragment>
+        );
+      })}
+    </Table>
+  );
+}
+
 function JournalBody({ report }: { report: JournalReport }) {
+  const { periods, by } = report.balances;
   return (
     <>
-      <SectionTitle n={1}>ملخص التقرير</SectionTitle>
+      <SectionTitle n={1}>أرصدة الخزن والبنوك</SectionTitle>
+      {by === 'day' ? (
+        <div className="space-y-4">
+          {periods.map((p) => (
+            <div key={p.from} style={{ breakInside: 'avoid' }}>
+              <div className="mb-1 text-[12px] font-bold" style={{ color: GOLD }}>
+                {dayTitle(p.from)}
+              </div>
+              <BalancesTable rows={p.accounts} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        periods[0] && <BalancesTable rows={periods[0].accounts} />
+      )}
+      <SectionTitle n={2}>ملخص التقرير</SectionTitle>
       <Kpis totals={report.summary.totals} />
       {report.summary.byType.length > 0 && (
         <div className="mt-3">
@@ -215,7 +275,7 @@ function JournalBody({ report }: { report: JournalReport }) {
           </Table>
         </div>
       )}
-      <SectionTitle n={2}>التفاصيل</SectionTitle>
+      <SectionTitle n={3}>التفاصيل</SectionTitle>
       <OperationsTable rows={report.rows} totals={report.summary.totals} />
       <p className="mt-2 text-[10px]" style={{ color: '#6b6b6b' }}>
         المبالغ بين قوسين تحويلات بين حسابات المكتب، ومش داخلة في الوارد والمنصرف.

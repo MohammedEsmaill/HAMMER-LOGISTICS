@@ -37,6 +37,7 @@ export default function ReportsPage() {
   const [accountId, setAccountId] = useState<number | ''>('');
   const [currency, setCurrency] = useState<Currency | ''>('');
   const [status, setStatus] = useState<ApprovalStatus | ''>('');
+  const [balancesBy, setBalancesBy] = useState<'period' | 'day'>('period');
   const [asked, setAsked] = useState<{ kind: ReportKind; q: ReportQuery } | null>(null);
   const [exporting, setExporting] = useState(false);
   const { data: report, isFetching, error } = useReport(asked?.kind ?? kind, asked?.q ?? null);
@@ -55,7 +56,14 @@ export default function ReportsPage() {
     if (!range) return;
     setAsked({
       kind,
-      q: { ...range, types: kind === 'journal' ? types : [], accountId, currency, status: kind === 'accounts' ? '' : status },
+      q: {
+        ...range,
+        types: kind === 'journal' ? types : [],
+        accountId,
+        currency,
+        status: kind === 'accounts' ? '' : status,
+        balances: kind === 'journal' && range.from !== range.to ? balancesBy : '',
+      },
     });
   };
 
@@ -165,6 +173,18 @@ export default function ReportsPage() {
               .map((t) => ({ value: t, label: JOURNAL_TYPES[t].label }))}
             value={types}
             onChange={setTypes}
+          />
+        )}
+        {kind === 'journal' && range && range.from !== range.to && (
+          <SelectField
+            label="أرصدة الخزن والبنوك"
+            className="max-w-sm"
+            options={[
+              { value: 'period', label: 'للفترة كلها (أولها وآخرها)' },
+              { value: 'day', label: 'لكل يوم في الفترة' },
+            ]}
+            value={balancesBy}
+            onChange={(e) => setBalancesBy(e.target.value as 'period' | 'day')}
           />
         )}
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
