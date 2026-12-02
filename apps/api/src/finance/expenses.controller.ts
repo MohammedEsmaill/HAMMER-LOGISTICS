@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -22,6 +23,7 @@ import {
   UpdateExpenseTypeDto,
 } from './dto/expense.dto';
 import { ExpensesService } from './expenses.service';
+import type { ExpenseCategory } from '@prisma/client';
 
 const READ = [
   'finance.expenses.manage',
@@ -41,6 +43,33 @@ export class ExpensesController {
   @RequireAnyPermission(...READ)
   types() {
     return this.expenses.types();
+  }
+
+  /** The main items, with the ones taken off the list. */
+  @Get('categories')
+  @RequireAnyPermission(...READ, 'lookups.add', 'lookups.manage')
+  categories() {
+    return this.expenses.categories();
+  }
+
+  /** Takes a main item off the list (nothing under it) or brings it back: the CEO and the moderator. */
+  @Delete('categories/:key')
+  @RequirePermissions('lookups.manage')
+  hideCategory(@CurrentUser() actor: AuthUser, @Param('key') key: string) {
+    return this.expenses.setCategoryHidden(actor, key as ExpenseCategory, true);
+  }
+
+  @Post('categories/:key/restore')
+  @RequirePermissions('lookups.manage')
+  restoreCategory(@CurrentUser() actor: AuthUser, @Param('key') key: string) {
+    return this.expenses.setCategoryHidden(actor, key as ExpenseCategory, false);
+  }
+
+  /** Deletes a sub item nothing was recorded on: the CEO and the moderator. */
+  @Delete('types/:id')
+  @RequirePermissions('lookups.manage')
+  removeType(@CurrentUser() actor: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.expenses.removeType(actor, id);
   }
 
   /** A new item on the fixed list: from the fixed lists, or the treasury manager from the expense form. */

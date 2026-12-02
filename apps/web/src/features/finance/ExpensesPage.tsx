@@ -20,7 +20,7 @@ import { EXPENSE_CATEGORIES, financeKeys, money, STATUS, today, useAccounts, use
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { officeApi, useExpenseReport, useExpenses, useExpenseTypes, type Expense, type ExpenseReport, type ExpensesQuery } from './office-api';
+import { officeApi, useCategoryOptions, useExpenseReport, useExpenses, useExpenseTypes, type Expense, type ExpenseReport, type ExpensesQuery } from './office-api';
 import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -34,6 +34,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const { can } = useAuth();
   const editable = useEditable(expense, can('finance.expenses.manage') ? 'finance.expenses.manage' : 'finance.bank.record');
   const { data: types = [] } = useExpenseTypes();
+  const categoryOptions = useCategoryOptions();
   const { data: accounts = [] } = useAccounts();
   // cash is the treasury manager's; banks the accountant's too
   const payable = accounts.filter((a) => a.currency === 'EGP' && (a.type === 'BANK' || can('finance.expenses.manage')));
@@ -141,7 +142,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
             f.expenseType.trim().length >= 2 && (
               <SelectField
                 label="البند الرئيسي (نوع جديد)"
-                options={Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label }))}
+                options={categoryOptions}
                 value={f.category}
                 onChange={set('category')}
                 error={problems.category}

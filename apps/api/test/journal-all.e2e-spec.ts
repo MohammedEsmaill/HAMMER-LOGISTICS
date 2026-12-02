@@ -232,6 +232,58 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     expect(Number(d2.closing)).toBe(await balance(bank));
   });
 
+  it('expense items: the CEO deletes an unused one, never one with expenses; a main item goes once empty', async () => {
+    const add = (name: string, category: string) =>
+      ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/expenses/types', { name, category })
+        .expect(201)
+        .then((r) => r.body.id as number);
+    const unused = await add('بند تجربة 86 أ', 'COMMISSIONS');
+    await ctx.api(accountant).delete(`/api/finance/expenses/types/${unused}`).expect(403);
+    await ctx.api(ctx.ceoToken).delete(`/api/finance/expenses/types/${unused}`).expect(200);
+
+    const used = await add('بند تجربة 86 ب', 'COMMISSIONS');
+    await ctx
+      .api(accountant)
+      .post('/api/finance/expenses', {
+        expenseType: 'بند تجربة 86 ب',
+        payee: 'جهة تجربة',
+        amount: 10,
+        receiptNo: 'r-86',
+        accountId: bank,
+        paymentMethod: 'TRANSFER',
+        reference: 'T86',
+      })
+      .expect(201);
+    const refused = await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/finance/expenses/types/${used}`)
+      .expect(400);
+    expect(refused.body.message).toContain('اتسجل عليه');
+
+    // a main item with something under it stays
+    const busy = await ctx
+      .api(ctx.ceoToken)
+      .delete('/api/finance/expenses/categories/COMMISSIONS')
+      .expect(400);
+    expect(busy.body.message).toContain('امسحهم الأول');
+    await ctx.api(ctx.ceoToken).delete('/api/finance/expenses/categories/PETTY').expect(200);
+    const cats = (
+      await ctx.api(ctx.ceoToken).get('/api/finance/expenses/categories').expect(200)
+    ).body;
+    expect(cats.find((c: { key: string }) => c.key === 'PETTY').hidden).toBe(true);
+    // nothing new under a deleted main item
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/finance/expenses/types', { name: 'بند تجربة 86 ج', category: 'PETTY' })
+      .expect(400);
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/finance/expenses/categories/PETTY/restore')
+      .expect(201);
+  });
+
   it('nobody reviews his own', async () => {
     const doc = (await other(ctx.ceoToken, cash, 50).expect(201)).body;
     const res = await ctx

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,8 @@ import { TextField } from '@/components/ui/TextField';
 import { api } from '@/lib/api-client';
 import { toastError } from '@/lib/mutations';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '../finance/api';
-import { useExpenseTypes } from '../finance/office-api';
+import { useCategoryOptions, useExpenseCategories, useExpenseTypes } from '../finance/office-api';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface Item {
   id: number;
@@ -27,6 +28,12 @@ export function ExpenseItemsTab() {
   const manage = can('lookups.manage');
   const queryClient = useQueryClient();
   const { data: items = [] } = useExpenseTypes();
+  const { data: categories = [] } = useExpenseCategories();
+  const categoryOptions = useCategoryOptions();
+  const [deleting, setDeleting] = useState<{ name: string; path: string } | null>(null);
+  const hidden = categories.filter((c) => c.hidden);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['finance', 'expense-types'] });
+  const remove = (name: string, path: string) => setDeleting({ name, path });
   const [editing, setEditing] = useState<Item | 'new' | null>(null);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ExpenseCategory | ''>('');
@@ -55,7 +62,9 @@ export function ExpenseItemsTab() {
     }
   };
 
-  const groups = (Object.keys(EXPENSE_CATEGORIES) as ExpenseCategory[]).map((c) => ({
+  const groups = (Object.keys(EXPENSE_CATEGORIES) as ExpenseCategory[])
+    .filter((c) => !hidden.some((h) => h.key === c))
+    .map((c) => ({
     category: c,
     items: items.filter((i) => i.category === c).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
   }));
@@ -72,15 +81,30 @@ export function ExpenseItemsTab() {
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {groups.map((g) => (
           <div key={g.category} className="card p-4">
-            <div className="mb-2 font-bold text-gold">{EXPENSE_CATEGORIES[g.category]}</div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="font-bold text-gold">{EXPENSE_CATEGORIES[g.category]}</span>
+              {manage && g.items.length === 0 && (
+                <IconButton
+                  label={`مسح ${EXPENSE_CATEGORIES[g.category]}`}
+                  onClick={() => remove(EXPENSE_CATEGORIES[g.category], `/finance/expenses/categories/${g.category}`)}
+                >
+                  <Trash2 className="size-3.5" />
+                </IconButton>
+              )}
+            </div>
             <div className="space-y-1">
               {g.items.map((i) => (
                 <div key={i.id} className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2">
                   {i.name}
                   {manage && (
-                    <IconButton label={`تعديل ${i.name}`} onClick={() => open(i)}>
-                      <Pencil className="size-3.5" />
-                    </IconButton>
+                    <span className="flex gap-1">
+                      <IconButton label={`تعديل ${i.name}`} onClick={() => open(i)}>
+                        <Pencil className="size-3.5" />
+                      </IconButton>
+                      <IconButton label={`مسح ${i.name}`} onClick={() => remove(i.name, `/finance/expenses/types/${i.id}`)}>
+                        <Trash2 className="size-3.5" />
+                      </IconButton>
+                    </span>
                   )}
                 </div>
               ))}
@@ -89,6 +113,39 @@ export function ExpenseItemsTab() {
           </div>
         ))}
       </div>
+      {manage && hidden.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          بنود رئيسية ممسوحة:
+          {hidden.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 hover:text-gold"
+              onClick={async () => {
+                try {
+                  await api.post(`/finance/expenses/categories/${c.key}/restore`);
+                  await refresh();
+                } catch (e) {
+                  toastError(e);
+                }
+              }}
+            >
+              <RotateCcw className="size-3.5" /> {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        title="مسح بند"
+        message={`هتمسح «${deleting?.name}». لو اتسجل عليه مصروف المسح هيترفض.`}
+        confirmLabel="مسح"
+        onConfirm={async () => {
+          await api.delete(deleting!.path);
+          await refresh();
+        }}
+        onClose={() => setDeleting(null)}
+      />
       <Drawer
         open={!!editing}
         onClose={() => setEditing(null)}
@@ -108,7 +165,7 @@ export function ExpenseItemsTab() {
           <SelectField
             label="البند الرئيسي"
             placeholder="اختار"
-            options={Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label }))}
+            options={categoryOptions}
             value={category}
             onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
           />

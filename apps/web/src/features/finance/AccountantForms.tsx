@@ -11,7 +11,7 @@ import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
 import { BANK_METHODS, CURRENCIES, EXPENSE_CATEGORIES, type ExpenseCategory, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
 import { beneficiariesApi, custodyApi, useBeneficiaries, useCustodies, useShipmentSearch, type CustodiesQuery, type Purpose } from './custody-api';
-import { officeApi, useExpenseTypes } from './office-api';
+import { officeApi, useCategoryOptions, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
 
 /**
@@ -486,6 +486,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const box = egpBox(accounts);
   const [byBank, setByBank] = useState(!cash);
   const { data: types = [] } = useExpenseTypes();
+  const categoryOptions = useCategoryOptions();
   const [typeId, setTypeId] = useState<number | ''>('');
   // a new item on the list, from here (the treasury manager)
   const { can } = useAuth();
@@ -584,7 +585,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
                 <SelectField
                   label="البند الرئيسي"
                   placeholder="اختار"
-                  options={Object.entries(EXPENSE_CATEGORIES).map(([value, label]) => ({ value, label }))}
+                  options={categoryOptions}
                   value={newItem.category}
                   onChange={(e) => setNewItem({ ...newItem, category: e.target.value as ExpenseCategory })}
                 />
