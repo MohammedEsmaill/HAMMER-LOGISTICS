@@ -14,7 +14,7 @@ import { useAction } from '@/lib/mutations';
 import { accountApi, accountKeys, useClientLedger, type ClientAccount, type Collection, type ShipmentAccountView } from './account-api';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
-import { useEditable } from './finance-helpers';
+import { useBankOnly, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 
 const ok = (v: string) => v !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
@@ -341,6 +341,7 @@ export function CollectionDrawer({
   const { data: ledger } = useClientLedger(client || collection ? null : clientId || null);
   const owner = client ?? (ledger ? { id: ledger.client.id, name: ledger.client.name, accounts: ledger.currencies } : undefined);
   const [currency, setCurrency] = useState<Currency>('EGP');
+  const bankOnly = useBankOnly('finance.collections.manage');
   const [method, setMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
   const [bankId, setBankId] = useState<number | ''>('');
   const [amount, setAmount] = useState('');
@@ -380,7 +381,7 @@ export function CollectionDrawer({
     const owing = client?.accounts.find((a) => Number(a.summary.balance) > 0);
     setClientId('');
     setCurrency(collection?.currency ?? owing?.currency ?? 'EGP');
-    setMethod(collection?.method ?? 'CASH');
+    setMethod(collection?.method ?? (bankOnly ? 'TRANSFER' : 'CASH'));
     setBankId('');
     setAmount(collection?.amount ?? owing?.summary.balance ?? '');
     setDate(collection?.collectionDate.slice(0, 10) ?? today());
@@ -447,7 +448,7 @@ export function CollectionDrawer({
               <SelectField
                 label="الطريقة"
                 options={[
-                  { value: 'CASH', label: 'كاش (للخزنة)' },
+                  ...(bankOnly ? [] : [{ value: 'CASH', label: 'كاش (للخزنة)' }]),
                   { value: 'TRANSFER', label: 'تحويل (لحساب بنكي)' },
                 ]}
                 value={method}

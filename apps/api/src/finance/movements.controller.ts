@@ -91,7 +91,7 @@ export class OtherMovementsController {
   }
 
   @Post()
-  @RequirePermissions('finance.movements.create')
+  @RequireAnyPermission('finance.movements.create', 'finance.bank.record')
   create(@CurrentUser() actor: AuthUser, @Body() dto: CreateOtherMovementDto) {
     return this.movements.create(actor, dto);
   }

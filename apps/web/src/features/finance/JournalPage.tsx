@@ -2,7 +2,7 @@ import { personName } from '@/lib/format';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CollectionDrawer } from './AccountActionDrawers';
 import { TransportPaymentDrawer } from '../transport/TransportDrawers';
-import { ArrowLeftRight, CalendarDays, Banknote, Briefcase, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Banknote, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
 import { PickFeeDrawer } from './LedgerDrawers';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -41,20 +41,27 @@ import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 
 type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | 'COLLECT' | AccountantForm;
 
-/** What can be recorded from the journal, each by who may record it (the accountant: from a bank). */
-/** The accountant (bank only): four forms of his own. */
-const ACCOUNTANT_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] }[] = [
-  { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.bank.record'] },
-  { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.bank.record'] },
-  { kind: 'EXPENSE' as NewKind, label: 'مصروف عمومي', icon: Receipt, any: ['finance.bank.record'] },
-  { kind: 'INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.parties.record'] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
-  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.bank.record'] },
-  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.bank.record'] },
+type Kind = { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] };
+const BANK = 'finance.bank.record' as const;
+
+/** The accountant: every operation, from the bank only. */
+const ACCOUNTANT_KINDS: Kind[] = [
+  { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: [BANK] },
+  { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: [BANK] },
+  { kind: 'EXPENSE' as NewKind, label: 'مصروف عمومي', icon: Receipt, any: [BANK] },
+  { kind: 'TRANSFER', label: 'تحويل بين الحسابات', icon: ArrowLeftRight, any: [BANK] },
+  { kind: 'INTERNAL', label: 'تحويل داخلي (الجهات)', icon: Building2, any: ['finance.parties.record'] },
+  { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: [BANK] },
+  { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: [BANK] },
+  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
+  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: [BANK] },
+  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: [BANK] },
+  { kind: 'COLLECT', label: 'تحصيل من عميل', icon: HandCoins, any: [BANK] },
+  { kind: 'OTHER', label: 'معاملة أخرى', icon: Banknote, any: [BANK] },
 ];
 
 /** The treasury manager: his own forms, cash or bank. */
-const TREASURY_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] }[] = [
+const TREASURY_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage'] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage'] },
   { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
@@ -63,23 +70,26 @@ const TREASURY_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Per
   { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: ['finance.payroll.manage'] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
+  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
   { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage'] },
   { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage'] },
 ];
 
-const NEW_KINDS: { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] }[] = [
-  { kind: 'TRANSFER', label: 'تحويل', icon: ArrowLeftRight, any: ['finance.movements.create', 'finance.bank.record'] },
-  { kind: 'OTHER', label: 'معاملة أخرى', icon: Banknote, any: ['finance.movements.create'] },
-  { kind: 'EXPENSE', label: 'مصروف عمومي', icon: Receipt, any: ['finance.expenses.manage', 'finance.bank.record'] },
-  { kind: 'CUSTODY', label: 'عهدة', icon: Briefcase, any: ['finance.custody.manage', 'finance.bank.record'] },
+/** The CEO and the accounts manager: every operation, cash or bank. */
+const ALL_KINDS: Kind[] = [
+  { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage', BANK] },
+  { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage', BANK] },
+  { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
+  { kind: 'WAY_OUT', label: 'إيداع دولاري', icon: DollarSign, any: ['finance.custody.manage'] },
+  { kind: 'EXPENSE', label: 'مصروف عمومي', icon: Receipt, any: ['finance.expenses.manage', BANK] },
+  { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: ['finance.payroll.manage'] },
-  { kind: 'PARTY', label: 'حساب داخلي', icon: Building2, any: ['finance.parties.record'] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', 'finance.bank.record'] },
-  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage', 'finance.bank.record'] },
-  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage', 'finance.bank.record'] },
+  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
+  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage', BANK] },
+  { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage', BANK] },
   { kind: 'COLLECT', label: 'تحصيل من عميل', icon: HandCoins, any: ['finance.collections.manage'] },
+  { kind: 'OTHER', label: 'معاملة أخرى', icon: Banknote, any: ['finance.movements.create'] },
 ];
 
 const EMPTY: JournalQuery = { page: 1, types: [], accountId: '', currency: '', status: '', flow: '', createdBy: '', search: '' };
@@ -181,12 +191,13 @@ export default function JournalPage() {
   const [creating, setCreating] = useState<NewKind | null>(null);
   const set = (patch: Partial<JournalQuery>) =>
     setList({ ...patch, ...(patch.types ? { types: patch.types.join(',') } : {}) } as Partial<typeof list>);
-  // the accountant records by bank only, and has his own four forms
+  // the accountant records from the bank only
   const accountant = can('finance.bank.record') && !can('finance.movements.create') && !can('finance.custody.manage') && !can('finance.expenses.manage');
-  // the treasury manager (not the CEO): his own forms
+  // the CEO and the accounts manager (who approves last): everything; the treasury manager: his own forms
   const isTop = useIsTopManager();
-  const treasury = can('finance.custody.manage') && !isTop;
-  const newKinds = (accountant ? ACCOUNTANT_KINDS : treasury ? TREASURY_KINDS : NEW_KINDS).filter((k) => k.any.some((p) => can(p)));
+  const everything = isTop || can('finance.approve');
+  const treasury = can('finance.custody.manage') && !everything;
+  const newKinds = (accountant ? ACCOUNTANT_KINDS : treasury ? TREASURY_KINDS : ALL_KINDS).filter((k) => k.any.some((p) => can(p)));
   const typeOptions = (Object.keys(JOURNAL_TYPES) as JournalType[])
     .filter((t) => salaryData || !JOURNAL_TYPES[t].restricted)
     .map((t) => ({ value: t, label: JOURNAL_TYPES[t].label }));
@@ -354,7 +365,7 @@ export default function JournalPage() {
       <OtherDrawer movement={null} open={creating === 'OTHER'} onClose={() => setCreating(null)} />
 
       <ShippingLineDrawer open={creating === 'SHIP'} onClose={() => setCreating(null)} />
-      <ClearerCustodyDrawer open={creating === 'CLEARER'} onClose={() => setCreating(null)} cash={treasury} />
+      <ClearerCustodyDrawer open={creating === 'CLEARER'} onClose={() => setCreating(null)} cash={treasury || everything} />
       {/* the fixed list for everyone; cash too for who pays from the cash box */}
       <AccountantExpenseDrawer open={creating === 'EXPENSE'} onClose={() => setCreating(null)} cash={can('finance.expenses.manage')} />
       <IssueCustodyDrawer open={creating === 'AGENT'} onClose={() => setCreating(null)} holder="AGENT" title="عهدة مندوب" />

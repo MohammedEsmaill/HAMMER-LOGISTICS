@@ -227,10 +227,11 @@ describe('Finance: salaries, advances, general expenses (e2e)', () => {
       expect(res.body.lines.at(-1).balance).toBe('2000');
     });
 
-    it('shows salaries to payroll, the general auditor and the CEO only', async () => {
+    it('shows salaries to payroll, the general auditor, the accountant (pays from the bank) and the CEO only', async () => {
       await ctx.api(auditor).get('/api/finance/salaries').expect(200);
       await ctx.api(ctx.ceoToken).get('/api/finance/salaries').expect(200);
-      for (const token of [hr, accountant, scan]) {
+      await ctx.api(accountant).get('/api/finance/salaries').expect(200);
+      for (const token of [hr, scan]) {
         await ctx.api(token).get('/api/finance/salaries').expect(403);
         await ctx.api(token).get('/api/finance/advances').expect(403);
       }

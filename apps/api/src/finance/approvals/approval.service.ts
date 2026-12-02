@@ -12,6 +12,7 @@ import { AuthUser, can } from '../../auth/auth-user';
 import { Permission } from '../../auth/permissions';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { ApprovalQueryDto } from './approval.dto';
+import { todayCairo } from '../money';
 import {
   APPROVABLE,
   ApprovableType,
@@ -113,10 +114,18 @@ const TURNS: Record<
 const turnOf = (type: ApprovableType, status: ApprovalStatus) =>
   TURNS[APPROVABLE[type].flow][status];
 
+/**
+ * Nobody reviews their own document; the final approval (the accounts manager's) may
+ * be given to one's own, once it was reviewed by someone else.
+ */
+const ownAllowed = (permission: Permission | undefined) =>
+  permission === 'finance.approve';
+
 /** Salary data (salaries, advances) is seen by payroll, the general auditor and the CEO. */
 export function canSeeRestricted(actor: AuthUser): boolean {
   return (
     can(actor, 'finance.payroll.manage') ||
+    can(actor, 'finance.bank.record') ||
     can(actor, 'finance.review') ||
     can(actor, 'finance.approve')
   );
@@ -203,12 +212,16 @@ export class ApprovalService {
           'الحركة اتعدلت بعد ما فتحتها، حدّث الصفحة وحاول تاني',
         );
       }
-      if (doc.created_by === actor.id) {
+      const turn = turnOf(type, doc.approval_status);
+      const needed =
+        action === 'reject'
+          ? turn
+          : STEPS[APPROVABLE[type].flow][action]?.permission;
+      if (doc.created_by === actor.id && !ownAllowed(needed)) {
         throw new ForbiddenException(
-          'مينفعش تراجع أو تعتمد حركة انت اللي سجلتها',
+          'مينفعش تراجع حركة انت اللي سجلتها',
         );
       }
-      const turn = turnOf(type, doc.approval_status);
       let set: Prisma.Sql;
       let to: ApprovalStatus;
       if (action === 'reject') {
@@ -367,7 +380,7 @@ export class ApprovalService {
       if (!turns.length)
         return { items: [], total: 0, page: q.page, pageSize: q.pageSize };
       where.push(
-        Prisma.sql`"created_by" <> ${actor.id} AND (${Prisma.join(turns, ' OR ')})`,
+        Prisma.sql`(${Prisma.join(turns, ' OR ')})`,
       );
     }
     if (!canSeeRestricted(actor)) {
@@ -421,7 +434,8 @@ export class ApprovalService {
         // what this user may do with it now
         flow: APPROVABLE[r.type].flow,
         canAct:
-          r.created_by !== actor.id &&
+          (r.created_by !== actor.id ||
+            ownAllowed(turnOf(r.type, r.approval_status))) &&
           !!turnOf(r.type, r.approval_status) &&
           can(actor, turnOf(r.type, r.approval_status)!),
       })),
@@ -452,7 +466,7 @@ export class ApprovalService {
   async queue(actor: AuthUser, limit = 8) {
     const turns = this.turnsOf(actor);
     if (!turns.length) return { total: 0, today: 0, items: [] };
-    const filter = Prisma.sql`"created_by" <> ${actor.id} AND (${Prisma.join(turns, ' OR ')})`;
+    const filter = Prisma.sql`(${Prisma.join(turns, ' OR ')})`;
     const [rows, [counts]] = await Promise.all([
       this.prisma.$queryRaw<
         (FinancialOperation & {
@@ -558,7 +572,9 @@ export class ApprovalService {
       )) {
         if (can(actor, permission)) {
           turns.push(
-            Prisma.sql`("type" = ${type} AND "approval_status" = ${status})`,
+            ownAllowed(permission)
+              ? Prisma.sql`("type" = ${type} AND "approval_status" = ${status})`
+              : Prisma.sql`("type" = ${type} AND "approval_status" = ${status} AND "created_by" <> ${actor.id})`,
           );
         }
       }
@@ -575,7 +591,7 @@ export class ApprovalService {
     >`
       SELECT "type", "approval_status" AS status, count(*) AS n
         FROM "financial_operations_v"
-       WHERE "created_by" <> ${actor.id} AND (${Prisma.join(turns, ' OR ')})
+       WHERE (${Prisma.join(turns, ' OR ')})
        GROUP BY "type", "approval_status"`;
     return rows.map((r) => ({
       type: r.type,
@@ -603,13 +619,19 @@ export const STATUS_LABELS: Record<ApprovalStatus, string> = {
 };
 
 /**
- * Who may edit a document and what an edit does to its approval: the one who
- * recorded it edits it until it is approved (the edit sends it back to review);
- * after approval only finance.approved.edit, and it stays approved.
+ * Who may edit a document and what an edit does to its approval. The one who recorded
+ * it fixes it the same day, while nobody has reviewed it yet (or when it was rejected
+ * back to them); the edit sends it back to review. finance.approved.edit edits any
+ * time; an approved document stays approved.
  */
 export function assertCanEdit(
   actor: AuthUser,
-  doc: { createdById: number; approvalStatus: ApprovalStatus },
+  doc: {
+    createdById: number;
+    approvalStatus: ApprovalStatus;
+    /** when it was recorded (a settlement: its day) */
+    createdAt?: Date | null;
+  },
 ): { resetApproval: boolean } {
   if (doc.approvalStatus === 'APPROVED') {
     if (!can(actor, 'finance.approved.edit')) {
@@ -619,8 +641,23 @@ export function assertCanEdit(
     }
     return { resetApproval: false };
   }
-  if (doc.createdById !== actor.id && !can(actor, 'finance.approved.edit')) {
+  if (can(actor, 'finance.approved.edit')) return { resetApproval: true };
+  if (doc.createdById !== actor.id) {
     throw new ForbiddenException('التعديل لصاحب الحركة بس');
+  }
+  if (doc.approvalStatus === 'REJECTED') return { resetApproval: true };
+  if (doc.approvalStatus !== 'PENDING') {
+    throw new ForbiddenException(
+      'الحركة اتراجعت خلاص، والتعديل دلوقتي للمدير التنفيذي. أو اطلب من المراجع يرفضها فترجعلك',
+    );
+  }
+  if (
+    doc.createdAt &&
+    todayCairo(doc.createdAt).getTime() !== todayCairo().getTime()
+  ) {
+    throw new ForbiddenException(
+      'الحركة مش من النهارده، وتعديلها للمدير التنفيذي',
+    );
   }
   return { resetApproval: true };
 }

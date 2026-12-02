@@ -1,0 +1,205 @@
+import { closeTestContext, createTestContext, TestContext } from './helpers';
+
+/**
+ * Dec 2026: the accountant records every operation from the bank only; the one who
+ * recorded an operation fixes it the same day while nobody reviewed it (the old lines
+ * are reversed and the new ones posted); the accounts manager approves his own last.
+ */
+describe('Journal: every operation, the same-day edit, the final approval (e2e)', () => {
+  let ctx: TestContext;
+  let accountant: string;
+  let auditor: string;
+  let manager: string;
+  let cash: number;
+  let bank: number;
+
+  const balance = async (id: number) =>
+    Number(
+      (await ctx.prisma.moneyAccount.findUniqueOrThrow({ where: { id } }))
+        .balance,
+    );
+  const other = (token: string, accountId: number, amount: number) =>
+    ctx.api(token).post('/api/finance/other-movements', {
+      accountId,
+      kind: 'FUNDING',
+      amount,
+      reason: 'تمويل للتجربة',
+    });
+
+  beforeAll(async () => {
+    ctx = await createTestContext();
+    accountant = (await ctx.userWithRole('8601', 'ACCOUNTANT', 'ACCOUNTS'))
+      .token;
+    auditor = (await ctx.userWithRole('8602', 'GENERAL_AUDITOR', 'ACCOUNTS'))
+      .token;
+    manager = (await ctx.userWithRole('8603', 'ACCOUNTS_MANAGER', 'ACCOUNTS'))
+      .token;
+    cash = (
+      await ctx.prisma.moneyAccount.findFirstOrThrow({
+        where: { type: 'CASH', currency: 'EGP' },
+      })
+    ).id;
+    bank = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/accounts', {
+          name: 'بنك تجربة 86',
+          bankName: 'بنك 86',
+          accountNumber: '8600000001',
+          currency: 'EGP',
+          openingBalance: 50000,
+        })
+        .expect(201)
+    ).body.id;
+  });
+
+  afterAll(() => closeTestContext(ctx));
+
+  it('the accountant records an other operation from the bank, never from the cash box', async () => {
+    await other(accountant, bank, 100).expect(201);
+    const res = await other(accountant, cash, 100).expect(403);
+    expect(res.body.message).toContain('مدير الخزنة');
+  });
+
+  it('a same-day fix while nobody reviewed it: the old amount goes back, the new one is posted', async () => {
+    const start = await balance(bank);
+    const doc = (await other(accountant, bank, 1000).expect(201)).body;
+    expect(await balance(bank)).toBe(start + 1000);
+    const fixed = (
+      await ctx
+        .api(accountant)
+        .patch(`/api/finance/other-movements/${doc.id}`, {
+          version: doc.version,
+          amount: 700,
+        })
+        .expect(200)
+    ).body;
+    expect(await balance(bank)).toBe(start + 700);
+    // the original line, its reversal and the corrected one
+    const lines = await ctx.prisma.moneyMovement.findMany({
+      where: { otherMovementId: doc.id },
+      orderBy: { id: 'asc' },
+    });
+    expect(lines.map((l) => [l.direction, Number(l.amount)])).toEqual([
+      ['IN', 1000],
+      ['OUT', 1000],
+      ['IN', 700],
+    ]);
+
+    // reviewed: no more edits by its author
+    await ctx
+      .api(auditor)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/review`, {
+        version: fixed.version,
+      })
+      .expect(201);
+    const after = await ctx.prisma.otherMovement.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    const refused = await ctx
+      .api(accountant)
+      .patch(`/api/finance/other-movements/${doc.id}`, {
+        version: after.version,
+        amount: 600,
+      })
+      .expect(403);
+    expect(refused.body.message).toContain('اتراجعت');
+  });
+
+  it('rejected back to its author: he fixes it, whatever the day', async () => {
+    const doc = (await other(accountant, bank, 300).expect(201)).body;
+    await ctx.prisma.otherMovement.update({
+      where: { id: doc.id },
+      data: { createdAt: new Date(Date.now() - 3 * 86400000) },
+    });
+    await ctx
+      .api(auditor)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/reject`, {
+        version: doc.version,
+        reason: 'المبلغ غلط',
+      })
+      .expect(201);
+    const rejected = await ctx.prisma.otherMovement.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/other-movements/${doc.id}`, {
+        version: rejected.version,
+        amount: 350,
+      })
+      .expect(200);
+  });
+
+  it('not from today: only the CEO edits it', async () => {
+    const doc = (await other(accountant, bank, 200).expect(201)).body;
+    await ctx.prisma.otherMovement.update({
+      where: { id: doc.id },
+      data: { createdAt: new Date(Date.now() - 2 * 86400000) },
+    });
+    const res = await ctx
+      .api(accountant)
+      .patch(`/api/finance/other-movements/${doc.id}`, {
+        version: doc.version,
+        amount: 250,
+      })
+      .expect(403);
+    expect(res.body.message).toContain('مش من النهارده');
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/other-movements/${doc.id}`, {
+        version: doc.version,
+        amount: 250,
+      })
+      .expect(200);
+  });
+
+  it('the accounts manager records from the cash box and gives his own the final approval', async () => {
+    const doc = (await other(manager, cash, 400).expect(201)).body;
+    await ctx
+      .api(auditor)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/review`, {
+        version: doc.version,
+      })
+      .expect(201);
+    const reviewed = await ctx.prisma.otherMovement.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    // it waits in his own queue
+    const queue = await ctx
+      .api(manager)
+      .get('/api/finance/approvals')
+      .query({ waiting: true })
+      .expect(200);
+    expect(
+      queue.body.items.some(
+        (i: { type: string; id: number; canAct: boolean }) =>
+          i.type === 'OTHER' && i.id === doc.id && i.canAct,
+      ),
+    ).toBe(true);
+    await ctx
+      .api(manager)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/approve`, {
+        version: reviewed.version,
+      })
+      .expect(201);
+    expect(
+      (
+        await ctx.prisma.otherMovement.findUniqueOrThrow({
+          where: { id: doc.id },
+        })
+      ).approvalStatus,
+    ).toBe('APPROVED');
+  });
+
+  it('nobody reviews his own', async () => {
+    const doc = (await other(ctx.ceoToken, cash, 50).expect(201)).body;
+    const res = await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/review`, {
+        version: doc.version,
+      })
+      .expect(403);
+    expect(res.body.message).toContain('انت اللي سجلتها');
+  });
+});

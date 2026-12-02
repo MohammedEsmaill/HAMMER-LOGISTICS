@@ -450,6 +450,24 @@ const GRANTS: {
     id: 'operation-edits-shipments',
     roles: { OPERATION: ['shipments.basic.update'] },
   },
+  {
+    // Dec 2026: the CEO, the accounts manager and the accountant record every kind of
+    // financial operation from the journal; the accountant from the bank only
+    id: 'journal-all-2026-12',
+    roles: {
+      ACCOUNTS_MANAGER: [
+        'finance.movements.create',
+        'finance.custody.manage',
+        'finance.custody.settle',
+        'finance.bank.record',
+        'finance.expenses.manage',
+        'finance.collections.manage',
+        'finance.parties.record',
+        'finance.balances.view',
+      ],
+      ACCOUNTANT: ['finance.client-ledger.view'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

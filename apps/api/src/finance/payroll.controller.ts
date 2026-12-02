@@ -12,7 +12,6 @@ import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
   RequireAnyPermission,
-  RequirePermissions,
 } from '../auth/decorators/permissions.decorator';
 import {
   AdvancesQueryDto,
@@ -34,15 +33,18 @@ const READ = [
   'finance.payroll.manage',
   'finance.review',
   'finance.approve',
+  // the accountant pays salaries and advances from the bank
+  'finance.bank.record',
 ] as const;
-const EDIT = ['finance.payroll.manage', 'finance.approved.edit'] as const;
+const EDIT = ['finance.payroll.manage', 'finance.bank.record', 'finance.approved.edit'] as const;
+const RECORD = ['finance.payroll.manage', 'finance.bank.record'] as const;
 
 @Controller('finance')
 export class PayrollController {
   constructor(private readonly payroll: PayrollService) {}
 
   @Get('salaries/preview')
-  @RequirePermissions('finance.payroll.manage')
+  @RequireAnyPermission(...RECORD)
   preview(@Query() q: SalaryPreviewQueryDto) {
     return this.payroll.preview(q.employeeId, q.month);
   }
@@ -60,7 +62,7 @@ export class PayrollController {
   }
 
   @Post('salaries')
-  @RequirePermissions('finance.payroll.manage')
+  @RequireAnyPermission(...RECORD)
   createSalary(@CurrentUser() actor: AuthUser, @Body() dto: CreateSalaryDto) {
     return this.payroll.createSalary(actor, dto);
   }
@@ -94,7 +96,7 @@ export class PayrollController {
   }
 
   @Post('advances')
-  @RequirePermissions('finance.payroll.manage')
+  @RequireAnyPermission(...RECORD)
   createAdvance(@CurrentUser() actor: AuthUser, @Body() dto: CreateAdvanceDto) {
     return this.payroll.createAdvance(actor, dto);
   }

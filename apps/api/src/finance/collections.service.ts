@@ -1,3 +1,4 @@
+import { assertMayRecordOn } from './bank-payment';
 import {
   BadRequestException,
   Injectable,
@@ -69,6 +70,7 @@ export class CollectionsService {
       // more than is owed stays on the account, paid in advance
       const amount = decimal(dto.amount);
       const account = await this.receivingAccount(tx, dto);
+      assertMayRecordOn(actor, account, 'finance.collections.manage');
       const collection = await tx.collection.create({
         data: {
           clientId,

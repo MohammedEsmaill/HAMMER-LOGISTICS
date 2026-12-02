@@ -91,9 +91,9 @@ export class CustodiesController {
     return this.custodies.issue(actor, dto);
   }
 
-  /** Changing an open custody's data: the treasury manager only. */
+  /** Changing an open custody's data: the treasury manager; who recorded it by bank the same day (the service checks). */
   @Patch(':id')
-  @RequirePermissions('finance.custody.manage')
+  @RequireAnyPermission(...ISSUE, 'finance.approved.edit')
   updateIssue(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

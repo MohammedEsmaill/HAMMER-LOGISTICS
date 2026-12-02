@@ -14,6 +14,7 @@ import {
   MovementsQueryDto,
   UpdateOtherMovementDto,
 } from './dto/movement.dto';
+import { assertMayRecordOn } from './bank-payment';
 import { LedgerService } from './ledger.service';
 import { decimal } from './money';
 import { assertDayEditable, openDate } from './days';
@@ -90,6 +91,7 @@ export class OtherMovementsService {
         where: { id: dto.accountId },
       });
       if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
+      assertMayRecordOn(actor, account, 'finance.movements.create');
       if (dto.kind === 'BANK_CHARGES' && account.type !== 'BANK') {
         throw new BadRequestException('المصاريف البنكية على حساب بنكي بس');
       }

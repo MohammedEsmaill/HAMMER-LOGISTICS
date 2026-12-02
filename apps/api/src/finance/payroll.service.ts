@@ -22,7 +22,7 @@ import {
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount, todayCairo } from './money';
 import { egpPayingAccount } from './paying-account';
-import { transferPayment } from './bank-payment';
+import { assertMayRecordOn, transferPayment } from './bank-payment';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -139,6 +139,7 @@ export class PayrollService {
         );
       }
       const account = await egpPayingAccount(tx, dto.accountId);
+      assertMayRecordOn(actor, account, 'finance.payroll.manage');
       const adjustments = dto.adjustments ?? [];
       const figures = this.figures(
         employee.basicSalary,
@@ -212,6 +213,7 @@ export class PayrollService {
       );
       const accountId = dto.accountId ?? before.accountId;
       const account = await egpPayingAccount(tx, accountId);
+      assertMayRecordOn(actor, account, 'finance.payroll.manage');
       const bank = transferPayment(account, {
         paymentMethod: dto.paymentMethod !== undefined ? dto.paymentMethod : account.type === 'CASH' ? null : before.paymentMethod,
         reference: dto.reference !== undefined ? dto.reference : account.type === 'CASH' ? null : before.reference,
@@ -368,6 +370,7 @@ export class PayrollService {
         );
       }
       const account = await egpPayingAccount(tx, dto.accountId);
+      assertMayRecordOn(actor, account, 'finance.payroll.manage');
       const advance = await tx.employeeAdvance.create({
         data: {
           employeeId: employee.id,
@@ -426,6 +429,7 @@ export class PayrollService {
       }
       const accountId = dto.accountId ?? before.accountId;
       const account = await egpPayingAccount(tx, accountId);
+      assertMayRecordOn(actor, account, 'finance.payroll.manage');
       const bank = transferPayment(account, {
         paymentMethod: dto.paymentMethod !== undefined ? dto.paymentMethod : account.type === 'CASH' ? null : before.paymentMethod,
         reference: dto.reference !== undefined ? dto.reference : account.type === 'CASH' ? null : before.reference,

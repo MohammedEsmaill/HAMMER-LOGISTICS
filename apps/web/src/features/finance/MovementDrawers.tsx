@@ -15,7 +15,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
-import { accountOptions, useEditable } from './finance-helpers';
+import { accountOptions, useBankOnly, useEditable } from './finance-helpers';
 import {
   financeApi,
   financeKeys,
@@ -232,7 +232,8 @@ type OtherIn = z.input<typeof otherSchema>;
 type OtherOut = z.output<typeof otherSchema>;
 
 export function OtherDrawer({ movement, open, onClose }: { movement: OtherMovement | null; open: boolean; onClose: () => void }) {
-  const { data: accounts = [] } = useAccounts();
+  const bankOnly = useBankOnly('finance.movements.create');
+  const accounts = (useAccounts().data ?? []).filter((a) => !bankOnly || a.type === 'BANK');
   const editable = useEditable(movement);
   const { register, handleSubmit, reset, control, setError, setValue, formState } = useForm<OtherIn, unknown, OtherOut>({
     resolver: zodResolver(otherSchema),

@@ -150,13 +150,13 @@ export class CollectionsController {
   }
 
   @Post()
-  @RequirePermissions('finance.collections.manage')
+  @RequireAnyPermission('finance.collections.manage', 'finance.bank.record')
   create(@CurrentUser() actor: AuthUser, @Body() dto: CreateCollectionDto) {
     return this.collections.create(actor, dto);
   }
 
   @Patch(':id')
-  @RequireAnyPermission('finance.collections.manage', 'finance.approved.edit')
+  @RequireAnyPermission('finance.collections.manage', 'finance.bank.record', 'finance.approved.edit')
   update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

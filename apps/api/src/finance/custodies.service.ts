@@ -323,7 +323,10 @@ export class CustodiesService {
       if (before.status !== 'OPEN') {
         throw new BadRequestException('العهدة اتصفت، عدّل التصفية بدل الصرف');
       }
-      this.assertTreasury(actor);
+      // the treasury manager; else who recorded it from the bank, the same day, unreviewed
+      if (!can(actor, 'finance.custody.manage')) {
+        assertCanEdit(actor, before);
+      }
       await assertDayEditable(tx, actor, before.issueDate);
       const shipmentId = await this.movedShipment(tx, before, dto.shipmentId);
       const rule = HOLDERS[before.holderType];
@@ -411,6 +414,7 @@ export class CustodiesService {
         ? assertCanEdit(actor, {
             createdById: before.settledById!,
             approvalStatus: before.approvalStatus,
+            createdAt: before.settlementDate,
           })
         : { resetApproval: true };
       // a first settlement: any accountant (the route checks the permission)

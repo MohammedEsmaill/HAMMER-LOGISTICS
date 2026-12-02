@@ -12,7 +12,7 @@ import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { useEmployeeOptions } from '../employees/api';
 import { financeKeys, money, STATUS, today, useAccounts } from './api';
-import { accountOptions, useEditable } from './finance-helpers';
+import { accountOptions, useBankOnly, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import {
   ADJUSTMENTS,
@@ -56,7 +56,8 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
   const editable = useEditable(salary, 'finance.payroll.manage');
   const { data: employees = [] } = useEmployeeOptions(undefined, open && !salary);
   const { data: accounts = [] } = useAccounts();
-  const egp = accounts.filter((a) => a.currency === 'EGP');
+  const bankOnly = useBankOnly('finance.payroll.manage');
+  const egp = accounts.filter((a) => a.currency === 'EGP' && (!bankOnly || a.type === 'BANK'));
   const [employeeId, setEmployeeId] = useState<number | ''>('');
   const [month, setMonth] = useState(currentMonth());
   const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
@@ -93,7 +94,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
     setMonth(salary?.salaryMonth.slice(0, 7) ?? currentMonth());
     setAdjustments(salary?.adjustments ?? []);
     setAdvanceDeduction(salary ? salary.advanceDeduction : '');
-    setAccountId(salary?.account.id ?? egp.find((a) => a.type === 'CASH')?.id ?? '');
+    setAccountId(salary?.account.id ?? (egp.find((a) => a.type === 'CASH') ?? egp[0])?.id ?? '');
     setReference(salary?.reference ?? '');
     setPaymentDate(salary?.paymentDate.slice(0, 10) ?? today());
     setNotes(salary?.notes ?? '');
@@ -286,7 +287,8 @@ export function AdvanceDrawer({
   const editable = useEditable(advance, 'finance.payroll.manage');
   const { data: employees = [] } = useEmployeeOptions(undefined, open && !advance);
   const { data: accounts = [] } = useAccounts();
-  const egp = accounts.filter((a) => a.currency === 'EGP');
+  const bankOnly = useBankOnly('finance.payroll.manage');
+  const egp = accounts.filter((a) => a.currency === 'EGP' && (!bankOnly || a.type === 'BANK'));
   const [employeeId, setEmployeeId] = useState<number | ''>('');
   const [amount, setAmount] = useState<number | string>('');
   const [accountId, setAccountId] = useState<number | ''>('');
@@ -308,7 +310,7 @@ export function AdvanceDrawer({
     setProblems({});
     setEmployeeId(advance?.employee.id ?? presetEmployee ?? '');
     setAmount(advance?.amount ?? '');
-    setAccountId(advance?.account.id ?? egp.find((a) => a.type === 'CASH')?.id ?? '');
+    setAccountId(advance?.account.id ?? (egp.find((a) => a.type === 'CASH') ?? egp[0])?.id ?? '');
     setReference(advance?.reference ?? '');
     setAdvanceDate(advance?.advanceDate.slice(0, 10) ?? today());
     setNotes(advance?.notes ?? '');
