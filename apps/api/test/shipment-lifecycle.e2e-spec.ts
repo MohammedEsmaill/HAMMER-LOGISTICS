@@ -181,7 +181,7 @@ describe('Shipment lifecycle (e2e)', () => {
           version: s.version,
           certificateNo: '510338',
           deliveryOrderDate: '2026-11-02',
-          releaseDate: '2026-11-10',
+          paymentDate: '2026-11-10',
         })
         .expect(200);
       expect(res.body.certificateNo).toBe('510338');

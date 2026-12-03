@@ -85,6 +85,73 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
     expect((await shipment(id)).currentStage).toBe('APPROVED');
   });
 
+  it('«تم الصرف» only once the Nafeza tab is complete; the CEO may move it with a reason', async () => {
+    const { id } = await register();
+    // the release date with the rest missing: refused, nothing saved
+    const refused = await customs(id, { arrivalDate: cairoDay(-5), releaseDate: cairoDay(0) }, 400);
+    expect(refused.body.message).toContain('ناقص');
+    expect((await shipment(id)).arrivalDate).toBeNull();
+
+    // everything but the inspection, which this shipment does not have
+    await customs(id, {
+      certificateNo: 'C-87-9',
+      declarantId: (await ctx.prisma.declarant.findFirstOrThrow()).id,
+      arrivalDate: cairoDay(-5),
+      deliveryOrderDate: cairoDay(-4),
+      form46Date: cairoDay(-4),
+      storageYardId: (await shipment(id)).storageYardId ?? undefined,
+      examinationDate: cairoDay(-3),
+      approvalDate: cairoDay(-2),
+      paymentDate: cairoDay(-1),
+      storageFreeDays: 7,
+      demurrageFreeDays: 14,
+    });
+    let s = await shipment(id);
+    if (!s.storageYardId) {
+      const yard = await ctx.prisma.storageYard.findFirstOrThrow({
+        where: { kind: 'SEA', OR: [{ portId: s.dischargePortId }, { portId: null }] },
+      });
+      await customs(id, { storageYardId: yard.id });
+    }
+    // the move by hand, then the date: both want the inspection or «no inspection»
+    s = await shipment(id);
+    const byHand = await ctx
+      .api(fx.tokens.nafeza)
+      .post(`/api/shipments/${id}/stage`, { version: s.version, to: 'CLEARED' })
+      .expect(400);
+    expect(byHand.body.message).toContain('تاريخ المعاينة');
+    // the CEO, with a reason
+    await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/shipments/${id}/stage`, { version: s.version, to: 'CLEARED', override: true })
+      .expect(400);
+    await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/shipments/${id}/stage`, { version: s.version, to: 'CLEARED', override: true, reason: 'استثناء' })
+      .expect(201);
+    expect((await shipment(id)).currentStage).toBe('CLEARED');
+
+    // another one: «no inspection» and the release date moves it
+    const other = (await register()).id;
+    const yard = (await shipment(id)).storageYardId;
+    await customs(other, {
+      certificateNo: 'C-87-10',
+      declarantId: (await ctx.prisma.declarant.findFirstOrThrow()).id,
+      arrivalDate: cairoDay(-5),
+      deliveryOrderDate: cairoDay(-4),
+      form46Date: cairoDay(-4),
+      storageYardId: yard,
+      examinationDate: cairoDay(-3),
+      approvalDate: cairoDay(-2),
+      paymentDate: cairoDay(-1),
+      storageFreeDays: 7,
+      demurrageFreeDays: 14,
+      noInspection: true,
+      releaseDate: cairoDay(0),
+    });
+    expect((await shipment(other)).currentStage).toBe('CLEARED');
+  });
+
   it('free days are for sea shipments only', async () => {
     const { id } = await register();
     await customs(id, { storageFreeDays: 10, demurrageFreeDays: 7 });

@@ -6,7 +6,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, can } from '../auth/auth-user';
+import { AuthUser, can, isTopManager } from '../auth/auth-user';
+import { LAST_STAGE, missingNafeza } from './nafeza-check';
 import { Permission } from '../auth/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertMayWorkOn, shipmentScope } from './access-scope';
@@ -63,6 +64,19 @@ export class ShipmentStageService {
       throw new ForbiddenException(
         `ليس لديك صلاحية تحريك الشحنة لمرحلة "${stageLabel(kind, dto.to)}"`,
       );
+    }
+    // the last stage the team records: every Nafeza field written first (the CEO may
+    // move it all the same, with a reason)
+    if (target > current && dto.to === LAST_STAGE[shipment.direction].stage) {
+      const missing = missingNafeza(shipment);
+      if (missing.length) {
+        if (!dto.override || !isTopManager(actor))
+          throw new BadRequestException(
+            `مينفعش تنقل لـ «${stageLabel(kind, dto.to)}»، ناقص في النافذة: ${missing.join('، ')}`,
+          );
+        if (!dto.reason)
+          throw new BadRequestException('اكتب سبب النقل رغم البيانات الناقصة');
+      }
     }
     const now = new Date();
     if (dto.occurredAt && dto.occurredAt > now) {

@@ -714,6 +714,8 @@ model Shipment {
   /// of the containers to the port (export), that day being the first
   storageFreeDays     Int?      @map("storage_free_days")
   demurrageFreeDays   Int?      @map("demurrage_free_days")
+  /// no inspection (معاينة) on this shipment: its date is not asked for before the last stage
+  noInspection        Boolean   @default(false) @map("no_inspection")
   form46Date          DateTime? @map("form46_date") @db.Date
   storageYardId       Int?      @map("storage_yard_id")
   declarantId         Int?      @map("declarant_id")

@@ -1,6 +1,7 @@
 import { ShipmentStage } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsIn,
@@ -76,6 +77,11 @@ export class UpdateCustomsDto extends VersionedDto {
   @DateField() releaseDate?: Date | null;
   @DateField() releaseReceivedDate?: Date | null;
   @DateField() shippedDate?: Date | null;
+
+  /** no inspection on this shipment (من غير معاينة) */
+  @IsOptional()
+  @IsBoolean()
+  noInspection?: boolean;
 }
 
 export const INSPECTION_RESULTS = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
@@ -156,4 +162,9 @@ export class MoveStageDto extends VersionedDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  /** the CEO moves it to the last stage though the Nafeza tab is not complete (with a reason) */
+  @IsOptional()
+  @IsBoolean()
+  override?: boolean;
 }

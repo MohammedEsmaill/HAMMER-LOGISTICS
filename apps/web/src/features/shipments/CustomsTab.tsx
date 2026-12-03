@@ -53,6 +53,9 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   const fields = SHIPMENT_TYPES[shipment.kind].customsFields;
   const initial = useMemo(() => valuesOf(shipment, fields), [shipment, fields]);
   const [values, setValues] = useState<Values>(initial);
+  const hasInspection = fields.includes('inspectionDate');
+  const [noInspection, setNoInspection] = useState(!!shipment.noInspection);
+  useEffect(() => setNoInspection(!!shipment.noInspection), [shipment.noInspection]);
   const [problem, setProblem] = useState('');
   useEffect(() => setValues(initial), [initial]);
 
@@ -65,12 +68,15 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
 
   const { data: declarants = [] } = useLookup('declarants');
 
-  const changed = fields.filter((f) => (values[f] ?? '') !== (initial[f] ?? ''));
+  const changedFields = fields.filter((f) => (values[f] ?? '') !== (initial[f] ?? ''));
+  const inspectionChanged = noInspection !== !!shipment.noInspection;
+  const changed = inspectionChanged ? [...changedFields, 'noInspection'] : changedFields;
   const save = useShipmentAction(
     shipment.id,
     () => {
       const body: Record<string, unknown> = { version: shipment.version };
-      for (const f of changed) {
+      if (inspectionChanged) body.noInspection = noInspection;
+      for (const f of changedFields) {
         const v = values[f]?.trim() ?? '';
         body[f] = v === '' ? null : f === 'storageYardId' || f === 'declarantId' || isNumber(f) ? Number(v) : v;
       }
@@ -81,9 +87,9 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
 
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
-    const future = changed.find((f) => !notDate(f) && (values[f] ?? '') > today);
+    const future = changedFields.find((f) => !notDate(f) && (values[f] ?? '') > today);
     if (future) return setProblem(`${CUSTOMS_LABELS[future]} مينفعش يبقى في المستقبل`);
-    const badDays = changed.find((f) => isNumber(f) && values[f] && !/^\d{1,3}$/.test(values[f]!.trim()));
+    const badDays = changedFields.find((f) => isNumber(f) && values[f] && !/^\d{1,3}$/.test(values[f]!.trim()));
     if (badDays) return setProblem(`${CUSTOMS_LABELS[badDays]}: رقم أيام من 0 لـ 365`);
     if ((values.certificateNo ?? '').length > 40) return setProblem('رقم الشهادة 40 حرف بالكتير');
     setProblem('');
@@ -155,6 +161,12 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
           ),
         )}
       </div>
+      {hasInspection && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={noInspection} onChange={(e) => setNoInspection(e.target.checked)} />
+          من غير معاينة (تاريخ المعاينة مش مطلوب قبل {shipment.direction === 'IMPORT' ? 'الصرف' : 'الشحن'})
+        </label>
+      )}
       {problem && (
         <p role="alert" className="text-sm text-danger">
           {problem}
@@ -163,7 +175,14 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
       {save.error ? <ErrorBox error={save.error} /> : null}
       <div className="flex items-center justify-end gap-3">
         {changed.length > 0 && <span className="text-sm text-muted">{changed.length} تعديل مش محفوظ</span>}
-        <Button variant="ghost" disabled={!changed.length} onClick={() => setValues(initial)}>
+        <Button
+          variant="ghost"
+          disabled={!changed.length}
+          onClick={() => {
+            setValues(initial);
+            setNoInspection(!!shipment.noInspection);
+          }}
+        >
           تراجع
         </Button>
         <Button disabled={!changed.length} loading={save.isPending} onClick={submit}>

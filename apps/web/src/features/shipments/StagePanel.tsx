@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { useMayWorkOn } from './may-work-on';
 import { useEffect, useRef, useState } from 'react';
-import { useAuth } from '@/auth/auth-context';
+import { useAuth, useIsTopManager } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -29,12 +29,17 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
   const [occurredAt, setOccurredAt] = useState('');
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
+  // the last stage (تم الصرف / تم الشحن) wants the Nafeza tab complete; the CEO may move it anyway
+  const isTop = useIsTopManager();
+  const last = shipment.direction === 'IMPORT' ? 'CLEARED' : 'SHIPPED';
+  const [override, setOverride] = useState(false);
   const move = useShipmentAction(shipment.id, () =>
     shipmentsApi.moveStage(shipment.id, {
       version: shipment.version,
       to,
       occurredAt: occurredAt ? new Date(occurredAt).toISOString() : undefined,
       reason: reason.trim() || undefined,
+      override: override || undefined,
     }),
   );
   const resetRef = useRef(move.reset);
@@ -45,12 +50,14 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
     setOccurredAt('');
     setReason('');
     setProblem('');
+    setOverride(false);
     resetRef.current();
   }, [target]);
 
   const label = shipment.stages.find((s) => s.stage === to)?.label;
   const submit = () => {
     if (occurredAt && new Date(occurredAt) > new Date()) return setProblem('التاريخ مينفعش يبقى في المستقبل');
+    if (override && reason.trim().length < 3) return setProblem('اكتب سبب النقل رغم البيانات الناقصة');
     setProblem('');
     move.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -84,8 +91,14 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
           value={occurredAt}
           onChange={(e) => setOccurredAt(e.target.value)}
         />
+        {isTop && !backward && to === last && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={override} onChange={(e) => setOverride(e.target.checked)} />
+            انقل حتى لو بيانات النافذة ناقصة (اكتب السبب)
+          </label>
+        )}
         <TextField
-          label={backward ? 'السبب (يفضل تكتبه)' : 'ملاحظة (اختياري)'}
+          label={backward ? 'السبب (يفضل تكتبه)' : override ? 'السبب' : 'ملاحظة (اختياري)'}
           maxLength={500}
           value={reason}
           onChange={(e) => setReason(e.target.value)}

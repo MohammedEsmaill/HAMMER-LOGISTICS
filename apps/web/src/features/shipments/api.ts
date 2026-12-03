@@ -126,6 +126,7 @@ export interface StageStep {
 export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
   Partial<Record<Exclude<CustomsField, 'storageYardId' | 'certificateNo' | 'declarantId' | 'storageFreeDays' | 'demurrageFreeDays'>, string | null>> & {
     storageFreeDays?: number | null;
+    noInspection?: boolean;
     demurrageFreeDays?: number | null;
     kind: ShipmentKind;
     version: number;
@@ -326,7 +327,7 @@ export const shipmentsApi = {
     api.patch<Shipment>(path(id, `/inspections/${itemId}`), input),
   removeInspection: (id: number, itemId: string, version: number) =>
     api.delete<Shipment>(path(id, `/inspections/${itemId}`), { version }),
-  moveStage: (id: number, input: { version: number; to: string; occurredAt?: string; reason?: string }) =>
+  moveStage: (id: number, input: { version: number; to: string; occurredAt?: string; reason?: string; override?: boolean }) =>
     api.post<Shipment>(path(id, '/stage'), input),
   /** By its fixed type, or «أخرى» with a name and a section. */
   uploadDocument: (id: number, as: { typeId: number } | { name: string; section: DocumentSection }, file: File) => {

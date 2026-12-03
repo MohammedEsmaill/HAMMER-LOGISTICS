@@ -17,6 +17,7 @@ import {
 } from './dto/customs.dto';
 import { claimVersion } from './shipment-version';
 import { ShipmentsService } from './shipments.service';
+import { FIELD_LABELS, LAST_STAGE, missingNafeza } from './nafeza-check';
 import { StageHistoryEntry } from './stage-history';
 import { GROUP_PERMISSION } from './shipment-stage.service';
 import { STAGE_FLOWS, shipmentKind } from './stages';
@@ -26,25 +27,6 @@ import {
   SHIPMENT_TYPES,
 } from './types/shipment-type';
 
-const FIELD_LABELS: Record<CustomsField, string> = {
-  certificateNo: 'رقم الشهادة',
-  certificateDate: 'تاريخ الشهادة',
-  declarantId: 'مقدم البيان',
-  deliveryOrderDate: 'تاريخ سحب الإذن',
-  arrivalDate: 'تاريخ الوصول',
-  storageFreeDays: 'أيام سماح الحراسة',
-  demurrageFreeDays: 'أيام سماح الغرامة',
-  form46Date: 'تاريخ 46',
-  storageYardId: 'ساحة التخزين',
-  deliveredToPortDate: 'تاريخ تسليم الحاويات للميناء',
-  examinationDate: 'تاريخ الكشف',
-  inspectionDate: 'تاريخ المعاينة',
-  approvalDate: 'تاريخ الاعتماد',
-  paymentDate: 'تاريخ السداد',
-  releaseDate: 'تاريخ الصرف',
-  releaseReceivedDate: 'تاريخ استلام الإفراج',
-  shippedDate: 'تاريخ الشحن',
-};
 
 /**
  * The stage each date stands for: writing the date moves the shipment there, forward
@@ -92,7 +74,10 @@ export class ShipmentCustomsService {
         !(await tx.declarant.findUnique({ where: { id: dto.declarantId } }))
       )
         throw new BadRequestException('مقدم البيان مش موجود في القايمة');
-      const data = Object.fromEntries(sent.map((f) => [f, dto[f]]));
+      const data = {
+        ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
+        ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),
+      };
       await tx.shipment.update({ where: { id }, data });
       await this.log(tx, actor, 'UPDATE_CUSTOMS', id, before);
       await this.moveByDates(tx, actor, before, sent, dto);
@@ -125,7 +110,17 @@ export class ShipmentCustomsService {
       if (index > current && (!best || index > best.index))
         best = { index, field, day: value };
     }
-    if (!best || !can(actor, GROUP_PERMISSION[flow[best.index].group])) return;
+    if (!best) return;
+    // the last stage (تم الصرف / تم الشحن): the Nafeza tab complete first
+    if (flow[best.index].stage === LAST_STAGE[before.direction].stage) {
+      const after = await tx.shipment.findUniqueOrThrow({ where: { id: before.id } });
+      const missing = missingNafeza(after);
+      if (missing.length)
+        throw new BadRequestException(
+          `مينفعش تسجل ${FIELD_LABELS[LAST_STAGE[before.direction].field]} قبل باقي بيانات النافذة، ناقص: ${missing.join('، ')}`,
+        );
+    }
+    if (!can(actor, GROUP_PERMISSION[flow[best.index].group])) return;
     const now = new Date();
     const entry: StageHistoryEntry = {
       from: before.currentStage,
