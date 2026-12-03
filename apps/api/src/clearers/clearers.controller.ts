@@ -19,6 +19,7 @@ import {
 } from '../auth/decorators/permissions.decorator';
 import { ClearersService } from './clearers.service';
 import {
+  ClearerOpeningDto,
   ClearerPricesDto,
   ClearersQueryDto,
   CreateClearerDto,
@@ -69,6 +70,17 @@ export class ClearersController {
     @Body() dto: UpdateClearerDto,
   ) {
     return this.clearers.update(actor, id, dto);
+  }
+
+  /** The opening balance: the CEO only (the service checks). */
+  @Patch(':id/opening')
+  @RequirePermissions('clearers.manage')
+  setOpening(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ClearerOpeningDto,
+  ) {
+    return this.clearers.setOpening(actor, id, dto);
   }
 
   @Patch(':id/prices')

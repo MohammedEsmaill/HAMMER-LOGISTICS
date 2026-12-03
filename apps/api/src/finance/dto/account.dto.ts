@@ -46,6 +46,12 @@ export class CreateBankAccountDto {
   @IsBoolean()
   card?: boolean;
 
+  /** فيزا أشخاص: the card is in this clearer's name (he pays with it) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  holderClearerId?: number;
+
   /** PERSONAL: an owner's own account, a payment channel (no balance, opening 0). */
   @IsOptional()
   @IsEnum(AccountOwnership)
@@ -88,6 +94,12 @@ export class UpdateAccountDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** a card: whose name it is in (null: the company's own card) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  holderClearerId?: number | null;
 }
 
 export class LedgerQueryDto extends ListQueryDto {

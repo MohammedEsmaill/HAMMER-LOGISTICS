@@ -181,17 +181,13 @@ describe('The visa card (e2e)', () => {
     expect(egp.actualTotal).toBe('3225');
   });
 
-  it('is in the journal and waits for the reviewer, then the accounts manager', async () => {
+  it('is not in the journal (each card has its own record), and waits for the reviewer, then the accounts manager', async () => {
     const journal = await ctx
       .api(ctx.ceoToken)
       .get('/api/finance/journal')
       .query({ types: 'CARD' })
       .expect(200);
-    expect(journal.body.items[0]).toMatchObject({
-      type: 'CARD',
-      amount: '3225.00',
-      flow: 'OUT',
-    });
+    expect(journal.body.items).toHaveLength(0);
     const approvals = await ctx
       .api(ctx.ceoToken)
       .get('/api/finance/approvals')

@@ -1,0 +1,57 @@
+import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+
+/** A receipt number as it is compared: no spaces, upper case (r-55 21 = R-5521). */
+export const receiptKey = (no: string | null | undefined) =>
+  (no ?? '').replace(/\s+/g, '').toUpperCase();
+
+/**
+ * A receipt number is used once in the whole system: on a settlement line (cash) or a
+ * card payment, whatever the shipment or the clearer. `except` leaves out the rows being
+ * rewritten (a settlement's own lines, the card payment being edited).
+ */
+export async function assertReceiptsFree(
+  db: Tx | PrismaService,
+  numbers: (string | null | undefined)[],
+  except: {
+    settlementId?: number;
+    custodyId?: number;
+    cardPaymentIds?: number[];
+  } = {},
+) {
+  const keys = numbers.map(receiptKey).filter(Boolean);
+  const seen = new Set<string>();
+  for (const k of keys) {
+    if (seen.has(k))
+      throw new BadRequestException(`رقم الإيصال ${k} متكرر في نفس الطلب`);
+    seen.add(k);
+  }
+  if (!keys.length) return;
+  const card = except.cardPaymentIds?.length ? except.cardPaymentIds : [0];
+  const [hit] = await db.$queryRaw<
+    { no: string; file_no: string; what: string }[]
+  >`
+    SELECT x.no, x.file_no, x.what FROM (
+      SELECT upper(regexp_replace(i."receipt_no", '\\s', '', 'g')) AS no, s."file_no",
+             COALESCE('تصفية ' || cl."full_name", 'عهدة ' || c."custody_no") AS what
+        FROM "custody_items" i
+        LEFT JOIN "custodies" c ON c."id" = i."custody_id"
+        LEFT JOIN "clearer_settlements" t ON t."id" = i."settlement_id"
+        LEFT JOIN "clearers" cl ON cl."id" = t."clearer_id"
+        JOIN "shipments" s ON s."id" = COALESCE(t."shipment_id", c."shipment_id")
+       WHERE i."receipt_no" IS NOT NULL
+         AND i."settlement_id" IS DISTINCT FROM ${except.settlementId ?? null}::int
+         AND i."custody_id" IS DISTINCT FROM ${except.custodyId ?? null}::int
+      UNION ALL
+      SELECT upper(regexp_replace(p."reference", '\\s', '', 'g')), s."file_no", 'فيزا ' || a."name"
+        FROM "card_payments" p
+        JOIN "shipments" s ON s."id" = p."shipment_id"
+        JOIN "money_accounts" a ON a."id" = p."account_id"
+       WHERE p."reference" IS NOT NULL AND p."id" NOT IN (${Prisma.join(card)})
+    ) x WHERE x.no IN (${Prisma.join(keys)}) LIMIT 1`;
+  if (hit)
+    throw new BadRequestException(
+      `رقم الإيصال ${hit.no} متسجل قبل كده على شحنة ${hit.file_no} (${hit.what})`,
+    );
+}

@@ -117,6 +117,7 @@ describe('After the full test: names, the party, the early-stage warning, agent 
     const res = await ctx
       .api(clientAccountant)
       .post(`/api/finance/shipment-accounts/${without}/finish`, {
+        noSettlement: true,
         version: view.body.account.version,
         confirmNoCertificate: true,
       })
@@ -125,6 +126,7 @@ describe('After the full test: names, the party, the early-stage warning, agent 
     await ctx
       .api(clientAccountant)
       .post(`/api/finance/shipment-accounts/${without}/finish`, {
+        noSettlement: true,
         version: view.body.account.version,
         confirmNoCertificate: true,
         confirmEarlyStage: true,

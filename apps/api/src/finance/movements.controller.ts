@@ -10,10 +10,7 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import {
-  RequireAnyPermission,
-  RequirePermissions,
-} from '../auth/decorators/permissions.decorator';
+import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import {
   CreateOtherMovementDto,
   CreateTransferDto,

@@ -58,6 +58,8 @@ import {
 } from './assets.controller';
 import { AssetsService } from './assets.service';
 import { CardPaymentsController } from './card-payments.controller';
+import { ClearerSettlementsController } from './clearer-settlements.controller';
+import { ClearerSettlementsService } from './clearer-settlements.service';
 import { CardPaymentsService } from './card-payments.service';
 import {
   ShipmentTransportController,
@@ -93,6 +95,7 @@ import { AttachmentsService } from './attachments.service';
     AssetsController,
     AssetTransactionsController,
     CardPaymentsController,
+    ClearerSettlementsController,
     ShipmentTransportController,
     TransportFinanceController,
     AttachmentsController,
@@ -106,6 +109,7 @@ import { AttachmentsService } from './attachments.service';
     PayrollService,
     ExpensesService,
     CustodiesService,
+    ClearerSettlementsService,
     ClearerFeesService,
     HolderLedgerService,
     BeneficiariesService,

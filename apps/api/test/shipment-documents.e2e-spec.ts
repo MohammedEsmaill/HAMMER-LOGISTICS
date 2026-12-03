@@ -200,6 +200,7 @@ describe('Shipment documents (e2e)', () => {
     await ctx
       .api(ctx.ceoToken)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: 0,
         confirmNoCertificate: true,
         confirmEarlyStage: true,

@@ -74,6 +74,11 @@ export class FinishDto {
   @Min(0)
   version!: number;
 
+  /** no clearer expenses on the shipment: it finishes without a settlement */
+  @IsOptional()
+  @IsBoolean()
+  noSettlement?: boolean;
+
   /**
    * The CLEARANCE line typed by who issues the invoices, while the quote does not price
    * it (company settings): its amount, and its text (CLEARANCE when left out).

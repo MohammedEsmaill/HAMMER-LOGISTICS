@@ -3,7 +3,9 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsDate,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
@@ -139,4 +141,16 @@ export class ClearersQueryDto extends ListQueryDto {
   @Type(() => Number)
   @IsInt()
   freeZoneId?: number;
+}
+
+/** The clearer's balance from before the system: + owed to him, − he owes the company. */
+export class ClearerOpeningDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  openingBalance!: number;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  openingDate?: Date;
 }

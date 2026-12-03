@@ -67,6 +67,13 @@ export class CustodiesController {
   ) {}
 
   /** The shipment expense types, for the settlement items. */
+  /** Before a clearer's custody: the custodies already on the shipment and the clearer's numbers. */
+  @Get('clearer-check/:shipmentId')
+  @RequireAnyPermission(...ISSUE)
+  clearerCheck(@Param('shipmentId', ParseIntPipe) shipmentId: number) {
+    return this.custodies.clearerCheck(shipmentId);
+  }
+
   @Get('expense-types')
   @RequireAnyPermission(...READ)
   types() {

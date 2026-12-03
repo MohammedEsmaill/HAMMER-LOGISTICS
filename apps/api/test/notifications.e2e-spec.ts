@@ -141,7 +141,8 @@ describe('WhatsApp group alerts (e2e)', () => {
     // older test files' shipments may be queued too: send until empty
     while ((await service().sendPending()) > 0);
     expect(sent.length).toBeGreaterThan(0);
-    expect(sent.every((m) => m.jid === '120363000000000001@g.us')).toBe(true);
+    // the group gets the group's; a message to one clearer (his custody, his settlement) goes to him
+    expect(sent.filter((m) => !m.jid.endsWith('@s.whatsapp.net')).every((m) => m.jid === '120363000000000001@g.us')).toBe(true);
     // the operation employee is mentioned by their mobile
     const eta = sent.find((m) => m.text.includes('وصول متوقع بكرة'))!;
     expect(eta.mentions).toEqual(['201000000000@s.whatsapp.net']);

@@ -282,6 +282,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     const res = await ctx
       .api(clientAccountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: before.body.account.version,
         confirmNoCertificate: true,
         confirmEarlyStage: true,

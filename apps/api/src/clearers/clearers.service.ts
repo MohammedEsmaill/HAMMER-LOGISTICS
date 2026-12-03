@@ -1,19 +1,29 @@
-import { assertContactFree, contactSearch } from '../common/crypto/contact-unique';
-import { encrypt, hashOf, openContact, sealContact } from '../common/crypto/personal-data';
+import {
+  assertContactFree,
+  contactSearch,
+} from '../common/crypto/contact-unique';
+import {
+  encrypt,
+  hashOf,
+  openContact,
+  sealContact,
+} from '../common/crypto/personal-data';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, isTopManager } from '../auth/auth-user';
 import { Page, pageArgs } from '../common/dto/list-query.dto';
 import { toDecimal } from '../common/validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { activeShipmentWhere } from '../shipments/stages';
 import {
+  ClearerOpeningDto,
   ClearerPricesDto,
   ClearersQueryDto,
   CreateClearerDto,
@@ -74,7 +84,9 @@ export class ClearersService {
             OR: [
               { fullName: { contains: query.search, mode: 'insensitive' } },
               // national IDs and phones are encrypted: a whole number is found by its hash
-              ...(contactSearch(query.search) ? [contactSearch(query.search)!] : []),
+              ...(contactSearch(query.search)
+                ? [contactSearch(query.search)!]
+                : []),
             ],
           }
         : {}),
@@ -204,7 +216,10 @@ export class ClearersService {
     return this.prisma.$transaction(async (tx) => {
       const { portIds, freeZoneIds, ...data } = dto;
       await assertContactFree(tx, data, { clearerId: id });
-      await tx.clearer.update({ where: { id }, data: { ...data, ...sealContact(data) } });
+      await tx.clearer.update({
+        where: { id },
+        data: { ...data, ...sealContact(data) },
+      });
       await this.workplaces(tx, id, { portIds, freeZoneIds });
       const clearer = flat(
         await tx.clearer.findUniqueOrThrow({
@@ -234,6 +249,48 @@ export class ClearersService {
   }
 
   /** New prices apply to fees calculated from now on; fees already calculated keep theirs. */
+  /** الرصيد الافتتاحي: the CEO writes it from the office's sheet. */
+  async setOpening(actor: AuthUser, id: number, dto: ClearerOpeningDto) {
+    if (!isTopManager(actor))
+      throw new ForbiddenException(
+        'الرصيد الافتتاحي للمستخلص للمدير التنفيذي بس',
+      );
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.clearer.findFirst({
+        where: { id, deletedAt: null },
+        select: { openingBalance: true, openingDate: true },
+      });
+      if (!before) throw new NotFoundException('المستخلص غير موجود');
+      const after = await tx.clearer.update({
+        where: { id },
+        data: {
+          openingBalance: new Prisma.Decimal(dto.openingBalance),
+          openingDate:
+            dto.openingDate ??
+            before.openingDate ??
+            new Date(
+              new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Africa/Cairo',
+              }).format(new Date()),
+            ),
+        },
+        select: { openingBalance: true, openingDate: true },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'clearer_opening',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+
   async updatePrices(actor: AuthUser, id: number, dto: ClearerPricesDto) {
     const before = await this.get(id);
     return this.prisma.$transaction(async (tx) => {

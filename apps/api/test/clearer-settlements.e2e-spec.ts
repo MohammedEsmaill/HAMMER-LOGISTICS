@@ -1,0 +1,237 @@
+import { shipmentFixtures, ShipmentFixtures } from './fixtures';
+import { closeTestContext, createTestContext, TestContext } from './helpers';
+
+/**
+ * Dec 2026, the office's sheet: up to three custodies on a shipment (or none), one
+ * settlement closing them all, the difference on the clearer's balance; his cards pay
+ * receipts out of the card at once (not in the difference); payments lower his balance.
+ */
+describe('The clearer: custodies, the settlement, his balance, his cards (e2e)', () => {
+  let ctx: TestContext;
+  let fx: ShipmentFixtures;
+  let treasury: string;
+  let accountant: string;
+  let clearerToken: string;
+  let cash: number;
+  let bank: number;
+  let card: number;
+  let n = 0;
+
+  const balance = async (id: number) =>
+    Number((await ctx.prisma.moneyAccount.findUniqueOrThrow({ where: { id } })).balance);
+  const register = async () => {
+    n++;
+    return (
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({ referenceNumber: `880000000000000000${n}`, mblNumber: `QA88MBL${n}` }),
+        )
+        .expect(201)
+    ).body.id as number;
+  };
+  const custody = (shipmentId: number, amount: number, extra: object = {}) =>
+    ctx.api(treasury).post('/api/finance/custodies', { shipmentId, holderType: 'CLEARER', amount, ...extra });
+  const position = async () =>
+    (await ctx.api(ctx.ceoToken).get(`/api/finance/ledgers/clearers/${fx.ids.clearer}`).expect(200)).body;
+
+  beforeAll(async () => {
+    ctx = await createTestContext();
+    fx = await shipmentFixtures(ctx, '88', '88');
+    treasury = (await ctx.userWithRole('8891', 'TREASURY_MANAGER', 'ACCOUNTS')).token;
+    accountant = (await ctx.userWithRole('8892', 'ACCOUNTANT', 'ACCOUNTS')).token;
+    cash = (await ctx.prisma.moneyAccount.findFirstOrThrow({ where: { type: 'CASH', currency: 'EGP' } })).id;
+    await ctx
+      .api(treasury)
+      .post('/api/finance/other-movements', { accountId: cash, kind: 'FUNDING', amount: 100000, reason: 'تمويل 88' })
+      .expect(201);
+    bank = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/accounts', {
+          name: 'بنك 88', bankName: 'بنك مصر', accountNumber: '8800000088', currency: 'EGP', openingBalance: 50000,
+        })
+        .expect(201)
+    ).body.id;
+    // فيزا أشخاص: a card in the clearer's name, fed from the bank
+    card = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/accounts', {
+          name: 'فيزا المستخلص 88', bankName: 'بنك مصر', accountNumber: '4821000088', currency: 'EGP',
+          openingBalance: 0, card: true, holderClearerId: fx.ids.clearer,
+        })
+        .expect(201)
+    ).body.id;
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/finance/transfers', { fromAccountId: bank, toAccountId: card, amount: 3000, paymentMethod: 'TRANSFER', chequeNo: 'T88' })
+      .expect(201);
+    const clearerRole = await ctx.prisma.role.findUniqueOrThrow({ where: { name: 'CLEARER' } });
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/users', {
+        accountType: 'CLEARER', ownerId: fx.ids.clearer, email: 'clearer88@hammerline.com', password: 'Passw0rd1', roleId: clearerRole.id,
+      })
+      .expect(201);
+    clearerToken = await ctx.login('clearer88@hammerline.com', 'Passw0rd1');
+  });
+
+  afterAll(() => closeTestContext(ctx));
+
+  it('the CEO writes the clearer\'s opening balance', async () => {
+    await ctx.api(treasury).patch(`/api/clearers/${fx.ids.clearer}/opening`, { openingBalance: 10000 }).expect(403);
+    await ctx.api(ctx.ceoToken).patch(`/api/clearers/${fx.ids.clearer}/opening`, { openingBalance: 10000 }).expect(200);
+    expect(Number((await position()).position.balance)).toBe(10000);
+  });
+
+  it('up to three custodies on a shipment, each after the first confirmed', async () => {
+    const id = await register();
+    await custody(id, 2600).expect(201);
+    const asked = await custody(id, 6500).expect(400);
+    expect(asked.body.message).toContain('أكّد');
+    await custody(id, 6500, { confirmed: true }).expect(201);
+    await custody(id, 500, { confirmed: true }).expect(201);
+    const fourth = await custody(id, 100, { confirmed: true }).expect(400);
+    expect(fourth.body.message).toContain('آخر عدد');
+    const check = await ctx.api(treasury).get(`/api/finance/custodies/clearer-check/${id}`).expect(200);
+    expect(check.body.onShipment).toHaveLength(3);
+    expect(Number(check.body.position.openTotal)).toBe(9600);
+    // the clearer is told on his own WhatsApp
+    expect(await ctx.prisma.notification.count({ where: { kind: 'CLEARER_CUSTODY', shipmentId: id } })).toBe(3);
+  });
+
+  it('a custody from before the system moves no money', async () => {
+    const id = await register();
+    const before = await balance(cash);
+    await custody(id, 4000, { prior: true }).expect(201);
+    expect(await balance(cash)).toBe(before);
+  });
+
+  it('the settlement closes the custodies; the difference goes to his balance; the card pays its receipts', async () => {
+    const id = (await ctx.prisma.custody.findFirstOrThrow({ where: { amount: 2600 } })).shipmentId;
+    const before = Number((await position()).position.balance);
+    const form = await ctx.api(accountant).get(`/api/finance/settlements/shipment/${id}`).expect(200);
+    expect(form.body.custodies).toHaveLength(3);
+    expect(form.body.cards.map((c: { id: number }) => c.id)).toEqual([card]);
+
+    // no receipt number: asked to confirm
+    const body = {
+      shipmentId: id,
+      fee: 2600,
+      items: [
+        { expenseType: 'أرضيات', amount: 1831, receiptNo: 'R-5522' },
+        { expenseType: 'توكيل', amount: 350 },
+      ],
+      cards: [{ accountId: card, expenseType: 'أرضيات', amount: 2046.16, commission: 30.69, receiptNo: 'R-5521' }],
+    };
+    const asked = await ctx.api(accountant).post('/api/finance/settlements', body).expect(400);
+    expect(asked.body.message).toContain('من غير رقم');
+    // more on the card than its balance: refused
+    const tooMuch = await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', { ...body, confirmNoReceipt: true, cards: [{ ...body.cards[0], amount: 5000 }] })
+      .expect(400);
+    expect(tooMuch.body.message).toContain('غذّيه الأول');
+
+    const saved = (await ctx.api(accountant).post('/api/finance/settlements', { ...body, confirmNoReceipt: true }).expect(201)).body;
+    // fee 2600 + cash 2181 − custodies 9600 = −4819: off his balance
+    expect(saved.difference).toBe('-4819');
+    expect(saved.custodyTotal).toBe('9600');
+    expect(await balance(card)).toBe(923.15);
+    const after = await position();
+    expect(Number(after.position.balance)).toBe(before - 4819);
+    expect((await ctx.prisma.custody.findMany({ where: { shipmentId: id } })).every((c) => c.status === 'SETTLED')).toBe(true);
+
+    // the client's statement: the receipts and the card's commission, not the fee
+    const account = await ctx.api(accountant).get(`/api/finance/shipment-accounts/${id}`).expect(200);
+    const lines = account.body.draft.EGP.lines as { amount: string }[];
+    expect(lines.map((l) => Number(l.amount)).sort((a, b) => a - b)).toEqual([30.69, 350, 1831, 2046.16]);
+
+    // a receipt number is used once in the whole system
+    const other = await register();
+    const dup = await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', { shipmentId: other, fee: 0, items: [{ expenseType: 'وزن', amount: 100, receiptNo: 'r-5521' }] })
+      .expect(400);
+    expect(dup.body.message).toContain('متسجل قبل كده');
+
+    // the books add up
+    const [gl] = await ctx.prisma.$queryRaw<{ d: string }[]>`SELECT (sum(debit) - sum(credit))::text AS d FROM gl_lines_v`;
+    expect(Number(gl.d)).toBe(0);
+  });
+
+  it('editing the settlement: a card line taken off is reversed', async () => {
+    const id = (await ctx.prisma.custody.findFirstOrThrow({ where: { amount: 2600 } })).shipmentId;
+    const s = await ctx.prisma.clearerSettlement.findUniqueOrThrow({ where: { shipmentId: id } });
+    await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', {
+        shipmentId: id, version: s.version, fee: 2600, confirmNoReceipt: true,
+        items: [{ expenseType: 'أرضيات', amount: 1831, receiptNo: 'R-5522' }, { expenseType: 'توكيل', amount: 350 }],
+        cards: [],
+      })
+      .expect(201);
+    expect(await balance(card)).toBe(3000);
+    expect(await ctx.prisma.cardPayment.count({ where: { shipmentId: id, voidedAt: null } })).toBe(0);
+  });
+
+  it('a shipment with no custody: the whole settlement goes to his balance', async () => {
+    const id = await register();
+    const before = Number((await position()).position.balance);
+    const saved = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/settlements', { shipmentId: id, fee: 3000, items: [{ expenseType: 'عرض واردات', amount: 2000, receiptNo: 'R-6100' }] })
+        .expect(201)
+    ).body;
+    expect(saved.difference).toBe('5000');
+    expect(Number((await position()).position.balance)).toBe(before + 5000);
+  });
+
+  it('a payment to the clearer lowers his balance; his statement lists it all', async () => {
+    const before = Number((await position()).position.balance);
+    await ctx
+      .api(treasury)
+      .post('/api/finance/clearer-fees/payments', { clearerId: fx.ids.clearer, amount: 1000, accountId: cash })
+      .expect(201);
+    const st = await position();
+    expect(Number(st.position.balance)).toBe(before - 1000);
+    expect(st.lines.map((l: { kind: string }) => l.kind)).toEqual(expect.arrayContaining(['OPENING', 'SETTLEMENT', 'PAYMENT']));
+    // the sheet's carried balance: open custodies − his balance
+    expect(Number(st.position.net)).toBe(Number(st.position.openTotal) - Number(st.position.balance));
+  });
+
+  it('the clearer writes his own settlement: a draft, nothing moves until the accountant saves it', async () => {
+    const id = await register();
+    await custody(id, 1000).expect(201);
+    const before = Number((await position()).position.balance);
+    await ctx
+      .api(clearerToken)
+      .post('/api/finance/settlements/draft', { shipmentId: id, items: [{ expenseType: 'توكيل', amount: 400, receiptNo: 'R-7001' }] })
+      .expect(201);
+    expect(Number((await position()).position.balance)).toBe(before);
+    const drafts = await ctx.api(accountant).get('/api/finance/settlements/drafts').expect(200);
+    const mine = drafts.body.find((d: { shipmentId: number }) => d.shipmentId === id);
+    expect(mine.status).toBe('DRAFT');
+    await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', {
+        shipmentId: id, version: mine.version, fee: 2600, items: [{ expenseType: 'توكيل', amount: 400, receiptNo: 'R-7001' }],
+      })
+      .expect(201);
+    // 2600 + 400 − 1000
+    expect(Number((await position()).position.balance)).toBe(before + 2000);
+  });
+
+  it('a shipment account finishes once settled, or marked «no settlement»', async () => {
+    const id = await register();
+    const acc = await ctx.api(accountant).get(`/api/finance/shipment-accounts/${id}`).expect(200);
+    const refused = await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/finance/shipment-accounts/${id}/finish`, { version: acc.body.account.version, confirmNoCertificate: true, confirmEarlyStage: true })
+      .expect(400);
+    expect(refused.body.message).toContain('متصفّتش');
+  });
+});

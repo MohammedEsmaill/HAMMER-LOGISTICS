@@ -43,12 +43,13 @@ export class CreateCardPaymentDto {
   @Money()
   commission?: number;
 
-  /** the receipt or operation number */
+  /** the receipt or operation number (optional: a warning in the form) */
+  @IsOptional()
   @Trim()
   @IsString()
   @MinLength(1, { message: 'اكتب رقم الإيصال أو العملية' })
   @MaxLength(60)
-  reference!: string;
+  reference?: string;
 
   @IsOptional()
   @Type(() => Date)

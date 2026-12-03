@@ -78,9 +78,15 @@ export const APPROVABLE = {
     flow: 'TWO_LEVELS',
     restricted: false,
   },
+  SETTLEMENT: {
+    table: 'clearer_settlements',
+    label: 'تصفية شحنة',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
   CARD: {
     table: 'card_payments',
-    label: 'صرف من الفيزا',
+    label: 'إيصال فيزا',
     flow: 'TWO_LEVELS',
     restricted: false,
   },

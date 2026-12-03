@@ -223,6 +223,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const res = await ctx
       .api(accountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: 0,
         confirmNoCertificate: true,
         confirmEarlyStage: true,
@@ -245,6 +246,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const res = await ctx
       .api(accountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: 0,
       })
       .expect(409);
@@ -280,6 +282,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const res = await ctx
       .api(accountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: 0,
         confirmNoCertificate: true,
         confirmEarlyStage: true,
@@ -369,6 +372,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     await ctx
       .api(accountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: res.body.account.version,
         confirmNoCertificate: true,
         confirmEarlyStage: true,
@@ -575,6 +579,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const again = await ctx
       .api(accountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
         version: reopened.body.account.version,
         confirmNoCertificate: true,
         confirmEarlyStage: true,

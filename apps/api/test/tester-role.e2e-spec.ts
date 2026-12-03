@@ -116,6 +116,7 @@ describe('The TESTER role, and the CLEARANCE typed by hand (e2e)', () => {
       ctx
         .api(ctx.ceoToken)
         .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+          noSettlement: true,
           version: view.body.account.version,
           confirmNoCertificate: true,
           confirmEarlyStage: true,

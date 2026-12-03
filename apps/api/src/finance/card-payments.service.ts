@@ -15,7 +15,8 @@ import {
   UpdateCardPaymentDto,
 } from './dto/card-payment.dto';
 import { LedgerService } from './ledger.service';
-import { decimal } from './money';
+import { decimal, formatAmount } from './money';
+import { assertReceiptsFree, receiptKey } from './receipts';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -102,6 +103,7 @@ export class CardPaymentsService {
 
   async list(q: CardPaymentsQueryDto) {
     const where: Prisma.CardPaymentWhereInput = {
+      voidedAt: null,
       shipmentId: q.shipmentId,
       accountId: q.accountId,
       approvalStatus: q.status,
@@ -140,6 +142,14 @@ export class CardPaymentsService {
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);
+      if (card.holderClearerId && card.holderClearerId !== clearerId)
+        throw new BadRequestException(`${card.name} باسم مستخلص تاني`);
+      await assertReceiptsFree(tx, [dto.reference]);
+      const total = decimal(dto.amount).plus(decimal(dto.commission ?? 0));
+      if (card.balance.lessThan(total))
+        throw new BadRequestException(
+          `رصيد الكارت ${card.name} ${formatAmount(card.balance)} بس، والإيصال ${formatAmount(total)}: غذّيه الأول`,
+        );
       const payment = await tx.cardPayment.create({
         data: {
           accountId: card.id,
@@ -149,7 +159,7 @@ export class CardPaymentsService {
           amount: decimal(dto.amount),
           commission: decimal(dto.commission ?? 0),
           paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
-          reference: dto.reference.toUpperCase(),
+          reference: dto.reference ? receiptKey(dto.reference) : null,
           notes: dto.notes,
           createdById: actor.id,
         },
@@ -174,7 +184,11 @@ export class CardPaymentsService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'CARD', id, dto.version);
       const before = await tx.cardPayment.findUniqueOrThrow({ where: { id } });
+      if (before.voidedAt)
+        throw new BadRequestException('إيصال الفيزا ده اتشال من التصفية');
       const { resetApproval } = assertCanEdit(actor, before);
+      if (dto.reference !== undefined)
+        await assertReceiptsFree(tx, [dto.reference], { cardPaymentIds: [id] });
       await assertDayEditable(tx, actor, before.paymentDate);
       await this.openShipment(tx, before.shipmentId);
       if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
@@ -203,7 +217,12 @@ export class CardPaymentsService {
           amount,
           commission,
           paymentDate,
-          reference: dto.reference?.toUpperCase(),
+          reference:
+            dto.reference === undefined
+              ? undefined
+              : dto.reference
+                ? receiptKey(dto.reference)
+                : null,
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },

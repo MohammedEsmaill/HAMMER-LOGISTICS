@@ -39,75 +39,177 @@ type CustodyRow = Prisma.CustodyGetPayload<{
 export class HolderLedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * The clearer (the office's sheet): his custodies not settled yet, and his balance:
+   * the opening one, + each settlement's difference (fee + cash − its custodies), − what
+   * he was paid. A positive balance is owed to him, a negative one he owes.
+   */
   async clearer(clearerId: number) {
     const clearer = await this.prisma.clearer.findUnique({
       where: { id: clearerId },
-      select: { id: true, fullName: true },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        openingBalance: true,
+        openingDate: true,
+        createdAt: true,
+      },
     });
     if (!clearer) throw new NotFoundException('المستخلص غير موجود');
-    const [custodies, fees] = await Promise.all([
-      this.custodies({ clearerId, holderType: 'CLEARER' }),
-      this.prisma.clearerFee.findMany({
-        where: { clearerId },
+    const today = new Date();
+    const [open, settlements, payments, cards, shipments] = await Promise.all([
+      this.prisma.custody.findMany({
+        where: {
+          clearerId,
+          holderType: 'CLEARER',
+          status: 'OPEN',
+          cancelledAt: null,
+        },
         include: {
-          shipment: { select: { fileNo: true } },
-          adjustments: true,
-          payments: true,
-          custody: { select: { custodyNo: true, approvalStatus: true } },
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              client: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { issueDate: 'asc' },
+      }),
+      this.prisma.clearerSettlement.findMany({
+        where: { clearerId, status: 'SAVED' },
+        include: {
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              client: { select: { name: true } },
+            },
+          },
+          custodies: { select: { custodyNo: true } },
         },
       }),
+      this.prisma.clearerFeePayment.findMany({
+        where: { clearerId },
+        include: { account: { select: { name: true } } },
+      }),
+      this.prisma.moneyAccount.findMany({
+        where: { type: 'CARD', holderClearerId: clearerId },
+        select: { id: true, name: true, balance: true, isActive: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.shipment.count({ where: { clearerId } }),
     ]);
-    const lines = this.custodyLines(custodies);
-    for (const fee of fees) {
-      const fromContainers = fee.adjustments
-        .filter((a) => a.reason === 'CONTAINERS_CHANGED')
-        .reduce((s, a) => s.plus(a.amount), ZERO);
+    type Line = {
+      date: Date;
+      kind: 'OPENING' | 'SETTLEMENT' | 'PAYMENT';
+      description: string;
+      detail: string | null;
+      reference: string;
+      documentId: number | null;
+      fileNo: string | null;
+      shipmentId: number | null;
+      /** له: owed to him (opening, a settlement that spent more than its custodies) */
+      credit: Prisma.Decimal;
+      /** عليه / اتدفعله: a settlement that spent less, a payment */
+      debit: Prisma.Decimal;
+      approvalStatus: ApprovalStatus | null;
+      order: number;
+    };
+    const lines: Line[] = [];
+    if (!clearer.openingBalance.isZero())
       lines.push({
-        date: fee.createdAt,
-        kind: 'FEE',
-        description: 'أتعاب الشحنة',
-        reference: fee.custody.custodyNo,
-        fileNo: fee.shipment.fileNo,
-        debit: ZERO,
-        credit: fee.amount.minus(fromContainers),
-        approvalStatus: fee.custody.approvalStatus,
-        order: 4,
+        date: clearer.openingDate ?? clearer.createdAt,
+        kind: 'OPENING',
+        description: 'الرصيد الافتتاحي',
+        detail: null,
+        reference: '',
+        documentId: null,
+        fileNo: null,
+        shipmentId: null,
+        credit: clearer.openingBalance.isNegative()
+          ? ZERO
+          : clearer.openingBalance,
+        debit: clearer.openingBalance.isNegative()
+          ? clearer.openingBalance.negated()
+          : ZERO,
+        approvalStatus: null,
+        order: 0,
       });
-      for (const a of fee.adjustments) {
-        lines.push({
-          date: a.adjustmentDate,
-          kind: 'FEE_ADJUSTMENT',
-          description:
-            a.reason === 'CONTAINERS_CHANGED'
-              ? `تسوية: الحاويات اتغيرت من ${a.containersFrom} لـ ${a.containersTo}`
-              : `تسوية: ${a.notes}`,
-          reference: `تسوية #${a.id}`,
-          fileNo: fee.shipment.fileNo,
-          debit: a.amount.isNegative() ? a.amount.negated() : ZERO,
-          credit: a.amount.isNegative() ? ZERO : a.amount,
-          approvalStatus: a.approvalStatus,
-          order: 5,
-        });
-      }
-      for (const p of fee.payments) {
-        lines.push({
-          date: p.paymentDate,
-          kind: 'FEE_PAYMENT',
-          description: p.beneficiaryId
-            ? 'صرف أتعاب بتحويل بنكي'
-            : 'صرف أتعاب كاش',
-          reference: `صرف #${p.id}`,
-          fileNo: fee.shipment.fileNo,
-          debit: p.amount,
-          credit: ZERO,
-          approvalStatus: p.approvalStatus,
-          order: 6,
-        });
-      }
+    for (const t of settlements) {
+      const fmt = (d: Prisma.Decimal) => d.toFixed(2);
+      lines.push({
+        date: t.settlementDate,
+        kind: 'SETTLEMENT',
+        description: `تصفية ${t.shipment.fileNo}`,
+        detail: `الفئة ${fmt(t.fee)} + نقدي ${fmt(t.cashTotal)} − عهد ${fmt(t.custodyTotal)}${t.custodies.length ? ` (${t.custodies.map((c) => c.custodyNo).join('، ')})` : ' (مفيش عهدة)'}`,
+        reference: t.settlementNo,
+        documentId: t.id,
+        fileNo: t.shipment.fileNo,
+        shipmentId: t.shipment.id,
+        credit: t.difference.isNegative() ? ZERO : t.difference,
+        debit: t.difference.isNegative() ? t.difference.negated() : ZERO,
+        approvalStatus: t.approvalStatus,
+        order: 1,
+      });
     }
+    for (const p of payments)
+      lines.push({
+        date: p.paymentDate,
+        kind: 'PAYMENT',
+        description: 'سداد للمستخلص',
+        detail: [
+          p.account.name,
+          p.transferRef ? `تحويل ${p.transferRef}` : null,
+          p.notes,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        reference: `FP-${p.id}`,
+        documentId: p.id,
+        fileNo: null,
+        shipmentId: null,
+        credit: ZERO,
+        debit: p.amount,
+        approvalStatus: p.approvalStatus,
+        order: 2,
+      });
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    lines.sort(
+      (a, b) => day(a.date).localeCompare(day(b.date)) || a.order - b.order,
+    );
+    let balance = ZERO;
+    const out = lines.map(({ order, ...l }) => {
+      void order;
+      balance = balance.plus(l.credit).minus(l.debit);
+      return { ...l, balance };
+    });
+    const openTotal = open.reduce((s, c) => s.plus(c.amount), ZERO);
     return {
       holder: { type: 'CLEARER', id: clearer.id, name: clearer.fullName },
-      ...this.withBalance(lines, 'EGP'),
+      opening: { balance: clearer.openingBalance, date: clearer.openingDate },
+      position: {
+        openCount: open.length,
+        openTotal,
+        balance,
+        // as the sheet's «الرصيد النهائي المرحل»: what he holds of ours, net
+        net: openTotal.minus(balance),
+      },
+      operations: { total: shipments, settled: settlements.length },
+      openCustodies: open.map((c) => ({
+        id: c.id,
+        custodyNo: c.custodyNo,
+        shipmentId: c.shipment.id,
+        fileNo: c.shipment.fileNo,
+        client: c.shipment.client.name,
+        amount: c.amount,
+        issueDate: c.issueDate,
+        prior: c.prior,
+        days: Math.floor((today.getTime() - c.issueDate.getTime()) / 86400000),
+      })),
+      lines: out,
+      cards,
     };
   }
 
@@ -143,7 +245,7 @@ export class HolderLedgerService {
   async holders() {
     const [clearers, agents, wayOut] = await Promise.all([
       this.prisma.clearer.findMany({
-        where: { OR: [{ custodies: { some: {} } }, { fees: { some: {} } }] },
+        where: { deletedAt: null },
         select: { id: true, fullName: true },
         orderBy: { fullName: 'asc' },
       }),
@@ -193,14 +295,23 @@ export class HolderLedgerService {
     };
     return {
       clearers: await Promise.all(
-        clearers.map(async (c) => ({
-          id: c.id,
-          name: c.fullName,
-          ...(await row(
-            this.clearer(c.id),
-            clearerOpen.find((g) => g.clearerId === c.id)?._count ?? 0,
-          )),
-        })),
+        clearers.map(async (c) => {
+          const st = await this.clearer(c.id);
+          return {
+            id: c.id,
+            name: c.fullName,
+            debit: st.position.openTotal,
+            credit: ZERO,
+            balance: st.position.balance,
+            openTotal: st.position.openTotal,
+            net: st.position.net,
+            movements: st.lines.length,
+            lastDate: st.lines.at(-1)?.date ?? null,
+            openCustodies:
+              clearerOpen.find((g) => g.clearerId === c.id)?._count ?? 0,
+            operations: st.operations,
+          };
+        }),
       ),
       agents: await Promise.all(
         agents.map(async (a) => ({
@@ -270,7 +381,9 @@ export class HolderLedgerService {
           ...base,
           date: at,
           kind: 'CUSTODY_RETURN',
-          description: c.cancelledAt ? 'إلغاء العهدة (رجعت للمصدر)' : 'رد باقي العهدة',
+          description: c.cancelledAt
+            ? 'إلغاء العهدة (رجعت للمصدر)'
+            : 'رد باقي العهدة',
           debit: ZERO,
           credit: c.returnedAmount,
           order: 3,

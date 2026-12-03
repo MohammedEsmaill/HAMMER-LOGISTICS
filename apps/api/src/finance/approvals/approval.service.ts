@@ -201,9 +201,10 @@ export class ApprovalService {
       const doc = await this.find(tx, table, id);
       if (type === 'CUSTODY') {
         // a custody is approved once, issue and settlement together
-        const [custody] = await tx.$queryRaw<{ status: string }[]>`
-          SELECT "status"::text FROM "custodies" WHERE "id" = ${id}`;
-        if (custody?.status !== 'SETTLED') {
+        const [custody] = await tx.$queryRaw<{ status: string; holder: string }[]>`
+          SELECT "status"::text, "holder_type"::text AS holder FROM "custodies" WHERE "id" = ${id}`;
+        // a clearer's custody is approved when given: his shipment's settlement on its own
+        if (custody?.holder !== 'CLEARER' && custody?.status !== 'SETTLED') {
           throw new BadRequestException('العهدة بتتعتمد بعد التصفية');
         }
       }

@@ -26,7 +26,7 @@ export class ShipmentProfitService {
 
   async get(shipmentId: number) {
     const acc = await this.accounts.get(shipmentId);
-    const [custodies, feePayments, cards, trucking] = await Promise.all([
+    const [custodies, settlement, cards, trucking] = await Promise.all([
       this.prisma.custody.findMany({
         // a rejected custody was reversed: no money left the box
         where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
@@ -37,23 +37,22 @@ export class ShipmentProfitService {
           amount: true,
           spentAmount: true,
           bankCharges: true,
+          settlementId: true,
         },
         orderBy: { id: 'asc' },
       }),
-      acc.clearerFee
-        ? this.prisma.clearerFeePayment.findMany({
-            where: {
-              feeId: acc.clearerFee.id,
-              approvalStatus: { not: 'REJECTED' },
-            },
-            select: { currency: true, bankCharges: true },
-          })
-        : Promise.resolve(
-            [] as { currency: Currency; bankCharges: Prisma.Decimal }[],
-          ),
+      // the clearer's settlement: his cash receipts (the client's to pay back) and his fee (ours)
+      this.prisma.clearerSettlement.findUnique({
+        where: { shipmentId },
+        select: { status: true, fee: true, cashTotal: true },
+      }),
       // the receipts paid with the visa card, with its commission (EGP)
       this.prisma.cardPayment.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        where: {
+          shipmentId,
+          voidedAt: null,
+          approvalStatus: { not: 'REJECTED' },
+        },
         select: { amount: true, commission: true },
       }),
       // what the transport suppliers billed, and the price before the invoice
@@ -99,18 +98,18 @@ export class ShipmentProfitService {
         currency === 'EGP'
           ? sum(cards.map((c) => c.amount.plus(c.commission)))
           : ZERO;
-      const spent = sum(settled.map((c) => c.spentAmount)).plus(card);
+      const saved =
+        currency === 'EGP' && settlement?.status === 'SAVED'
+          ? settlement
+          : null;
+      const spent = sum(
+        settled.filter((c) => !c.settlementId).map((c) => c.spentAmount),
+      )
+        .plus(saved?.cashTotal ?? ZERO)
+        .plus(card);
       const openAmount = sum(open.map((c) => c.amount));
-      const bankCharges = sum([
-        ...mine.map((c) => c.bankCharges),
-        ...feePayments
-          .filter((p) => p.currency === currency)
-          .map((p) => p.bankCharges),
-      ]);
-      const clearerFee =
-        currency === 'EGP' && acc.clearerFee
-          ? new Prisma.Decimal(acc.clearerFee.amount)
-          : ZERO;
+      const bankCharges = sum(mine.map((c) => c.bankCharges));
+      const clearerFee = saved?.fee ?? ZERO;
 
       const revenue = statement.plus(clearance).plus(truckingRevenue);
       // an open custody is left out until it is settled: its spending is not on the
@@ -158,10 +157,8 @@ export class ShipmentProfitService {
       notes.push(
         `${acc.openCustodies.join('، ')} لسه مفتوحة ومش داخلة في الحساب لحد ما تتصفى`,
       );
-    if (!acc.clearerFee)
-      notes.push(
-        'أتعاب المستخلص لسه ما اتحسبتش (بتتحسب مع تصفية عهدة المستخلص)',
-      );
+    if (acc.settlement?.status !== 'SAVED')
+      notes.push('الشحنة لسه متصفّتش: فئة المستخلص ومصاريفه هتدخل مع التصفية');
     if (!final)
       notes.push(
         `فاتورة التخليص محسوبة من سعر العميل (${acc.clearanceQuote.containers} حاوية)`,
@@ -170,7 +167,7 @@ export class ShipmentProfitService {
     return {
       shipment: acc.shipment,
       status: final ? 'FINAL' : 'ESTIMATE',
-      clearer: acc.clearerFee?.clearer.fullName ?? null,
+      clearer: acc.settlement?.clearer.fullName ?? null,
       currencies,
       notes,
     };

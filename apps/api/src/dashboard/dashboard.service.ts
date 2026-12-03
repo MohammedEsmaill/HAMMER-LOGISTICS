@@ -198,26 +198,27 @@ export class DashboardService {
 
     // what is still owed to the clearers
     if (can(actor, 'finance.fees.pay')) {
+      // what the clearers are owed on their balances (the opening, + settlements, − payments)
       const [due] = await this.prisma.$queryRaw<
         { remaining: Prisma.Decimal | null; n: bigint }[]
       >`
-        SELECT sum(r."remaining") AS "remaining", count(*) FILTER (WHERE r."remaining" > 0) AS "n"
+        SELECT sum(b."balance") FILTER (WHERE b."balance" > 0) AS "remaining",
+               count(*) FILTER (WHERE b."balance" > 0) AS "n"
           FROM (
-            SELECT f."amount"
-                   + coalesce((SELECT sum(a."amount") FROM "clearer_fee_adjustments" a
-                                WHERE a."fee_id" = f."id" AND a."reason" <> 'CONTAINERS_CHANGED'), 0)
-                   - coalesce((SELECT sum(p."amount") FROM "clearer_fee_payments" p WHERE p."fee_id" = f."id"), 0)
-                   - coalesce((SELECT sum(o."amount") FROM "clearer_fee_offsets" o WHERE o."fee_id" = f."id"), 0)
-                   AS "remaining"
-              FROM "clearer_fees" f
-          ) r`;
+            SELECT cl."opening_balance"
+                   + coalesce((SELECT sum(t."difference") FROM "clearer_settlements" t
+                                WHERE t."clearer_id" = cl."id" AND t."status" = 'SAVED'), 0)
+                   - coalesce((SELECT sum(p."amount") FROM "clearer_fee_payments" p WHERE p."clearer_id" = cl."id"), 0)
+                   AS "balance"
+              FROM "clearers" cl WHERE cl."deleted_at" IS NULL
+          ) b`;
       kpis.push({
         key: 'fees',
-        label: 'أتعاب مستخلصين مستحقة',
+        label: 'مستحق للمستخلصين',
         value: fixed(due.remaining),
         currency: 'EGP',
         hint: Number(due.n)
-          ? { text: `${Number(due.n)} شحنة`, tone: 'muted' }
+          ? { text: `${Number(due.n)} مستخلص`, tone: 'muted' }
           : undefined,
         link: '/ledgers',
       });
@@ -287,7 +288,8 @@ export class DashboardService {
     ) {
       const own = await this.holders.clearer(actor.clearerId);
       out.ownLedger = {
-        totals: own.totals,
+        position: own.position,
+        openCustodies: own.openCustodies,
         lines: own.lines.slice(-6).reverse(),
       };
     }

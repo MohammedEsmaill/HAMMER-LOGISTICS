@@ -278,11 +278,18 @@ export class ShipmentAccountService {
           },
           orderBy: { id: 'desc' },
         }),
-        this.prisma.clearerFee.findUnique({
+        this.prisma.clearerSettlement.findUnique({
           where: { shipmentId },
           select: {
             id: true,
-            amount: true,
+            settlementNo: true,
+            status: true,
+            fee: true,
+            cashTotal: true,
+            cardTotal: true,
+            custodyTotal: true,
+            difference: true,
+            approvalStatus: true,
             clearer: { select: { fullName: true } },
           },
         }),
@@ -313,7 +320,7 @@ export class ShipmentAccountService {
       release: await this.releaseState(shipmentId),
       invoices,
       collections,
-      clearerFee: fee,
+      settlement: fee,
       totals: CURRENCIES.map((currency) => {
         const billed = live
           .filter((i) => i.currency === currency)
@@ -423,21 +430,43 @@ export class ShipmentAccountService {
    */
   async draft(db: Tx | PrismaService, shipmentId: number) {
     const [items, extras, cards] = await Promise.all([
-      db.custodyItem.findMany({
-        where: { custody: { shipmentId, status: 'SETTLED' } },
-        include: {
-          statementOverride: true,
-          expenseType: { select: { name: true } },
-          custody: { select: { custodyNo: true, currency: true } },
-        },
-        orderBy: [{ custodyId: 'asc' }, { lineNo: 'asc' }],
-      }),
+      // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
+      db.custodyItem
+        .findMany({
+          where: {
+            OR: [
+              { custody: { shipmentId, status: 'SETTLED' } },
+              { settlement: { shipmentId, status: 'SAVED' } },
+            ],
+          },
+          include: {
+            statementOverride: true,
+            expenseType: { select: { name: true } },
+            custody: { select: { custodyNo: true, currency: true } },
+            settlement: { select: { settlementNo: true } },
+          },
+          orderBy: [
+            { settlementId: 'asc' },
+            { custodyId: 'asc' },
+            { lineNo: 'asc' },
+          ],
+        })
+        .then((rows) =>
+          rows.map((i) => ({
+            ...i,
+            // a settlement is in EGP
+            custody: i.custody ?? {
+              custodyNo: i.settlement!.settlementNo,
+              currency: 'EGP' as Currency,
+            },
+          })),
+        ),
       db.statementExtraLine.findMany({
         where: { shipmentId },
         orderBy: { id: 'asc' },
       }),
       db.cardPayment.findMany({
-        where: { shipmentId },
+        where: { shipmentId, voidedAt: null },
         include: { expenseType: { select: { name: true } } },
         orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
       }),
@@ -450,7 +479,9 @@ export class ShipmentAccountService {
             {
               source: 'CARD' as const,
               id: c.id,
-              description: RECEIPT_LINE.PAYMENT_RECEIPT(c.reference),
+              description: c.reference
+                ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
+                : c.expenseType.name.toUpperCase(),
               amount: c.amount,
               actualAmount: c.amount,
               excluded: false,
@@ -532,11 +563,17 @@ export class ShipmentAccountService {
     dto: StatementOverrideDto,
   ) {
     const shipmentId = await this.prisma.$transaction(async (tx) => {
-      const item = await tx.custodyItem.findUnique({
+      const found = await tx.custodyItem.findUnique({
         where: { id: itemId },
-        include: { custody: true },
+        include: { custody: true, settlement: true },
       });
-      if (!item) throw new NotFoundException('البند غير موجود');
+      if (!found) throw new NotFoundException('البند غير موجود');
+      const item = {
+        ...found,
+        custody: {
+          shipmentId: (found.custody ?? found.settlement)!.shipmentId,
+        },
+      };
       await this.assertOpen(tx, item.custody.shipmentId);
       const before = await tx.statementOverride.findUnique({
         where: { custodyItemId: itemId },
@@ -647,6 +684,26 @@ export class ShipmentAccountService {
         throw new BadRequestException(
           `فيه عهد لسه ما اتصفتش: ${open.map((c) => c.custodyNo).join('، ')}`,
         );
+      }
+      // the clearer's settlement first, or «no settlement» (no clearer expenses on it)
+      const settlement = await tx.clearerSettlement.findUnique({
+        where: { shipmentId },
+        select: { status: true },
+      });
+      if (settlement?.status === 'DRAFT')
+        throw new BadRequestException(
+          'فيه تصفية من المستخلص مستنية المراجعة: احفظها الأول',
+        );
+      if (!settlement) {
+        if (dto.noSettlement)
+          await tx.shipmentAccount.update({
+            where: { shipmentId },
+            data: { noSettlement: true },
+          });
+        else if (!account.noSettlement)
+          throw new BadRequestException(
+            'الشحنة لسه متصفّتش: صفّيها الأول، أو علّم «من غير تصفية» لو مفيش مصاريف مستخلص عليها',
+          );
       }
       // the required papers are on the shipment before it is billed
       const missing = await missingDocuments(tx, shipmentId);

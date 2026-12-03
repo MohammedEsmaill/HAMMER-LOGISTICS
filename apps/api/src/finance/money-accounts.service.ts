@@ -18,6 +18,7 @@ import { decimal } from './money';
 
 const OWNER = {
   ownerParty: { select: { id: true, name: true } },
+  holderClearer: { select: { id: true, fullName: true } },
 } as const;
 
 const SOURCE_LABELS = {
@@ -73,7 +74,15 @@ export class MoneyAccountsService {
   }
 
   async createBank(actor: AuthUser, dto: CreateBankAccountDto) {
-    const { ownership = 'COMPANY', ownerPartyId, card, ...fields } = dto;
+    const {
+      ownership = 'COMPANY',
+      ownerPartyId,
+      card,
+      holderClearerId,
+      ...fields
+    } = dto;
+    if (holderClearerId && !card)
+      throw new BadRequestException('صاحب الكارت للفيزا بس');
     const personal = ownership === 'PERSONAL';
     if (card && (personal || dto.currency !== 'EGP')) {
       throw new BadRequestException('الفيزا حساب للشركة بالجنيه');
@@ -110,6 +119,7 @@ export class MoneyAccountsService {
           balance: opening,
           ownership,
           ownerPartyId: personal ? ownerPartyId : null,
+          holderClearerId: card ? (holderClearerId ?? null) : null,
         },
         include: OWNER,
       });
@@ -144,11 +154,26 @@ export class MoneyAccountsService {
       if (account.type === 'CASH' && dto.isActive === false) {
         throw new BadRequestException('الخزنة مينفعش تتوقف');
       }
+      if (dto.holderClearerId !== undefined && account.type !== 'CARD')
+        throw new BadRequestException('صاحب الكارت للفيزا بس');
+      if (dto.holderClearerId) {
+        const holder = await tx.clearer.findFirst({
+          where: { id: dto.holderClearerId, deletedAt: null },
+        });
+        if (!holder) throw new BadRequestException('المستخلص غير موجود');
+      }
       const data: Prisma.MoneyAccountUpdateInput = {
         name: dto.name,
         bankName: dto.bankName,
         accountNumber: dto.accountNumber?.toUpperCase(),
         isActive: dto.isActive,
+        ...(dto.holderClearerId !== undefined
+          ? {
+              holderClearer: dto.holderClearerId
+                ? { connect: { id: dto.holderClearerId } }
+                : { disconnect: true },
+            }
+          : {}),
       };
       if (
         dto.openingBalance !== undefined &&

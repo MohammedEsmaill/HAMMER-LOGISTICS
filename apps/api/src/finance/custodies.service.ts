@@ -24,6 +24,9 @@ import { factoryItemPrices } from './factory-prices';
 import { payableBeneficiary } from './beneficiaries.service';
 import { ClearerFeesService, feeContainers } from './clearer-fees.service';
 import { nextCustodyNo } from './custody-number';
+import { ClearerSettlementsService } from './clearer-settlements.service';
+import { egpCashBox } from './paying-account';
+import { custodyMessage } from './clearer-messages';
 import { claimDocument } from './document-version';
 import {
   CustodiesQueryDto,
@@ -38,6 +41,10 @@ import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
 const ZERO = new Prisma.Decimal(0);
+/** a clearer's custodies on one shipment */
+export const MAX_CLEARER_CUSTODIES = 3;
+/** from this many open custodies, another one is confirmed first */
+export const MANY_OPEN_CUSTODIES = 25;
 
 async function assertAccountOpen(tx: Tx, shipmentId: number) {
   const account = await tx.shipmentAccount.findUnique({
@@ -142,6 +149,7 @@ export class CustodiesService {
     private readonly ledger: LedgerService,
     private readonly fees: ClearerFeesService,
     private readonly audit: AuditService,
+    private readonly settlements: ClearerSettlementsService,
   ) {}
 
   list(q: CustodiesQueryDto) {
@@ -239,7 +247,10 @@ export class CustodiesService {
       });
       if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
       await assertAccountOpen(tx, shipment.id);
-      if (dto.holderType === 'CLEARER') await this.assertNoClearerCustody(tx, shipment.id);
+      if (dto.holderType === 'CLEARER')
+        await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
+      else if (dto.prior)
+        throw new BadRequestException('العهدة السابقة للمستخلص بس');
       if (
         rule.purposes &&
         (dto.purpose
@@ -256,8 +267,24 @@ export class CustodiesService {
         throw new BadRequestException(`عهدة ${rule.label} مالهاش غرض`);
       }
       const holder = await this.holderFields(tx, dto, shipment.clearerId);
-      const account = await this.sourceAccount(tx, dto);
-      assertMayRecordOn(actor, account, 'finance.custody.manage');
+      // عهدة سابقة: given before the system, no money moves now (the cash box only names it)
+      if (dto.prior) {
+        dto.bankAccountId = undefined;
+        dto.beneficiaryId = undefined;
+        dto.paymentMethod = undefined;
+        dto.bankCharges = undefined;
+        dto.transferRef = undefined;
+      }
+      const account = dto.prior
+        ? await egpCashBox(tx)
+        : await this.sourceAccount(tx, dto);
+      if (dto.prior) {
+        if (
+          !can(actor, 'finance.custody.manage') &&
+          !can(actor, 'finance.bank.record')
+        )
+          throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
+      } else assertMayRecordOn(actor, account, 'finance.custody.manage');
       // paid by bank: the external account it went to (a clearer's own account for his custody)
       if (account.type === 'BANK') {
         if (!dto.beneficiaryId)
@@ -295,10 +322,18 @@ export class CustodiesService {
           amount: decimal(dto.amount),
           issueDate: await openDate(tx, dto.issueDate, 'تاريخ الصرف'),
           notes: dto.notes,
+          prior: !!dto.prior,
           createdById: actor.id,
         },
       });
-      await this.postIssue(tx, custody, actor.id);
+      if (!custody.prior) await this.postIssue(tx, custody, actor.id);
+      // the clearer is told on his own WhatsApp
+      if (custody.holderType === 'CLEARER' && !custody.prior)
+        await custodyMessage(
+          tx,
+          custody,
+          await this.settlements.position(tx, custody.clearerId!),
+        );
       await this.audit.log(
         {
           userId: actor.id,
@@ -377,7 +412,8 @@ export class CustodiesService {
           notes: dto.notes === undefined ? undefined : dto.notes,
         },
       });
-      if (moneyChanged) await this.postIssue(tx, after, actor.id);
+      if (moneyChanged && !after.prior)
+        await this.postIssue(tx, after, actor.id);
       await this.audit.log(
         {
           userId: actor.id,
@@ -402,11 +438,22 @@ export class CustodiesService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'CUSTODY', id, dto.version);
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
-      if (before.cancelledAt) throw new BadRequestException('العهدة دي اتلغت، ومبقاش ليها تصفية');
+      if (before.cancelledAt)
+        throw new BadRequestException('العهدة دي اتلغت، ومبقاش ليها تصفية');
       // the treasury manager settles the bank transfers; the other custodies are the accountant's
-      if (!can(actor, 'finance.custody.settle') && !can(actor, 'finance.approved.edit') && before.holderType !== 'BANK_TRANSFER') {
-        throw new ForbiddenException('مدير الخزنة بيصفّي عهد التحويل البنكي بس');
+      if (
+        !can(actor, 'finance.custody.settle') &&
+        !can(actor, 'finance.approved.edit') &&
+        before.holderType !== 'BANK_TRANSFER'
+      ) {
+        throw new ForbiddenException(
+          'مدير الخزنة بيصفّي عهد التحويل البنكي بس',
+        );
       }
+      if (before.holderType === 'CLEARER')
+        throw new BadRequestException(
+          'عهدة المستخلص بتتصفّى مع «تصفية الشحنة»',
+        );
       const resettle = before.status === 'SETTLED';
       // the client statement is frozen once the shipment account is finished
       await assertAccountOpen(tx, before.shipmentId);
@@ -440,12 +487,8 @@ export class CustodiesService {
       } else {
         returned = before.amount.minus(spent);
       }
-      // a clearer never returns the rest: he keeps it, and it comes off his fees
-      let kept = ZERO;
-      if (before.holderType === 'CLEARER') {
-        kept = returned;
-        returned = ZERO;
-      }
+      // (a clearer's custody is settled with the shipment's settlement, not here)
+      const kept = ZERO;
       const overspend = extra.greaterThan(0)
         ? await this.overspendAccount(tx, before, dto)
         : {
@@ -488,10 +531,6 @@ export class CustodiesService {
       });
       if (resettle) await this.postIssue(tx, after, actor.id);
       await this.postSettlement(tx, after, actor.id);
-      if (after.holderType === 'CLEARER') {
-        await this.fees.computeOnce(tx, after.shipmentId, after.id, actor.id);
-        await this.fees.allocateKept(tx, after.clearerId!);
-      }
       await this.audit.log(
         {
           userId: actor.id,
@@ -513,12 +552,18 @@ export class CustodiesService {
    * kept as a settlement with nothing spent, so the books and statements need nothing
    * new; no clearer fee is computed. A new custody is then registered as needed.
    */
-  async cancel(actor: AuthUser, id: number, dto: { version: number; reason: string }) {
+  async cancel(
+    actor: AuthUser,
+    id: number,
+    dto: { version: number; reason: string },
+  ) {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'CUSTODY', id, dto.version);
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
-      if (before.cancelledAt) throw new BadRequestException('العهدة دي اتلغت قبل كده');
-      if (before.status !== 'OPEN') throw new BadRequestException('العهدة اتصفت، ومينفعش تتلغي');
+      if (before.cancelledAt)
+        throw new BadRequestException('العهدة دي اتلغت قبل كده');
+      if (before.status !== 'OPEN')
+        throw new BadRequestException('العهدة اتصفت، ومينفعش تتلغي');
       this.assertTreasury(actor);
       await assertAccountOpen(tx, before.shipmentId);
       const day = await openDate(tx, undefined, 'تاريخ الإلغاء');
@@ -543,24 +588,119 @@ export class CustodiesService {
           ...APPROVAL_RESET,
         },
       });
+      if (after.prior) {
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'CANCEL',
+            entity: 'custody',
+            entityId: id,
+            before,
+            after,
+          },
+          tx,
+        );
+        return;
+      }
       await this.postSettlement(tx, after, actor.id);
-      await this.audit.log({ userId: actor.id, action: 'CANCEL', entity: 'custody', entityId: id, before, after }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CANCEL',
+          entity: 'custody',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
     });
     return this.get(id);
   }
 
   // ───── helpers ─────
 
-  /** A shipment carries one clearer custody (a cancelled one does not count). */
-  private async assertNoClearerCustody(tx: Tx, shipmentId: number, exceptId?: number) {
-    const other = await tx.custody.findFirst({
-      where: { shipmentId, holderType: 'CLEARER', cancelledAt: null, ...(exceptId ? { id: { not: exceptId } } : {}) },
-      select: { custodyNo: true },
+  /**
+   * A clearer's custody on a shipment: up to three, not once it is settled. Another one on
+   * a shipment that has some, or for a clearer holding 25 or more, is confirmed first.
+   */
+  private async assertClearerRoom(
+    tx: Tx,
+    shipment: { id: number; clearerId: number },
+    confirmed: boolean,
+    exceptId?: number,
+  ) {
+    const settled = await tx.clearerSettlement.findUnique({
+      where: { shipmentId: shipment.id },
     });
-    if (other)
+    if (settled?.status === 'SAVED')
       throw new BadRequestException(
-        `الشحنة دي عليها عهدة مستخلص ${other.custodyNo}، والشحنة ليها عهدة مستخلص واحدة بس. لو محتاج فلوس زيادة زوّد مبلغ العهدة دي`,
+        'الشحنة دي اتصفّت، ومينفعش يطلع عليها عهدة تاني',
       );
+    const onShipment = await tx.custody.findMany({
+      where: {
+        shipmentId: shipment.id,
+        holderType: 'CLEARER',
+        cancelledAt: null,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { custodyNo: true, amount: true },
+    });
+    if (onShipment.length >= MAX_CLEARER_CUSTODIES)
+      throw new BadRequestException(
+        `الشحنة دي عليها ${MAX_CLEARER_CUSTODIES} عهد، ودي آخر عدد مسموح`,
+      );
+    if (confirmed) return;
+    if (onShipment.length)
+      throw new BadRequestException(
+        `الشحنة دي عليها ${onShipment.length} عهدة (${onShipment.map((c) => `${c.custodyNo} ${formatAmount(c.amount)}`).join('، ')}): أكّد إنك عايز تطلع عهدة تانية`,
+      );
+    const open = await tx.custody.count({
+      where: {
+        clearerId: shipment.clearerId,
+        holderType: 'CLEARER',
+        status: 'OPEN',
+        cancelledAt: null,
+      },
+    });
+    if (open >= MANY_OPEN_CUSTODIES)
+      throw new BadRequestException(
+        `المستخلص عليه ${open} عهدة مفتوحة: أكّد إنك عايز تطلع عهدة كمان`,
+      );
+  }
+
+  /** Before a clearer's custody: the shipment's custodies and the clearer's numbers. */
+  async clearerCheck(shipmentId: number) {
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { id: shipmentId },
+      select: { id: true, clearerId: true },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    const [onShipment, settlement, position] = await Promise.all([
+      this.prisma.custody.findMany({
+        where: { shipmentId, holderType: 'CLEARER', cancelledAt: null },
+        select: {
+          id: true,
+          custodyNo: true,
+          amount: true,
+          issueDate: true,
+          prior: true,
+        },
+        orderBy: { issueDate: 'asc' },
+      }),
+      this.prisma.clearerSettlement.findUnique({
+        where: { shipmentId },
+        select: { status: true, settlementNo: true },
+      }),
+      this.settlements.position(this.prisma, shipment.clearerId),
+    ]);
+    return {
+      onShipment,
+      settled: settlement?.status === 'SAVED',
+      max: MAX_CLEARER_CUSTODIES,
+      manyOpen: MANY_OPEN_CUSTODIES,
+      position,
+    };
   }
 
   /**
@@ -568,11 +708,21 @@ export class CustodiesService {
    * custody the same clearer and no other clearer custody on it. Another clearer: the
    * custody is cancelled (the money back to where it came from) and a new one registered.
    */
-  private async movedShipment(tx: Tx, before: Custody, shipmentId?: number): Promise<number> {
-    if (shipmentId === undefined || shipmentId === before.shipmentId) return before.shipmentId;
+  private async movedShipment(
+    tx: Tx,
+    before: Custody,
+    shipmentId?: number,
+  ): Promise<number> {
+    if (shipmentId === undefined || shipmentId === before.shipmentId)
+      return before.shipmentId;
     const shipment = await tx.shipment.findUnique({
       where: { id: shipmentId },
-      select: { id: true, fileNo: true, clearerId: true, clearer: { select: { fullName: true } } },
+      select: {
+        id: true,
+        fileNo: true,
+        clearerId: true,
+        clearer: { select: { fullName: true } },
+      },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     await assertAccountOpen(tx, before.shipmentId);
@@ -582,7 +732,7 @@ export class CustodiesService {
         throw new BadRequestException(
           `الشحنة ${shipment.fileNo} مستخلصها ${shipment.clearer.fullName}، والفلوس اتسلمت لمستخلص تاني. ألغِ العهدة (الفلوس بترجع لمصدرها) وسجّل عهدة جديدة`,
         );
-      await this.assertNoClearerCustody(tx, shipment.id, before.id);
+      await this.assertClearerRoom(tx, shipment, true, before.id);
     }
     return shipment.id;
   }
@@ -780,7 +930,7 @@ export class CustodiesService {
       });
       if (used) {
         throw new BadRequestException(
-          `«${used.settlementItem!.name}» اتسجل على الشحنة دي قبل كده (العهدة ${used.custody.custodyNo})، ومينفعش يتكرر`,
+          `«${used.settlementItem!.name}» اتسجل على الشحنة دي قبل كده (العهدة ${used.custody?.custodyNo ?? ''})، ومينفعش يتكرر`,
         );
       }
     }
@@ -860,7 +1010,9 @@ export class CustodiesService {
   /** Changing or cancelling a custody's issue: the treasury manager only (the CEO holds everything). */
   private assertTreasury(actor: AuthUser) {
     if (!can(actor, 'finance.custody.manage')) {
-      throw new ForbiddenException('تعديل بيانات العهدة وإلغاؤها لمدير الخزنة بس');
+      throw new ForbiddenException(
+        'تعديل بيانات العهدة وإلغاؤها لمدير الخزنة بس',
+      );
     }
   }
 }

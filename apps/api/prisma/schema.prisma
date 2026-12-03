@@ -324,6 +324,9 @@ model Clearer {
   exportBase           Decimal   @map("export_base") @db.Decimal(14, 2)
   exportExtraContainer Decimal   @map("export_extra_container") @db.Decimal(14, 2)
   isActive             Boolean   @default(true) @map("is_active")
+  /// the clearer's balance from before the system: + owed to him, − he owes the company
+  openingBalance       Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  openingDate          DateTime? @map("opening_date") @db.Date
   notes                String?
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
@@ -341,6 +344,9 @@ model Clearer {
   freeZones     ClearerFreeZone[]
 
   cardPayments CardPayment[]
+  cards        MoneyAccount[]      @relation("CardHolder")
+  settlements  ClearerSettlement[]
+  payments     ClearerFeePayment[]
 
   @@map("clearers")
 }
@@ -483,6 +489,12 @@ model User {
   assetTxApproved           AssetTransaction[]     @relation("AssetTxApprovedBy")
   assetTxRejected           AssetTransaction[]     @relation("AssetTxRejectedBy")
 
+  settlementsSubmitted ClearerSettlement[] @relation("SettlementSubmittedBy")
+  settlementsCreated   ClearerSettlement[] @relation("SettlementCreatedBy")
+  settlementsReviewed  ClearerSettlement[] @relation("SettlementReviewedBy")
+  settlementsManaged   ClearerSettlement[] @relation("SettlementManagerBy")
+  settlementsApproved  ClearerSettlement[] @relation("SettlementApprovedBy")
+  settlementsRejected  ClearerSettlement[] @relation("SettlementRejectedBy")
   @@map("users")
 }
 
@@ -773,6 +785,7 @@ model Shipment {
   transportSupplierId Int?               @map("transport_supplier_id")
   transportSupplier   TransportSupplier? @relation(fields: [transportSupplierId], references: [id], onDelete: Restrict)
 
+  clearerSettlement ClearerSettlement?
   @@index([clientId])
   @@index([operationEmployeeId])
   @@index([clearerId])
@@ -897,9 +910,12 @@ model MoneyAccount {
   /// A personal account belongs to an owner and is a payment channel: it may go below zero.
   ownership      AccountOwnership @default(COMPANY)
   ownerPartyId   Int?             @map("owner_party_id")
+  /// فيزا أشخاص: a company card in a clearer's name, he pays shipment receipts with it
+  holderClearerId Int?            @map("holder_clearer_id")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
+  holderClearer      Clearer?        @relation("CardHolder", fields: [holderClearerId], references: [id], onDelete: Restrict)
   movements          MoneyMovement[]
   reconciliations    BankReconciliation[]
   reconciledItems    BankReconciliationItem[]
@@ -1264,6 +1280,10 @@ model Custody {
   cancelledAt        DateTime?          @map("cancelled_at")
   cancelledById      Int?               @map("cancelled_by")
   cancelReason       String?            @map("cancel_reason")
+  /// a clearer's custody is closed by the shipment's settlement (ClearerSettlement)
+  settlementId       Int?               @map("settlement_id")
+  /// given before the system: recorded with no money moving (against the opening balances)
+  prior              Boolean            @default(false)
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1289,6 +1309,7 @@ model Custody {
   cancelledBy   User?              @relation("CustodyCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
   items         CustodyItem[]
   movements     MoneyMovement[]
+  settlement    ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict)
   computedFee   ClearerFee?
   feeOffsets    ClearerFeeOffset[] @relation("CustodyFeeOffsets")
   extraAccount  MoneyAccount?      @relation("CustodyExtraAccount", fields: [extraAccountId], references: [id], onDelete: Restrict)
@@ -1305,10 +1326,71 @@ model Custody {
   @@map("custodies")
 }
 
+enum ClearerSettlementStatus {
+  /// written by the clearer, waiting for the accountant: moves nothing
+  DRAFT
+  SAVED
+}
+
+/// تصفية الشحنة: the clearer's settlement of one shipment, once. It closes every custody
+/// on the shipment (none, one or up to three); the difference (fee + cash − custodies)
+/// goes to the clearer's balance. Receipts paid with a card are card payments.
+model ClearerSettlement {
+  id             Int                     @id @default(autoincrement())
+  settlementNo   String                  @unique @map("settlement_no") // ST26-0001
+  shipmentId     Int                     @unique @map("shipment_id")
+  clearerId      Int                     @map("clearer_id")
+  status         ClearerSettlementStatus @default(SAVED)
+  settlementDate DateTime                @map("settlement_date") @db.Date
+  /// فئة المستخلص: from the price list, the accountant may change it
+  fee            Decimal                 @default(0) @db.Decimal(14, 2)
+  cashTotal      Decimal                 @default(0) @map("cash_total") @db.Decimal(14, 2)
+  cardTotal      Decimal                 @default(0) @map("card_total") @db.Decimal(14, 2)
+  custodyTotal   Decimal                 @default(0) @map("custody_total") @db.Decimal(14, 2)
+  /// fee + cash − custodies: + added to the clearer's balance, − taken off it
+  difference     Decimal                 @default(0) @db.Decimal(14, 2)
+  /// the clearer's own entry, before the accountant saves it
+  draft          Json?
+  submittedById  Int?                    @map("submitted_by")
+  notes          String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  shipment     Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  clearer      Clearer       @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  submittedBy  User?         @relation("SettlementSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  createdBy    User          @relation("SettlementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy   User?         @relation("SettlementReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy    User?         @relation("SettlementManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy   User?         @relation("SettlementApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy   User?         @relation("SettlementRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  items        CustodyItem[]
+  custodies    Custody[]
+  cardPayments CardPayment[]
+
+  @@index([clearerId])
+  @@map("clearer_settlements")
+}
+
 /// One settlement line: expense type, amount, receipt number and/or description.
 model CustodyItem {
   id               Int          @id @default(autoincrement())
-  custodyId        Int          @map("custody_id")
+  /// an agent's / bank transfer's custody settles its own lines; a clearer's shipment is settled once (settlementId)
+  custodyId        Int?         @map("custody_id")
+  settlementId     Int?         @map("settlement_id")
   lineNo           Int          @map("line_no")
   expenseTypeId    Int          @map("expense_type_id")
   /// a fixed-price settlement item (clearer custodies): its price × quantity, frozen here
@@ -1319,12 +1401,14 @@ model CustodyItem {
   receiptKind      ReceiptKind? @map("receipt_kind")
   description      String?
 
-  custody           Custody            @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+  custody           Custody?           @relation(fields: [custodyId], references: [id], onDelete: Cascade)
+  settlement        ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: Cascade)
   expenseType       ExpenseType        @relation(fields: [expenseTypeId], references: [id], onDelete: Restrict)
   settlementItem    SettlementItem?    @relation(fields: [settlementItemId], references: [id], onDelete: Restrict)
   statementOverride StatementOverride?
 
   @@unique([custodyId, lineNo])
+  @@unique([settlementId, lineNo])
   @@index([receiptNo])
   @@map("custody_items")
 }
@@ -1392,9 +1476,12 @@ model ClearerFeeAdjustment {
 }
 
 /// A fee payment to the clearer, from the EGP cash box; installments allowed.
+/// سداد للمستخلص: a sum paid to a clearer on his account (it lowers his balance).
 model ClearerFeePayment {
   id            Int                @id @default(autoincrement())
-  feeId         Int                @map("fee_id")
+  /// the old per-shipment fees (before Dec 2026); a payment now is on the clearer's account
+  feeId         Int?               @map("fee_id")
+  clearerId     Int                @map("clearer_id")
   amount        Decimal            @db.Decimal(14, 2)
   accountId     Int                @map("account_id")
   currency      Currency           @default(EGP)
@@ -1423,7 +1510,7 @@ model ClearerFeePayment {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  fee         ClearerFee      @relation(fields: [feeId], references: [id], onDelete: Restrict)
+  fee        ClearerFee? @relation(fields: [feeId], references: [id], onDelete: Restrict)
   account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
   beneficiary Beneficiary?    @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
   movements   MoneyMovement[]
@@ -1433,7 +1520,10 @@ model ClearerFeePayment {
   approvedBy  User?           @relation("FeePayApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   rejectedBy  User?           @relation("FeePayRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
+  clearer    Clearer    @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+
   @@index([feeId])
+  @@index([clearerId])
   @@map("clearer_fee_payments")
 }
 
@@ -1478,6 +1568,8 @@ model ShipmentAccount {
   finishedAt    DateTime?             @map("finished_at")
   finishedById  Int?                  @map("finished_by")
   reopenCount   Int                   @default(0) @map("reopen_count")
+  /// no clearer expenses on this shipment: the account finishes without a settlement
+  noSettlement  Boolean               @default(false) @map("no_settlement")
   notes         String?
   version       Int                   @default(0)
   updatedAt     DateTime              @updatedAt @map("updated_at")
@@ -1749,6 +1841,8 @@ enum NotificationKind {
   STUCK
   DOCUMENT_EXPIRY
   FREE_DAYS_ENDING
+  CLEARER_CUSTODY
+  CLEARER_SETTLEMENT
   TEST
 }
 
@@ -1769,6 +1863,8 @@ model Notification {
   text       String
   /// WhatsApp ids (2010…@s.whatsapp.net) the message mentions, each written as @2010… in the text
   mentions   String[]           @default([])
+  /// sent to this one person (a clearer) instead of the group
+  toJid      String?            @map("to_jid")
   status     NotificationStatus @default(PENDING)
   attempts   Int                @default(0)
   error      String?
@@ -2170,7 +2266,11 @@ model CardPayment {
   commission    Decimal  @default(0) @db.Decimal(14, 2)
   paymentDate   DateTime @map("payment_date") @db.Date
   /// the receipt or operation number
-  reference     String
+  reference     String?
+  /// the shipment's settlement it was entered with, or that took it in
+  settlementId  Int?     @map("settlement_id")
+  /// taken off a settlement after it was saved: its card line is reversed, the row kept
+  voidedAt      DateTime? @map("voided_at")
   notes         String?
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
@@ -2189,6 +2289,7 @@ model CardPayment {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   account     MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  settlement  ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
   shipment    Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   clearer     Clearer         @relation(fields: [clearerId], references: [id], onDelete: Restrict)
   expenseType ExpenseType     @relation(fields: [expenseTypeId], references: [id], onDelete: Restrict)

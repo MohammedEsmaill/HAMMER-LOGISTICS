@@ -160,11 +160,16 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
   });
 
   it('settles a clearer custody with fixed items at their price, per container where so', async () => {
-    const id = await issue('CLEARER');
+    await issue('CLEARER');
+    // temporary admission through Alexandria: 2650 + 700 × 1, proposed by the form
+    const form = await ctx.api(accountant).get(`/api/finance/settlements/shipment/${shipmentId}`).expect(200);
+    expect(form.body.defaultFee.amount).toBe('3350');
     const res = await ctx
       .api(accountant)
-      .post(`/api/finance/custodies/${id}/settlement`, {
-        version: await version(id),
+      .post('/api/finance/settlements', {
+        shipmentId,
+        fee: 3350,
+        confirmNoReceipt: true,
         items: [
           // the amount sent is ignored: the price list decides
           { settlementItemId: item('الزراعة').id, amount: 1, receiptNo: '501' },
@@ -176,9 +181,9 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         ],
       })
       .expect(201);
-    expect(res.body.spentAmount).toBe('5550'); // 200 + 2500 × 2 + 350
+    expect(res.body.cashTotal).toBe('5550'); // 200 + 2500 × 2 + 350
     const lines = await ctx.prisma.custodyItem.findMany({
-      where: { custodyId: id },
+      where: { settlementId: res.body.id },
       orderBy: { lineNo: 'asc' },
     });
     expect(lines.map((l) => [Number(l.amount), l.quantity])).toEqual([
@@ -186,25 +191,23 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
       [5000, 2],
       [350, 1],
     ]);
-    // temporary admission through Alexandria: 2650 + 700 × 1
-    const fee = await ctx.prisma.clearerFee.findUniqueOrThrow({
-      where: { shipmentId },
-    });
-    expect(Number(fee.amount)).toBe(3350);
+    expect(res.body.fee).toBe('3350');
   });
 
   it('an item is used once per shipment, and on clearer custodies only', async () => {
-    // the shipment carries one clearer custody: a second is refused
+    // the shipment is settled: no more custodies on it
     const again = await ctx
       .api(treasury)
-      .post('/api/finance/custodies', { shipmentId, holderType: 'CLEARER', amount: 1000 })
+      .post('/api/finance/custodies', { shipmentId, holderType: 'CLEARER', amount: 1000, confirmed: true })
       .expect(400);
-    expect(again.body.message).toContain('عهدة مستخلص واحدة بس');
-    const first = (await ctx.prisma.custody.findFirstOrThrow({ where: { shipmentId, holderType: 'CLEARER' } })).id;
+    expect(again.body.message).toContain('اتصفّت');
+    const settled = await ctx.prisma.clearerSettlement.findUniqueOrThrow({ where: { shipmentId } });
     const twice = await ctx
       .api(accountant)
-      .post(`/api/finance/custodies/${first}/settlement`, {
-        version: await version(first),
+      .post('/api/finance/settlements', {
+        shipmentId,
+        version: settled.version,
+        fee: 3350,
         items: [
           { settlementItemId: item('واردات').id, receiptNo: '504' },
           { settlementItemId: item('واردات').id, receiptNo: '505' },
@@ -315,27 +318,20 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
           )
           .expect(201)
       ).body.id as number;
-      const id = await issue('CLEARER', { shipmentId: other });
-      const custody = await ctx
-        .api(treasury)
-        .get(`/api/finance/custodies/${id}`)
-        .expect(200);
+      await issue('CLEARER', { shipmentId: other });
+      const form = await ctx.api(accountant).get(`/api/finance/settlements/shipment/${other}`).expect(200);
       expect(
-        custody.body.itemPrices.find(
-          (p: { settlementItemId: number }) =>
-            p.settlementItemId === item('الكيماويات').id,
-        ).price,
+        form.body.settlementItems.find((p: { id: number }) => p.id === item('الكيماويات').id).price,
       ).toBe('333');
       const res = await ctx
         .api(accountant)
-        .post(`/api/finance/custodies/${id}/settlement`, {
-          version: await version(id),
-          items: [
-            { settlementItemId: item('الكيماويات').id, receiptNo: '777' },
-          ],
+        .post('/api/finance/settlements', {
+          shipmentId: other,
+          fee: 0,
+          items: [{ settlementItemId: item('الكيماويات').id, receiptNo: '777' }],
         })
         .expect(201);
-      expect(res.body.spentAmount).toBe('333');
+      expect(res.body.cashTotal).toBe('333');
     });
   });
 });

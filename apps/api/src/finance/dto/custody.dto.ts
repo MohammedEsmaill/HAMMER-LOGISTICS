@@ -32,6 +32,16 @@ import { BankPaymentDto } from '../bank-payment';
 import { PositiveMoney } from '../money';
 
 export class IssueCustodyDto extends BankPaymentDto {
+  /** a clearer's: the shipment already has custodies (or he holds 25 or more): the user confirmed */
+  @IsOptional()
+  @IsBoolean()
+  confirmed?: boolean;
+
+  /** عهدة سابقة: given before the system; recorded, no money moves */
+  @IsOptional()
+  @IsBoolean()
+  prior?: boolean;
+
   @IsInt()
   @Min(1)
   shipmentId!: number;
@@ -228,10 +238,11 @@ export class CustodiesQueryDto extends ListQueryDto {
   approvalStatus?: ApprovalStatus;
 }
 
+/** سداد للمستخلص: a sum paid to the clearer on his account (it lowers his balance). */
 export class PayFeeDto extends BankPaymentDto {
   @IsInt()
   @Min(1)
-  feeId!: number;
+  clearerId!: number;
 
   @PositiveMoney()
   amount!: number;

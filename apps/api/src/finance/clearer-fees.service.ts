@@ -43,6 +43,55 @@ export function feeContainers(s: FeeShipment): number {
 }
 
 /**
+ * فئة المستخلص for a shipment, as the settlement proposes it: sea imports through the
+ * listed ports from the office price list (by regime), the rest from the clearer's own
+ * prices; plus the extra-container price for every FCL container after the first.
+ */
+export async function defaultClearerFee(
+  db: Tx | PrismaService,
+  shipmentId: number,
+) {
+  const shipment = await db.shipment.findUniqueOrThrow({
+    where: { id: shipmentId },
+    include: { clearer: true, dischargePort: { select: { code: true } } },
+  });
+  const c = shipment.clearer;
+  const fcl = shipment.mode === 'SEA' && shipment.loadType === 'FCL';
+  const listed =
+    shipment.direction === 'IMPORT' &&
+    shipment.mode === 'SEA' &&
+    FEE_RATE_PORTS.includes(shipment.dischargePort?.code ?? '');
+  const rate = listed
+    ? await db.clearerFeeRate.findUnique({
+        where: { regime: shipment.customsRegime ?? 'FINAL' },
+      })
+    : null;
+  const base = rate
+    ? rate.firstContainer
+    : shipment.direction === 'EXPORT'
+      ? c.exportBase
+      : shipment.customsRegime === 'TEMPORARY'
+        ? c.importTemporaryBase
+        : c.importFinalBase;
+  const extraRate = !fcl
+    ? ZERO
+    : rate
+      ? rate.extraContainer
+      : shipment.direction === 'EXPORT'
+        ? c.exportExtraContainer
+        : c.importExtraContainer;
+  const containers = feeContainers(shipment);
+  return {
+    amount: new Prisma.Decimal(base).plus(
+      new Prisma.Decimal(extraRate).times(containers - 1),
+    ),
+    base: new Prisma.Decimal(base),
+    extraRate: new Prisma.Decimal(extraRate),
+    containers,
+  };
+}
+
+/**
  * The clearer's fee (spec section 13): the base for the shipment type and regime, plus
  * the extra-container price for every FCL container after the first.
  */
@@ -309,7 +358,11 @@ export class ClearerFeesService {
       offset,
       remaining: total.minus(paid).minus(offset),
       // paid once, in full: PAID from the moment the payment is recorded
-      status: fee.payments.length > 0 || !total.minus(paid).minus(offset).greaterThan(0) ? ('PAID' as const) : ('UNPAID' as const),
+      status:
+        fee.payments.length > 0 ||
+        !total.minus(paid).minus(offset).greaterThan(0)
+          ? ('PAID' as const)
+          : ('UNPAID' as const),
     };
   }
 
@@ -337,7 +390,9 @@ export class ClearerFeesService {
     const all = await Promise.all(
       rows.map((r) => this.summary(this.prisma, r.id)),
     );
-    const items = q.unpaid ? all.filter((f) => f.remaining.greaterThan(0)) : all;
+    const items = q.unpaid
+      ? all.filter((f) => f.remaining.greaterThan(0))
+      : all;
     return { items, total, page: q.page, pageSize: q.pageSize };
   }
 
@@ -367,25 +422,14 @@ export class ClearerFeesService {
     return payment;
   }
 
+  /** سداد للمستخلص: any sum, on his account (his balance goes down by it). */
   async pay(actor: AuthUser, dto: PayFeeDto) {
     const id = await this.prisma.$transaction(async (tx) => {
-      await this.lockFee(tx, dto.feeId);
-      const fee = await this.summary(tx, dto.feeId);
-      // a shipment's fee is paid once, the whole remaining at once
-      if (fee.payments.length) {
-        throw new BadRequestException(
-          `أتعاب الشحنة دي اتصرفت قبل كده (FP-${fee.payments[0].id})، ولو محتاج تغيّر حاجة عدّل الصرف ده`,
-        );
-      }
-      if (!fee.remaining.greaterThan(0)) {
-        throw new BadRequestException('مفيش باقي من الأتعاب يتصرف');
-      }
+      const clearer = await tx.clearer.findFirst({
+        where: { id: dto.clearerId, deletedAt: null },
+      });
+      if (!clearer) throw new BadRequestException('المستخلص غير موجود');
       const amount = decimal(dto.amount);
-      if (!amount.equals(fee.remaining)) {
-        throw new BadRequestException(
-          `الأتعاب بتتصرف مرة واحدة بالباقي كله (${formatAmount(fee.remaining)} ج)`,
-        );
-      }
       // cash from the EGP box, or a transfer from an EGP bank into the clearer's own account
       const box = dto.accountId
         ? await egpPayingAccount(tx, dto.accountId)
@@ -393,7 +437,7 @@ export class ClearerFeesService {
       if (box.type === 'BANK') {
         if (!dto.beneficiaryId)
           throw new BadRequestException('اختار حساب المستخلص اللي هتحوّل له');
-        await payableBeneficiary(tx, dto.beneficiaryId, fee.clearerId);
+        await payableBeneficiary(tx, dto.beneficiaryId, clearer.id);
       } else if (dto.beneficiaryId) {
         throw new BadRequestException('حساب المستخلص للتحويل البنكي بس');
       }
@@ -405,14 +449,14 @@ export class ClearerFeesService {
       });
       const payment = await tx.clearerFeePayment.create({
         data: {
-          feeId: fee.id,
+          clearerId: clearer.id,
           amount,
           accountId: box.id,
           beneficiaryId: dto.beneficiaryId ?? null,
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
           bankCharges: bank.bankCharges,
-          paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
+          paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ السداد'),
           notes: dto.notes,
           createdById: actor.id,
         },
@@ -422,7 +466,7 @@ export class ClearerFeesService {
         {
           userId: actor.id,
           action: 'CREATE',
-          entity: 'clearer_fee_payment',
+          entity: 'clearer_payment',
           entityId: payment.id,
           after: payment,
         },
@@ -441,16 +485,8 @@ export class ClearerFeesService {
       });
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.paymentDate);
-      await this.lockFee(tx, before.feeId);
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
-      const fee = await this.summary(tx, before.feeId);
-      // the one payment is the whole fee: its amount is what is left with it counted back
-      if (!amount.equals(fee.remaining.plus(before.amount))) {
-        throw new BadRequestException(
-          `صرف الأتعاب بالباقي كله (${formatAmount(fee.remaining.plus(before.amount))} ج)`,
-        );
-      }
       const paymentDate =
         dto.paymentDate !== undefined
           ? await openDate(tx, dto.paymentDate, 'تاريخ الصرف', actor)

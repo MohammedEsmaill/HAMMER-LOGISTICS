@@ -127,7 +127,9 @@ export function whatsappNumber(
 
 /** "@201012345678" in the text with its id beside it, or the plain name when there is no number. */
 function mention(person: { fullName: string; phone: string | null }) {
-  const number = whatsappNumber(openContact({ phone: person.phone ?? '' }).phone);
+  const number = whatsappNumber(
+    openContact({ phone: person.phone ?? '' }).phone,
+  );
   return number
     ? { text: `@${number}`, jid: `${number}@s.whatsapp.net` }
     : { text: person.fullName, jid: null };
@@ -397,7 +399,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async etaPassed(now = new Date()): Promise<number> {
     const today = todayCairo(now);
     const rows = await this.prisma.shipment.findMany({
-      where: { currentStage: 'REGISTERED', eta: { lt: today }, arrivalDate: null },
+      where: {
+        currentStage: 'REGISTERED',
+        eta: { lt: today },
+        arrivalDate: null,
+      },
       select: SHIPMENT_INFO,
       orderBy: { eta: 'asc' },
     });
@@ -455,15 +461,28 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.prisma.shipment.findMany({
       where: {
         mode: 'SEA',
-        OR: [{ storageFreeDays: { not: null } }, { demurrageFreeDays: { not: null } }],
+        OR: [
+          { storageFreeDays: { not: null } },
+          { demurrageFreeDays: { not: null } },
+        ],
         AND: [
           {
             OR: [
-              { direction: 'IMPORT', arrivalDate: { not: null }, currentStage: { not: 'CLEARED' } },
+              {
+                direction: 'IMPORT',
+                arrivalDate: { not: null },
+                currentStage: { not: 'CLEARED' },
+              },
               {
                 direction: 'EXPORT',
                 deliveredToPortDate: { not: null },
-                currentStage: { notIn: ['SHIPPED', 'ARRIVED_DESTINATION', 'DELIVERED_TO_IMPORTER'] },
+                currentStage: {
+                  notIn: [
+                    'SHIPPED',
+                    'ARRIVED_DESTINATION',
+                    'DELIVERED_TO_IMPORTER',
+                  ],
+                },
               },
             ],
           },
@@ -475,7 +494,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     });
     let queued = 0;
     for (const s of rows) {
-      const start = s.direction === 'IMPORT' ? s.arrivalDate! : s.deliveredToPortDate!;
+      const start =
+        s.direction === 'IMPORT' ? s.arrivalDate! : s.deliveredToPortDate!;
       for (const [label, days, tag] of [
         ['الحراسة', s.storageFreeDays, 'STORAGE'],
         ['الغرامة', s.demurrageFreeDays, 'DEMURRAGE'],
@@ -485,7 +505,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         if (last.getTime() !== tomorrow.getTime()) continue;
         const key = `FREE:${tag}:${s.id}:${day(last)}`;
         const users = await this.prisma.user.findMany({
-          where: { employeeId: s.operationEmployeeId, deletedAt: null, isActive: true },
+          where: {
+            employeeId: s.operationEmployeeId,
+            deletedAt: null,
+            isActive: true,
+          },
           select: { id: true },
         });
         await this.inbox.forUsers(
@@ -509,7 +533,16 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           '',
           `مسؤول التشغيل: ${who.text}`,
         ].join('\n');
-        if (await this.enqueue(this.prisma, 'FREE_DAYS_ENDING', key, text, s.id, who.jid ? [who.jid] : []))
+        if (
+          await this.enqueue(
+            this.prisma,
+            'FREE_DAYS_ENDING',
+            key,
+            text,
+            s.id,
+            who.jid ? [who.jid] : [],
+          )
+        )
           queued++;
       }
     }
@@ -698,7 +731,6 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async sendPending(now = new Date()): Promise<number> {
     if (this.sending || !this.whatsapp.ready) return 0;
     const group = await this.group();
-    if (!group) return 0;
     this.sending = true;
     let sent = 0;
     try {
@@ -713,13 +745,17 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         },
       });
       const queue = await this.prisma.notification.findMany({
-        where: { status: 'PENDING' },
+        // with no group set, the messages to one person still go
+        where: {
+          status: 'PENDING',
+          ...(group ? {} : { toJid: { not: null } }),
+        },
         orderBy: { id: 'asc' },
         take: 10,
       });
       for (const n of queue) {
         try {
-          await this.whatsapp.send(group.jid, n.text, n.mentions);
+          await this.whatsapp.send(n.toJid ?? group!.jid, n.text, n.mentions);
           await this.prisma.notification.update({
             where: { id: n.id },
             data: {
