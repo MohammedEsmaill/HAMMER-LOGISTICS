@@ -468,6 +468,11 @@ const GRANTS: {
       ACCOUNTANT: ['finance.client-ledger.view'],
     },
   },
+  {
+    // Dec 2026: the shipment's notes, written by the operation team and Nafeza
+    id: 'shipment-notes',
+    roles: { OPERATION: ['shipments.notes'], NAFEZA: ['shipments.notes'] },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

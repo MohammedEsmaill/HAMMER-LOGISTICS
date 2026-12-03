@@ -13,6 +13,7 @@ import { CreateShipmentDto } from './dto/create-shipment.dto';
 import {
   ReassignDto,
   UpdateBasicDto,
+  UpdateNotesDto,
   UpdateOperationDto,
 } from './dto/update-shipment.dto';
 import { claimVersion } from './shipment-version';
@@ -82,6 +83,19 @@ export class ShipmentEditService {
         data: { vesselName: dto.vesselName, eta: dto.eta, transportSupplierId: dto.transportSupplierId },
       });
       await this.log(tx, actor, 'UPDATE_OPERATION', before, id);
+    });
+    return this.shipments.get(actor, id);
+  }
+
+  async updateNotes(actor: AuthUser, id: number, dto: UpdateNotesDto) {
+    const before = await this.load(actor, id);
+    await this.prisma.$transaction(async (tx) => {
+      await claimVersion(tx, id, dto.version);
+      await tx.shipment.update({
+        where: { id },
+        data: { notes: dto.notes?.trim() ? dto.notes.trim() : null },
+      });
+      await this.log(tx, actor, 'UPDATE_NOTES', before, id);
     });
     return this.shipments.get(actor, id);
   }

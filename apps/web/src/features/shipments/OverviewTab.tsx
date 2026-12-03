@@ -106,6 +106,48 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
   );
 }
 
+/** The team's notes (operation and Nafeza), printed at the end of the shipment's sheet. */
+function NotesCard({ shipment }: { shipment: Shipment }) {
+  const { can } = useAuth();
+  const mine = useMayEdit(shipment);
+  const editable = can('shipments.notes') && mine;
+  const [notes, setNotes] = useState(shipment.notes ?? '');
+  useEffect(() => setNotes(shipment.notes ?? ''), [shipment.notes]);
+  const save = useShipmentAction(
+    shipment.id,
+    () => shipmentsApi.updateNotes(shipment.id, { version: shipment.version, notes: notes.trim() || null }),
+    'اتحفظت الملاحظات',
+  );
+  if (!editable && !shipment.notes) return null;
+  const changed = notes.trim() !== (shipment.notes ?? '');
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-gold">ملاحظات</h3>
+      {editable ? (
+        <>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="أي حاجة تخص الشحنة: طلبات العميل، مشاكل، اتفاقات..."
+            className="w-full rounded-xl border border-line bg-surface-2 p-3 outline-none focus:border-gold"
+          />
+          {save.error ? <ErrorBox error={save.error} /> : null}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-muted">بتطلع في آخر «طباعة بيانات الشحنة».</span>
+            <Button disabled={!changed} loading={save.isPending} onClick={() => save.mutate(undefined)}>
+              حفظ
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="whitespace-pre-line rounded-xl bg-surface-2 p-3">{shipment.notes}</p>
+      )}
+    </section>
+  );
+}
+
 function OperationCard({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
   const mine = useMayEdit(shipment);
@@ -308,6 +350,7 @@ export function OverviewTab({ shipment }: { shipment: Shipment }) {
       )}
 
       <OperationCard shipment={shipment} />
+      <NotesCard shipment={shipment} />
       {can('shipments.basic.update') && <EditBasicDrawer shipment={shipment} open={editing} onClose={() => setEditing(false)} />}
     </div>
   );

@@ -31,6 +31,15 @@ export class UpdateBasicDto extends PartialType(
   version!: number;
 }
 
+/** The team's notes on the shipment; empty clears them. */
+export class UpdateNotesDto extends VersionedDto {
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string | null;
+}
+
 export class UpdateOperationDto extends VersionedDto {
   @IsOptional()
   @Trim()

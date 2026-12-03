@@ -22,6 +22,7 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
   let ctx: TestContext;
   let fx: ShipmentFixtures;
   let n = 0;
+  let declarant: number;
 
   const register = async () => {
     n++;
@@ -52,6 +53,13 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
   beforeAll(async () => {
     ctx = await createTestContext();
     fx = await shipmentFixtures(ctx, '87', '87');
+    declarant = (
+      await ctx.prisma.declarant.upsert({
+        where: { name: 'مقدم بيان 87' },
+        update: {},
+        create: { name: 'مقدم بيان 87' },
+      })
+    ).id;
   });
 
   afterAll(() => closeTestContext(ctx));
@@ -95,7 +103,7 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
     // everything but the inspection, which this shipment does not have
     await customs(id, {
       certificateNo: 'C-87-9',
-      declarantId: (await ctx.prisma.declarant.findFirstOrThrow()).id,
+      declarantId: declarant,
       arrivalDate: cairoDay(-5),
       deliveryOrderDate: cairoDay(-4),
       form46Date: cairoDay(-4),
@@ -136,7 +144,7 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
     const yard = (await shipment(id)).storageYardId;
     await customs(other, {
       certificateNo: 'C-87-10',
-      declarantId: (await ctx.prisma.declarant.findFirstOrThrow()).id,
+      declarantId: declarant,
       arrivalDate: cairoDay(-5),
       deliveryOrderDate: cairoDay(-4),
       form46Date: cairoDay(-4),
@@ -150,6 +158,21 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
       releaseDate: cairoDay(0),
     });
     expect((await shipment(other)).currentStage).toBe('CLEARED');
+  });
+
+  it('the notes: the operation team and Nafeza write them, SCAN does not', async () => {
+    const { id } = await register();
+    const write = async (token: string, notes: string | null, expect: number) =>
+      ctx
+        .api(token)
+        .patch(`/api/shipments/${id}/notes`, { version: (await shipment(id)).version, notes })
+        .expect(expect);
+    await write(fx.tokens.opsA, 'العميل طالب التسليم قبل الخميس', 200);
+    await write(fx.tokens.nafeza, 'العميل طالب التسليم قبل الخميس\nاتبلغ الخط', 200);
+    expect((await shipment(id)).notes).toContain('اتبلغ الخط');
+    await write(fx.tokens.scan, 'من السكان', 403);
+    await write(fx.tokens.opsA, '   ', 200);
+    expect((await shipment(id)).notes).toBeNull();
   });
 
   it('free days are for sea shipments only', async () => {

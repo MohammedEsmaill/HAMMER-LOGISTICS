@@ -230,6 +230,14 @@ function ShipmentDocument({ s, company, printedBy, authorities }: { s: Shipment;
           />
         </Section>
       )}
+
+      {s.notes && (
+        <Section n={++n} title="ملاحظات">
+          <div className="border px-3 py-2 leading-relaxed whitespace-pre-line" style={{ borderColor: LINE, background: GOLD_SOFT }}>
+            {s.notes}
+          </div>
+        </Section>
+      )}
     </div>
   );
 }

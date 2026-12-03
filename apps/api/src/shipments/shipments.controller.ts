@@ -30,6 +30,7 @@ import { ShipmentsQueryDto } from './dto/shipments-query.dto';
 import {
   ReassignDto,
   UpdateBasicDto,
+  UpdateNotesDto,
   UpdateOperationDto,
 } from './dto/update-shipment.dto';
 import { ShipmentCustomsService } from './shipment-customs.service';
@@ -102,6 +103,17 @@ export class ShipmentsController {
     @Body() dto: UpdateOperationDto,
   ) {
     return this.edits.updateOperation(actor, id, dto);
+  }
+
+  /** The shipment's notes: the operation team and Nafeza. */
+  @Patch(':id/notes')
+  @RequirePermissions('shipments.notes')
+  updateNotes(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateNotesDto,
+  ) {
+    return this.edits.updateNotes(actor, id, dto);
   }
 
   @Patch(':id/operation-employee')

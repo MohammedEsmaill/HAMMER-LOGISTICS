@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'shipments.basic.update': 'تعديل البيانات الأساسية والحاويات',
   'shipments.operation.update': 'تعديل اسم المركب والـ ETA',
   'shipments.customs.update': 'تعديل تاب النافذة والعروض الرقابية',
+  'shipments.notes': 'كتابة ملاحظات الشحنة',
   'shipments.stage.operation': 'تحريك مراحل التشغيل',
   'shipments.stage.customs': 'تحريك مراحل النافذة',
   'shipments.reassign': 'تغيير موظف الأوبريشن على شحنة',

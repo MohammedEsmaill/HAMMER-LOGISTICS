@@ -19,6 +19,7 @@ export type Permission =
   | 'shipments.basic.update'
   | 'shipments.operation.update'
   | 'shipments.customs.update'
+  | 'shipments.notes'
   | 'shipments.stage.operation'
   | 'shipments.stage.customs'
   | 'shipments.reassign'

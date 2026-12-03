@@ -127,6 +127,7 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
   Partial<Record<Exclude<CustomsField, 'storageYardId' | 'certificateNo' | 'declarantId' | 'storageFreeDays' | 'demurrageFreeDays'>, string | null>> & {
     storageFreeDays?: number | null;
     noInspection?: boolean;
+    notes?: string | null;
     demurrageFreeDays?: number | null;
     kind: ShipmentKind;
     version: number;
@@ -315,6 +316,7 @@ export const shipmentsApi = {
     input: Partial<Omit<ShipmentInput, Clearable>> & { version: number } & Partial<Record<Clearable, string | null>>,
   ) =>
     api.patch<Shipment>(path(id, '/basic'), input),
+  updateNotes: (id: number, input: { version: number; notes: string | null }) => api.patch<Shipment>(path(id, '/notes'), input),
   updateOperation: (id: number, input: { version: number; vesselName?: string | null; eta?: string | null; transportSupplierId?: number | null }) =>
     api.patch<Shipment>(path(id, '/operation'), input),
   reassign: (id: number, input: { version: number; operationEmployeeId: number }) =>
