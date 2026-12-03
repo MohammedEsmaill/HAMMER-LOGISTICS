@@ -17,7 +17,7 @@ import { ShipmentsService } from './shipments.service';
 import { STAGE_FLOWS, StageGroup, shipmentKind, stageLabel } from './stages';
 
 /** The permission that moves a shipment into a stage of each group. */
-const GROUP_PERMISSION: Record<StageGroup, Permission> = {
+export const GROUP_PERMISSION: Record<StageGroup, Permission> = {
   // back to "registered": an operations correction
   AUTO: 'shipments.stage.operation',
   OPERATION: 'shipments.stage.operation',

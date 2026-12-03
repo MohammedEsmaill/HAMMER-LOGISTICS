@@ -16,6 +16,9 @@ export type CustomsField =
   | 'certificateDate'
   | 'declarantId'
   | 'deliveryOrderDate'
+  | 'arrivalDate'
+  | 'storageFreeDays'
+  | 'demurrageFreeDays'
   | 'form46Date'
   | 'storageYardId'
   | 'deliveredToPortDate'
@@ -52,6 +55,7 @@ export interface TypeRules {
 const IMPORT_CUSTOMS: CustomsField[] = [
   'certificateNo',
   'declarantId',
+  'arrivalDate',
   'deliveryOrderDate',
   'form46Date',
   'storageYardId',
@@ -61,6 +65,8 @@ const IMPORT_CUSTOMS: CustomsField[] = [
   'paymentDate',
   'releaseDate',
 ];
+/** sea only: the port's free days, counted from the arrival (import) or the delivery to the port (export) */
+export const FREE_DAYS_FIELDS: CustomsField[] = ['storageFreeDays', 'demurrageFreeDays'];
 const FREE_ZONE_CUSTOMS: CustomsField[] = [
   'certificateNo',
   'declarantId',
@@ -105,7 +111,7 @@ export const SHIPMENT_TYPES: Record<ShipmentKind, TypeRules> = {
     voyageAndBooking: true,
     containers: true,
     customsRegime: true,
-    customsFields: IMPORT_CUSTOMS,
+    customsFields: [...IMPORT_CUSTOMS, ...FREE_DAYS_FIELDS],
   },
   IMPORT_AIR: {
     kind: 'IMPORT_AIR',
@@ -153,7 +159,7 @@ export const SHIPMENT_TYPES: Record<ShipmentKind, TypeRules> = {
     voyageAndBooking: true,
     containers: true,
     customsRegime: false,
-    customsFields: EXPORT_CUSTOMS,
+    customsFields: [...EXPORT_CUSTOMS, ...FREE_DAYS_FIELDS],
   },
   EXPORT_AIR: {
     kind: 'EXPORT_AIR',
@@ -185,6 +191,9 @@ export const CUSTOMS_LABELS: Record<CustomsField, string> = {
   certificateDate: 'تاريخ الشهادة',
   declarantId: 'مقدمُ البيان',
   deliveryOrderDate: 'تاريخ سحب الإذن',
+  arrivalDate: 'تاريخ الوصول',
+  storageFreeDays: 'أيام سماح الحراسة',
+  demurrageFreeDays: 'أيام سماح الغرامة',
   form46Date: 'تاريخ نموذج 46',
   storageYardId: 'الساحة / المخزن',
   deliveredToPortDate: 'تاريخ التسليم للميناء',

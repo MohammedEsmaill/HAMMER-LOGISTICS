@@ -1,0 +1,157 @@
+import { NotificationsService } from '../src/notifications/notifications.service';
+import { shipmentFixtures, ShipmentFixtures } from './fixtures';
+import { closeTestContext, createTestContext, TestContext } from './helpers';
+
+const DAY = 86_400_000;
+
+/** A Cairo date n days from today, as YYYY-MM-DD. */
+function cairoDay(offset: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+  }).format(new Date());
+  return new Date(new Date(`${today}T00:00:00.000Z`).getTime() + offset * DAY)
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Dec 2026: a Nafeza date moves the shipment to its stage; the arrival date ends the
+ * ETA alerts; the port's free days warn the operation employee the day before the last.
+ */
+describe('Nafeza dates move the stage, free days alert (e2e)', () => {
+  let ctx: TestContext;
+  let fx: ShipmentFixtures;
+  let n = 0;
+
+  const register = async () => {
+    n++;
+    return (
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({
+            referenceNumber: `870000000000000000${n}`,
+            mblNumber: `QA87MBL${n}`,
+          }),
+        )
+        .expect(201)
+    ).body as { id: number; fileNo: string };
+  };
+  const shipment = (id: number) =>
+    ctx.prisma.shipment.findUniqueOrThrow({ where: { id } });
+  const customs = async (id: number, body: object, expect = 200) =>
+    ctx
+      .api(fx.tokens.nafeza)
+      .patch(`/api/shipments/${id}/customs`, {
+        version: (await shipment(id)).version,
+        ...body,
+      })
+      .expect(expect);
+
+  beforeAll(async () => {
+    ctx = await createTestContext();
+    fx = await shipmentFixtures(ctx, '87', '87');
+  });
+
+  afterAll(() => closeTestContext(ctx));
+
+  it('a date moves the shipment to its stage, the furthest one, forward only', async () => {
+    const { id } = await register();
+    await customs(id, { arrivalDate: cairoDay(-3) });
+    let s = await shipment(id);
+    expect(s.currentStage).toBe('ARRIVED');
+    const last = (s.stageHistory as { to: string; reason?: string }[]).at(-1)!;
+    expect(last).toMatchObject({ to: 'ARRIVED', reason: 'من تاريخ الوصول' });
+
+    // several at once: the furthest; the inspection date stands for «جاري إنهاء التثمين»
+    await customs(id, {
+      deliveryOrderDate: cairoDay(-2),
+      examinationDate: cairoDay(-1),
+      inspectionDate: cairoDay(-1),
+    });
+    expect((await shipment(id)).currentStage).toBe('VALUATION');
+
+    // form 46 is a date only
+    await customs(id, { form46Date: cairoDay(0) });
+    expect((await shipment(id)).currentStage).toBe('VALUATION');
+
+    // a date of an earlier stage, or a cleared one, moves nothing back
+    await customs(id, { deliveryOrderDate: cairoDay(-1), examinationDate: null });
+    s = await shipment(id);
+    expect(s.currentStage).toBe('VALUATION');
+
+    await customs(id, { approvalDate: cairoDay(0) });
+    expect((await shipment(id)).currentStage).toBe('APPROVED');
+  });
+
+  it('free days are for sea shipments only', async () => {
+    const { id } = await register();
+    await customs(id, { storageFreeDays: 10, demurrageFreeDays: 7 });
+    const s = await shipment(id);
+    expect([s.storageFreeDays, s.demurrageFreeDays]).toEqual([10, 7]);
+    await customs(id, { storageFreeDays: 400 }, 400);
+  });
+
+  it('the arrival date ends the ETA alerts', async () => {
+    const service = ctx.app.get(NotificationsService);
+    const { id, fileNo } = await register();
+    await ctx.prisma.shipment.update({
+      where: { id },
+      data: { eta: new Date(`${cairoDay(-2)}T00:00:00.000Z`) },
+    });
+    await customs(id, { arrivalDate: cairoDay(-2) });
+    // back in «registered» by hand: still no «ETA passed» alert, it arrived
+    await ctx.prisma.shipment.update({
+      where: { id },
+      data: { currentStage: 'REGISTERED' },
+    });
+    await service.etaPassed();
+    const passed = await ctx.prisma.inboxItem.findMany({
+      where: { kind: 'SHIPMENT_ETA_PASSED', shipmentId: id },
+    });
+    expect(passed).toHaveLength(0);
+    expect(fileNo).toBeTruthy();
+  });
+
+  it('warns the operation employee the day before the last free day, once', async () => {
+    const service = ctx.app.get(NotificationsService);
+    const { id, fileNo } = await register();
+    // arrived 8 days ago (day 1), 10 free days of storage: the last is tomorrow
+    await customs(id, {
+      certificateNo: 'C-87-1',
+      arrivalDate: cairoDay(-8),
+      storageFreeDays: 10,
+      demurrageFreeDays: 20,
+    });
+    await service.freeDaysEnding();
+    await service.freeDaysEnding();
+    const queued = await ctx.prisma.notification.findMany({
+      where: { kind: 'FREE_DAYS_ENDING', shipmentId: id },
+    });
+    expect(queued).toHaveLength(1);
+    expect(queued[0].text).toContain('بكرة آخر يوم سماح الحراسة');
+    expect(queued[0].text).toContain(`بوليصة رقم QA87MBL${n}`);
+    expect(queued[0].text).toContain('شهادة رقم C-87-1');
+    const bell = await ctx.prisma.inboxItem.findMany({
+      where: { kind: 'FREE_DAYS_ENDING', shipmentId: id },
+      include: { user: { select: { employeeId: true } } },
+    });
+    expect(bell.length).toBeGreaterThan(0);
+    expect(bell.every((b) => b.user.employeeId === fx.employees.opsA)).toBe(true);
+    expect(fileNo).toBeTruthy();
+
+    // cleared: no more alerts
+    await ctx.prisma.notification.deleteMany({ where: { shipmentId: id } });
+    await ctx.prisma.shipment.update({
+      where: { id },
+      data: { currentStage: 'CLEARED' },
+    });
+    await service.freeDaysEnding();
+    expect(
+      await ctx.prisma.notification.count({
+        where: { kind: 'FREE_DAYS_ENDING', shipmentId: id },
+      }),
+    ).toBe(0);
+  });
+});

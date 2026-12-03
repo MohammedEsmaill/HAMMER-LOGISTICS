@@ -96,6 +96,7 @@ function ShipmentDocument({ s, company, printedBy, authorities }: { s: Shipment;
   const customs: Field[] = rules.customsFields.filter((f) => f !== 'declarantId').map((f) => {
     if (f === 'storageYardId') return [CUSTOMS_LABELS[f], s.storageYard?.name];
     if (f === 'certificateNo') return [CUSTOMS_LABELS[f], s.certificateNo, true];
+    if (f === 'storageFreeDays' || f === 'demurrageFreeDays') return [CUSTOMS_LABELS[f], s[f] == null ? null : `${s[f]} يوم`];
     return [CUSTOMS_LABELS[f], day(s[f])];
   });
 

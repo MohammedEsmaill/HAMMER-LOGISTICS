@@ -708,6 +708,12 @@ model Shipment {
   certificateNo       String?   @map("certificate_no")
   certificateDate     DateTime? @map("certificate_date") @db.Date
   deliveryOrderDate   DateTime? @map("delivery_order_date") @db.Date
+  /// import: the day it actually arrived (moves it to «تم الوصول», ends the ETA alerts)
+  arrivalDate         DateTime? @map("arrival_date") @db.Date
+  /// sea: the free days at the port, counted from the arrival (import) or the delivery
+  /// of the containers to the port (export), that day being the first
+  storageFreeDays     Int?      @map("storage_free_days")
+  demurrageFreeDays   Int?      @map("demurrage_free_days")
   form46Date          DateTime? @map("form46_date") @db.Date
   storageYardId       Int?      @map("storage_yard_id")
   declarantId         Int?      @map("declarant_id")
@@ -1738,6 +1744,7 @@ enum NotificationKind {
   ETA_PASSED
   STUCK
   DOCUMENT_EXPIRY
+  FREE_DAYS_ENDING
   TEST
 }
 
@@ -1777,6 +1784,7 @@ enum InboxKind {
   SHIPMENT_ETA_PASSED
   DOCUMENT_EXPIRY
   CUSTODY_OPEN
+  FREE_DAYS_ENDING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

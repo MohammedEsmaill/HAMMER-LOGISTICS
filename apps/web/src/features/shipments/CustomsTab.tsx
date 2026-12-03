@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/format';
 import { useLookup } from '../lookups/api';
 import { shipmentsApi, type Shipment } from './api';
 import { Info } from './OverviewTab';
-import { CUSTOMS_LABELS, SHIPMENT_TYPES, type CustomsField } from './rules';
+import { CUSTOMS_LABELS, FREE_DAYS_FIELDS, SHIPMENT_TYPES, type CustomsField } from './rules';
 import { dayValue, useShipmentAction } from './use-shipment-action';
 
 type Values = Partial<Record<CustomsField, string>>;
@@ -20,9 +20,30 @@ const valuesOf = (s: Shipment, fields: readonly CustomsField[]): Values =>
       if (f === 'certificateNo') return [f, s.certificateNo ?? ''];
       if (f === 'storageYardId') return [f, s.storageYardId ? String(s.storageYardId) : ''];
       if (f === 'declarantId') return [f, s.declarantId ? String(s.declarantId) : ''];
+      if (f === 'storageFreeDays' || f === 'demurrageFreeDays') return [f, s[f] == null ? '' : String(s[f])];
       return [f, dayValue(s[f])];
     }),
   );
+
+const isNumber = (f: CustomsField) => FREE_DAYS_FIELDS.includes(f);
+const notDate = (f: CustomsField) => f === 'certificateNo' || f === 'storageYardId' || f === 'declarantId' || isNumber(f);
+
+/** The last free day: the start (arrival / delivery to the port) is the first one. */
+function lastFreeDay(start: string | undefined, days: string | undefined) {
+  if (!start || !days || !/^\d+$/.test(days) || Number(days) < 1) return null;
+  const d = new Date(`${start}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + Number(days) - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The day the free days count from: the arrival (import) or the delivery to the port (export). */
+const startOf = (values: Values) => values.arrivalDate || values.deliveredToPortDate;
+
+function freeDaysText(f: CustomsField, values: Values) {
+  const last = lastFreeDay(startOf(values), values[f]);
+  if (!values[f]) return null;
+  return `${values[f]} يوم${last ? ` · آخر يوم ${formatDate(last)}` : ''}`;
+}
 
 /** The Nafeza tab: the customs fields of this shipment type, saved together. */
 export function CustomsTab({ shipment }: { shipment: Shipment }) {
@@ -51,7 +72,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
       const body: Record<string, unknown> = { version: shipment.version };
       for (const f of changed) {
         const v = values[f]?.trim() ?? '';
-        body[f] = v === '' ? null : f === 'storageYardId' || f === 'declarantId' ? Number(v) : v;
+        body[f] = v === '' ? null : f === 'storageYardId' || f === 'declarantId' || isNumber(f) ? Number(v) : v;
       }
       return shipmentsApi.updateCustoms(shipment.id, body as { version: number });
     },
@@ -60,8 +81,10 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
 
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
-    const future = changed.find((f) => f !== 'certificateNo' && f !== 'storageYardId' && f !== 'declarantId' && (values[f] ?? '') > today);
+    const future = changed.find((f) => !notDate(f) && (values[f] ?? '') > today);
     if (future) return setProblem(`${CUSTOMS_LABELS[future]} مينفعش يبقى في المستقبل`);
+    const badDays = changed.find((f) => isNumber(f) && values[f] && !/^\d{1,3}$/.test(values[f]!.trim()));
+    if (badDays) return setProblem(`${CUSTOMS_LABELS[badDays]}: رقم أيام من 0 لـ 365`);
     if ((values.certificateNo ?? '').length > 40) return setProblem('رقم الشهادة 40 حرف بالكتير');
     setProblem('');
     save.mutate(undefined);
@@ -78,7 +101,9 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
                 ? shipment.storageYard?.name
                 : f === 'declarantId'
                   ? shipment.declarant?.name
-                  : formatDate(shipment[f])}
+                  : isNumber(f)
+                    ? freeDaysText(f, initial)
+                    : formatDate(shipment[f as 'arrivalDate'])}
           </Info>
         ))}
       </div>
@@ -110,6 +135,20 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
               options={declarants.map((d) => ({ value: d.id, label: d.name }))}
               value={values[f] ?? ''}
               onChange={set(f)}
+            />
+          ) : isNumber(f) ? (
+            <TextField
+              key={f}
+              label={CUSTOMS_LABELS[f]}
+              dir="ltr"
+              inputMode="numeric"
+              placeholder="عدد الأيام"
+              value={values[f] ?? ''}
+              onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
+              hint={(() => {
+                const last = lastFreeDay(startOf(values), values[f]);
+                return last ? `آخر يوم سماح: ${formatDate(last)}` : undefined;
+              })()}
             />
           ) : (
             <TextField key={f} label={CUSTOMS_LABELS[f]} type="date" value={values[f] ?? ''} onChange={set(f)} />

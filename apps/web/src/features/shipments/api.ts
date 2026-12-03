@@ -124,7 +124,9 @@ export interface StageStep {
 }
 
 export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
-  Partial<Record<Exclude<CustomsField, 'storageYardId' | 'certificateNo' | 'declarantId'>, string | null>> & {
+  Partial<Record<Exclude<CustomsField, 'storageYardId' | 'certificateNo' | 'declarantId' | 'storageFreeDays' | 'demurrageFreeDays'>, string | null>> & {
+    storageFreeDays?: number | null;
+    demurrageFreeDays?: number | null;
     kind: ShipmentKind;
     version: number;
     containersCount: number | null;
@@ -247,6 +249,7 @@ export interface ReportShipment extends Omit<ShipmentListItem, 'containersCount'
   place: Named | null;
   vesselName: string | null;
   certificateNo: string | null;
+  arrivalDate: string | null;
   examinationDate: string | null;
   inspectionDate: string | null;
   approvalDate: string | null;

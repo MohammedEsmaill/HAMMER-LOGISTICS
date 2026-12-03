@@ -59,10 +59,15 @@ const SHIPMENT_INFO = {
   hblNumber: true,
   packagesCount: true,
   certificateNo: true,
+  arrivalDate: true,
+  deliveredToPortDate: true,
+  storageFreeDays: true,
+  demurrageFreeDays: true,
   operationEmployeeId: true,
   currentStage: true,
   stageHistory: true,
   client: { select: { name: true } },
+  factory: { select: { name: true } },
   operationEmployee: { select: { fullName: true, phone: true } },
   loadingPort: { select: { name: true } },
   dischargePort: { select: { name: true } },
@@ -94,6 +99,7 @@ function header(s: ShipmentInfo): string[] {
   const kind = shipmentKind(s.direction, s.mode);
   return [
     `رقم الملف: *${s.fileNo}* (${MODE[kind]})`,
+    ...(refLine(s) ? [refLine(s)] : []),
     `العميل: ${s.client.name}`,
     ...(place(s)
       ? [
@@ -130,6 +136,17 @@ function mention(person: { fullName: string; phone: string | null }) {
 /** The bill of lading the team knows the shipment by (the master, or the house one). */
 const billOf = (s: Pick<ShipmentInfo, 'mblNumber' | 'hblNumber'>) =>
   s.mblNumber ?? s.hblNumber;
+
+/** The line every message carries: بوليصة رقم … للمتعامل (المصنع) … شهادة رقم … */
+function refLine(s: ShipmentInfo): string {
+  return [
+    billOf(s) ? `بوليصة رقم ${billOf(s)}` : null,
+    s.factory?.name ? `للمتعامل ${s.factory.name}` : null,
+    s.certificateNo ? `شهادة رقم ${s.certificateNo}` : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 /** When the shipment entered its current stage. */
 export function stageSince(
@@ -238,6 +255,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.etaPassed(now);
       await this.stuck(now);
       await this.openCustodies(now);
+      await this.freeDaysEnding(now);
       await this.documentsDue(now);
     } catch (error) {
       this.logger.error(`Notification scan failed: ${String(error)}`);
@@ -254,7 +272,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async etaTomorrow(now = new Date()): Promise<number> {
     const tomorrow = new Date(todayCairo(now).getTime() + DAY_MS);
     const due = await this.prisma.shipment.findMany({
-      where: { currentStage: 'REGISTERED', eta: tomorrow },
+      // an arrival date written: it came, no more ETA alerts
+      where: { currentStage: 'REGISTERED', eta: tomorrow, arrivalDate: null },
       select: SHIPMENT_INFO,
       orderBy: { id: 'asc' },
     });
@@ -270,7 +289,6 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const text = [
         '🚢 *وصول متوقع بكرة*',
         ...header(s).filter((l) => !l.startsWith('مسؤول التشغيل')),
-        ...(billOf(s) ? [`البوليصة: ${billOf(s)}`] : []),
         `عدد الطرود: ${s.packagesCount}`,
         `تاريخ الوصول المتوقع: ${dmy(tomorrow)}`,
         '',
@@ -341,10 +359,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const who = mention(list[0].s.operationEmployee);
       const blocks = list.map(({ s, since }) =>
         [
-          // the certificate number first: the team finds the file by it at customs
-          `• رقم الشهادة: *${s.certificateNo ?? 'لسه ما اتسجلش'}*`,
-          `  *${s.fileNo}* — ${s.client.name}`,
-          ...(billOf(s) ? [`  البوليصة: ${billOf(s)}`] : []),
+          `• *${s.fileNo}* — ${s.client.name}`,
+          ...(refLine(s) ? [`  ${refLine(s)}`] : []),
           `  عدد الطرود: ${s.packagesCount}`,
           `  تجاوزت ${STUCK_HOURS} ساعة في مرحلة ${stageLabel(shipmentKind(s.direction, s.mode), s.currentStage)} (منذ ${duration(now.getTime() - since.getTime())})`,
         ].join('\n'),
@@ -381,7 +397,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   async etaPassed(now = new Date()): Promise<number> {
     const today = todayCairo(now);
     const rows = await this.prisma.shipment.findMany({
-      where: { currentStage: 'REGISTERED', eta: { lt: today } },
+      where: { currentStage: 'REGISTERED', eta: { lt: today }, arrivalDate: null },
       select: SHIPMENT_INFO,
       orderBy: { eta: 'asc' },
     });
@@ -403,7 +419,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const blocks = list.map((s) =>
         [
           `• *${s.fileNo}* — ${s.client.name}`,
-          ...(billOf(s) ? [`  البوليصة: ${billOf(s)}`] : []),
+          ...(refLine(s) ? [`  ${refLine(s)}`] : []),
           ...(s.vesselName ? [`  اسم السفينة: ${s.vesselName}`] : []),
           `  الوصول المتوقع كان: ${dmy(s.eta!)}`,
         ].join('\n'),
@@ -426,6 +442,78 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       );
     }
     return rows.length;
+  }
+
+  /**
+   * Sea shipments whose free days at the port (storage, demurrage) end tomorrow: the
+   * shipment's operation employee, in the bell and on WhatsApp. Counted from the arrival
+   * (import) or the delivery of the containers to the port (export), that day being the
+   * first; until the shipment is cleared (import) or shipped (export).
+   */
+  async freeDaysEnding(now = new Date()): Promise<number> {
+    const tomorrow = new Date(todayCairo(now).getTime() + DAY_MS);
+    const rows = await this.prisma.shipment.findMany({
+      where: {
+        mode: 'SEA',
+        OR: [{ storageFreeDays: { not: null } }, { demurrageFreeDays: { not: null } }],
+        AND: [
+          {
+            OR: [
+              { direction: 'IMPORT', arrivalDate: { not: null }, currentStage: { not: 'CLEARED' } },
+              {
+                direction: 'EXPORT',
+                deliveredToPortDate: { not: null },
+                currentStage: { notIn: ['SHIPPED', 'ARRIVED_DESTINATION', 'DELIVERED_TO_IMPORTER'] },
+              },
+            ],
+          },
+          activeShipmentWhere(),
+        ],
+      },
+      select: SHIPMENT_INFO,
+      orderBy: { id: 'asc' },
+    });
+    let queued = 0;
+    for (const s of rows) {
+      const start = s.direction === 'IMPORT' ? s.arrivalDate! : s.deliveredToPortDate!;
+      for (const [label, days, tag] of [
+        ['الحراسة', s.storageFreeDays, 'STORAGE'],
+        ['الغرامة', s.demurrageFreeDays, 'DEMURRAGE'],
+      ] as const) {
+        if (!days) continue;
+        const last = new Date(start.getTime() + (days - 1) * DAY_MS);
+        if (last.getTime() !== tomorrow.getTime()) continue;
+        const key = `FREE:${tag}:${s.id}:${day(last)}`;
+        const users = await this.prisma.user.findMany({
+          where: { employeeId: s.operationEmployeeId, deletedAt: null, isActive: true },
+          select: { id: true },
+        });
+        await this.inbox.forUsers(
+          this.prisma,
+          users.map((u) => u.id),
+          {
+            kind: 'FREE_DAYS_ENDING',
+            key,
+            title: `بكرة آخر يوم سماح ${label} ${s.fileNo}`,
+            body: `${s.client.name}${refLine(s) ? ` · ${refLine(s)}` : ''} · آخر يوم ${dmy(last)}`,
+            link: `/shipments/${s.id}`,
+            shipmentId: s.id,
+          },
+        );
+        const who = mention(s.operationEmployee);
+        const text = [
+          `⚠️ *بكرة آخر يوم سماح ${label}*`,
+          ...header(s).filter((l) => !l.startsWith('مسؤول التشغيل')),
+          `${s.direction === 'IMPORT' ? 'تاريخ الوصول' : 'تاريخ تسليم الحاويات للميناء'}: ${dmy(start)}`,
+          `أيام سماح ${label}: ${days} · آخر يوم: ${dmy(last)}`,
+          '',
+          `مسؤول التشغيل: ${who.text}`,
+        ].join('\n');
+        if (await this.enqueue(this.prisma, 'FREE_DAYS_ENDING', key, text, s.id, who.jid ? [who.jid] : []))
+          queued++;
+      }
+    }
+    return queued;
   }
 
   /**

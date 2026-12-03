@@ -56,6 +56,7 @@ export const REPORT_COLUMNS = [
   'ميناء الوصول',
   'الخط / السفينة',
   'الوصول المتوقع',
+  'الوصول',
   'المرحلة',
   'رقم الشهادة',
   'الكشف',
@@ -152,6 +153,7 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
                 {s.vesselName && <div style={{ color: '#6f685a' }}>{s.vesselName}</div>}
               </td>
               <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.eta) || '—'}</td>
+              <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.arrivalDate) || '—'}</td>
               <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.stageLabel}</td>
               <td className="border px-1.5 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.certificateNo ?? '—'}</td>
               {[s.examinationDate, s.inspectionDate, s.approvalDate, s.releaseDate].map((d, j) => (

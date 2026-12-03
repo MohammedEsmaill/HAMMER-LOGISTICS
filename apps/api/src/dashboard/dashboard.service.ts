@@ -75,8 +75,8 @@ export class DashboardService {
       kpis.push({
         key: 'shipments',
         label: can(actor, 'shipments.view.all')
-          ? 'شحنات شغالة'
-          : 'شحناتي الشغالة',
+          ? 'شحنات تحت التشغيل'
+          : 'شحناتي تحت التشغيل',
         value: count,
         hint: followUp.length
           ? { text: `${followUp.length} محتاجة متابعة`, tone: 'warning' }
@@ -316,6 +316,7 @@ export class DashboardService {
         direction: true,
         mode: true,
         eta: true,
+        arrivalDate: true,
         currentStage: true,
         stageHistory: true,
         containersCount: true,
@@ -330,6 +331,7 @@ export class DashboardService {
       const stuckDays = since ? Math.floor((now - since.getTime()) / DAY) : 0;
       const arriving =
         s.eta &&
+        !s.arrivalDate &&
         s.eta >= today &&
         s.eta <= soon &&
         s.currentStage !== 'REGISTERED'

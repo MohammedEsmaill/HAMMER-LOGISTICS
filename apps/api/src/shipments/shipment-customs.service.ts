@@ -3,10 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Shipment } from '@prisma/client';
+import { Prisma, Shipment, ShipmentStage } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, can } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayWorkOn, shipmentScope } from './access-scope';
 import {
@@ -17,7 +17,9 @@ import {
 } from './dto/customs.dto';
 import { claimVersion } from './shipment-version';
 import { ShipmentsService } from './shipments.service';
-import { shipmentKind } from './stages';
+import { StageHistoryEntry } from './stage-history';
+import { GROUP_PERMISSION } from './shipment-stage.service';
+import { STAGE_FLOWS, shipmentKind } from './stages';
 import {
   CUSTOMS_FIELDS,
   CustomsField,
@@ -29,6 +31,9 @@ const FIELD_LABELS: Record<CustomsField, string> = {
   certificateDate: 'تاريخ الشهادة',
   declarantId: 'مقدم البيان',
   deliveryOrderDate: 'تاريخ سحب الإذن',
+  arrivalDate: 'تاريخ الوصول',
+  storageFreeDays: 'أيام سماح الحراسة',
+  demurrageFreeDays: 'أيام سماح الغرامة',
   form46Date: 'تاريخ 46',
   storageYardId: 'ساحة التخزين',
   deliveredToPortDate: 'تاريخ تسليم الحاويات للميناء',
@@ -39,6 +44,23 @@ const FIELD_LABELS: Record<CustomsField, string> = {
   releaseDate: 'تاريخ الصرف',
   releaseReceivedDate: 'تاريخ استلام الإفراج',
   shippedDate: 'تاريخ الشحن',
+};
+
+/**
+ * The stage each date stands for: writing the date moves the shipment there, forward
+ * only (a later stage stays; a cleared date moves nothing back).
+ */
+export const DATE_STAGES: Partial<Record<CustomsField, ShipmentStage>> = {
+  arrivalDate: 'ARRIVED',
+  deliveryOrderDate: 'DO_COLLECTED',
+  examinationDate: 'EXAMINATION',
+  inspectionDate: 'VALUATION',
+  approvalDate: 'APPROVED',
+  paymentDate: 'DUTIES_PAID',
+  releaseDate: 'CLEARED',
+  deliveredToPortDate: 'DELIVERED_TO_PORT',
+  releaseReceivedDate: 'RELEASE_RECEIVED',
+  shippedDate: 'SHIPPED',
 };
 
 /** The customs (Nafeza) tab and the regulatory inspections list. */
@@ -73,8 +95,69 @@ export class ShipmentCustomsService {
       const data = Object.fromEntries(sent.map((f) => [f, dto[f]]));
       await tx.shipment.update({ where: { id }, data });
       await this.log(tx, actor, 'UPDATE_CUSTOMS', id, before);
+      await this.moveByDates(tx, actor, before, sent, dto);
     });
     return this.shipments.get(actor, id);
+  }
+
+  /**
+   * A date written (new or changed) moves the shipment to its stage when that stage is
+   * ahead: the furthest one when several are written together. Who may not move it there
+   * keeps the date, and the stage stays.
+   */
+  private async moveByDates(
+    tx: Tx,
+    actor: AuthUser,
+    before: Shipment,
+    sent: CustomsField[],
+    dto: UpdateCustomsDto,
+  ) {
+    const flow = STAGE_FLOWS[shipmentKind(before.direction, before.mode)];
+    const current = flow.findIndex((s) => s.stage === before.currentStage);
+    let best: { index: number; field: CustomsField; day: Date } | null = null;
+    for (const field of sent) {
+      const stage = DATE_STAGES[field];
+      const value = dto[field] as Date | null | undefined;
+      if (!stage || !value) continue;
+      const old = before[field] as Date | null;
+      if (old && old.getTime() === value.getTime()) continue;
+      const index = flow.findIndex((s) => s.stage === stage);
+      if (index > current && (!best || index > best.index))
+        best = { index, field, day: value };
+    }
+    if (!best || !can(actor, GROUP_PERMISSION[flow[best.index].group])) return;
+    const now = new Date();
+    const entry: StageHistoryEntry = {
+      from: before.currentStage,
+      to: flow[best.index].stage,
+      movement: 'FORWARD',
+      at: best.day.toISOString(),
+      recordedAt: now.toISOString(),
+      by: actor.id,
+      reason: `من ${FIELD_LABELS[best.field]}`,
+    };
+    const history = [
+      ...(before.stageHistory as unknown as StageHistoryEntry[]),
+      entry,
+    ];
+    await tx.shipment.update({
+      where: { id: before.id },
+      data: {
+        currentStage: entry.to,
+        stageHistory: history as unknown as Prisma.InputJsonArray,
+      },
+    });
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: 'STAGE_MOVE',
+        entity: 'shipment',
+        entityId: before.id,
+        before: { currentStage: before.currentStage },
+        after: entry,
+      },
+      tx,
+    );
   }
 
   async addInspection(actor: AuthUser, id: number, dto: AddInspectionDto) {

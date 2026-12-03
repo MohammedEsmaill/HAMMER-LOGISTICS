@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -46,6 +47,20 @@ export class UpdateCustomsDto extends VersionedDto {
   @Min(1)
   declarantId?: number | null;
   @DateField() deliveryOrderDate?: Date | null;
+  @DateField() arrivalDate?: Date | null;
+
+  /** sea: the port's free days (أيام سماح الحراسة / الغرامة) */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  storageFreeDays?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  demurrageFreeDays?: number | null;
   @DateField() form46Date?: Date | null;
 
   @IsOptional()

@@ -47,6 +47,7 @@ const REPORT_SELECT = {
   totalWeight: true,
   vesselName: true,
   certificateNo: true,
+  arrivalDate: true,
   // the customs dates: examination, inspection, approval, release
   examinationDate: true,
   inspectionDate: true,
