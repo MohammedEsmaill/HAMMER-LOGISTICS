@@ -352,3 +352,22 @@ export class CancelCustodyDto {
   @MaxLength(500)
   reason!: string;
 }
+
+/** The clearers' reports: a period and a clearer (both optional). */
+export class ClearerReportQueryDto {
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  from?: Date;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  to?: Date;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  clearerId?: number;
+}

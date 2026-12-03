@@ -1,3 +1,5 @@
+import { SettlementDrawer } from './SettlementDrawer';
+import { useSettlementDrafts } from './settlement-api';
 import { Briefcase, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -157,6 +159,7 @@ export default function CustodiesPage() {
           </>
         }
       />
+      {(can('finance.custody.settle') || can('finance.approved.edit')) && <ClearerDrafts />}
       <FilterBar
         search={
           <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="رقم العهدة أو رقم الملف" />
@@ -192,5 +195,31 @@ export default function CustodiesPage() {
       <IssueCustodyDrawer open={issuing} onClose={() => setIssuing(false)} onIssued={(c) => setOpenId(c.id)} />
       <CustodyDrawer custodyId={openId} onClose={() => setOpenId(null)} />
     </>
+  );
+}
+
+/** Settlements the clearers wrote from their accounts: the accountant reviews and saves. */
+function ClearerDrafts() {
+  const { data = [] } = useSettlementDrafts();
+  const [shipmentId, setShipmentId] = useState<number | null>(null);
+  if (!data.length) return null;
+  return (
+    <div className="mb-4 space-y-2 rounded-2xl border border-gold/40 bg-gold/5 p-4">
+      <b className="text-gold">تصفيات من المستخلصين مستنية المراجعة ({data.length})</b>
+      {data.map((d) => (
+        <button
+          key={d.id}
+          type="button"
+          onClick={() => setShipmentId(d.shipment.id)}
+          className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 p-3 text-start text-sm hover:ring-1 hover:ring-gold/50"
+        >
+          <span>
+            <b dir="ltr">{d.shipment.fileNo}</b> · {d.shipment.client.name} · {d.clearer.fullName}
+          </span>
+          <span className="text-muted">{formatDate(d.settlementDate)}</span>
+        </button>
+      ))}
+      <SettlementDrawer shipmentId={shipmentId} onClose={() => setShipmentId(null)} />
+    </div>
   );
 }

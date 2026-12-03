@@ -16,6 +16,7 @@ import { useAction } from '@/lib/mutations';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { money as moneyField } from '@/lib/schemas';
 import { usePartyOptions } from './parties-api';
+import { useClearerOptions } from '../shipments/api';
 import { api } from '@/lib/api-client';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
@@ -35,6 +36,8 @@ const bankSchema = z.object({
   /** CARD: the company's visa card (the form's choice; the account is the company's) */
   ownership: z.enum(['COMPANY', 'PERSONAL', 'CARD']),
   ownerPartyId: z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number().int().optional()),
+  /** فيزا أشخاص: the clearer who carries the card (empty: the company's) */
+  holderClearerId: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().int().optional()),
 });
 /** A cash box has no bank and no account number. */
 const cashSchema = bankSchema.extend({ bankName: z.string().optional(), accountNumber: z.string().optional() });
@@ -57,6 +60,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
   const noFigures = !!account && account.openingBalance === null;
   const { data: parties = [] } = usePartyOptions(open && !account);
   const owners = parties.filter((p) => p.kind === 'OWNER');
+  const { data: clearers = [] } = useClearerOptions();
   // a personal account has no opening balance: the hidden field holds 0
   useEffect(() => {
     if (personal || noFigures) setValue('openingBalance', 0 as unknown as BankIn['openingBalance']);
@@ -71,6 +75,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
           card: f.ownership === 'CARD' || undefined,
           openingBalance: f.ownership === 'PERSONAL' ? 0 : f.openingBalance,
           ownerPartyId: f.ownership === 'PERSONAL' ? f.ownerPartyId : undefined,
+          holderClearerId: f.ownership === 'CARD' ? f.holderClearerId : undefined,
         });
       }
       const opening = !noFigures && Number(f.openingBalance) !== Number(account.openingBalance) ? f.openingBalance : undefined;
@@ -79,6 +84,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         ...(isCash ? {} : { bankName: f.bankName, accountNumber: f.accountNumber }),
         openingBalance: opening,
         ...(isCash ? {} : { isActive: active }),
+        ...(account.type === 'CARD' && (f.holderClearerId ?? null) !== (account.holderClearer?.id ?? null) ? { holderClearerId: f.holderClearerId ?? null } : {}),
       });
     },
     { success: account ? 'اتحفظ الحساب' : 'اتضاف الحساب البنكي', invalidate: [financeKeys.all] },
@@ -96,6 +102,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
       openingBalance: account?.openingBalance ?? (account ? 0 : ''),
       ownership: account?.ownership ?? 'COMPANY',
       ownerPartyId: account?.ownerParty?.id ?? '',
+      holderClearerId: account?.holderClearer?.id ?? '',
     } as unknown as BankIn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, account]);
@@ -163,6 +170,17 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
               options={Object.entries(CURRENCIES).map(([value, c]) => ({ value, label: c.label }))}
               {...register('currency')}
             />
+          </>
+        )}
+        {isCard && (
+          <>
+            <SelectField
+              label="صاحب الكارت"
+              placeholder="كارت الشركة (مش مع مستخلص)"
+              options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
+              {...register('holderClearerId')}
+            />
+            <p className="-mt-2 text-xs text-muted">كارت المستخلص بيدفع بيه إيصالات شحناته بس، وبيتغذّى بتحويل من الخزنة أو البنك.</p>
           </>
         )}
         {!personal && !noFigures && (

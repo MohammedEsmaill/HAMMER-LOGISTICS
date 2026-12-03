@@ -17,6 +17,7 @@ import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAcc
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { CustodyDrawer } from './CustodyDrawers';
+import { SettlementDrawer } from './SettlementDrawer';
 
 type Tab = 'statement' | 'expenses' | 'invoices' | 'collections';
 
@@ -306,6 +307,60 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
   );
 }
 
+/** The clearer's settlement: its figures, or the button to settle the shipment. */
+function SettlementSummary({ view }: { view: ShipmentAccountView }) {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(false);
+  const s = view.settlement;
+  const may = can('finance.custody.settle') || can('finance.approved.edit');
+  const finished = view.account.status === 'FINISHED';
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <b className="text-gold">تصفية المستخلص</b>
+        {s ? (
+          <span className="flex items-center gap-2">
+            <span dir="ltr">{s.settlementNo}</span>
+            {s.status === 'DRAFT' ? <Badge tone="warning">مسودة من المستخلص</Badge> : <Badge tone={STATUS[s.approvalStatus].tone}>{STATUS[s.approvalStatus].label}</Badge>}
+          </span>
+        ) : view.account.noSettlement ? (
+          <Badge tone="muted">من غير تصفية</Badge>
+        ) : (
+          <Badge tone="gold">لسه متصفّتش</Badge>
+        )}
+      </div>
+      {s?.status === 'SAVED' && (
+        <div className="grid gap-2 sm:grid-cols-5">
+          <span>
+            الفئة: <b dir="ltr">{money(s.fee, 'EGP')}</b>
+          </span>
+          <span>
+            نقدي: <b dir="ltr">{money(s.cashTotal, 'EGP')}</b>
+          </span>
+          <span>
+            فيزا: <b dir="ltr">{money(s.cardTotal, 'EGP')}</b>
+          </span>
+          <span>
+            عهد: <b dir="ltr">{money(s.custodyTotal, 'EGP')}</b>
+          </span>
+          <span>
+            الفرق: <b dir="ltr">{money(Math.abs(Number(s.difference)), 'EGP')}</b> {Number(s.difference) >= 0 ? 'له' : 'عليه'}
+          </span>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">الفئة مصروف على المكتب ومش بتظهر في كشف العميل.</span>
+        {may && !finished && (
+          <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setOpen(true)}>
+            {s?.status === 'SAVED' ? 'افتح التصفية' : s ? 'راجع مسودة المستخلص' : 'تصفية الشحنة'}
+          </Button>
+        )}
+      </div>
+      <SettlementDrawer shipmentId={open ? view.shipment.id : null} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
+
 function ExpensesTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (id: number) => void }) {
   return (
     <div className="space-y-4">
@@ -323,12 +378,7 @@ function ExpensesTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (id:
         ))}
         {view.custodies.length === 0 && <EmptyState compact text="مفيش عهد على الشحنة." />}
       </div>
-      {view.clearerFee && (
-        <p className="rounded-xl bg-surface-2 p-3 text-sm">
-          أتعاب المستخلص ({view.clearerFee.clearer.fullName}): <b dir="ltr">{money(view.clearerFee.amount, 'EGP')}</b>
-          <span className="text-muted"> · مصروف على المكتب، مش بتظهر في كشف العميل</span>
-        </p>
-      )}
+      <SettlementSummary view={view} />
     </div>
   );
 }

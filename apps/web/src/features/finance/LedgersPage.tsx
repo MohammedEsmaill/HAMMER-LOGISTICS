@@ -10,8 +10,10 @@ import { Badge, PageHeader } from '@/components/ui/misc';
 import { formatDate } from '@/lib/format';
 import { FormTabs } from '../shipments/FormTabs';
 import { money } from './api';
-import { useHolders, useStatement, type HolderTotals, type Statement } from './custody-api';
-import { ClearerFeesPanel, StatementTable } from './LedgerDrawers';
+import { useHolders, useStatement, type Holders, type HolderTotals, type Statement } from './custody-api';
+import { StatementTable } from './LedgerDrawers';
+import { ClearerReports, ClearerStatementView, clearerStatementReport, useClearerStatement } from './ClearerLedger';
+import { sideOf } from './settlement-api';
 
 type Tab = 'clearers' | 'agents' | 'way-out';
 
@@ -138,6 +140,108 @@ function HolderList({ rows, onOpen, currency }: { rows: HolderRow[]; onOpen: (id
   );
 }
 
+/** The clearers as the sheet: his balance, his open custodies, the carried net. */
+type ClearerRow = Holders['clearers'][number];
+function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number) => void }) {
+  const abs = (v: string | number) => money(Math.abs(Number(v)), 'EGP');
+  const columns: Column<ClearerRow>[] = [
+    { header: 'المستخلص', cell: (r) => <span className="font-semibold">{r.name}</span> },
+    { header: 'الشحنات', cell: (r) => (r.operations ? `${r.operations.settled} / ${r.operations.total}` : '—') },
+    {
+      header: 'عهد مفتوحة',
+      cell: (r) =>
+        r.openCustodies ? (
+          <span>
+            <Badge tone="gold">{r.openCustodies}</Badge> <b dir="ltr">{money(r.openTotal ?? 0, 'EGP')}</b>
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+    {
+      header: 'رصيده',
+      cell: (r) => (
+        <span className="whitespace-nowrap">
+          <b className={Number(r.balance) >= 0 ? 'text-success' : 'text-gold'} dir="ltr">
+            {abs(r.balance)}
+          </b>{' '}
+          <span className="text-xs text-muted">{sideOf(r.balance)}</span>
+        </span>
+      ),
+    },
+    { header: 'الرصيد النهائي المرحل', cell: (r) => <b dir="ltr">{abs(r.net ?? 0)}</b> },
+    { header: 'آخر حركة', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.lastDate)}</span> },
+  ];
+  const sum = (f: (r: ClearerRow) => number) => rows.reduce((t, r) => t + f(r), 0);
+  return (
+    <div className="space-y-3">
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="مفيش مستخلصين" onRowClick={(r) => onOpen(r.id)} />
+      {rows.length > 1 && (
+        <div className="card grid gap-3 p-4 text-sm sm:grid-cols-3">
+          <div>
+            عهد مفتوحة: <b dir="ltr">{money(sum((r) => Number(r.openTotal ?? 0)), 'EGP')}</b>
+          </div>
+          <div>
+            مستحق للمستخلصين: <b className="text-success" dir="ltr">{money(sum((r) => Math.max(0, Number(r.balance))), 'EGP')}</b>
+          </div>
+          <div>
+            عليهم: <b className="text-gold" dir="ltr">{money(sum((r) => Math.max(0, -Number(r.balance))), 'EGP')}</b>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const clearersReport = (rows: ClearerRow[]): TableReport => ({
+  title: 'ملخص المستخلصين',
+  filters: [],
+  signatures: true,
+  sections: [
+    {
+      columns: [
+        { header: 'المستخلص', width: 24 },
+        { header: 'الشحنات', kind: 'number' },
+        { header: 'اتصفت', kind: 'number' },
+        { header: 'عهد مفتوحة', kind: 'number' },
+        { header: 'قيمتها', kind: 'money' },
+        { header: 'له', kind: 'money' },
+        { header: 'عليه', kind: 'money' },
+        { header: 'المرحل', kind: 'money' },
+      ],
+      rows: rows.map((r) => [
+        r.name,
+        r.operations?.total ?? null,
+        r.operations?.settled ?? null,
+        r.openCustodies || null,
+        Number(r.openTotal ?? 0) || null,
+        Number(r.balance) > 0 ? r.balance : null,
+        Number(r.balance) < 0 ? Math.abs(Number(r.balance)) : null,
+        r.net ?? null,
+      ]),
+      empty: 'مفيش مستخلصين',
+    },
+  ],
+});
+
+function ClearerDrawer({ id, onClose }: { id: number | null; onClose: () => void }) {
+  const { data, error } = useClearerStatement(id);
+  return (
+    <Drawer open={id !== null} onClose={onClose} width="max-w-5xl" title={data ? `حساب المستخلص ${data.holder.name}` : 'حساب المستخلص'}>
+      {error ? <ErrorBox error={error} /> : null}
+      {!data && !error && <div className="h-40 rounded-2xl shimmer" />}
+      {data && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <ReportButton build={() => clearerStatementReport(data)} />
+          </div>
+          <ClearerStatementView st={data} office />
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
 function StatementDrawer({ kind, id, onClose }: { kind: Tab | null; id: number | null; onClose: () => void }) {
   const { data, error } = useStatement(kind, id);
   return (
@@ -150,7 +254,6 @@ function StatementDrawer({ kind, id, onClose }: { kind: Tab | null; id: number |
             <ReportButton build={() => statementReport(data)} />
           </div>
           <StatementTable statement={data} />
-          {kind === 'clearers' && id && <ClearerFeesPanel clearerId={id} />}
         </div>
       )}
     </Drawer>
@@ -159,15 +262,15 @@ function StatementDrawer({ kind, id, onClose }: { kind: Tab | null; id: number |
 
 /** A clearer's own statement (their account sees nothing else). */
 function MyStatement() {
-  const { data, error } = useStatement('me', null);
+  const { data, error } = useClearerStatement('me');
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="h-40 rounded-2xl shimmer" />;
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
-        <ReportButton build={() => statementReport(data)} />
+        <ReportButton build={() => clearerStatementReport(data)} />
       </div>
-      <StatementTable statement={data} />
+      <ClearerStatementView st={data} />
     </div>
   );
 }
@@ -198,7 +301,9 @@ export default function LedgersPage() {
               build={() =>
                 tab === 'way-out'
                   ? holdersReport(tab, data.wayOut ? [{ id: 0, name: 'إيداع دولاري', ...data.wayOut }] : [], 'USD')
-                  : holdersReport(tab, tab === 'clearers' ? data.clearers : data.agents, 'EGP')
+                  : tab === 'clearers'
+                    ? clearersReport(data.clearers)
+                    : holdersReport(tab, data.agents, 'EGP')
               }
             />
           )
@@ -218,7 +323,12 @@ export default function LedgersPage() {
       </div>
       {error ? <ErrorBox error={error} /> : null}
       {!data && !error && <div className="h-40 rounded-2xl shimmer" />}
-      {data && tab === 'clearers' && <HolderList rows={data.clearers} currency="EGP" onOpen={(id) => setOpen({ kind: 'clearers', id })} />}
+      {data && tab === 'clearers' && (
+        <>
+          <ClearerList rows={data.clearers} onOpen={(id) => setOpen({ kind: 'clearers', id })} />
+          <ClearerReports />
+        </>
+      )}
       {data && tab === 'agents' && <HolderList rows={data.agents} currency="EGP" onOpen={(id) => setOpen({ kind: 'agents', id })} />}
       {data && tab === 'way-out' &&
         (data.wayOut ? (
@@ -226,7 +336,8 @@ export default function LedgersPage() {
         ) : (
           <EmptyState compact text="مفيش عهد إيداع دولاري لسه" />
         ))}
-      <StatementDrawer kind={open?.kind ?? null} id={open?.id ?? null} onClose={() => setOpen(null)} />
+      <StatementDrawer kind={open && open.kind !== 'clearers' ? open.kind : null} id={open?.id ?? null} onClose={() => setOpen(null)} />
+      <ClearerDrawer id={open?.kind === 'clearers' ? open.id : null} onClose={() => setOpen(null)} />
     </>
   );
 }

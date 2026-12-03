@@ -33,6 +33,10 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [customerRef, setCustomerRef] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [confirmStage, setConfirmStage] = useState(false);
+  // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
+  const needsSettlement = !view.settlement && !view.account.noSettlement;
+  const draftOnly = view.settlement?.status === 'DRAFT';
+  const [noSettlement, setNoSettlement] = useState(false);
   const early = !view.release.released;
   const [problem, setProblem] = useState('');
   // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice or demurrage)
@@ -54,6 +58,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         customerRef: customerRef.trim() || undefined,
         confirmNoCertificate: confirm,
         confirmEarlyStage: confirmStage,
+        noSettlement: needsSettlement && noSettlement ? true : undefined,
         truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
         truckingWht: trucking && wht ? Number(wht) : undefined,
       }),
@@ -70,6 +75,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setCustomerRef('');
     setConfirm(false);
     setConfirmStage(false);
+    setNoSettlement(false);
     setProblem('');
     setTrucking(trucked);
     setTruckingAmount(suggestedTrucking);
@@ -84,6 +90,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (view.openCustodies.length) return setProblem(`فيه عهد لسه ما اتصفتش: ${view.openCustodies.join('، ')}`);
+    if (draftOnly) return setProblem('فيه تصفية من المستخلص مستنية المراجعة: احفظها الأول');
+    if (needsSettlement && !noSettlement) return setProblem('الشحنة لسه متصفّتش: صفّيها الأول، أو علّم «من غير تصفية»');
     if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('اكتب مبلغ التخليص (CLEARANCE)');
     if (trucking && (!ok(truckingAmount || '0') || (wht && !ok(wht)))) return setProblem('اكتب مبلغ النقل والـ W.H.T صح');
     if (trucking && Number(wht || 0) > truckingSub + truckingVat) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
@@ -242,6 +250,15 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
           <TextField label="Value Date" type="date" value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
           <TextField label="Customer Ref (اختياري)" dir="ltr" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} />
         </div>
+        {needsSettlement && (
+          <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
+            <input type="checkbox" checked={noSettlement} onChange={(e) => setNoSettlement(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
+            <span>
+              <AlertTriangle className="me-1 inline size-4" />
+              الشحنة متصفّتش. علّم «من غير تصفية» لو مفيش مصاريف مستخلص عليها.
+            </span>
+          </label>
+        )}
         {noCertificate && (
           <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
             <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1 accent-[var(--gold)]" />

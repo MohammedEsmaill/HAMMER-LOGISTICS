@@ -69,6 +69,9 @@ export interface Custody extends Approval, BankPaid {
   /** cancelled while open: the whole amount went back to where it came from */
   cancelledAt?: string | null;
   cancelReason?: string | null;
+  /** a clearer's custody from before the system: no money moved */
+  prior?: boolean;
+  settlementId?: number | null;
   issueDate: string;
   settlementDate: string | null;
   settledBy: { id: number; email: string } | null;
@@ -106,7 +109,10 @@ export interface Fee {
 
 export interface FeePayment extends Approval, BankPaid {
   id: number;
-  fee: { id: number; clearer: { id: number; fullName: string }; shipment: { id: number; fileNo: string } };
+  /** سداد للمستخلص: a lump sum off his balance */
+  clearer: { id: number; fullName: string };
+  /** old payments only (before the Dec 2026 sheet) */
+  fee: { id: number; clearer: { id: number; fullName: string }; shipment: { id: number; fileNo: string } } | null;
   amount: string;
   paymentDate: string;
   notes: string | null;
@@ -157,7 +163,8 @@ export interface HolderTotals {
 }
 
 export interface Holders {
-  clearers: ({ id: number; name: string } & HolderTotals)[];
+  /** balance: + owed to him (له), − he owes (عليه); net: open custodies − balance */
+  clearers: ({ id: number; name: string; openTotal?: string; net?: string; operations?: { total: number; settled: number } } & HolderTotals)[];
   agents: ({ id: number; name: string } & HolderTotals)[];
   wayOut: HolderTotals | null;
 }
@@ -245,6 +252,10 @@ export const custodyApi = {
     amount: number;
     issueDate?: string;
     notes?: string;
+    /** a clearer's: another custody on the shipment / many open, confirmed */
+    confirmed?: boolean;
+    /** a clearer's custody from before the system: no money moves */
+    prior?: boolean;
   }) => api.post<Custody>('/finance/custodies', input),
   updateIssue: (
     id: number,
@@ -278,6 +289,18 @@ export const custodyApi = {
     feeId: number;
     amount: number;
     accountId?: number;
+    beneficiaryId?: number;
+    transferRef?: string;
+    paymentMethod?: BankPaymentMethod;
+    bankCharges?: number;
+    paymentDate?: string;
+    notes?: string;
+  }) => api.post<FeePayment>('/finance/clearer-fees/payments', input),
+  /** سداد للمستخلص: a lump sum off his balance */
+  payClearer: (input: {
+    clearerId: number;
+    amount: number;
+    accountId: number;
     beneficiaryId?: number;
     transferRef?: string;
     paymentMethod?: BankPaymentMethod;

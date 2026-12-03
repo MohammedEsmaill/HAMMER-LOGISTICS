@@ -1,0 +1,691 @@
+import { useQuery } from '@tanstack/react-query';
+import { HandCoins, Pencil } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useAuth, useIsTopManager } from '@/auth/auth-context';
+import { ReportButton } from '@/components/report/ReportButton';
+import type { TableReport } from '@/components/report/table-report';
+import { Button } from '@/components/ui/Button';
+import { ComboField } from '@/components/ui/ComboField';
+import { DataTable, type Column } from '@/components/ui/DataTable';
+import { Drawer } from '@/components/ui/Drawer';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { Badge } from '@/components/ui/misc';
+import { SelectField } from '@/components/ui/SelectField';
+import { TextField } from '@/components/ui/TextField';
+import { api } from '@/lib/api-client';
+import { formatDate } from '@/lib/format';
+import { useAction } from '@/lib/mutations';
+import { useClearerOptions } from '../shipments/api';
+import { Attachments } from './Attachments';
+import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
+import { BeneficiaryPicker } from './BeneficiaryPicker';
+import { financeKeys, money, STATUS, today, useAccounts, type ApprovalStatus } from './api';
+import { custodyApi, type FeePayment } from './custody-api';
+import { useEditable } from './finance-helpers';
+import { ApprovalTrail } from './MovementDrawers';
+import { SettlementDrawer } from './SettlementDrawer';
+import { sideOf, type ClearerPosition } from './settlement-api';
+
+/** The clearer's account, as the office's sheet: his balance, his open custodies, the net. */
+export interface ClearerStatement {
+  holder: { type: 'CLEARER'; id: number; name: string };
+  opening: { balance: string; date: string | null };
+  position: ClearerPosition;
+  operations: { total: number; settled: number };
+  openCustodies: {
+    id: number;
+    custodyNo: string;
+    shipmentId: number;
+    fileNo: string;
+    client: string;
+    amount: string;
+    issueDate: string;
+    prior: boolean;
+    days: number;
+  }[];
+  lines: {
+    date: string;
+    kind: 'OPENING' | 'SETTLEMENT' | 'PAYMENT';
+    description: string;
+    detail: string | null;
+    reference: string;
+    documentId: number | null;
+    fileNo: string | null;
+    shipmentId: number | null;
+    /** له */
+    credit: string;
+    /** عليه / اتدفعله */
+    debit: string;
+    balance: string;
+    approvalStatus: ApprovalStatus | null;
+  }[];
+  cards: { id: number; name: string; balance: string; isActive: boolean }[];
+}
+
+/** id: a clearer; 'me': the clearer's own account. */
+export const useClearerStatement = (id: number | 'me' | null) =>
+  useQuery({
+    queryKey: ['finance', 'statement', 'clearers', id],
+    queryFn: () => api.get<ClearerStatement>(id === 'me' ? '/finance/ledgers/me' : `/finance/ledgers/clearers/${id}`),
+    enabled: id !== null,
+  });
+
+const abs = (v: string | number) => money(Math.abs(Number(v)), 'EGP');
+
+export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
+  title: `كشف حساب المستخلص ${st.holder.name}`,
+  filters: [],
+  summary: [
+    {
+      label: 'رصيده',
+      value: `${abs(st.position.balance)} ${sideOf(st.position.balance)}`,
+    },
+    {
+      label: `عهد مفتوحة (${st.position.openCount})`,
+      value: money(st.position.openTotal, 'EGP'),
+    },
+    {
+      label: 'الرصيد النهائي المرحل',
+      value: `${abs(st.position.net)} ${Number(st.position.net) >= 0 ? 'معاه' : 'له'}`,
+    },
+  ],
+  signatures: true,
+  sections: [
+    {
+      title: 'الحركات',
+      columns: [
+        { header: 'التاريخ', kind: 'date' },
+        { header: 'البيان', width: 34 },
+        { header: 'المرجع', width: 13 },
+        { header: 'له', kind: 'money' },
+        { header: 'عليه / اتدفعله', kind: 'money' },
+        { header: 'الرصيد', kind: 'money' },
+      ],
+      rows: st.lines.map((l) => [l.date, [l.description, l.detail].filter(Boolean).join(' · '), l.reference, Number(l.credit) || null, Number(l.debit) || null, l.balance]),
+      empty: 'مفيش حركات لسه',
+    },
+    {
+      title: 'العهد المفتوحة',
+      columns: [
+        { header: 'العهدة', width: 12 },
+        { header: 'الملف', width: 12 },
+        { header: 'العميل', width: 24 },
+        { header: 'التاريخ', kind: 'date' },
+        { header: 'أيام', kind: 'number' },
+        { header: 'المبلغ', kind: 'money' },
+      ],
+      rows: st.openCustodies.map((c) => [`${c.custodyNo}${c.prior ? ' (سابقة)' : ''}`, c.fileNo, c.client, c.issueDate, c.days, c.amount]),
+      totals: [['الإجمالي', '', '', null, null, st.position.openTotal]],
+      empty: 'مفيش عهد مفتوحة',
+    },
+  ],
+});
+
+/** The three numbers and the two tables; the office adds the buttons. */
+export function ClearerStatementView({ st, office = false }: { st: ClearerStatement; office?: boolean }) {
+  const { can } = useAuth();
+  const top = useIsTopManager();
+  const [settling, setSettling] = useState<number | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const mayPay = can('finance.fees.pay') || can('finance.bank.record');
+  const b = Number(st.position.balance);
+  const net = Number(st.position.net);
+
+  const lineCols: Column<ClearerStatement['lines'][number]>[] = [
+    {
+      header: 'التاريخ',
+      cell: (l) => <span className="whitespace-nowrap">{formatDate(l.date)}</span>,
+    },
+    {
+      header: 'البيان',
+      cell: (l) => (
+        <div>
+          <div className="font-semibold">{l.description}</div>
+          {l.detail && <div className="text-xs text-muted">{l.detail}</div>}
+        </div>
+      ),
+    },
+    {
+      header: 'المرجع',
+      cell: (l) => <span dir="ltr">{l.reference || '—'}</span>,
+    },
+    {
+      header: 'له',
+      cell: (l) =>
+        Number(l.credit) ? (
+          <b className="text-success" dir="ltr">
+            {money(l.credit, 'EGP')}
+          </b>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+    {
+      header: 'عليه / اتدفعله',
+      cell: (l) =>
+        Number(l.debit) ? (
+          <b className="text-gold" dir="ltr">
+            {money(l.debit, 'EGP')}
+          </b>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+    {
+      header: 'الرصيد',
+      cell: (l) => (
+        <span className="whitespace-nowrap">
+          <b dir="ltr">{abs(l.balance)}</b> <span className="text-xs text-muted">{sideOf(l.balance)}</span>
+        </span>
+      ),
+    },
+    {
+      header: 'الحالة',
+      cell: (l) => (l.approvalStatus ? <Badge tone={STATUS[l.approvalStatus].tone}>{STATUS[l.approvalStatus].label}</Badge> : null),
+    },
+  ];
+  const openCols: Column<ClearerStatement['openCustodies'][number]>[] = [
+    {
+      header: 'العهدة',
+      cell: (c) => (
+        <span>
+          <b>{c.custodyNo}</b> {c.prior && <Badge tone="muted">سابقة</Badge>}
+        </span>
+      ),
+    },
+    { header: 'الملف', cell: (c) => <span dir="ltr">{c.fileNo}</span> },
+    { header: 'العميل', cell: (c) => c.client },
+    {
+      header: 'التاريخ',
+      cell: (c) => <span className="whitespace-nowrap">{formatDate(c.issueDate)}</span>,
+    },
+    {
+      header: 'بقالها',
+      cell: (c) => <span className={c.days > 30 ? 'font-semibold text-warning' : ''}>{c.days} يوم</span>,
+    },
+    {
+      header: 'المبلغ',
+      cell: (c) => <b dir="ltr">{money(c.amount, 'EGP')}</b>,
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Figure label="رصيده" value={abs(b)} hint={b >= 0 ? 'له عندنا' : 'عليه لينا'} tone={b >= 0 ? 'text-success' : 'text-gold'} />
+        <Figure label={`عهد مفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
+        <Figure
+          label="الرصيد النهائي المرحل"
+          value={abs(net)}
+          hint={net >= 0 ? 'معاه من فلوسنا (العهد − رصيده)' : 'له بعد خصم العهد'}
+          tone={net >= 0 ? 'text-gold' : 'text-success'}
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <span>
+          {st.operations.total} شحنة · {st.operations.settled} اتصفت
+          {Number(st.opening.balance) !== 0 &&
+            ` · رصيد افتتاحي ${abs(st.opening.balance)} ${sideOf(st.opening.balance)}${st.opening.date ? ` (${formatDate(st.opening.date)})` : ''}`}
+        </span>
+        {office && (
+          <div className="flex gap-2">
+            {top && (
+              <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setOpening(true)}>
+                <Pencil className="size-4" /> الرصيد الافتتاحي
+              </Button>
+            )}
+            {mayPay && (
+              <Button className="h-9 px-3 text-sm" onClick={() => setPaying(true)}>
+                <HandCoins className="size-4" /> سداد للمستخلص
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <section className="space-y-2">
+        <h3 className="font-semibold text-gold">الحركات</h3>
+        <DataTable
+          columns={lineCols}
+          rows={st.lines}
+          rowKey={(l) => `${l.kind}-${l.documentId ?? 0}-${l.date}`}
+          empty="مفيش حركات لسه"
+          onRowClick={office ? (l) => l.kind === 'SETTLEMENT' && l.shipmentId && setSettling(l.shipmentId) : undefined}
+        />
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="font-semibold text-gold">العهد المفتوحة</h3>
+        <DataTable columns={openCols} rows={st.openCustodies} rowKey={(c) => c.id} empty="مفيش عهد مفتوحة" onRowClick={office ? (c) => setSettling(c.shipmentId) : undefined} />
+      </section>
+
+      {st.cards.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="font-semibold text-gold">كروت الفيزا</h3>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {st.cards.map((c) => (
+              <div key={c.id} className="rounded-xl border border-line bg-surface-2 p-3">
+                <div className="text-sm">{c.name}</div>
+                <b dir="ltr">{money(c.balance, 'EGP')}</b>
+                {!c.isActive && <span className="ms-2 text-xs text-muted">موقوف</span>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!office && <MyShipments st={st} />}
+
+      {office && (
+        <>
+          <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
+          <ClearerPaymentDrawer clearer={{ id: st.holder.id, fullName: st.holder.name }} payment={null} open={paying} onClose={() => setPaying(false)} />
+          <OpeningDrawer st={st} open={opening} onClose={() => setOpening(false)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Figure({ label, value, hint, tone = '' }: { label: string; value: string; hint?: string; tone?: string }) {
+  return (
+    <div className="rounded-xl bg-surface-2 p-3">
+      <div className="text-xs text-muted">{label}</div>
+      <div className={`text-xl font-bold ${tone}`} dir="ltr" style={{ textAlign: 'right' }}>
+        {value}
+      </div>
+      {hint && <div className="text-xs text-muted">{hint}</div>}
+    </div>
+  );
+}
+
+/** CEO: the balance carried from the sheet (له + / عليه −). */
+function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: boolean; onClose: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [side, setSide] = useState<'له' | 'عليه'>('له');
+  const [date, setDate] = useState(today());
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const v = Number(st.opening.balance);
+    setAmount(v ? String(Math.abs(v)) : '');
+    setSide(v < 0 ? 'عليه' : 'له');
+    setDate(st.opening.date?.slice(0, 10) ?? today());
+    setProblem('');
+  }, [open, st]);
+  const save = useAction(
+    () =>
+      api.patch(`/clearers/${st.holder.id}/opening`, {
+        openingBalance: (side === 'عليه' ? -1 : 1) * Number(amount || 0),
+        openingDate: date,
+      }),
+    { success: 'اتحفظ الرصيد الافتتاحي', invalidate: [financeKeys.all] },
+  );
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={`الرصيد الافتتاحي · ${st.holder.name}`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button
+            loading={save.isPending}
+            onClick={() => {
+              if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('اكتب مبلغ صحيح');
+              save.mutateAsync(undefined).then(onClose, () => undefined);
+            }}
+          >
+            حفظ
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <p className="rounded-xl bg-surface-2 p-3 text-sm">رصيده من الشيت قبل السيستم. العهد اللي معاه دلوقتي بتتسجل لوحدها كـ «عهدة سابقة» على شحناتها.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} error={problem} />
+          <SelectField
+            label="الرصيد"
+            options={[
+              { value: 'له', label: 'له (مستحق للمستخلص)' },
+              { value: 'عليه', label: 'عليه (مستحق للشركة)' },
+            ]}
+            value={side}
+            onChange={(e) => setSide(e.target.value as 'له' | 'عليه')}
+          />
+        </div>
+        <TextField label="بتاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+        {save.error ? <ErrorBox error={save.error} /> : null}
+      </div>
+    </Drawer>
+  );
+}
+
+/** «سداد للمستخلص»: a lump sum off his balance, from cash or a bank (to his account). */
+export function ClearerPaymentDrawer({
+  clearer,
+  payment,
+  open,
+  onClose,
+}: {
+  clearer?: { id: number; fullName: string };
+  payment: FeePayment | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { can } = useAuth();
+  const cash = can('finance.fees.pay');
+  const editable = useEditable(payment, cash ? 'finance.fees.pay' : 'finance.bank.record');
+  const { data: accounts = [] } = useAccounts();
+  const { data: clearers = [] } = useClearerOptions();
+  const box = accounts.find((a) => a.type === 'CASH' && a.currency === 'EGP');
+  const sources = accounts.filter(
+    (a) => a.currency === 'EGP' && a.type !== 'CARD' && a.ownership === 'COMPANY' && (a.isActive || a.id === payment?.account.id) && (cash || a.type === 'BANK'),
+  );
+  const [clearerId, setClearerId] = useState<number | ''>('');
+  const who = payment?.clearer ?? clearer ?? clearers.find((c) => c.id === clearerId);
+  const { data: st } = useClearerStatement(open && who ? who.id : null);
+  const [accountId, setAccountId] = useState<number | ''>('');
+  const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
+  const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
+  const [payErrors, setPayErrors] = useState<Partial<Record<keyof BankPaymentValue, string>>>({});
+  const source = accounts.find((a) => a.id === accountId);
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problem, setProblem] = useState('');
+  const save = useAction(
+    () =>
+      payment
+        ? custodyApi.updateFeePayment(payment.id, {
+            version: payment.version,
+            amount: Number(amount),
+            paymentDate: date,
+            notes: notes.trim() || null,
+            ...(source?.type === 'BANK' ? { ...bankPaymentBody(pay), transferRef: pay.reference.trim() } : {}),
+          })
+        : custodyApi.payClearer({
+            clearerId: who!.id,
+            amount: Number(amount),
+            accountId: Number(accountId),
+            beneficiaryId: source?.type === 'BANK' ? Number(beneficiaryId) : undefined,
+            ...(source?.type === 'BANK' ? { ...bankPaymentBody(pay), transferRef: pay.reference.trim() } : {}),
+            paymentDate: date,
+            notes: notes.trim() || undefined,
+          }),
+    {
+      success: payment ? 'اتحفظ السداد' : 'اتسجل السداد للمستخلص',
+      invalidate: [financeKeys.all],
+    },
+  );
+  useEffect(() => {
+    if (!open) return;
+    save.reset();
+    setProblem('');
+    setClearerId('');
+    setAmount(payment?.amount ?? '');
+    setDate(payment?.paymentDate.slice(0, 10) ?? today());
+    setNotes(payment?.notes ?? '');
+    setAccountId(payment?.account.id ?? (cash ? (box?.id ?? '') : ''));
+    setBeneficiaryId(payment?.beneficiary?.id ?? '');
+    setPay(bankPaymentOf(payment, payment?.transferRef));
+    setPayErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, payment]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(amount);
+    if (!who) return setProblem('اختار المستخلص');
+    if (!(n > 0) || !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('اكتب مبلغ صحيح');
+    if (!source) return setProblem('اختار الخزنة أو الحساب البنكي');
+    if (!payment && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} بس`);
+    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختار حساب المستخلص اللي هتحوّل له');
+    if (source.type === 'BANK') {
+      const p = bankPaymentProblems(pay);
+      setPayErrors(p);
+      if (Object.keys(p).length) return setProblem('كمّل بيانات الدفع من البنك');
+    }
+    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    setProblem('');
+    save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+  const balance = st ? Number(st.position.balance) : null;
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={payment ? `سداد للمستخلص FP-${payment.id}` : 'سداد للمستخلص'}
+      subtitle={who?.fullName}
+      footer={
+        editable && (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              إلغاء
+            </Button>
+            <Button form="clearer-pay-form" type="submit" loading={save.isPending}>
+              {payment ? 'حفظ التعديل' : 'سداد'}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <form id="clearer-pay-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!editable} className="space-y-4">
+          {!payment && !clearer && (
+            <ComboField
+              label="المستخلص"
+              options={clearers.map((c) => ({
+                value: c.id,
+                label: c.fullName,
+              }))}
+              value={clearerId}
+              onChange={(v) => setClearerId(v === '' ? '' : Number(v))}
+            />
+          )}
+          {balance !== null && (
+            <p className="rounded-xl bg-surface-2 p-3 text-sm">
+              رصيده: <b dir="ltr">{abs(balance)}</b> {sideOf(balance)}
+              {!payment && Number(amount) > 0 && (
+                <>
+                  {' '}
+                  ← بعد السداد <b dir="ltr">{abs(balance - Number(amount))}</b> {sideOf(balance - Number(amount))}
+                </>
+              )}
+            </p>
+          )}
+          <SelectField
+            label="من"
+            disabled={!!payment}
+            options={sources.map((a) => ({
+              value: a.id,
+              label: `${a.name} · ${money(a.balance, a.currency)}`,
+            }))}
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
+          />
+          {source?.type === 'BANK' &&
+            (payment ? (
+              <p className="rounded-xl bg-surface-2 p-3 text-sm">
+                تحويل لـ {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
+              </p>
+            ) : (
+              who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who} />
+            ))}
+          {source?.type === 'BANK' && <BankPaymentFields value={pay} onChange={setPay} errors={payErrors} />}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="المبلغ (جنيه)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+            <TextField label="التاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <TextField label="ملاحظات (اختياري)" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </fieldset>
+        {problem && (
+          <p role="alert" className="text-sm text-danger">
+            {problem}
+          </p>
+        )}
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {payment && <Attachments type="FEE_PAYMENT" id={payment.id} />}
+        {payment && <ApprovalTrail doc={payment} />}
+      </form>
+    </Drawer>
+  );
+}
+
+/** The clearer's own account: the shipments he holds custodies on, to write their settlement. */
+function MyShipments({ st }: { st: ClearerStatement }) {
+  const [shipmentId, setShipmentId] = useState<number | null>(null);
+  const shipments = [...new Map(st.openCustodies.map((c) => [c.shipmentId, c])).values()];
+  if (!shipments.length) return null;
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-gold">اكتب تصفية شحنة</h3>
+      <p className="text-xs text-muted">التصفية بتروح للمحاسب يراجعها ويحفظها، ومفيش حاجة بتتحسب قبل كده.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {shipments.map((c) => (
+          <Button key={c.shipmentId} variant="ghost" className="justify-between" onClick={() => setShipmentId(c.shipmentId)}>
+            <span dir="ltr">{c.fileNo}</span>
+            <span className="text-xs text-muted">{c.client}</span>
+          </Button>
+        ))}
+      </div>
+      <SettlementDrawer shipmentId={shipmentId} onClose={() => setShipmentId(null)} asClearer />
+    </section>
+  );
+}
+
+type ReportKind = 'open' | 'settlements' | 'cards' | 'items';
+const REPORTS: Record<ReportKind, string> = {
+  open: 'العهد المفتوحة',
+  settlements: 'تصفيات الفترة',
+  cards: 'مصروفات الفيزا',
+  items: 'بنود التصفية',
+};
+type Row = Record<string, string | number | boolean | null>;
+
+/** The clearers' reports: pick one, a period and a clearer, then print or Excel. */
+export function ClearerReports() {
+  const { data: clearers = [] } = useClearerOptions();
+  const [kind, setKind] = useState<ReportKind>('open');
+  const [from, setFrom] = useState(today().slice(0, 8) + '01');
+  const [to, setTo] = useState(today());
+  const [clearerId, setClearerId] = useState<number | ''>('');
+  const clearer = clearers.find((c) => c.id === clearerId);
+
+  const build = async (): Promise<TableReport> => {
+    const rows = await api.get<Row[]>(`/finance/ledgers/clearer-reports/${kind}`, {
+      ...(kind === 'open' ? {} : { from, to }),
+      ...(clearerId ? { clearerId } : {}),
+    });
+    const n = (k: string) => rows.reduce((t, r) => t + Number(r[k] ?? 0), 0);
+    const filters = [...(kind === 'open' ? [] : [`من ${formatDate(from)} لـ ${formatDate(to)}`]), ...(clearer ? [`المستخلص: ${clearer.fullName}`] : [])];
+    const base = { title: REPORTS[kind], filters, signatures: true };
+    if (kind === 'open')
+      return {
+        ...base,
+        summary: [{ label: `${rows.length} عهدة`, value: money(n('amount'), 'EGP') }],
+        sections: [
+          {
+            columns: [
+              { header: 'المستخلص', width: 20 },
+              { header: 'العهدة', width: 14 },
+              { header: 'الملف', width: 12 },
+              { header: 'العميل', width: 22 },
+              { header: 'التاريخ', kind: 'date' },
+              { header: 'أيام', kind: 'number' },
+              { header: 'المبلغ', kind: 'money' },
+            ],
+            rows: rows.map((r) => [r.clearer, `${r.custodyNo}${r.prior ? ' (سابقة)' : ''}`, r.fileNo, r.client, r.issueDate, r.days, r.amount] as never),
+            totals: [['الإجمالي', '', '', '', null, null, n('amount')]],
+            empty: 'مفيش عهد مفتوحة',
+          },
+        ],
+      };
+    if (kind === 'settlements')
+      return {
+        ...base,
+        sections: [
+          {
+            columns: [
+              { header: 'التاريخ', kind: 'date' },
+              { header: 'التصفية', width: 12 },
+              { header: 'المستخلص', width: 18 },
+              { header: 'الملف', width: 12 },
+              { header: 'الفئة', kind: 'money' },
+              { header: 'نقدي', kind: 'money' },
+              { header: 'فيزا', kind: 'money' },
+              { header: 'العهد', kind: 'money' },
+              { header: 'الفرق (+ له)', kind: 'money' },
+            ],
+            rows: rows.map((r) => [r.date, r.settlementNo, r.clearer, r.fileNo, r.fee, r.cashTotal, r.cardTotal, r.custodyTotal, r.difference] as never),
+            totals: [['', 'الإجمالي', '', '', n('fee'), n('cashTotal'), n('cardTotal'), n('custodyTotal'), n('difference')]],
+            empty: 'مفيش تصفيات في الفترة',
+          },
+        ],
+      };
+    if (kind === 'cards')
+      return {
+        ...base,
+        sections: [
+          {
+            columns: [
+              { header: 'التاريخ', kind: 'date' },
+              { header: 'الكارت', width: 18 },
+              { header: 'المستخلص', width: 18 },
+              { header: 'الملف', width: 12 },
+              { header: 'البند', width: 16 },
+              { header: 'الإيصال', width: 12 },
+              { header: 'المبلغ', kind: 'money' },
+              { header: 'العمولة', kind: 'money' },
+            ],
+            rows: rows.map((r) => [r.date, r.card, r.clearer, r.fileNo, r.item, r.reference, r.amount, r.commission] as never),
+            totals: [['', 'الإجمالي', '', '', '', '', n('amount'), n('commission')]],
+            empty: 'مفيش مصروفات فيزا في الفترة',
+          },
+        ],
+      };
+    return {
+      ...base,
+      sections: [
+        {
+          columns: [
+            { header: 'البند', width: 30 },
+            { header: 'عدد الإيصالات', kind: 'number' },
+            { header: 'الإجمالي', kind: 'money' },
+          ],
+          rows: rows.map((r) => [r.item, r.count, r.total] as never),
+          totals: [['الإجمالي', n('count'), n('total')]],
+          empty: 'مفيش بنود في الفترة',
+        },
+      ],
+    };
+  };
+
+  return (
+    <div className="card mt-4 grid items-end gap-3 p-4 sm:grid-cols-[1.2fr_1fr_1fr_1.2fr_auto]">
+      <SelectField
+        label="تقرير"
+        options={Object.entries(REPORTS).map(([value, label]) => ({
+          value,
+          label,
+        }))}
+        value={kind}
+        onChange={(e) => setKind(e.target.value as ReportKind)}
+      />
+      <TextField label="من" type="date" value={from} disabled={kind === 'open'} onChange={(e) => setFrom(e.target.value)} />
+      <TextField label="لـ" type="date" value={to} disabled={kind === 'open'} onChange={(e) => setTo(e.target.value)} />
+      <SelectField
+        label="المستخلص"
+        placeholder="الكل"
+        options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
+        value={clearerId}
+        onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
+      />
+      <ReportButton build={build} />
+    </div>
+  );
+}

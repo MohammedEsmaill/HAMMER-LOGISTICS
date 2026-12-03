@@ -6,7 +6,7 @@ export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
 export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT';
 export type Direction = 'IN' | 'OUT';
-export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT';
+export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT';
 
 export type BankPaymentMethod = 'TRANSFER' | 'CHEQUE';
 
@@ -68,6 +68,8 @@ export interface MoneyAccount {
   /** PERSONAL: an owner's own account, a payment channel with no balance of its own. */
   ownership: 'COMPANY' | 'PERSONAL';
   ownerParty: { id: number; name: string } | null;
+  /** فيزا أشخاص: the clearer who carries the card */
+  holderClearer?: { id: number; fullName: string } | null;
 }
 
 interface AccountRef {
@@ -246,6 +248,7 @@ const DOC_PATH: Record<DocType, string> = {
   CUSTODY: '/finance/custodies',
   FEE_ADJUSTMENT: '/finance/clearer-fees/adjustments',
   FEE_PAYMENT: '/finance/clearer-fees/payments',
+  SETTLEMENT: '/finance/settlements',
   INVOICE: '/finance/invoices',
   COLLECTION: '/finance/collections',
   PARTY: '/finance/party-movements',
@@ -296,9 +299,10 @@ export const financeApi = {
     ownerPartyId?: number;
     /** a visa card (EGP) */
     card?: boolean;
+    holderClearerId?: number;
   }) =>
     api.post<MoneyAccount>('/finance/accounts', input),
-  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean }>) =>
+  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null }>) =>
     api.patch<MoneyAccount>(`/finance/accounts/${id}`, input),
   createTransfer: (input: TransferInput) => api.post<Transfer>('/finance/transfers', input),
   updateTransfer: (id: number, input: Partial<TransferInput> & { version: number }) =>

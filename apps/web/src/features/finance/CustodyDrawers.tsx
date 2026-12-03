@@ -17,18 +17,18 @@ import {
   custodyApi,
   HOLDERS,
   PURPOSES,
-  useCustodies,
   useCustody,
   useShipmentExpenseTypes,
   useShipmentSearch,
   type Custody,
-  type CustodiesQuery,
   type HolderType,
   type Purpose,
   type ReceiptKind,
   RECEIPT_KINDS,
 } from './custody-api';
 import { usePrices, type SettlementItem } from './prices-api';
+import { SettlementDrawer } from './SettlementDrawer';
+import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { BeneficiaryPicker } from './BeneficiaryPicker';
 import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
@@ -76,21 +76,24 @@ export function IssueCustodyDrawer({
   const [problems, setProblems] = useState<Record<string, string>>({});
   const rule = HOLDERS[holderType];
   const shipment = shipments?.items.find((s) => s.id === shipmentId);
-  // one clearer custody per shipment: tell before saving
-  const { data: onShipment } = useCustodies({ shipmentId: shipmentId || undefined, holderType: 'CLEARER', page: 1, pageSize: 10 } satisfies CustodiesQuery);
-  const liveClearer = holderType === 'CLEARER' && shipmentId ? onShipment?.items.find((c) => !c.cancelledAt && c.shipment.id === shipmentId) : undefined;
+  // a clearer's: up to three on a shipment, asked before another (or with 25+ open)
+  const clearerConfirm = useClearerCustodyConfirm();
+  // عهدة سابقة: given before the system, no money moves
+  const [prior, setPrior] = useState(false);
+  const isPrior = holderType === 'CLEARER' && prior;
   // by bank: a transfer to an external account, or a clearer custody into his own account
-  const byBank = holderType === 'BANK_TRANSFER' || (holderType === 'CLEARER' && clearerByBank);
+  const byBank = holderType === 'BANK_TRANSFER' || (holderType === 'CLEARER' && clearerByBank && !prior);
   const bankChoices = holderType === 'CLEARER' ? banks.filter((b) => b.currency === 'EGP') : banks;
   const bank = banks.find((b) => b.id === bankId);
   const currency = holderType === 'WAY_OUT' ? 'USD' : holderType === 'BANK_TRANSFER' ? bank?.currency : 'EGP';
   const source = byBank ? bank : accounts.find((a) => a.type === 'CASH' && a.currency === (holderType === 'WAY_OUT' ? 'USD' : 'EGP'));
 
   const save = useAction(
-    () =>
+    (confirmed: boolean) =>
       custodyApi.issue({
         shipmentId: Number(shipmentId),
         holderType,
+        ...(holderType === 'CLEARER' ? { confirmed, prior: isPrior || undefined } : {}),
         agentEmployeeId: holderType === 'AGENT' ? Number(agentId) : undefined,
         purpose: rule.purposes ? (purpose as Purpose) : undefined,
         bankAccountId: byBank ? Number(bankId) : undefined,
@@ -119,6 +122,7 @@ export function IssueCustodyDrawer({
     setAmount('');
     setIssueDate(today());
     setNotes('');
+    setPrior(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
@@ -128,21 +132,26 @@ export function IssueCustodyDrawer({
     e.preventDefault();
     const p: Record<string, string> = {};
     if (!shipmentId) p.shipment = 'اختار الشحنة';
-    else if (liveClearer) p.shipment = `الشحنة عليها عهدة مستخلص ${liveClearer.custodyNo}: زوّد مبلغها بدل عهدة جديدة`;
     if (holderType === 'AGENT' && !agentId) p.agent = 'اختار المندوب';
     if (rule.purposes && !purpose) p.purpose = 'اختار الغرض';
     if (byBank && !bankId) p.bank = 'اختار الحساب البنكي';
     if (byBank && !beneficiaryId) p.beneficiary = holderType === 'CLEARER' ? 'اختار حساب المستخلص' : 'اختار الحساب المستلم';
     if (byBank) Object.assign(p, bankPaymentProblems(pay));
     if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح (رقمين عشريين بالكتير)';
-    else if (source && Number(amount) > Number(source.balance)) p.amount = `رصيد ${source.name} ${money(source.balance)} بس`;
+    else if (!isPrior && source && Number(amount) > Number(source.balance)) p.amount = `رصيد ${source.name} ${money(source.balance)} بس`;
     if (!issueDate || issueDate > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
     setProblems(p);
-    if (Object.keys(p).length === 0)
-      save.mutateAsync(undefined).then((c) => {
+    if (Object.keys(p).length > 0) return;
+    const issue = (confirmed: boolean) =>
+      save.mutateAsync(confirmed).then((c) => {
         onClose();
         onIssued?.(c);
-      }, () => undefined);
+      });
+    if (holderType !== 'CLEARER') return void issue(false).catch(() => undefined);
+    clearerConfirm.run(Number(shipmentId), issue).then(
+      (refused) => refused && setProblems({ shipment: refused }),
+      () => undefined,
+    );
   };
 
   return (
@@ -162,6 +171,7 @@ export function IssueCustodyDrawer({
         </div>
       }
     >
+      {clearerConfirm.dialog}
       <form id="issue-form" noValidate onSubmit={submit} className="space-y-4">
         <ComboField
           label="الشحنة"
@@ -172,13 +182,6 @@ export function IssueCustodyDrawer({
           onQueryChange={setSearch}
           error={problems.shipment}
         />
-        {liveClearer && (
-          <div className="flex gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            الشحنة دي عليها عهدة مستخلص {liveClearer.custodyNo} ({money(liveClearer.amount, 'EGP')})، والشحنة ليها عهدة مستخلص واحدة بس. لو محتاج فلوس زيادة زوّد مبلغ
-            العهدة دي.
-          </div>
-        )}
         {!holder && (<div>
           <div className="mb-1.5 text-sm font-medium text-muted">المستلم</div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
@@ -208,7 +211,7 @@ export function IssueCustodyDrawer({
             empty="مفيش موظفين في قسم مندوبين التوكيلات"
           />
         )}
-        {holderType === 'CLEARER' && (
+        {holderType === 'CLEARER' && !prior && (
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label="طريقة صرف عهدة المستخلص">
             {[
               { v: false, label: 'نقدي من الخزنة', show: cash },
@@ -241,6 +244,12 @@ export function IssueCustodyDrawer({
             onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')}
             error={problems.bank}
           />
+        )}
+        {holderType === 'CLEARER' && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--color-gold)]" checked={prior} onChange={(e) => setPrior(e.target.checked)} />
+            عهدة سابقة (اتصرفت قبل السيستم: مفيش فلوس هتتحرك)
+          </label>
         )}
         {byBank && holderType === 'CLEARER' && !shipment?.clearer && <p className="text-sm text-muted">اختار الشحنة الأول علشان يظهر حساب مستخلصها.</p>}
         {byBank && (holderType === 'BANK_TRANSFER' || shipment?.clearer) && (
@@ -303,6 +312,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
   const [settlementDate, setSettlementDate] = useState(today());
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
+  const [settling, setSettling] = useState<number | null>(null);
   // a clearer's overspend: the account it is paid from (cash or bank) and how
   const { data: allAccounts = [] } = useAccounts();
   const [extraAccountId, setExtraAccountId] = useState<number | ''>('');
@@ -314,6 +324,8 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
   const canSettle =
     !!custody &&
     !custody.cancelledAt &&
+    // a clearer's custodies are settled together, by the shipment's settlement
+    !isClearer &&
     // the treasury manager settles the bank transfers only
     (can('finance.custody.settle') || can('finance.approved.edit') || (can('finance.custody.manage') && custody.holderType === 'BANK_TRANSFER')) &&
     (custody.approvalStatus === 'APPROVED' ? can('finance.approved.edit') : isSettler);
@@ -686,10 +698,24 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             </section>
           )
         )}
-        {!settled && !canSettle && <p className="text-sm text-muted">العهدة لسه مفتوحة ومستنية التصفية.</p>}
+        {isClearer && !custody.cancelledAt && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 p-3 text-sm">
+            <span>
+              {custody.prior ? 'عهدة سابقة (من قبل السيستم) · ' : ''}
+              {settled ? 'اتقفلت مع تصفية الشحنة.' : 'عُهد المستخلص بتتقفل كلها مع تصفية الشحنة.'}
+            </span>
+            {(can('finance.custody.settle') || can('finance.approved.edit')) && (
+              <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSettling(custody.shipment.id)}>
+                {settled ? 'افتح تصفية الشحنة' : 'تصفية الشحنة'}
+              </Button>
+            )}
+          </div>
+        )}
+        {!settled && !canSettle && !isClearer && <p className="text-sm text-muted">العهدة لسه مفتوحة ومستنية التصفية.</p>}
         <Attachments type="CUSTODY" id={custody.id} />
-        {settled ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">بتتعتمد بعد التصفية</Badge>}
+        {settled || isClearer ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">بتتعتمد بعد التصفية</Badge>}
       </div>
+      <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
     </Drawer>
   );
 }

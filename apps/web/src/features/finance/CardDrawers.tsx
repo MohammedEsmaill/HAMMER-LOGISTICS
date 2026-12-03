@@ -1,3 +1,4 @@
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -36,7 +37,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
   const { can } = useAuth();
   const editable = useEditable(payment, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
   const { data: accounts = [] } = useAccounts();
-  const cards = accounts.filter((a) => a.type === 'CARD' && (a.isActive || a.id === payment?.account.id));
+  const allCards = accounts.filter((a) => a.type === 'CARD' && (a.isActive || a.id === payment?.account.id));
   const { data: items = [] } = useCardItems(open);
   const { data: clearers = [] } = useClearerOptions();
   const [search, setSearch] = useState('');
@@ -56,7 +57,10 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
   const [newItem, setNewItem] = useState('');
   const qc = useQueryClient();
   const shipment = shipments?.items.find((s) => s.id === shipmentId);
+  // فيزا أشخاص: a clearer's card pays his own shipments' receipts only
+  const cards = allCards.filter((c) => !c.holderClearer || !clearerId || c.holderClearer.id === clearerId || c.id === payment?.account.id);
   const card = cards.find((c) => c.id === cardId);
+  const [askNoRef, setAskNoRef] = useState(false);
   const total = (Number(amount) || 0) + (Number(commission) || 0);
 
   const save = useAction(
@@ -68,7 +72,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
             expenseTypeId: itemId ? Number(itemId) : undefined,
             amount: Number(amount),
             commission: Number(commission) || 0,
-            reference: reference.trim(),
+            reference: reference.trim() || undefined,
             paymentDate: date,
             notes: notes.trim() || null,
           })
@@ -79,7 +83,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
             expenseTypeId: Number(itemId),
             amount: Number(amount),
             commission: Number(commission) || 0,
-            reference: reference.trim(),
+            reference: reference.trim() || undefined,
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
@@ -136,26 +140,29 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
     if (!itemId) p.item = 'اختار البند';
     if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
     if (!validFee(commission)) p.commission = 'اكتب عمولة صحيحة';
-    if (!reference.trim()) p.reference = 'اكتب رقم الإيصال أو العملية';
     if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
     if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} مش كفاية`;
     setProblems(p);
     if (Object.keys(p).length) return;
     if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'اكتب اسم كل مرفق' });
-    save
-      .mutateAsync(undefined)
-      .then(async (saved) => {
-        if (!payment && files.length) await uploadPending('CARD', saved.id, files);
-        onClose();
-      })
-      .catch(() => undefined);
+    if (!reference.trim()) return setAskNoRef(true);
+    persist().catch(() => undefined);
   };
+  const persist = () =>
+    save.mutateAsync(undefined).then(async (saved) => {
+      if (!payment && files.length) await uploadPending('CARD', saved.id, files);
+      onClose();
+    });
+  // the card goes with the clearer: a card of another clearer is dropped
+  useEffect(() => {
+    if (!payment && cardId && !cards.some((c) => c.id === cardId)) setCardId(cards.length === 1 ? cards[0].id : '');
+  }, [clearerId, cards, cardId, payment]);
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title={payment ? `صرف من الفيزا VC-${payment.id}` : 'صرف من الفيزا'}
+      title={payment ? `إيصال فيزا VC-${payment.id}` : 'إيصال فيزا'}
       subtitle={payment ? `${payment.shipment.client.name} · ملف ${payment.shipment.fileNo}` : undefined}
       footer={
         editable && (
@@ -186,7 +193,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
             <>
               <SelectField
                 label="الفيزا"
-                placeholder={cards.length ? 'اختار...' : 'مفيش فيزا: ضيفها من الخزن والحسابات'}
+                placeholder={cards.length ? 'اختار...' : 'مفيش فيزا للمستخلص ده: ضيفها من الخزن والحسابات'}
                 options={cards.map((c) => ({ value: c.id, label: `${c.name} · ${money(c.balance, 'EGP')}` }))}
                 value={cardId}
                 error={problems.card}
@@ -244,6 +251,15 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
         {payment && <ApprovalTrail doc={payment} />}
       </form>
+      <ConfirmDialog
+        open={askNoRef}
+        title="إيصال من غير رقم"
+        message="مكتبتش رقم الإيصال. تسجّله كده؟"
+        confirmLabel="سجّل"
+        danger={false}
+        onConfirm={persist}
+        onClose={() => setAskNoRef(false)}
+      />
     </Drawer>
   );
 }

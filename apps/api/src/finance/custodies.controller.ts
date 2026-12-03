@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Get,
   Param,
+  ParseEnumPipe,
   ParseIntPipe,
   Patch,
   Post,
@@ -25,6 +26,7 @@ import {
 import { CustodiesService } from './custodies.service';
 import {
   AdjustFeeDto,
+  ClearerReportQueryDto,
   CustodiesQueryDto,
   FeesQueryDto,
   CancelCustodyDto,
@@ -51,7 +53,11 @@ const READ = [
 const ISSUE = ['finance.custody.manage', 'finance.bank.record'] as const;
 /** Settling a custody: the accountant (or the CEO after approval). */
 // the treasury manager (custody.manage) settles the bank transfers only: the service checks
-const SETTLE = ['finance.custody.settle', 'finance.approved.edit', 'finance.custody.manage'] as const;
+const SETTLE = [
+  'finance.custody.settle',
+  'finance.approved.edit',
+  'finance.custody.manage',
+] as const;
 /** Paying clearers' fees: the treasury manager and the accounts manager. */
 const PAY_FEES = [
   'finance.fees.pay',
@@ -194,6 +200,17 @@ export class LedgersController {
     return this.ledgers.holders();
   }
 
+  /** The clearers' reports (open custodies, settlements, card payments, lines by item). */
+  @Get('clearer-reports/:kind')
+  @RequirePermissions('finance.ledgers.view')
+  clearerReport(
+    @Param('kind', new ParseEnumPipe(['open', 'settlements', 'cards', 'items']))
+    kind: 'open' | 'settlements' | 'cards' | 'items',
+    @Query() q: ClearerReportQueryDto,
+  ) {
+    return this.ledgers.clearerReport(kind, q);
+  }
+
   /** A clearer's own statement, from their own account. */
   @Get('me')
   @RequirePermissions('finance.ledger.own')
@@ -228,20 +245,38 @@ export class BeneficiariesController {
   constructor(private readonly beneficiaries: BeneficiariesService) {}
 
   @Get()
-  @RequireAnyPermission(...READ, 'users.manage', 'finance.parties.view', 'finance.parties.record', 'finance.parties.manage')
+  @RequireAnyPermission(
+    ...READ,
+    'users.manage',
+    'finance.parties.view',
+    'finance.parties.record',
+    'finance.parties.manage',
+  )
   list(@Query() q: BeneficiariesQueryDto) {
     return this.beneficiaries.list(q);
   }
 
   /** Who may add which kind of account is checked by the service. */
   @Post()
-  @RequireAnyPermission('finance.custody.manage', 'finance.bank.record', 'users.manage', 'finance.fees.pay', 'finance.parties.manage')
+  @RequireAnyPermission(
+    'finance.custody.manage',
+    'finance.bank.record',
+    'users.manage',
+    'finance.fees.pay',
+    'finance.parties.manage',
+  )
   create(@CurrentUser() actor: AuthUser, @Body() dto: CreateBeneficiaryDto) {
     return this.beneficiaries.create(actor, dto);
   }
 
   @Patch(':id')
-  @RequireAnyPermission('finance.custody.manage', 'finance.bank.record', 'users.manage', 'finance.fees.pay', 'finance.parties.manage')
+  @RequireAnyPermission(
+    'finance.custody.manage',
+    'finance.bank.record',
+    'users.manage',
+    'finance.fees.pay',
+    'finance.parties.manage',
+  )
   update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

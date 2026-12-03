@@ -5,7 +5,9 @@ import type { FeeAdjustment, FeePayment } from './custody-api';
 import { CustodyDrawer } from './CustodyDrawers';
 import { ExpenseDrawer } from './ExpensesPage';
 import { InvoiceDrawer } from './InvoiceDrawer';
-import { FeeAdjustmentDrawer, FeePaymentDrawer } from './LedgerDrawers';
+import { FeeAdjustmentDrawer } from './LedgerDrawers';
+import { ClearerPaymentDrawer } from './ClearerLedger';
+import { SettlementDrawer } from './SettlementDrawer';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import type { Advance, Expense, Salary } from './office-api';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
@@ -46,7 +48,8 @@ function OpenDrawers({ open, onClose }: { open: OpenDocument; onClose: () => voi
       <AdvanceDrawer advance={shown('ADVANCE') as Advance | null} open={!!shown('ADVANCE')} onClose={onClose} />
       <ExpenseDrawer expense={shown('EXPENSE') as Expense | null} open={!!shown('EXPENSE')} onClose={onClose} />
       <CustodyDrawer custodyId={open?.type === 'CUSTODY' ? open.id : null} onClose={onClose} />
-      <FeePaymentDrawer fee={null} payment={shown('FEE_PAYMENT') as FeePayment | null} open={!!shown('FEE_PAYMENT')} onClose={onClose} />
+      <ClearerPaymentDrawer payment={shown('FEE_PAYMENT') as FeePayment | null} open={!!shown('FEE_PAYMENT')} onClose={onClose} />
+      <SettlementDrawer shipmentId={(shown('SETTLEMENT') as { shipmentId: number } | null)?.shipmentId ?? null} onClose={onClose} />
       <CollectionDrawer collection={shown('COLLECTION') as Collection | null} open={!!shown('COLLECTION')} onClose={onClose} />
       <InvoiceDrawer invoiceId={open?.type === 'INVOICE' ? open.id : null} onClose={onClose} />
       <PartyMovementDrawer movement={shown('PARTY') as PartyMovement | null} open={!!shown('PARTY')} onClose={onClose} />

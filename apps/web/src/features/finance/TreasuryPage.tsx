@@ -33,7 +33,7 @@ function AccountCard({ account, onOpen, onEdit, index }: { account: MoneyAccount
         <div className="min-w-0 flex-1">
           <div className="truncate font-bold">{account.name}</div>
           <div className="truncate text-xs text-muted" dir={account.accountNumber ? 'ltr' : undefined} style={{ textAlign: 'right' }}>
-            {account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? `فيزا · ${account.bankName} · ${account.accountNumber ?? ''}` : `${account.bankName} · ${account.accountNumber}`}
+            {account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? `فيزا${account.holderClearer ? ` ${account.holderClearer.fullName}` : ''} · ${account.bankName} · ${account.accountNumber ?? ''}` : `${account.bankName} · ${account.accountNumber}`}
           </div>
         </div>
         {!account.isActive && <Badge tone="muted">موقوف</Badge>}

@@ -3,7 +3,7 @@ import { CardPaymentDrawer } from './CardDrawers';
 import { CollectionDrawer } from './AccountActionDrawers';
 import { TransportPaymentDrawer } from '../transport/TransportDrawers';
 import { ArrowLeftRight, CalendarDays, Banknote, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
-import { PickFeeDrawer } from './LedgerDrawers';
+import { ClearerPaymentDrawer } from './ClearerLedger';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth, useIsTopManager } from '@/auth/auth-context';
@@ -53,8 +53,8 @@ const ACCOUNTANT_KINDS: Kind[] = [
   { kind: 'INTERNAL', label: 'تحويل داخلي (الجهات)', icon: Building2, any: ['finance.parties.record'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: [BANK] },
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: [BANK] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
-  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: [BANK] },
+  { kind: 'FEE', label: 'سداد للمستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
+  { kind: 'CARD', label: 'إيصال فيزا (قبل التصفية)', icon: CreditCard, any: [BANK] },
   { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: [BANK] },
   { kind: 'COLLECT', label: 'تحصيل من عميل', icon: HandCoins, any: [BANK] },
   { kind: 'OTHER', label: 'معاملة أخرى', icon: Banknote, any: [BANK] },
@@ -70,8 +70,8 @@ const TREASURY_KINDS: Kind[] = [
   { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: ['finance.payroll.manage'] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
-  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage'] },
+  { kind: 'FEE', label: 'سداد للمستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
+  { kind: 'CARD', label: 'إيصال فيزا (قبل التصفية)', icon: CreditCard, any: ['finance.custody.manage'] },
   { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage'] },
 ];
 
@@ -85,8 +85,8 @@ const ALL_KINDS: Kind[] = [
   { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
   { kind: 'ADVANCE', label: 'سلفة', icon: HandCoins, any: ['finance.payroll.manage'] },
-  { kind: 'FEE', label: 'صرف أتعاب مستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
-  { kind: 'CARD', label: 'صرف من الفيزا', icon: CreditCard, any: ['finance.custody.manage', BANK] },
+  { kind: 'FEE', label: 'سداد للمستخلص', icon: HardHat, any: ['finance.fees.pay', BANK] },
+  { kind: 'CARD', label: 'إيصال فيزا (قبل التصفية)', icon: CreditCard, any: ['finance.custody.manage', BANK] },
   { kind: 'TRUCK', label: 'صرف لمورد النقل', icon: Truck, any: ['finance.custody.manage', BANK] },
   { kind: 'COLLECT', label: 'تحصيل من عميل', icon: HandCoins, any: ['finance.collections.manage'] },
   { kind: 'OTHER', label: 'معاملة أخرى', icon: Banknote, any: ['finance.movements.create'] },
@@ -368,7 +368,7 @@ export default function JournalPage() {
       <IssueCustodyDrawer open={creating === 'AGENT'} onClose={() => setCreating(null)} holder="AGENT" title="عهدة مندوب" />
       <IssueCustodyDrawer open={creating === 'WAY_OUT'} onClose={() => setCreating(null)} holder="WAY_OUT" title="إيداع دولاري" />
       <TreasuryTransferDrawer open={creating === 'T_INTERNAL'} onClose={() => setCreating(null)} />
-      <PickFeeDrawer open={creating === 'FEE'} onClose={() => setCreating(null)} />
+      <ClearerPaymentDrawer payment={null} open={creating === 'FEE'} onClose={() => setCreating(null)} />
       <CardPaymentDrawer payment={null} open={creating === 'CARD'} onClose={() => setCreating(null)} />
       <TransportPaymentDrawer payment={null} open={creating === 'TRUCK'} onClose={() => setCreating(null)} />
       <CollectionDrawer collection={null} open={creating === 'COLLECT'} onClose={() => setCreating(null)} />

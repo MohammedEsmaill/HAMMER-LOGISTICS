@@ -100,7 +100,7 @@ export const ACCOUNT_STATUS: Record<AccountStatus, { label: string; tone: 'gold'
 
 export interface ShipmentAccountView {
   shipment: PrintHeader & { mode: string };
-  account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null };
+  account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null; noSettlement?: boolean };
   custodies: { id: number; custodyNo: string; status: 'OPEN' | 'SETTLED'; currency: Currency; amount: string; spentAmount: string; holderType: string; approvalStatus: ApprovalStatus }[];
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string }>;
@@ -113,7 +113,19 @@ export interface ShipmentAccountView {
   trucking: { cost: string; claims: number; suggested: string; nights: number; rate: string; demurrage: string; atFactory: number };
   invoices: Invoice[];
   collections: Collection[];
-  clearerFee: { id: number; amount: string; clearer: { fullName: string } } | null;
+  /** the clearer's settlement (one per shipment) */
+  settlement: {
+    id: number;
+    settlementNo: string;
+    status: 'DRAFT' | 'SAVED';
+    fee: string;
+    cashTotal: string;
+    cardTotal: string;
+    custodyTotal: string;
+    difference: string;
+    approvalStatus: ApprovalStatus;
+    clearer: { fullName: string };
+  } | null;
   totals: { currency: Currency; actual: string; statement: string; billed: string; collected: string; outstanding: string }[];
 }
 
@@ -276,6 +288,7 @@ export const accountApi = {
       customerRef?: string;
       confirmNoCertificate?: boolean;
       confirmEarlyStage?: boolean;
+      noSettlement?: boolean;
     },
   ) => api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/finish`, input),
   reopen: (shipmentId: number, input: { version: number; reason: string }) =>

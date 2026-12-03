@@ -48,7 +48,11 @@ interface Dashboard {
   treasury?: { date: string; in: string; out: string }[];
   parties?: { id: number; name: string; kind: PartyKind; balances: PartyBalance[] }[];
   expiringDocuments?: { id: number; type: string; client: { id: number; name: string }; factory: string | null; days: number }[];
-  ownLedger?: { totals: { balance: string }; lines: { date: string; description: string; fileNo: string | null; debit: string; credit: string }[] };
+  ownLedger?: {
+    /** balance: + owed to him (له) */
+    position: { openCount: number; openTotal: string; balance: string; net: string };
+    lines: { date: string; description: string; fileNo: string | null; debit: string; credit: string }[];
+  };
 }
 
 const dashboardKey = ['dashboard'] as const;
@@ -347,9 +351,13 @@ export default function HomePage() {
           {data.ownLedger && (
             <Panel title="كشف حسابي" className="lg:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كله</Link>}>
               <Row>
-                <span className="flex-1 text-muted">الرصيد</span>
-                <b dir="ltr">{money(Math.abs(Number(data.ownLedger.totals.balance)), 'EGP')}</b>
-                <Badge tone={Number(data.ownLedger.totals.balance) > 0 ? 'danger' : 'success'}>{Number(data.ownLedger.totals.balance) > 0 ? 'عليك' : 'ليك'}</Badge>
+                <span className="flex-1 text-muted">رصيدك</span>
+                <b dir="ltr">{money(Math.abs(Number(data.ownLedger.position.balance)), 'EGP')}</b>
+                <Badge tone={Number(data.ownLedger.position.balance) < 0 ? 'danger' : 'success'}>{Number(data.ownLedger.position.balance) < 0 ? 'عليك' : 'ليك'}</Badge>
+              </Row>
+              <Row>
+                <span className="flex-1 text-muted">عهد مفتوحة ({data.ownLedger.position.openCount})</span>
+                <b dir="ltr">{money(data.ownLedger.position.openTotal, 'EGP')}</b>
               </Row>
               {data.ownLedger.lines.map((l, i) => (
                 <Row key={i}>
@@ -357,7 +365,7 @@ export default function HomePage() {
                     {l.description}
                     {l.fileNo && <span className="text-muted"> · {l.fileNo}</span>}
                   </span>
-                  <b dir="ltr" className={Number(l.debit) > 0 ? 'text-danger' : 'text-success'}>
+                  <b dir="ltr" className={Number(l.debit) > 0 ? 'text-gold' : 'text-success'}>
                     {money(Number(l.debit) > 0 ? l.debit : l.credit, 'EGP')}
                   </b>
                 </Row>

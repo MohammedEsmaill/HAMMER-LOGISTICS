@@ -241,6 +241,124 @@ export class HolderLedgerService {
     };
   }
 
+  /**
+   * The clearers' reports: open custodies (now), and in a period: the settlements,
+   * what their cards paid, and the settlement lines by item.
+   */
+  async clearerReport(
+    kind: 'open' | 'settlements' | 'cards' | 'items',
+    q: { from?: Date; to?: Date; clearerId?: number },
+  ) {
+    const clearerId = q.clearerId;
+    const range =
+      q.from || q.to
+        ? { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) }
+        : undefined;
+    if (kind === 'open') {
+      const today = new Date();
+      const rows = await this.prisma.custody.findMany({
+        where: {
+          holderType: 'CLEARER',
+          status: 'OPEN',
+          cancelledAt: null,
+          ...(clearerId ? { clearerId } : {}),
+        },
+        include: {
+          clearer: { select: { fullName: true } },
+          shipment: {
+            select: { fileNo: true, client: { select: { name: true } } },
+          },
+        },
+        orderBy: [{ clearerId: 'asc' }, { issueDate: 'asc' }],
+      });
+      return rows.map((c) => ({
+        clearer: c.clearer?.fullName ?? '',
+        custodyNo: c.custodyNo,
+        prior: c.prior,
+        fileNo: c.shipment.fileNo,
+        client: c.shipment.client.name,
+        issueDate: c.issueDate,
+        days: Math.floor((today.getTime() - c.issueDate.getTime()) / 86400000),
+        amount: c.amount,
+      }));
+    }
+    if (kind === 'settlements') {
+      const rows = await this.prisma.clearerSettlement.findMany({
+        where: {
+          status: 'SAVED',
+          ...(clearerId ? { clearerId } : {}),
+          ...(range ? { settlementDate: range } : {}),
+        },
+        include: {
+          clearer: { select: { fullName: true } },
+          shipment: {
+            select: { fileNo: true, client: { select: { name: true } } },
+          },
+        },
+        orderBy: [{ settlementDate: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map((t) => ({
+        settlementNo: t.settlementNo,
+        date: t.settlementDate,
+        clearer: t.clearer.fullName,
+        fileNo: t.shipment.fileNo,
+        client: t.shipment.client.name,
+        fee: t.fee,
+        cashTotal: t.cashTotal,
+        cardTotal: t.cardTotal,
+        custodyTotal: t.custodyTotal,
+        difference: t.difference,
+        approvalStatus: t.approvalStatus,
+      }));
+    }
+    if (kind === 'cards') {
+      const rows = await this.prisma.cardPayment.findMany({
+        where: {
+          voidedAt: null,
+          ...(clearerId ? { clearerId } : {}),
+          ...(range ? { paymentDate: range } : {}),
+        },
+        include: {
+          account: { select: { name: true } },
+          clearer: { select: { fullName: true } },
+          expenseType: { select: { name: true } },
+          shipment: { select: { fileNo: true } },
+        },
+        orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map((p) => ({
+        date: p.paymentDate,
+        card: p.account.name,
+        clearer: p.clearer.fullName,
+        fileNo: p.shipment.fileNo,
+        item: p.expenseType.name,
+        reference: p.reference,
+        amount: p.amount,
+        commission: p.commission,
+      }));
+    }
+    const items = await this.prisma.custodyItem.findMany({
+      where: {
+        settlement: {
+          status: 'SAVED',
+          ...(clearerId ? { clearerId } : {}),
+          ...(range ? { settlementDate: range } : {}),
+        },
+      },
+      select: { amount: true, expenseType: { select: { name: true } } },
+    });
+    const byItem = new Map<string, { count: number; total: Prisma.Decimal }>();
+    for (const i of items) {
+      const row = byItem.get(i.expenseType.name) ?? { count: 0, total: ZERO };
+      row.count++;
+      row.total = row.total.plus(i.amount);
+      byItem.set(i.expenseType.name, row);
+    }
+    return [...byItem.entries()]
+      .map(([item, r]) => ({ item, count: r.count, total: r.total }))
+      .sort((a, b) => b.total.comparedTo(a.total));
+  }
+
   /** Every holder with a balance, for the statements screen. */
   async holders() {
     const [clearers, agents, wayOut] = await Promise.all([

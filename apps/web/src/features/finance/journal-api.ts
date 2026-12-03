@@ -11,7 +11,7 @@ export const JOURNAL_TYPES: Record<JournalType, { label: string; restricted?: bo
   OTHER: { label: 'معاملة أخرى' },
   EXPENSE: { label: 'مصروف عمومي' },
   CUSTODY: { label: 'عهدة' },
-  FEE_PAYMENT: { label: 'أتعاب مستخلص' },
+  FEE_PAYMENT: { label: 'سداد للمستخلص' },
   COLLECTION: { label: 'تحصيل من عميل' },
   PARTY: { label: 'حساب داخلي' },
   ASSET: { label: 'أصل ثابت' },

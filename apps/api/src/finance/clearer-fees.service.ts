@@ -402,6 +402,7 @@ export class ClearerFeesService {
     const payment = await this.prisma.clearerFeePayment.findUnique({
       where: { id },
       include: {
+        clearer: { select: { id: true, fullName: true } },
         fee: {
           select: {
             id: true,

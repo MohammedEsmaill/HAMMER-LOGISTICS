@@ -10,7 +10,8 @@ import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
 import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
-import { beneficiariesApi, custodyApi, useBeneficiaries, useCustodies, useShipmentSearch, type CustodiesQuery, type Purpose } from './custody-api';
+import { beneficiariesApi, custodyApi, useBeneficiaries, useShipmentSearch, type Purpose } from './custody-api';
+import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
 
@@ -357,8 +358,7 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
   const shipment = shipments?.items.find((s) => s.id === shipmentId);
   const clearer = shipment?.clearer ?? null;
   const { data: clearerAccounts = [], isFetching: loadingAccounts } = useBeneficiaries({ clearerId: clearer?.id }, !!clearer);
-  const { data: onShipment } = useCustodies({ shipmentId: shipmentId || undefined, holderType: 'CLEARER', page: 1, pageSize: 10 } satisfies CustodiesQuery);
-  const live = shipmentId ? onShipment?.items.find((c) => !c.cancelledAt && c.shipment.id === shipmentId) : undefined;
+  const clearerConfirm = useClearerCustodyConfirm();
   const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
   const [accountId, setAccountId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
@@ -388,10 +388,11 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
   useEffect(() => setBeneficiaryId(''), [shipmentId]);
 
   const save = useAction(
-    () =>
+    (confirmed: boolean) =>
       custodyApi.issue({
         shipmentId: Number(shipmentId),
         holderType: 'CLEARER',
+        confirmed,
         ...(byBank
           ? { bankAccountId: Number(accountId), beneficiaryId: Number(beneficiaryId), paymentMethod: method, transferRef: reference.trim(), bankCharges: Number(charges || 0) }
           : {}),
@@ -406,7 +407,6 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
     e.preventDefault();
     const p: Record<string, string> = {};
     if (!shipmentId) p.shipment = 'اختار الشحنة';
-    else if (live) p.shipment = `الشحنة عليها عهدة مستخلص ${live.custodyNo}: زوّد مبلغها`;
     if (byBank) {
       if (noAccount) p.beneficiary = 'المستخلص ملوش حساب بنكي متسجل';
       else if (!beneficiaryId) p.beneficiary = 'اختار حساب المستخلص';
@@ -414,7 +414,11 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
     } else cashProblems(p, box, amount);
     if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
     setProblems(p);
-    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
+    if (Object.keys(p).length > 0) return;
+    clearerConfirm.run(Number(shipmentId), (confirmed) => save.mutateAsync(confirmed).then(onClose)).then(
+      (refused) => refused && setProblems({ shipment: refused }),
+      () => undefined,
+    );
   };
 
   return (
@@ -429,11 +433,7 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
           onQueryChange={setSearch}
           error={problems.shipment}
         />
-        {live && (
-          <div className="flex gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> الشحنة عليها عهدة مستخلص {live.custodyNo}: زوّد مبلغها
-          </div>
-        )}
+        {clearerConfirm.dialog}
         <TextField label="المستخلص" value={clearer?.fullName ?? ''} readOnly disabled />
         {cash && <PaySegment byBank={byBank} onChange={setByBank} />}
         {!byBank ? (
