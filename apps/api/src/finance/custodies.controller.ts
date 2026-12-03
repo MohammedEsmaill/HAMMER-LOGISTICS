@@ -81,7 +81,8 @@ export class CustodiesController {
   }
 
   @Get('expense-types')
-  @RequireAnyPermission(...READ)
+  // the clearer picks items in his own settlement draft
+  @RequireAnyPermission(...READ, 'finance.ledger.own')
   types() {
     return this.expenses.types('SHIPMENT');
   }

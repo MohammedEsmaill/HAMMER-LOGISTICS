@@ -394,12 +394,16 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
             <Figure label="قيمة التصفية (نقدي)" value={feeValue + cashTotal} hint={asClearer ? 'من غير الفئة' : 'الفئة + النقدي'} />
             <Figure label="مدفوع بالفيزا" value={cardTotal} hint="مش داخل في الفرق" muted />
             <Figure label="عهد الشحنة" value={custodyTotal} />
-            <Figure
-              label="الفرق"
-              value={difference}
-              hint={difference >= 0 ? 'صرف أكتر ← يتزود على رصيده' : 'معاه زيادة ← يتخصم من رصيده'}
-              tone={difference >= 0 ? 'text-success' : 'text-gold'}
-            />
+            {asClearer ? (
+              <div className="grid place-items-center rounded-xl bg-surface-2 p-3 text-center text-xs text-muted">الفئة والفرق بيحسبهم المحاسب لما يحفظ التصفية</div>
+            ) : (
+              <Figure
+                label="الفرق"
+                value={difference}
+                hint={difference >= 0 ? 'صرف أكتر ← يتزود على رصيده' : 'معاه زيادة ← يتخصم من رصيده'}
+                tone={difference >= 0 ? 'text-success' : 'text-gold'}
+              />
+            )}
             {!asClearer && (
               <div className="text-sm sm:col-span-4">
                 رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {sideOf(balanceBefore)} ← بعد التصفية{' '}

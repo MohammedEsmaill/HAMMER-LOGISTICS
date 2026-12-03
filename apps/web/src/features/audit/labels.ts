@@ -50,7 +50,7 @@ export const ENTITIES: Record<string, string> = {
   salary_payment: 'مرتب',
   employee_advance: 'سلفة',
   general_expense: 'مصروف عمومي',
-  card_payment: 'صرف من الفيزا',
+  card_payment: 'إيصال فيزا',
   transport_claim: 'فاتورة مورد نقل',
   transport_payment: 'صرف لمورد النقل',
   transport_claims: 'فاتورة مورد نقل',

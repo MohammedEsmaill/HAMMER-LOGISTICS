@@ -48,7 +48,7 @@ export function useClearerCustodyConfirm() {
                 {c.onShipment.map((o) => (
                   <div key={o.id} className="flex justify-between gap-2">
                     <span>
-                      {o.custodyNo} · {formatDate(o.issueDate)}
+                      <bdi>{o.custodyNo}</bdi> · <bdi>{formatDate(o.issueDate)}</bdi>
                       {o.prior ? ' · سابقة' : ''}
                     </span>
                     <b dir="ltr">{money(o.amount, 'EGP')}</b>

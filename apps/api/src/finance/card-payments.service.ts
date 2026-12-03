@@ -126,7 +126,7 @@ export class CardPaymentsService {
       where: { id },
       include: { ...INCLUDE, ...DOCUMENT_INCLUDE },
     });
-    if (!payment) throw new NotFoundException('الصرف من الفيزا غير موجود');
+    if (!payment) throw new NotFoundException('إيصال الفيزا غير موجود');
     return payment;
   }
 

@@ -15,7 +15,7 @@ export const JOURNAL_TYPES: Record<JournalType, { label: string; restricted?: bo
   COLLECTION: { label: 'تحصيل من عميل' },
   PARTY: { label: 'حساب داخلي' },
   ASSET: { label: 'أصل ثابت' },
-  CARD: { label: 'صرف من الفيزا' },
+  CARD: { label: 'إيصال فيزا' },
   TRANSPORT: { label: 'صرف لمورد النقل' },
   SALARY: { label: 'مرتب', restricted: true },
   ADVANCE: { label: 'سلفة', restricted: true },

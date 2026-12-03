@@ -92,7 +92,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
         )}
         {(line.source === 'CARD' || line.source === 'CARD_FEE') && (
           <button type="button" onClick={() => onOpenCard(line.id)} className="text-xs text-muted hover:text-gold hover:underline">
-            {line.expenseType} · صرف من الفيزا VC-{line.id} (فتح)
+            {line.expenseType} · إيصال فيزا VC-{line.id} (فتح)
           </button>
         )}
       </td>
@@ -371,7 +371,9 @@ function ExpensesTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (id:
               <div className="font-bold" dir="ltr" style={{ textAlign: 'right' }}>
                 {c.custodyNo}
               </div>
-              <div className="text-xs text-muted">{c.status === 'OPEN' ? 'مفتوحة' : `اتصرف ${money(c.spentAmount, c.currency)}`}</div>
+              <div className="text-xs text-muted">
+                {c.status === 'OPEN' ? 'مفتوحة' : c.holderType === 'CLEARER' ? `${money(c.amount, c.currency)} · اتقفلت مع التصفية` : `اتصرف ${money(c.spentAmount, c.currency)}`}
+              </div>
             </div>
             {c.status === 'OPEN' ? <Badge tone="gold">مفتوحة</Badge> : <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
           </button>

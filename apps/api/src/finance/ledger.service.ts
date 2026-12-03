@@ -102,7 +102,7 @@ export class LedgerService {
       !line.reversalOfId
     ) {
       throw new BadRequestException(
-        `${account.name} فيزا: بيتصرف منها إيصالات الشحنات بس («صرف من الفيزا»)`,
+        `${account.name} فيزا: بيتصرف منها إيصالات الشحنات بس («إيصال فيزا»)`,
       );
     }
     const delta = line.direction === 'IN' ? line.amount : line.amount.negated();

@@ -148,7 +148,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
     },
     {
       header: 'المرجع',
-      cell: (l) => <span dir="ltr">{l.reference || '—'}</span>,
+      cell: (l) => <span dir="ltr" className="whitespace-nowrap">{l.reference || '—'}</span>,
     },
     {
       header: 'له',

@@ -87,7 +87,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
-    { success: payment ? 'اتحفظ الصرف من الفيزا' : 'اتسجل الصرف من الفيزا', invalidate: [financeKeys.all, ['shipments']] },
+    { success: payment ? 'اتحفظ إيصال الفيزا' : 'اتسجل إيصال الفيزا', invalidate: [financeKeys.all, ['shipments']] },
   );
 
   useEffect(() => {

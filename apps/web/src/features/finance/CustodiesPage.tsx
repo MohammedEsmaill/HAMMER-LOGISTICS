@@ -101,7 +101,10 @@ export default function CustodiesPage() {
             <div className="font-bold" dir="ltr" style={{ textAlign: 'right' }}>
               {c.custodyNo}
             </div>
-            <div className="text-xs text-muted">ملف {c.shipment.fileNo}</div>
+            <div className="text-xs text-muted">
+              ملف {c.shipment.fileNo}
+              {c.prior && ' · عهدة سابقة'}
+            </div>
           </div>
         </div>
       ),
@@ -130,6 +133,8 @@ export default function CustodiesPage() {
           </div>
         ) : c.status === 'OPEN' ? (
           <Badge tone="gold">مفتوحة</Badge>
+        ) : c.holderType === 'CLEARER' ? (
+          <span className="text-sm text-muted">اتقفلت مع تصفية الشحنة</span>
         ) : (
           <div className="text-sm">
             <span dir="ltr">{money(c.spentAmount)}</span>
@@ -140,7 +145,8 @@ export default function CustodiesPage() {
     },
     {
       header: 'الاعتماد',
-      cell: (c) => (c.status === 'SETTLED' ? <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge> : <span className="text-xs text-muted">بعد التصفية</span>),
+      // a clearer's custody is approved when issued; the others after their settlement
+      cell: (c) => (c.status === 'SETTLED' || c.holderType === 'CLEARER' ? <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge> : <span className="text-xs text-muted">بعد التصفية</span>),
     },
   ];
 

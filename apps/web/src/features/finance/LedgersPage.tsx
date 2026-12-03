@@ -169,7 +169,14 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
         </span>
       ),
     },
-    { header: 'الرصيد النهائي المرحل', cell: (r) => <b dir="ltr">{abs(r.net ?? 0)}</b> },
+    {
+      header: 'الرصيد النهائي المرحل',
+      cell: (r) => (
+        <span className="whitespace-nowrap">
+          <b dir="ltr">{abs(r.net ?? 0)}</b> <span className="text-xs text-muted">{Number(r.net ?? 0) >= 0 ? 'معاه' : 'له'}</span>
+        </span>
+      ),
+    },
     { header: 'آخر حركة', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.lastDate)}</span> },
   ];
   const sum = (f: (r: ClearerRow) => number) => rows.reduce((t, r) => t + f(r), 0);

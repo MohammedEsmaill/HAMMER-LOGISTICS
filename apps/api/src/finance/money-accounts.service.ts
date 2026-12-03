@@ -32,7 +32,7 @@ const SOURCE_LABELS = {
   COLLECTION: 'تحصيل من عميل',
   PARTY: 'حساب داخلي',
   ASSET: 'أصل ثابت',
-  CARD_PAYMENT: 'صرف من الفيزا',
+  CARD_PAYMENT: 'إيصال فيزا',
   TRANSPORT_PAYMENT: 'صرف لمورد النقل',
 } as const;
 
