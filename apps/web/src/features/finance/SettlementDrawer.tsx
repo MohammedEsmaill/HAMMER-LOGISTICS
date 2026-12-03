@@ -154,7 +154,7 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
             items: body(true).items,
             cards: body(true).cards,
           })
-        : settlementApi.save(body(confirmNoReceipt)),
+        : settlementApi.save(body(confirmNoReceipt)).then(() => undefined),
     {
       success: asClearer ? 'اتبعتت التصفية للمحاسب' : 'اتحفظت التصفية',
       invalidate: [financeKeys.all],
@@ -255,10 +255,10 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
                 <option key={t.id} value={t.name} />
               ))}
             </datalist>
-            {cash.map((c, i) => (
+            {cash.map((c) => (
               <div key={c.key} className="grid items-end gap-2 sm:grid-cols-[1.2fr_1.2fr_1fr_1fr_auto]">
                 <SelectField
-                  label={i === 0 ? 'بند ثابت' : undefined}
+                  label='بند ثابت'
                   placeholder="بند حر"
                   options={items.map((it) => ({
                     value: it.id,
@@ -272,19 +272,19 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
                   }
                 />
                 {c.settlementItemId ? (
-                  <TextField label={i === 0 ? 'البند' : undefined} value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
+                  <TextField label='البند' value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
                 ) : (
-                  <TextField label={i === 0 ? 'البند' : undefined} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
+                  <TextField label='البند' list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
                 )}
                 <TextField
-                  label={i === 0 ? 'المبلغ' : undefined}
+                  label='المبلغ'
                   dir="ltr"
                   inputMode="decimal"
                   value={c.settlementItemId ? String(priceOf(c)) : c.amount}
                   disabled={!!c.settlementItemId}
                   onChange={(e) => setCashAt(c.key, { amount: digits(e.target.value) })}
                 />
-                <TextField label={i === 0 ? 'رقم الإيصال' : undefined} dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                <TextField label='رقم الإيصال' dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
                 <IconButton label="شيل الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>
@@ -329,10 +329,10 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
             {form.cards.length === 0 && cards.length === 0 ? (
               <p className="text-sm text-muted">المستخلص ملوش كارت فيزا.</p>
             ) : (
-              cards.map((c, i) => (
+              cards.map((c) => (
                 <div key={c.key} className="grid items-end gap-2 sm:grid-cols-[1.2fr_1.2fr_1fr_0.8fr_1fr_auto]">
                   <SelectField
-                    label={i === 0 ? 'الكارت' : undefined}
+                    label='الكارت'
                     placeholder="اختار الكارت"
                     options={form.cards.map((k) => ({
                       value: k.id,
@@ -345,22 +345,22 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
                       })
                     }
                   />
-                  <TextField label={i === 0 ? 'البند' : undefined} list={listId} value={c.expenseType} onChange={(e) => setCardAt(c.key, { expenseType: e.target.value })} />
+                  <TextField label='البند' list={listId} value={c.expenseType} onChange={(e) => setCardAt(c.key, { expenseType: e.target.value })} />
                   <TextField
-                    label={i === 0 ? 'المبلغ' : undefined}
+                    label='المبلغ'
                     dir="ltr"
                     inputMode="decimal"
                     value={c.amount}
                     onChange={(e) => setCardAt(c.key, { amount: digits(e.target.value) })}
                   />
                   <TextField
-                    label={i === 0 ? 'العمولة البنكية' : undefined}
+                    label='العمولة البنكية'
                     dir="ltr"
                     inputMode="decimal"
                     value={c.commission}
                     onChange={(e) => setCardAt(c.key, { commission: digits(e.target.value) })}
                   />
-                  <TextField label={i === 0 ? 'رقم الإيصال' : undefined} dir="ltr" value={c.receiptNo} onChange={(e) => setCardAt(c.key, { receiptNo: e.target.value })} />
+                  <TextField label='رقم الإيصال' dir="ltr" value={c.receiptNo} onChange={(e) => setCardAt(c.key, { receiptNo: e.target.value })} />
                   <IconButton label="شيل الإيصال" onClick={() => setCards((l) => l.filter((x) => x.key !== c.key))}>
                     <Trash2 className="size-4" />
                   </IconButton>
