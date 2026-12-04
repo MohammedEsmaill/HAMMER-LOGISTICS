@@ -425,6 +425,20 @@ function TransportAccountTab({ view, shipment }: { view: ShipmentAccountView; sh
   );
 }
 
+/** One piece of the shipment's data under its number: a small title, then the value. */
+function Chip({ label, children, ltr }: { label: string; children: React.ReactNode; ltr?: boolean }) {
+  const empty = children === null || children === undefined || children === '';
+  return (
+    <span className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 text-sm">
+      <span className="text-xs text-muted">{label}</span>
+      {empty ? <span className="text-muted">لسه ما اتسجلتش</span> : <b dir={ltr ? 'ltr' : undefined}>{children}</b>}
+    </span>
+  );
+}
+
+const containersText = (c: { HQ40: number; HQ20: number; LCL: number }) =>
+  [c.HQ40 && `${c.HQ40} × 40HQ`, c.HQ20 && `${c.HQ20} × 20`, c.LCL && `${c.LCL} LCL`].filter(Boolean).join(' · ');
+
 function Figure({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="rounded-xl border border-line bg-surface-2/60 p-3">
@@ -493,17 +507,6 @@ export default function ShipmentAccountPage() {
             {kind && <Badge tone={view.shipment.direction === 'IMPORT' ? 'info' : 'muted'}>{kind}</Badge>}
             <Badge tone={view.release.released ? 'success' : 'gold'}>{view.release.stage}</Badge>
           </div>
-          <div className="text-sm text-muted">
-            {view.shipment.client.name} · {view.shipment.commodity}
-            {view.shipment.mblNumber ? (
-              <>
-                {' '}
-                · بوليصة <span dir="ltr">{view.shipment.hblNumber ?? view.shipment.mblNumber}</span>
-              </>
-            ) : null}
-            {view.shipment.certificateNo ? ` · شهادة ${view.shipment.certificateNo}` : ' · من غير رقم شهادة'}
-            {view.opening.clearer ? ` · المستخلص: ${view.opening.clearer.fullName}` : ''}
-          </div>
         </div>
         <Badge tone={status.tone}>{finished ? `${status.label} ${formatDate(view.account.finishedAt)}` : status.label}</Badge>
         {finished && <Badge tone={pay.tone}>{pay.label}</Badge>}
@@ -526,6 +529,19 @@ export default function ShipmentAccountPage() {
           </Link>
         )}
       </header>
+
+      <div className="-mt-2 flex flex-wrap gap-2">
+        <Chip label="العميل">{view.shipment.client.name}</Chip>
+        <Chip label="البضاعة">{view.shipment.commodity}</Chip>
+        <Chip label="البوليصة" ltr>
+          {view.shipment.hblNumber ?? view.shipment.mblNumber}
+        </Chip>
+        <Chip label="رقم الشهادة" ltr>
+          {view.shipment.certificateNo}
+        </Chip>
+        <Chip label="المستخلص">{view.opening.clearer?.fullName}</Chip>
+        {containersText(view.shipment.containers) && <Chip label="الحاويات">{containersText(view.shipment.containers)}</Chip>}
+      </div>
 
       {issued && <InvoiceApprovalBar view={view} />}
 
