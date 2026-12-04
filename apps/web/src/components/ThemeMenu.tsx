@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTheme, type ThemeMode } from '@/lib/use-theme';
 
 const OPTIONS: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
-  { mode: 'system', label: 'حسب الجهاز', Icon: Monitor },
+  { mode: 'system', label: 'الافتراضي', Icon: Monitor },
   { mode: 'light', label: 'فاتح', Icon: Sun },
   { mode: 'dark', label: 'داكن', Icon: Moon },
 ];
