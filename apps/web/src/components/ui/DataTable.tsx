@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsPhone } from '@/lib/use-media';
 import { EmptyState } from './EmptyState';
 import { ErrorBox } from './ErrorBox';
@@ -18,6 +18,11 @@ interface DataTableProps<T> {
   error?: unknown;
   empty?: string;
   onRowClick?: (row: T) => void;
+  /**
+   * The width the table needs: with less room (a narrow window, the browser zoomed)
+   * the rows show as cards, like on a phone.
+   */
+  minWidth?: number;
 }
 
 /** A list with a shimmering skeleton while loading, an empty state, and the API's error. */
@@ -29,13 +34,21 @@ export function DataTable<T>({
   error,
   empty = 'مفيش بيانات لسه',
   onRowClick,
+  minWidth,
 }: DataTableProps<T>) {
   const phone = useIsPhone();
+  const [box, width] = useWidth();
+  const narrow = !!minWidth && width > 0 && width < minWidth;
   if (error) return <ErrorBox error={error} />;
-  if (phone) return <CardList {...{ columns, rows, rowKey, loading, empty, onRowClick }} />;
+  if (phone || narrow)
+    return (
+      <div ref={box}>
+        <CardList {...{ columns, rows, rowKey, loading, empty, onRowClick }} />
+      </div>
+    );
 
   return (
-    <div className="card overflow-x-auto">
+    <div ref={box} className="card overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-line text-muted">
@@ -111,7 +124,7 @@ function CardList<T>({ columns, rows, rowKey, loading, empty, onRowClick }: Omit
     );
   }
   return (
-    <ul className="space-y-3">
+    <ul className="grid gap-3 sm:grid-cols-2">
       {rows.map((row, i) => (
         <motion.li
           key={rowKey(row)}
@@ -149,4 +162,18 @@ function CardList<T>({ columns, rows, rowKey, loading, empty, onRowClick }: Omit
       ))}
     </ul>
   );
+}
+
+/** The width a list has on the page, following the window and the browser zoom. */
+function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+  return [ref, width];
 }

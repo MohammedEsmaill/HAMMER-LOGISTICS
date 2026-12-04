@@ -282,10 +282,10 @@ export default function ApprovalsPage() {
       header: 'الحركة',
       cell: (o) => (
         <div>
-          <div className="font-semibold">
+          <div className="font-semibold whitespace-nowrap">
             {o.typeLabel} #{o.id}
           </div>
-          <div className="text-xs text-muted">{personName(o.createdBy)}</div>
+          <div className="text-xs whitespace-nowrap text-muted">{personName(o.createdBy)}</div>
         </div>
       ),
     },
@@ -303,24 +303,27 @@ export default function ApprovalsPage() {
       ),
     },
     { header: 'التاريخ', cell: (o) => <span className="whitespace-nowrap">{formatDate(o.date)}</span> },
-    { header: 'المبلغ', cell: (o) => <b dir="ltr">{money(o.amount, o.currency)}</b> },
+    {
+      header: 'المبلغ',
+      cell: (o) => (
+        <b dir="ltr" className="whitespace-nowrap">
+          {money(o.amount, o.currency)}
+        </b>
+      ),
+    },
     {
       header: 'الحالة',
       cell: (o) => (
         <div className="space-y-1">
           <Badge tone={STATUS[o.approvalStatus].tone}>{STATUS[o.approvalStatus].label}</Badge>
+          {WAITS[o.approvalStatus] && (
+            <div className={`max-w-40 text-xs ${o.canAct ? 'font-semibold text-gold' : 'text-muted'}`}>
+              {o.canAct ? 'قيد الانتظار' : WAITS[o.approvalStatus]}
+            </div>
+          )}
           {o.rejectionReason && o.approvalStatus === 'REJECTED' && <div className="max-w-56 text-xs text-danger">{o.rejectionReason}</div>}
         </div>
       ),
-    },
-    {
-      header: 'الخطوة',
-      cell: (o) =>
-        WAITS[o.approvalStatus] ? (
-          <span className={`text-xs whitespace-nowrap ${o.canAct ? 'font-semibold text-gold' : 'text-muted'}`}>
-            {o.canAct ? 'قيد الانتظار' : WAITS[o.approvalStatus]}
-          </span>
-        ) : null,
     },
     {
       header: '',
@@ -329,8 +332,8 @@ export default function ApprovalsPage() {
         const next = NEXT[o.flow][o.approvalStatus];
         if (!o.canAct || !next) return null;
         return (
-          <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-            <Button variant="ghost" className="h-9 px-3 text-sm text-danger" icon={<X className="size-4" />} onClick={() => setRejecting(o)}>
+          <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <Button variant="ghost" className="h-9 px-2.5 text-sm text-danger" icon={<X className="size-4" />} onClick={() => setRejecting(o)}>
               رفض
             </Button>
             <Button
@@ -409,6 +412,7 @@ export default function ApprovalsPage() {
         error={error}
         empty={tab === 'waiting' ? 'مفيش حاجة قيد الانتظار' : 'مفيش حركات بالفلتر ده'}
         onRowClick={(o) => setOpen({ type: o.type, id: o.id })}
+        minWidth={1000}
       />
       <div className="mt-4">
         <Pagination
