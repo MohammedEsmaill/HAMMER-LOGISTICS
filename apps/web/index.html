@@ -14,7 +14,6 @@
       // the preferred look (cookie: system / light / dark) before the app loads: no flash
       (function () {
         var m = (document.cookie.match(/(?:^|;\s*)hammerline-theme=(system|light|dark)/) || [])[1];
-        if (!m) { try { m = localStorage.getItem('hammerline-theme'); } catch (e) {} }
         var dark = m === 'dark' || (m !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       })();

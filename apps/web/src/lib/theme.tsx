@@ -9,10 +9,9 @@ const MODES: ThemeMode[] = ['system', 'light', 'dark'];
 function readMode(): ThemeMode {
   const m = document.cookie.match(/(?:^|;\s*)hammerline-theme=(system|light|dark)/);
   if (m) return m[1] as ThemeMode;
-  // the old choice (before the cookie), kept once
+  // the old choice (before the cookie) is dropped: everyone starts from the device's
   try {
-    const old = localStorage.getItem(OLD_KEY);
-    if (old === 'light' || old === 'dark') return old;
+    localStorage.removeItem(OLD_KEY);
   } catch {
     // private mode
   }
