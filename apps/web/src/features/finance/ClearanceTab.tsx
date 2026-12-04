@@ -65,8 +65,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   );
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
-      <section className="space-y-4 rounded-2xl border border-line p-4">
+    <div className="@container">
+    <div className="grid gap-4 @5xl:grid-cols-[1.45fr_1fr]">
+      <section className="min-w-0 space-y-4 rounded-2xl border border-line p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-lg font-bold text-gold">
@@ -182,7 +183,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
         )}
       </section>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <section className="space-y-2 rounded-2xl border border-line p-4">
           <h3 className="font-bold text-gold">مصاريف تانية على الشحنة</h3>
           {others.length === 0 ? (
@@ -224,6 +225,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       <SettlementDrawer shipmentId={settling ? id : null} onClose={() => setSettling(false)} />
       <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
       <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
+    </div>
     </div>
   );
 }

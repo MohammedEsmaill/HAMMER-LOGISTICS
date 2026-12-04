@@ -360,7 +360,7 @@ export default function LookupsPage() {
         }
       />
 
-      <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1" role="tablist">
+      <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.key}

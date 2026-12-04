@@ -329,7 +329,7 @@ export default function EmployeesPage() {
           <option value="LEFT">ساب الشغل</option>
         </select>
       </div>
-      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="مفيش موظفين بالبحث ده" onRowClick={open} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="مفيش موظفين بالبحث ده" onRowClick={open} minWidth={900} />
       <div className="mt-4">
         <Pagination page={query.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => setList({ page })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
       </div>

@@ -19,8 +19,9 @@ interface DataTableProps<T> {
   empty?: string;
   onRowClick?: (row: T) => void;
   /**
-   * The width the table needs: with less room (a narrow window, the browser zoomed)
-   * the rows show as cards, like on a phone.
+   * The width the table needs. Without it the table finds out by itself: when its
+   * columns do not fit (a narrow window, the browser zoomed) the rows show as cards,
+   * like on a phone, and the table comes back once there is room again.
    */
   minWidth?: number;
 }
@@ -38,7 +39,16 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const phone = useIsPhone();
   const [box, width] = useWidth();
-  const narrow = !!minWidth && width > 0 && width < minWidth;
+  const table = useRef<HTMLTableElement>(null);
+  // the width the columns took the last time they did not fit (0: they fit)
+  const [needed, setNeeded] = useState(0);
+  useLayoutEffect(() => {
+    const t = table.current;
+    if (!t || !width) return;
+    const over = t.scrollWidth > width + 2 ? t.scrollWidth : 0;
+    if (over !== needed && (over || width >= needed)) setNeeded(over);
+  }, [width, needed, rows, loading]);
+  const narrow = width > 0 && ((!!minWidth && width < minWidth) || (needed > 0 && width < needed));
   if (error) return <ErrorBox error={error} />;
   if (phone || narrow)
     return (
@@ -49,7 +59,7 @@ export function DataTable<T>({
 
   return (
     <div ref={box} className="card overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+      <table ref={table} className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-line text-muted">
             {columns.map((c) => (

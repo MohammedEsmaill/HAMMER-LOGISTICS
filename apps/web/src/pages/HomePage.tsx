@@ -187,7 +187,7 @@ function Treasury({ days }: { days: NonNullable<Dashboard['treasury']> }) {
   const net = days.map((d) => Number(d.in) - Number(d.out));
   const max = Math.max(1, ...net.map(Math.abs));
   return (
-    <Panel title="حركة الخزنة آخر 14 يوم (جنيه)" className="lg:col-span-2">
+    <Panel title="حركة الخزنة آخر 14 يوم (جنيه)" className="@5xl:col-span-2">
       <div className="grid h-40 grid-cols-14 items-center gap-1.5 px-4 py-3" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
         {days.map((d, i) => {
           const h = (Math.abs(net[i]) / max) * 50;
@@ -245,9 +245,10 @@ export default function HomePage() {
       {data && data.kpis.length > 0 && <Kpis kpis={data.kpis} />}
 
       {data && (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="@container">
+        <div className="grid gap-4 @5xl:grid-cols-3">
           {data.followUp && (
-            <Panel title="محتاجة متابعة" className="lg:col-span-2" action={<Link to="/shipments" className="text-xs text-gold">كل الشحنات</Link>}>
+            <Panel title="محتاجة متابعة" className="@5xl:col-span-2" action={<Link to="/shipments" className="text-xs text-gold">كل الشحنات</Link>}>
               {data.followUp.length === 0 && <Empty text="مفيش شحنات محتاجة متابعة دلوقتي" />}
               {data.followUp.map((s) => (
                 <Row key={s.id}>
@@ -349,7 +350,7 @@ export default function HomePage() {
           )}
 
           {data.ownLedger && (
-            <Panel title="كشف حسابي" className="lg:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كله</Link>}>
+            <Panel title="كشف حسابي" className="@5xl:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كله</Link>}>
               <Row>
                 <span className="flex-1 text-muted">رصيدك</span>
                 <b dir="ltr">{money(Math.abs(Number(data.ownLedger.position.balance)), 'EGP')}</b>
@@ -372,6 +373,7 @@ export default function HomePage() {
               ))}
             </Panel>
           )}
+        </div>
         </div>
       )}
 
