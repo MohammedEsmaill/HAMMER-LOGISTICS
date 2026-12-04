@@ -16,7 +16,6 @@ import {
   SaveSettlementDto,
   SettlementCardLineDto,
   SettlementCashLineDto,
-  SettlementDraftDto,
 } from './dto/settlement.dto';
 import { factoryItemPrices } from './factory-prices';
 import { LedgerService } from './ledger.service';
@@ -212,83 +211,7 @@ export class ClearerSettlementsService {
     };
   }
 
-  /** The clearers' entries waiting for the accountant. */
-  drafts() {
-    return this.prisma.clearerSettlement.findMany({
-      where: { status: 'DRAFT' },
-      include: {
-        shipment: {
-          select: {
-            id: true,
-            fileNo: true,
-            client: { select: { name: true } },
-          },
-        },
-        clearer: { select: { id: true, fullName: true } },
-      },
-      orderBy: { updatedAt: 'asc' },
-    });
-  }
-
-  /** The clearer writes his settlement: a draft, nothing moves until the accountant saves it. */
-  async saveDraft(actor: AuthUser, dto: SettlementDraftDto) {
-    if (!actor.clearerId)
-      throw new ForbiddenException('التصفية من حساب المستخلص بس');
-    await this.prisma.$transaction(async (tx) => {
-      const shipment = await tx.shipment.findUnique({
-        where: { id: dto.shipmentId },
-        select: { id: true, clearerId: true },
-      });
-      if (!shipment || shipment.clearerId !== actor.clearerId)
-        throw new NotFoundException('الشحنة غير موجودة');
-      await assertAccountOpen(tx, shipment.id);
-      const existing = await tx.clearerSettlement.findUnique({
-        where: { shipmentId: shipment.id },
-      });
-      if (existing && existing.status === 'SAVED')
-        throw new BadRequestException(
-          'الشحنة دي اتصفّت خلاص، كلّم المحاسب لو فيه تعديل',
-        );
-      await assertReceiptsFree(tx, [
-        ...dto.items.map((i) => i.receiptNo),
-        ...(dto.cards ?? []).map((c) => c.receiptNo),
-      ]);
-      const draft = JSON.parse(
-        JSON.stringify({
-          items: dto.items,
-          cards: dto.cards ?? [],
-          notes: dto.notes ?? null,
-        }),
-      ) as Prisma.InputJsonValue;
-      if (existing) {
-        await tx.clearerSettlement.update({
-          where: { id: existing.id },
-          data: { draft, submittedById: actor.id, notes: dto.notes },
-        });
-      } else {
-        await tx.clearerSettlement.create({
-          data: {
-            settlementNo: await nextSettlementNo(tx),
-            shipmentId: shipment.id,
-            clearerId: actor.clearerId,
-            status: 'DRAFT',
-            settlementDate: new Date(
-              new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Africa/Cairo',
-              }).format(new Date()),
-            ),
-            draft,
-            submittedById: actor.id,
-            notes: dto.notes,
-            createdById: actor.id,
-          },
-        });
-      }
-    });
-    return this.form(actor, dto.shipmentId);
-  }
-
-  /** The accountant saves the settlement (new, edited, or the clearer's draft). */
+  /** The accountant saves (closes) the settlement, new or edited. */
   async save(actor: AuthUser, dto: SaveSettlementDto) {
     const id = await this.prisma.$transaction(
       async (tx) => {

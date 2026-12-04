@@ -139,6 +139,15 @@ export class CardPaymentsService {
         throw new BadRequestException('اختار الفيزا اللي اتدفع منها');
       if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
       const shipment = await this.openShipment(tx, dto.shipmentId);
+      // after the custody settlement is closed, its visa lines are edited in it
+      const closed = await tx.clearerSettlement.findFirst({
+        where: { shipmentId: shipment.id, status: 'SAVED' },
+        select: { id: true },
+      });
+      if (closed)
+        throw new BadRequestException(
+          'تصفية العهدة اتقفلت: ضيف إيصال الفيزا من «افتح التصفية»',
+        );
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);

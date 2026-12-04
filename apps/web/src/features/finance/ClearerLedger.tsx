@@ -275,8 +275,6 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         </section>
       )}
 
-      {!office && <MyShipments st={st} />}
-
       {office && (
         <>
           <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
@@ -536,27 +534,6 @@ export function ClearerPaymentDrawer({
   );
 }
 
-/** The clearer's own account: the shipments he holds custodies on, to write their settlement. */
-function MyShipments({ st }: { st: ClearerStatement }) {
-  const [shipmentId, setShipmentId] = useState<number | null>(null);
-  const shipments = [...new Map(st.openCustodies.map((c) => [c.shipmentId, c])).values()];
-  if (!shipments.length) return null;
-  return (
-    <section className="space-y-2">
-      <h3 className="font-semibold text-gold">اكتب تصفية شحنة</h3>
-      <p className="text-xs text-muted">التصفية بتروح للمحاسب يراجعها ويحفظها، ومفيش حاجة بتتحسب قبل كده.</p>
-      <div className="grid gap-2 sm:grid-cols-3">
-        {shipments.map((c) => (
-          <Button key={c.shipmentId} variant="ghost" className="justify-between" onClick={() => setShipmentId(c.shipmentId)}>
-            <span dir="ltr">{c.fileNo}</span>
-            <span className="text-xs text-muted">{c.client}</span>
-          </Button>
-        ))}
-      </div>
-      <SettlementDrawer shipmentId={shipmentId} onClose={() => setShipmentId(null)} asClearer />
-    </section>
-  );
-}
 
 type ReportKind = 'open' | 'settlements' | 'cards' | 'items';
 const REPORTS: Record<ReportKind, string> = {

@@ -81,11 +81,11 @@ function initial(form: SettlementForm) {
 }
 
 /**
- * تصفية الشحنة (the office's sheet): the fee, the receipts paid in cash and those paid
+ * تصفية العهدة (the office's sheet): the fee, the receipts paid in cash and those paid
  * with the clearer's card, against every custody on the shipment. The difference goes
  * to his balance. The clearer himself writes a draft (no fee) for the accountant.
  */
-export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { shipmentId: number | null; onClose: () => void; asClearer?: boolean }) {
+export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number | null; onClose: () => void }) {
   const { data: form, isLoading, error } = useSettlementForm(shipmentId);
   const { data: types = [] } = useShipmentExpenseTypes();
   const [fee, setFee] = useState('');
@@ -115,7 +115,7 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
   const cashTotal = cash.reduce((s, c) => s + priceOf(c), 0);
   const earlierCards = (form?.cardPayments ?? []).filter((c) => !saved || c.settlementId !== saved.id).filter((c) => c.settlementId === null);
   const cardTotal = cards.reduce((s, c) => s + num(c.amount) + num(c.commission), 0) + earlierCards.reduce((s, c) => s + Number(c.amount) + Number(c.commission), 0);
-  const feeValue = asClearer ? 0 : num(fee);
+  const feeValue = num(fee);
   const difference = feeValue + cashTotal - custodyTotal;
   const balanceBefore = Number(form?.position.balance ?? 0) - Number(saved?.difference ?? 0);
   const missing = useMemo(() => cash.filter((c) => !c.receiptNo.trim()).length + cards.filter((c) => !c.receiptNo.trim()).length, [cash, cards]);
@@ -148,21 +148,15 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
   });
   const save = useAction(
     (confirmNoReceipt: boolean) =>
-      asClearer
-        ? settlementApi.draft({
-            shipmentId: shipmentId!,
-            items: body(true).items,
-            cards: body(true).cards,
-          })
-        : settlementApi.save(body(confirmNoReceipt)).then(() => undefined),
+      settlementApi.save(body(confirmNoReceipt)).then(() => undefined),
     {
-      success: asClearer ? 'اتبعتت التصفية للمحاسب' : 'اتحفظت التصفية',
+      success: saved ? 'اتحفظ تعديل التصفية' : 'اتقفلت تصفية العهدة',
       invalidate: [financeKeys.all],
     },
   );
 
   const submit = () => {
-    if (!asClearer && fee.trim() === '') return setProblem('اكتب فئة المستخلص (أو صفر)');
+    if (fee.trim() === '') return setProblem('اكتب فئة المستخلص (أو صفر)');
     for (const [i, c] of cash.entries()) {
       if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: اكتب البند والمبلغ`);
     }
@@ -170,7 +164,7 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
       if (!c.accountId || c.expenseType.trim().length < 2 || !(num(c.amount) > 0)) return setProblem(`إيصال الفيزا ${i + 1}: اختار الكارت واكتب البند والمبلغ`);
     }
     setProblem('');
-    if (missing && !asClearer) return setAskNoReceipt(missing);
+    if (missing) return setAskNoReceipt(missing);
     save.mutateAsync(true).then(onClose, () => undefined);
   };
 
@@ -183,14 +177,15 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
       open={shipmentId !== null}
       onClose={onClose}
       width="max-w-4xl"
-      title={form ? `${asClearer ? 'تصفيتي' : 'تصفية الشحنة'} · ${form.shipment.fileNo}` : 'تصفية الشحنة'}
+      title={form ? `تصفية العهدة · ${form.shipment.fileNo}` : 'تصفية العهدة'}
+      subtitle={form && custodies.length === 0 ? 'مدفوعة مقدماً من المستخلص (مفيش عهدة على الشحنة)' : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
           <Button loading={save.isPending} onClick={submit} disabled={!form}>
-            {asClearer ? 'ابعت للمحاسب' : saved ? 'حفظ التعديل' : 'حفظ التصفية'}
+            {saved ? 'حفظ التعديل' : 'قفل التصفية'}
           </Button>
         </div>
       }
@@ -207,12 +202,11 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
             {form.shipment.client.name} · {form.shipment.clearer.fullName}
             {form.shipment.customsRegime ? ` · ${form.shipment.customsRegime === 'TEMPORARY' ? 'سماح مؤقت' : 'نهائي'}` : ''} · {form.shipment.containers} حاوية
           </p>
-          {form.settlement?.status === 'DRAFT' && !asClearer && <p className="rounded-xl bg-gold/10 p-3 text-sm text-gold">التصفية دي كتبها المستخلص: راجعها وعدّل وبعدين احفظ.</p>}
 
           <section className="space-y-2">
             <h3 className="font-semibold text-gold">العُهد على الشحنة ({custodies.length})</h3>
             {custodies.length === 0 ? (
-              <p className="rounded-xl bg-surface-2 p-3 text-sm">مفيش عهدة على الشحنة دي: المستخلص صرف من فلوسه، والتصفية كلها هتتزود على رصيده.</p>
+              <p className="rounded-xl bg-gold/10 p-3 text-sm text-gold">مدفوعة مقدماً من المستخلص: مفيش عهدة على الشحنة، فالتصفية كلها (الفئة + النقدي) هتتزود على رصيده.</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-3">
                 {custodies.map((c) => (
@@ -233,7 +227,7 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
 
           <section className="space-y-3">
             <h3 className="font-semibold text-gold">بنود التصفية</h3>
-            {!asClearer && (
+            {(
               <div className="grid items-end gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 sm:grid-cols-[2fr_1fr]">
                 <div>
                   <b>فئة المستخلص</b>
@@ -391,20 +385,16 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
           </section>
 
           <section className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-4">
-            <Figure label="قيمة التصفية (نقدي)" value={feeValue + cashTotal} hint={asClearer ? 'من غير الفئة' : 'الفئة + النقدي'} />
+            <Figure label="قيمة التصفية (نقدي)" value={feeValue + cashTotal} hint="الفئة + النقدي" />
             <Figure label="مدفوع بالفيزا" value={cardTotal} hint="مش داخل في الفرق" muted />
             <Figure label="عهد الشحنة" value={custodyTotal} />
-            {asClearer ? (
-              <div className="grid place-items-center rounded-xl bg-surface-2 p-3 text-center text-xs text-muted">الفئة والفرق بيحسبهم المحاسب لما يحفظ التصفية</div>
-            ) : (
-              <Figure
-                label="الفرق"
-                value={difference}
-                hint={difference >= 0 ? 'صرف أكتر ← يتزود على رصيده' : 'معاه زيادة ← يتخصم من رصيده'}
-                tone={difference >= 0 ? 'text-success' : 'text-gold'}
-              />
-            )}
-            {!asClearer && (
+            <Figure
+              label="الفرق"
+              value={difference}
+              hint={difference >= 0 ? 'صرف أكتر ← يتزود على رصيده' : 'معاه زيادة ← يتخصم من رصيده'}
+              tone={difference >= 0 ? 'text-success' : 'text-gold'}
+            />
+            {(
               <div className="text-sm sm:col-span-4">
                 رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {sideOf(balanceBefore)} ← بعد التصفية{' '}
                 <b dir="ltr" className="text-gold">
@@ -417,7 +407,7 @@ export function SettlementDrawer({ shipmentId, onClose, asClearer = false }: { s
 
           {problem && <p className="text-sm text-danger">{problem}</p>}
           {save.error ? <ErrorBox error={save.error} /> : null}
-          {saved && !asClearer && (
+          {saved && (
             <>
               <p className="text-xs text-muted">
                 {saved.settlementNo} · {formatDate(saved.settlementDate)}

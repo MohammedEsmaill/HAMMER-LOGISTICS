@@ -1,0 +1,303 @@
+import { Plus } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { useAuth } from '@/auth/auth-context';
+import { Button } from '@/components/ui/Button';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { Badge } from '@/components/ui/misc';
+import { formatDate } from '@/lib/format';
+import type { ShipmentAccountView } from './account-api';
+import { money, STATUS } from './api';
+import { CardPaymentDrawer } from './CardDrawers';
+import { CustodyDrawer, IssueCustodyDrawer, type PickedShipment } from './CustodyDrawers';
+import { DocumentDrawers } from './DocumentDrawers';
+import { SettlementDrawer } from './SettlementDrawer';
+import { sideOf, useSettlementForm } from './settlement-api';
+
+const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'إيداع دولاري' };
+
+/**
+ * «مصاريف التخليص»: the clearer's custody settlement (تصفية العهدة), open from the
+ * permit until the accountant closes it: its custodies, the visa receipts (added any
+ * time before), the cash receipts and the fee; beside it the shipment's other costs.
+ */
+export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
+  const { can, canAny } = useAuth();
+  const id = view.shipment.id;
+  const { data: form, error } = useSettlementForm(id);
+  const [issuing, setIssuing] = useState(false);
+  const [carding, setCarding] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const [cardId, setCardId] = useState<number | null>(null);
+  const [custodyId, setCustodyId] = useState<number | null>(null);
+
+  if (error) return <ErrorBox error={error} />;
+  if (!form) return <div className="h-48 rounded-2xl shimmer" />;
+
+  const saved = form.settlement?.status === 'SAVED' ? form.settlement : null;
+  const finished = view.account.status !== 'OPEN';
+  const clearer = view.opening.clearer;
+  const picked: PickedShipment = { id, fileNo: view.shipment.fileNo, client: { name: view.shipment.client.name }, clearer };
+  const custodies = form.custodies;
+  const cards = form.cardPayments;
+  const cash = saved?.items ?? [];
+  const fee = saved ? Number(saved.fee) : Number(form.defaultFee.amount);
+  const custodyTotal = custodies.filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id)).reduce((t, c) => t + Number(c.amount), 0);
+  const cashTotal = cash.reduce((t, i) => t + Number(i.amount), 0);
+  const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
+  const others = view.custodies.filter((c) => c.holderType !== 'CLEARER');
+  const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
+
+  const mayIssue = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
+  const mayCard = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
+  const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit');
+
+  const state = saved ? (
+    <span className="flex items-center gap-2">
+      <Badge tone="success">مقفولة {formatDate(saved.settlementDate)}</Badge>
+      <Badge tone={STATUS[saved.approvalStatus].tone}>{STATUS[saved.approvalStatus].label}</Badge>
+    </span>
+  ) : view.account.noSettlement ? (
+    <Badge tone="muted">من غير تصفية</Badge>
+  ) : view.opening.open ? (
+    <Badge tone="gold">مفتوحة{view.opening.since ? ` من ${formatDate(view.opening.since)}` : ''}</Badge>
+  ) : (
+    <Badge tone="muted">بتتفتح لما الشحنة توصل «سحب الإذن»</Badge>
+  );
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+      <section className="space-y-4 rounded-2xl border border-line p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-lg font-bold text-gold">
+              تصفية العهدة {saved && <span dir="ltr">{saved.settlementNo}</span>}
+            </h3>
+            <div className="text-xs text-muted">المستخلص: {clearer?.fullName ?? '—'}</div>
+          </div>
+          {state}
+        </div>
+
+        <Part
+          title={`العهد (${custodies.length})`}
+          action={
+            mayIssue && (
+              <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
+                صرف عهدة
+              </Button>
+            )
+          }
+        >
+          {custodies.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-gold/40 bg-gold/5 p-3 text-sm text-gold">مدفوعة مقدماً من المستخلص: مفيش عهدة على الشحنة، والتصفية كلها هتتزود على رصيده لما تتقفل.</p>
+          ) : (
+            <Rows
+              head={['العهدة', 'التاريخ', 'المبلغ']}
+              rows={custodies.map((c) => ({
+                key: c.id,
+                onClick: () => setCustodyId(c.id),
+                cells: [
+                  <span key="n">
+                    <b dir="ltr">{c.custodyNo}</b> {c.prior && <Badge tone="muted">سابقة</Badge>}
+                  </span>,
+                  formatDate(c.issueDate),
+                  <b key="a" dir="ltr">
+                    {money(c.amount, 'EGP')}
+                  </b>,
+                ],
+              }))}
+            />
+          )}
+        </Part>
+
+        <Part
+          title={`إيصالات الفيزا (${cards.length})`}
+          hint="بتتخصم من كارت المستخلص وبتدخل كشف العميل على طول · مش داخلة في الفرق"
+          action={
+            mayCard && (
+              <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setCarding(true)}>
+                إيصال فيزا
+              </Button>
+            )
+          }
+        >
+          {cards.length === 0 ? (
+            <p className="text-sm text-muted">مفيش إيصالات فيزا لسه.</p>
+          ) : (
+            <Rows
+              head={['التاريخ', 'البند', 'الإيصال', 'الكارت', 'المبلغ', 'العمولة']}
+              rows={cards.map((c) => ({
+                key: c.id,
+                onClick: () => setCardId(c.id),
+                cells: [
+                  formatDate(c.paymentDate),
+                  c.expenseType.name,
+                  c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">من غير رقم</span>,
+                  c.account.name,
+                  <b key="a" dir="ltr">
+                    {money(c.amount, 'EGP')}
+                  </b>,
+                  <span key="c" dir="ltr">
+                    {money(c.commission, 'EGP')}
+                  </span>,
+                ],
+              }))}
+            />
+          )}
+        </Part>
+
+        <Part title={`إيصالات نقدي (${cash.length})`} hint={saved ? undefined : 'بتتكتب لما المستخلص ييجي يحاسب'}>
+          {cash.length === 0 ? (
+            <p className="text-sm text-muted">{saved ? 'مفيش إيصالات نقدي.' : 'لسه المستخلص ما جاش يحاسب.'}</p>
+          ) : (
+            <Rows
+              head={['البند', 'الإيصال', 'المبلغ']}
+              rows={cash.map((i) => ({
+                key: i.id,
+                cells: [
+                  i.expenseType.name,
+                  i.receiptNo ? <span dir="ltr">{i.receiptNo}</span> : <span className="text-muted">من غير رقم</span>,
+                  <b key="a" dir="ltr">
+                    {money(i.amount, 'EGP')}
+                  </b>,
+                ],
+              }))}
+            />
+          )}
+        </Part>
+
+        <div className="flex items-center justify-between border-t border-dashed border-line pt-3">
+          <div>
+            <b>فئة المستخلص</b>
+            <div className="text-xs text-muted">{saved ? 'زي ما اتقفلت' : 'من جدول الأتعاب (تتعدل في التصفية)'} · على المكتب، مش على العميل</div>
+          </div>
+          <b dir="ltr">{money(fee, 'EGP')}</b>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line pt-3">
+          <span className="text-sm text-muted">
+            {saved ? (
+              <>
+                الفئة + النقدي {money(fee + cashTotal, 'EGP')} − العهد {money(custodyTotal, 'EGP')} ={' '}
+                <b dir="ltr" className={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'}>
+                  {money(Math.abs(Number(saved.difference)), 'EGP')}
+                </b>{' '}
+                {sideOf(saved.difference)}
+              </>
+            ) : (
+              <>
+                التصفية لسه مفتوحة: رصيد المستخلص ما اتغيرش · رصيده دلوقتي {money(Math.abs(Number(form.position.balance)), 'EGP')} {sideOf(form.position.balance)}
+              </>
+            )}
+          </span>
+          {maySettle && (
+            <Button variant={saved ? 'ghost' : 'primary'} onClick={() => setSettling(true)}>
+              {saved ? 'افتح التصفية' : 'تصفية العهدة'}
+            </Button>
+          )}
+        </div>
+      </section>
+
+      <div className="space-y-4">
+        <section className="space-y-2 rounded-2xl border border-line p-4">
+          <h3 className="font-bold text-gold">مصاريف تانية على الشحنة</h3>
+          <div className="text-xs text-muted">عهد المندوبين والتحويلات البنكية: مش من المستخلص</div>
+          {others.length === 0 ? (
+            <p className="text-sm text-muted">مفيش.</p>
+          ) : (
+            <Rows
+              head={['العهدة', 'النوع', 'المبلغ']}
+              rows={others.map((c) => ({
+                key: c.id,
+                onClick: () => setCustodyId(c.id),
+                cells: [
+                  <b key="n" dir="ltr">
+                    {c.custodyNo}
+                  </b>,
+                  <span key="t">
+                    {HOLDER_LABEL[c.holderType] ?? c.holderType} {c.status === 'OPEN' && <Badge tone="gold">مفتوحة</Badge>}
+                  </span>,
+                  <b key="a" dir="ltr">
+                    {money(c.status === 'SETTLED' ? c.spentAmount : c.amount, c.currency)}
+                  </b>,
+                ],
+              }))}
+            />
+          )}
+        </section>
+
+        <section className="space-y-2 rounded-2xl border border-line p-4 text-sm">
+          <h3 className="font-bold text-gold">إجمالي مصاريف التخليص</h3>
+          <Line label="فيزا (بالعمولة)" value={cardTotal} />
+          <Line label={saved ? 'نقدي من التصفية' : 'نقدي من التصفية (لما تتقفل)'} value={cashTotal} />
+          <Line label="عهد المندوبين والتحويلات" value={othersTotal} />
+          <Line label="فئة المستخلص (مش على العميل)" value={fee} />
+          <Line label="الإجمالي" value={cardTotal + cashTotal + othersTotal + fee} strong />
+        </section>
+      </div>
+
+      <IssueCustodyDrawer open={issuing} onClose={() => setIssuing(false)} holder="CLEARER" title="صرف عهدة للمستخلص" forShipment={picked} />
+      <CardPaymentDrawer payment={null} open={carding} onClose={() => setCarding(false)} forShipment={picked} />
+      <SettlementDrawer shipmentId={settling ? id : null} onClose={() => setSettling(false)} />
+      <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
+      <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
+      {!can('finance.custody.settle') && !can('finance.approved.edit') && !saved && view.opening.open && (
+        <p className="text-xs text-muted lg:col-span-2">قفل التصفية للمحاسب.</p>
+      )}
+    </div>
+  );
+}
+
+function Part({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="space-y-2 border-t border-dashed border-line pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <b>{title}</b>
+          {hint && <div className="text-xs text-muted">{hint}</div>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Rows({ head, rows }: { head: string[]; rows: { key: number; cells: ReactNode[]; onClick?: () => void }[] }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-line text-xs text-muted">
+            {head.map((h) => (
+              <th key={h} className="px-3 py-2 text-start font-normal">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} onClick={r.onClick} className={`border-b border-line last:border-0 ${r.onClick ? 'cursor-pointer hover:bg-gold/5' : ''}`}>
+              {r.cells.map((c, i) => (
+                <td key={i} className="px-3 py-2 whitespace-nowrap">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Line({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-2 ${strong ? 'border-t border-line pt-2 font-bold' : ''}`}>
+      <span className={strong ? '' : 'text-muted'}>{label}</span>
+      <b dir="ltr" className={strong ? 'text-gold' : ''}>
+        {money(value, 'EGP')}
+      </b>
+    </div>
+  );
+}

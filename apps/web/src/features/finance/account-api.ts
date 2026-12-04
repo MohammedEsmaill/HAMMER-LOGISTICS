@@ -110,6 +110,8 @@ export interface ShipmentAccountView {
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
   /** the shipment's stage: invoices before it is released ask to confirm */
   release: { stage: string; finalStage: string; released: boolean };
+  /** تصفية العهدة: open by itself from the permit (import) or registration (export) */
+  opening: { open: boolean; since: string | null; clearer: { id: number; fullName: string } | null };
   trucking: { cost: string; claims: number; suggested: string; nights: number; rate: string; demurrage: string; atFactory: number };
   invoices: Invoice[];
   collections: Collection[];
@@ -129,12 +131,30 @@ export interface ShipmentAccountView {
   totals: { currency: Currency; actual: string; statement: string; billed: string; collected: string; outstanding: string }[];
 }
 
+/** تصفية العهدة on a shipment: not opened yet, open, closed, or not needed. */
+export type SettlementState = 'NOT_YET' | 'OPEN' | 'DRAFT' | 'CLOSED' | 'NONE_NEEDED';
+export const SETTLEMENT_STATE: Record<SettlementState, { label: string; tone: 'muted' | 'gold' | 'success' | 'danger' }> = {
+  NOT_YET: { label: 'لسه ما اتفتحتش', tone: 'muted' },
+  OPEN: { label: 'مفتوحة', tone: 'gold' },
+  DRAFT: { label: 'مفتوحة', tone: 'gold' },
+  CLOSED: { label: 'مقفولة', tone: 'success' },
+  NONE_NEEDED: { label: 'من غير تصفية', tone: 'muted' },
+};
+
 export interface AccountRow {
   id: number;
   fileNo: string;
-  direction: string;
-  mode: string;
+  direction: 'IMPORT' | 'EXPORT';
+  mode: 'SEA' | 'AIR' | 'FREE_ZONE';
   certificateNo: string | null;
+  mblNumber: string | null;
+  hblNumber: string | null;
+  createdAt: string;
+  /** the stage's name, and whether it is the last one */
+  stage: string;
+  released: boolean;
+  clearer: { id: number; fullName: string } | null;
+  settlement: SettlementState;
   client: { id: number; name: string; accountantEmployee: { id: number; fullName: string } | null };
   status: AccountStatus;
   paymentStatus: PaymentStatus;
@@ -237,10 +257,29 @@ export const accountKeys = {
   ledger: (id: number, period: LedgerPeriod = {}) => ['finance', 'client-ledger', id, period] as const,
 };
 
-export const useShipmentAccounts = (q: { search?: string; status?: string; paymentStatus?: string; accountantId?: string; page: number; pageSize?: number }) =>
+export interface AccountsQuery {
+  search?: string;
+  phase?: string;
+  kind?: string;
+  clientId?: number | string;
+  clearerId?: number | string;
+  settlement?: string;
+  from?: string;
+  to?: string;
+  page: number;
+  pageSize?: number;
+}
+
+/** The list's query as the API reads it: a type is split into direction and mode. */
+export const accountsParams = ({ kind, ...q }: AccountsQuery) => {
+  const [direction, ...mode] = (kind ?? '').split('_');
+  return { ...q, direction: direction || undefined, mode: mode.join('_') || undefined };
+};
+
+export const useShipmentAccounts = (q: AccountsQuery) =>
   useQuery({
     queryKey: accountKeys.list(q),
-    queryFn: () => api.get<Page<AccountRow>>('/finance/shipment-accounts', { pageSize: 25, ...q }),
+    queryFn: () => api.get<Page<AccountRow>>('/finance/shipment-accounts', { pageSize: 25, ...accountsParams(q) }),
     placeholderData: keepPreviousData,
   });
 

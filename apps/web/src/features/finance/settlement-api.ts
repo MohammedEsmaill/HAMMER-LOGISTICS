@@ -115,7 +115,6 @@ export interface SettlementForm {
 
 export const settlementKeys = {
   form: (shipmentId: number) => [...financeKeys.all, 'settlement', shipmentId] as const,
-  drafts: [...financeKeys.all, 'settlement-drafts'] as const,
 };
 
 export const useSettlementForm = (shipmentId: number | null) =>
@@ -123,18 +122,6 @@ export const useSettlementForm = (shipmentId: number | null) =>
     queryKey: settlementKeys.form(shipmentId ?? 0),
     queryFn: () => api.get<SettlementForm>(`/finance/settlements/shipment/${shipmentId}`),
     enabled: !!shipmentId,
-  });
-
-export interface SettlementDraftRow extends Settlement {
-  shipment: { id: number; fileNo: string; client: { name: string } };
-  clearer: { id: number; fullName: string };
-}
-
-export const useSettlementDrafts = (enabled = true) =>
-  useQuery({
-    queryKey: settlementKeys.drafts,
-    queryFn: () => api.get<SettlementDraftRow[]>('/finance/settlements/drafts'),
-    enabled,
   });
 
 export interface ClearerCheck {
@@ -162,7 +149,6 @@ export const settlementApi = {
     confirmNoReceipt?: boolean;
     notes?: string;
   }) => api.post<Settlement>('/finance/settlements', body),
-  draft: (body: { shipmentId: number; items: CashLineInput[]; cards: CardLineInput[]; notes?: string }) => api.post<SettlementForm>('/finance/settlements/draft', body),
   clearerCheck: (shipmentId: number) => api.get<ClearerCheck>(`/finance/custodies/clearer-check/${shipmentId}`),
 };
 

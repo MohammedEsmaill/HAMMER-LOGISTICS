@@ -107,10 +107,10 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
 }
 
 /** The team's notes (operation and Nafeza), printed at the end of the shipment's sheet. */
-function NotesCard({ shipment }: { shipment: Shipment }) {
+function NotesCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: boolean }) {
   const { can } = useAuth();
   const mine = useMayEdit(shipment);
-  const editable = can('shipments.notes') && mine;
+  const editable = !readOnly && can('shipments.notes') && mine;
   const [notes, setNotes] = useState(shipment.notes ?? '');
   useEffect(() => setNotes(shipment.notes ?? ''), [shipment.notes]);
   const save = useShipmentAction(
@@ -148,7 +148,7 @@ function NotesCard({ shipment }: { shipment: Shipment }) {
   );
 }
 
-function OperationCard({ shipment }: { shipment: Shipment }) {
+function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: boolean }) {
   const { can } = useAuth();
   const mine = useMayEdit(shipment);
   const air = shipment.mode === 'AIR';
@@ -173,7 +173,7 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
     setEmployee(String(shipment.operationEmployee.id));
   }, [shipment.vesselName, shipment.eta, shipment.operationEmployee.id]);
 
-  const editable = can('shipments.operation.update') && mine;
+  const editable = !readOnly && can('shipments.operation.update') && mine;
   const changed = vesselName !== (shipment.vesselName ?? '') || eta !== dayValue(shipment.eta);
 
   return (
@@ -197,7 +197,7 @@ function OperationCard({ shipment }: { shipment: Shipment }) {
       )}
       {save.error ? <ErrorBox error={save.error} /> : null}
 
-      {can('shipments.reassign') ? (
+      {!readOnly && can('shipments.reassign') ? (
         <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
           <SelectField
             label="موظف الأوبريشن المسؤول"
@@ -254,11 +254,12 @@ function TransportSupplierField({ shipment, editable }: { shipment: Shipment; ed
   );
 }
 
-export function OverviewTab({ shipment }: { shipment: Shipment }) {
+/** readOnly: for the accounts (حسابات الشحنات), the data to read with no editing. */
+export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOnly?: boolean }) {
   const { can: canDo } = useAuth();
   const mine = useMayEdit(shipment);
   // SCAN alone edits the shipments it registered only
-  const can = (p: Parameters<typeof canDo>[0]) => canDo(p) && (p !== 'shipments.basic.update' || mine);
+  const can = (p: Parameters<typeof canDo>[0]) => !readOnly && canDo(p) && (p !== 'shipments.basic.update' || mine);
   const [editing, setEditing] = useState(false);
   const rules = SHIPMENT_TYPES[shipment.kind];
   const labels = partyLabels(shipment.direction);
@@ -349,8 +350,8 @@ export function OverviewTab({ shipment }: { shipment: Shipment }) {
         </section>
       )}
 
-      <OperationCard shipment={shipment} />
-      <NotesCard shipment={shipment} />
+      <OperationCard shipment={shipment} readOnly={readOnly} />
+      <NotesCard shipment={shipment} readOnly={readOnly} />
       {can('shipments.basic.update') && <EditBasicDrawer shipment={shipment} open={editing} onClose={() => setEditing(false)} />}
     </div>
   );

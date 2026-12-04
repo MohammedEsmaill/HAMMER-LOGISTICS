@@ -38,14 +38,12 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     ).body.id as number;
   };
   const custody = (shipmentId: number, amount: number, extra: object = {}) =>
-    ctx
-      .api(treasury)
-      .post('/api/finance/custodies', {
-        shipmentId,
-        holderType: 'CLEARER',
-        amount,
-        ...extra,
-      });
+    ctx.api(treasury).post('/api/finance/custodies', {
+      shipmentId,
+      holderType: 'CLEARER',
+      amount,
+      ...extra,
+    });
   const position = async () =>
     (
       await ctx
@@ -338,37 +336,44 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     );
   });
 
-  it('the clearer writes his own settlement: a draft, nothing moves until the accountant saves it', async () => {
+  it('the shipment accounts list: phase, search by bill, the custody settlement state', async () => {
     const id = await register();
-    await custody(id, 1000).expect(201);
-    const before = Number((await position()).position.balance);
-    await ctx
-      .api(clearerToken)
-      .post('/api/finance/settlements/draft', {
-        shipmentId: id,
-        items: [{ expenseType: 'توكيل', amount: 400, receiptNo: 'R-7001' }],
-      })
-      .expect(201);
-    expect(Number((await position()).position.balance)).toBe(before);
-    const drafts = await ctx
+    const s = await ctx.prisma.shipment.findUniqueOrThrow({ where: { id } });
+    const list = await ctx
       .api(accountant)
-      .get('/api/finance/settlements/drafts')
+      .get('/api/finance/shipment-accounts')
+      .query({ phase: 'OPERATING', search: s.mblNumber!.toLowerCase() })
       .expect(200);
-    const mine = drafts.body.find(
-      (d: { shipmentId: number }) => d.shipmentId === id,
-    );
-    expect(mine.status).toBe('DRAFT');
+    expect(list.body.items.map((r: { id: number }) => r.id)).toEqual([id]);
+    // just registered: the settlement opens once the permit is drawn
+    expect(list.body.items[0].settlement).toBe('NOT_YET');
+    const view = await ctx
+      .api(accountant)
+      .get(`/api/finance/shipment-accounts/${id}`)
+      .expect(200);
+    expect(view.body.opening.open).toBe(false);
+    // a custody opens it
+    await custody(id, 500).expect(201);
+    const after = await ctx
+      .api(accountant)
+      .get(`/api/finance/shipment-accounts/${id}`)
+      .expect(200);
+    expect(after.body.opening.open).toBe(true);
+    const closed = await ctx
+      .api(accountant)
+      .get('/api/finance/shipment-accounts')
+      .query({ settlement: 'CLOSED', pageSize: 100 })
+      .expect(200);
+    expect(
+      closed.body.items.every(
+        (r: { settlement: string }) => r.settlement === 'CLOSED',
+      ),
+    ).toBe(true);
     await ctx
       .api(accountant)
-      .post('/api/finance/settlements', {
-        shipmentId: id,
-        version: mine.version,
-        fee: 2600,
-        items: [{ expenseType: 'توكيل', amount: 400, receiptNo: 'R-7001' }],
-      })
-      .expect(201);
-    // 2600 + 400 − 1000
-    expect(Number((await position()).position.balance)).toBe(before + 2000);
+      .get('/api/finance/shipment-accounts')
+      .query({ phase: 'NOPE' })
+      .expect(400);
   });
 
   it("the clearers' reports: open custodies, settlements, card payments, lines by item", async () => {
@@ -384,14 +389,14 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .api(ctx.ceoToken)
       .get('/api/finance/ledgers/clearer-reports/settlements')
       .expect(200);
-    expect(settled.body.length).toBeGreaterThanOrEqual(3);
+    expect(settled.body.length).toBeGreaterThanOrEqual(2);
     const items = await ctx
       .api(ctx.ceoToken)
       .get('/api/finance/ledgers/clearer-reports/items')
       .expect(200);
     expect(
       items.body.find((r: { item: string }) => r.item === 'توكيل').count,
-    ).toBeGreaterThanOrEqual(2);
+    ).toBeGreaterThanOrEqual(1);
     await ctx
       .api(ctx.ceoToken)
       .get('/api/finance/ledgers/clearer-reports/cards')

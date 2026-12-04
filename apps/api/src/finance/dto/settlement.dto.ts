@@ -136,30 +136,3 @@ export class SaveSettlementDto {
   @MaxLength(500)
   notes?: string;
 }
-
-/** The clearer's own entry: lines as he writes them, waiting for the accountant. */
-export class SettlementDraftDto {
-  @IsInt()
-  @Min(1)
-  shipmentId!: number;
-
-  @IsArray()
-  @ArrayMaxSize(60)
-  @ValidateNested({ each: true })
-  @Type(() => SettlementCashLineDto)
-  items!: SettlementCashLineDto[];
-
-  /** card receipts: the card, the item, the amount, the receipt */
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(60)
-  @ValidateNested({ each: true })
-  @Type(() => SettlementCardLineDto)
-  cards?: SettlementCardLineDto[];
-
-  @IsOptional()
-  @Trim()
-  @IsString()
-  @MaxLength(500)
-  notes?: string;
-}

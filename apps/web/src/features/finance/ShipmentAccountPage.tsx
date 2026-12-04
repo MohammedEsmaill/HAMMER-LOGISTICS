@@ -16,10 +16,15 @@ import { FormTabs } from '../shipments/FormTabs';
 import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type ShipmentAccountView } from './account-api';
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
-import { CustodyDrawer } from './CustodyDrawers';
-import { SettlementDrawer } from './SettlementDrawer';
+import { ClearanceTab } from './ClearanceTab';
+import { useShipmentProfit } from './ShipmentProfitTab';
+import { useShipment, type Shipment } from '../shipments/api';
+import { OverviewTab } from '../shipments/OverviewTab';
+import { DocumentsTab } from '../shipments/DocumentsTab';
+import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
+import { TransportTab } from '../transport/TransportTab';
 
-type Tab = 'statement' | 'expenses' | 'invoices' | 'collections';
+type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'documents';
 
 function useApply(shipmentId: number) {
   const queryClient = useQueryClient();
@@ -307,84 +312,6 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
   );
 }
 
-/** The clearer's settlement: its figures, or the button to settle the shipment. */
-function SettlementSummary({ view }: { view: ShipmentAccountView }) {
-  const { can } = useAuth();
-  const [open, setOpen] = useState(false);
-  const s = view.settlement;
-  const may = can('finance.custody.settle') || can('finance.approved.edit');
-  const finished = view.account.status === 'FINISHED';
-  return (
-    <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <b className="text-gold">تصفية المستخلص</b>
-        {s ? (
-          <span className="flex items-center gap-2">
-            <span dir="ltr">{s.settlementNo}</span>
-            {s.status === 'DRAFT' ? <Badge tone="warning">مسودة من المستخلص</Badge> : <Badge tone={STATUS[s.approvalStatus].tone}>{STATUS[s.approvalStatus].label}</Badge>}
-          </span>
-        ) : view.account.noSettlement ? (
-          <Badge tone="muted">من غير تصفية</Badge>
-        ) : (
-          <Badge tone="gold">لسه متصفّتش</Badge>
-        )}
-      </div>
-      {s?.status === 'SAVED' && (
-        <div className="grid gap-2 sm:grid-cols-5">
-          <span>
-            الفئة: <b dir="ltr">{money(s.fee, 'EGP')}</b>
-          </span>
-          <span>
-            نقدي: <b dir="ltr">{money(s.cashTotal, 'EGP')}</b>
-          </span>
-          <span>
-            فيزا: <b dir="ltr">{money(s.cardTotal, 'EGP')}</b>
-          </span>
-          <span>
-            عهد: <b dir="ltr">{money(s.custodyTotal, 'EGP')}</b>
-          </span>
-          <span>
-            الفرق: <b dir="ltr">{money(Math.abs(Number(s.difference)), 'EGP')}</b> {Number(s.difference) >= 0 ? 'له' : 'عليه'}
-          </span>
-        </div>
-      )}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted">الفئة مصروف على المكتب ومش بتظهر في كشف العميل.</span>
-        {may && !finished && (
-          <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setOpen(true)}>
-            {s?.status === 'SAVED' ? 'افتح التصفية' : s ? 'راجع مسودة المستخلص' : 'تصفية الشحنة'}
-          </Button>
-        )}
-      </div>
-      <SettlementDrawer shipmentId={open ? view.shipment.id : null} onClose={() => setOpen(false)} />
-    </div>
-  );
-}
-
-function ExpensesTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (id: number) => void }) {
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-2">
-        {view.custodies.map((c) => (
-          <button key={c.id} type="button" onClick={() => onOpen(c.id)} className="flex items-center gap-3 rounded-xl border border-line p-3 text-start hover:border-gold/50">
-            <div className="flex-1">
-              <div className="font-bold" dir="ltr" style={{ textAlign: 'right' }}>
-                {c.custodyNo}
-              </div>
-              <div className="text-xs text-muted">
-                {c.status === 'OPEN' ? 'مفتوحة' : c.holderType === 'CLEARER' ? `${money(c.amount, c.currency)} · اتقفلت مع التصفية` : `اتصرف ${money(c.spentAmount, c.currency)}`}
-              </div>
-            </div>
-            {c.status === 'OPEN' ? <Badge tone="gold">مفتوحة</Badge> : <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
-          </button>
-        ))}
-        {view.custodies.length === 0 && <EmptyState compact text="مفيش عهد على الشحنة." />}
-      </div>
-      <SettlementSummary view={view} />
-    </div>
-  );
-}
-
 function InvoicesTab({ view }: { view: ShipmentAccountView }) {
   if (!view.invoices.length) return <p className="py-6 text-center text-muted">الفواتير بتطلع لما الحساب يتنهي.</p>;
   return (
@@ -463,15 +390,63 @@ function CollectionsTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (
   );
 }
 
+/** «النقل»: the trips and the suppliers' invoices (purchase), and the TRUCKING invoice (sale). */
+function TransportAccountTab({ view, shipment }: { view: ShipmentAccountView; shipment: Shipment }) {
+  const t = view.trucking;
+  const sales = view.invoices.filter((i) => i.type === 'TRUCKING' && !i.voidedAt);
+  const importSea = shipment.direction === 'IMPORT' && shipment.mode === 'SEA';
+  if (!importSea && !sales.length && !t.claims) return <EmptyState compact text="مفيش نقل على الشحنة دي." />;
+  return (
+    <div className="space-y-5">
+      <section className="space-y-2">
+        <h3 className="font-bold text-gold">فواتير البيع</h3>
+        {sales.length ? (
+          sales.map((i) => (
+            <Link key={i.id} to={`/print/invoices/${i.id}`} className="flex items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50">
+              <FileText className="size-5 text-gold" />
+              <span className="flex-1">
+                <bdi>TRUCKING {i.invoiceNo}</bdi> · <bdi>{formatDate(i.invoiceDate)}</bdi>
+              </span>
+              <b dir="ltr">{money(i.total, i.currency)}</b>
+              <Badge tone={STATUS[i.approvalStatus].tone}>{STATUS[i.approvalStatus].label}</Badge>
+            </Link>
+          ))
+        ) : (
+          <p className="text-sm text-muted">فاتورة النقل بتطلع مع فواتير الشحنة من «إصدار الفواتير».</p>
+        )}
+      </section>
+      {importSea && (
+        <section className="space-y-2 border-t border-line pt-4">
+          <h3 className="font-bold text-gold">فواتير الشراء والرحلات</h3>
+          <TransportTab shipment={shipment} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Figure({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface-2/60 p-3">
+      <div className="text-xs text-muted">{label}</div>
+      <div className={`text-lg font-bold ${tone ?? ''}`} dir="ltr" style={{ textAlign: 'right' }}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
 export default function ShipmentAccountPage() {
   const id = Number(useParams().id);
   const { can } = useAuth();
   const { data: view, error, isLoading } = useShipmentAccount(id);
-  const [tab, setTab] = useState<Tab>('statement');
+  const { data: shipment } = useShipment(id);
+  const seesMoney = can('finance.profit.view');
+  const { data: profit } = useShipmentProfit(id, seesMoney);
+  const [tab, setTab] = useState<Tab>('clearance');
   const [finishing, setFinishing] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [collection, setCollection] = useState<Collection | null>(null);
-  const [custodyId, setCustodyId] = useState<number | null>(null);
 
   if (isLoading) {
     return (
@@ -490,6 +465,19 @@ export default function ShipmentAccountPage() {
   const status = ACCOUNT_STATUS[view.account.status];
   const canReopen = finished && (view.account.paymentStatus === 'UNPAID' ? can('finance.statement.manage') : can('finance.collections.manage'));
   const owes = view.totals.some((t) => Number(t.outstanding) > 0);
+  const egp = view.totals.find((t) => t.currency === 'EGP');
+  const egpProfit = profit?.currencies.find((c) => c.currency === 'EGP');
+  const kind = SHIPMENT_TYPES[`${view.shipment.direction}_${view.shipment.mode}` as ShipmentKind]?.label;
+  const invoices = view.invoices.filter((i) => !i.voidedAt).length;
+
+  const tabs: { key: Tab; label: string; count?: number }[] = [
+    { key: 'data', label: 'بيانات الشحنة' },
+    { key: 'clearance', label: 'مصاريف التخليص' },
+    { key: 'statement', label: 'كشف العميل' },
+    { key: 'transport', label: 'النقل' },
+    { key: 'invoices', label: 'فواتير العميل', count: invoices || undefined },
+    { key: 'documents', label: 'المستندات', count: shipment?.documents.length || undefined },
+  ];
 
   return (
     <div className="space-y-5">
@@ -498,16 +486,27 @@ export default function ShipmentAccountPage() {
       </Link>
       <header className="flex flex-wrap items-center gap-4">
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">
-            حساب <span dir="ltr">{view.shipment.fileNo}</span>
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold" dir="ltr">
+              {view.shipment.fileNo}
+            </h1>
+            {kind && <Badge tone={view.shipment.direction === 'IMPORT' ? 'info' : 'muted'}>{kind}</Badge>}
+            <Badge tone={view.release.released ? 'success' : 'gold'}>{view.release.stage}</Badge>
+          </div>
           <div className="text-sm text-muted">
             {view.shipment.client.name} · {view.shipment.commodity}
+            {view.shipment.mblNumber ? (
+              <>
+                {' '}
+                · بوليصة <span dir="ltr">{view.shipment.hblNumber ?? view.shipment.mblNumber}</span>
+              </>
+            ) : null}
             {view.shipment.certificateNo ? ` · شهادة ${view.shipment.certificateNo}` : ' · من غير رقم شهادة'}
+            {view.opening.clearer ? ` · المستخلص: ${view.opening.clearer.fullName}` : ''}
           </div>
         </div>
         <Badge tone={status.tone}>{finished ? `${status.label} ${formatDate(view.account.finishedAt)}` : status.label}</Badge>
-        <Badge tone={pay.tone}>{pay.label}</Badge>
+        {finished && <Badge tone={pay.tone}>{pay.label}</Badge>}
         <Link to={`/shipments/${view.shipment.id}`} className="text-sm text-gold hover:underline">
           ملف الشحنة
         </Link>
@@ -530,56 +529,43 @@ export default function ShipmentAccountPage() {
 
       {issued && <InvoiceApprovalBar view={view} />}
 
-      {open && view.openCustodies.length > 0 && (
-        <p className="rounded-xl bg-warning/10 p-3 text-sm text-warning">عهد لسه ما اتصفتش (الإنهاء مستنيها): {view.openCustodies.join('، ')}</p>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-4">
-        {view.totals.map((t) => (
-          <div key={t.currency} className="rounded-xl bg-surface-2 p-3 text-sm sm:col-span-2">
-            <div className="mb-1 font-semibold">{CURRENCIES[t.currency].label}</div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <div className="text-xs text-muted">الفعلي</div>
-                <b dir="ltr">{money(t.actual)}</b>
-              </div>
-              <div>
-                <div className="text-xs text-muted">كشف العميل</div>
-                <b dir="ltr">{money(t.statement)}</b>
-              </div>
-              <div>
-                <div className="text-xs text-muted">الفرق</div>
-                <b dir="ltr" className={Number(t.statement) - Number(t.actual) < 0 ? 'text-danger' : 'text-success'}>
-                  {money(Number(t.statement) - Number(t.actual))}
-                </b>
-              </div>
-            </div>
-          </div>
-        ))}
+      <div className={`grid gap-3 ${seesMoney ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
+        <Figure label="المصروف الفعلي" value={money(egp?.actual ?? 0, 'EGP')} />
+        <Figure label="كشف العميل" value={money(egp?.statement ?? 0, 'EGP')} />
+        <Figure label="الفواتير" value={money(egp?.billed ?? 0, 'EGP')} />
+        {seesMoney && <Figure label="المحصّل" value={money(egp?.collected ?? 0, 'EGP')} />}
+        {seesMoney && (
+          <Figure
+            label={profit?.status === 'FINAL' ? 'الربح' : 'الربح المتوقع'}
+            value={egpProfit ? money(egpProfit.net, 'EGP') : '—'}
+            tone={egpProfit && Number(egpProfit.net) < 0 ? 'text-danger' : 'text-success'}
+          />
+        )}
       </div>
 
-      <FormTabs
-        tabs={[
-          { key: 'statement', label: 'كشف العميل' },
-          { key: 'expenses', label: 'مصروفات الشحنة', count: view.custodies.length },
-          { key: 'invoices', label: 'الفواتير', count: view.invoices.filter((i) => !i.voidedAt).length },
-          { key: 'collections', label: 'التحصيل', count: view.collections.length },
-        ]}
-        active={tab}
-        onChange={setTab}
-        layoutId="account-tab"
-      />
+      <FormTabs tabs={tabs} active={tab} onChange={setTab} layoutId="account-tab" />
       <div className="card p-5">
+        {tab === 'data' && (shipment ? <OverviewTab shipment={shipment} readOnly /> : <Spinner className="size-6" />)}
+        {tab === 'clearance' && <ClearanceTab view={view} />}
         {tab === 'statement' && <StatementTab view={view} editable={editable} />}
-        {tab === 'expenses' && <ExpensesTab view={view} onOpen={setCustodyId} />}
-        {tab === 'invoices' && <InvoicesTab view={view} />}
-        {tab === 'collections' && <CollectionsTab view={view} onOpen={setCollection} />}
+        {tab === 'transport' && (shipment ? <TransportAccountTab view={view} shipment={shipment} /> : <Spinner className="size-6" />)}
+        {tab === 'invoices' && (
+          <div className="space-y-6">
+            <InvoicesTab view={view} />
+            {seesMoney && (
+              <section className="space-y-3 border-t border-line pt-5">
+                <h3 className="font-bold text-gold">التحصيل</h3>
+                <CollectionsTab view={view} onOpen={setCollection} />
+              </section>
+            )}
+          </div>
+        )}
+        {tab === 'documents' && (shipment ? <DocumentsTab shipment={shipment} /> : <Spinner className="size-6" />)}
       </div>
 
       <FinishDrawer view={view} open={finishing} onClose={() => setFinishing(false)} />
       <ReopenDrawer view={view} open={reopening} onClose={() => setReopening(false)} />
       <CollectionDrawer collection={collection} open={!!collection} onClose={() => setCollection(null)} />
-      <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
     </div>
   );
 }

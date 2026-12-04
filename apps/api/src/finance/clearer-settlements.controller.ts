@@ -8,12 +8,9 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import {
-  RequireAnyPermission,
-  RequirePermissions,
-} from '../auth/decorators/permissions.decorator';
+import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import { ClearerSettlementsService } from './clearer-settlements.service';
-import { SaveSettlementDto, SettlementDraftDto } from './dto/settlement.dto';
+import { SaveSettlementDto } from './dto/settlement.dto';
 
 const READ = [
   'finance.custody.settle',
@@ -38,13 +35,6 @@ export class ClearerSettlementsController {
     return this.settlements.form(actor, shipmentId);
   }
 
-  /** The clearers' entries waiting for the accountant. */
-  @Get('drafts')
-  @RequireAnyPermission('finance.custody.settle', 'finance.approved.edit')
-  drafts() {
-    return this.settlements.drafts();
-  }
-
   @Get(':id')
   @RequireAnyPermission(...READ)
   get(@Param('id', ParseIntPipe) id: number) {
@@ -56,12 +46,5 @@ export class ClearerSettlementsController {
   @RequireAnyPermission('finance.custody.settle', 'finance.approved.edit')
   save(@CurrentUser() actor: AuthUser, @Body() dto: SaveSettlementDto) {
     return this.settlements.save(actor, dto);
-  }
-
-  /** The clearer writes his own: a draft for the accountant. */
-  @Post('draft')
-  @RequirePermissions('finance.ledger.own')
-  draft(@CurrentUser() actor: AuthUser, @Body() dto: SettlementDraftDto) {
-    return this.settlements.saveDraft(actor, dto);
   }
 }

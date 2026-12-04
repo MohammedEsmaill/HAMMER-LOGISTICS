@@ -37,6 +37,14 @@ import { accountOptions } from './finance-helpers';
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const validAmount = (v: number | string) => v !== '' && Number(v) > 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
 
+/** A shipment as the forms pick it (from the search, or the shipment's own account). */
+export interface PickedShipment {
+  id: number;
+  fileNo: string;
+  client: { name: string };
+  clearer: { id: number; fullName: string } | null;
+}
+
 /** A new custody on a shipment. */
 export function IssueCustodyDrawer({
   open,
@@ -44,6 +52,7 @@ export function IssueCustodyDrawer({
   onIssued,
   holder,
   title = 'صرف عهدة',
+  forShipment,
 }: {
   open: boolean;
   onClose: () => void;
@@ -51,6 +60,8 @@ export function IssueCustodyDrawer({
   /** one holder only (the treasury journal's own forms): no holder choice */
   holder?: HolderType;
   title?: string;
+  /** opened from a shipment's account: that shipment, no search */
+  forShipment?: PickedShipment;
 }) {
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
@@ -75,7 +86,7 @@ export function IssueCustodyDrawer({
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const rule = HOLDERS[holderType];
-  const shipment = shipments?.items.find((s) => s.id === shipmentId);
+  const shipment = forShipment ?? shipments?.items.find((s) => s.id === shipmentId);
   // a clearer's: up to three on a shipment, asked before another (or with 25+ open)
   const clearerConfirm = useClearerCustodyConfirm();
   // عهدة سابقة: given before the system, no money moves
@@ -111,7 +122,7 @@ export function IssueCustodyDrawer({
     save.reset();
     setProblems({});
     setSearch('');
-    setShipmentId('');
+    setShipmentId(forShipment?.id ?? '');
     setHolderType(initialHolder);
     setClearerByBank(!cash);
     setPay(EMPTY_BANK_PAYMENT);
@@ -173,15 +184,23 @@ export function IssueCustodyDrawer({
     >
       {clearerConfirm.dialog}
       <form id="issue-form" noValidate onSubmit={submit} className="space-y-4">
-        <ComboField
-          label="الشحنة"
-          placeholder="اكتب رقم الملف أو البوليصة أو العميل"
-          options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
-          value={shipmentId}
-          onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
-          onQueryChange={setSearch}
-          error={problems.shipment}
-        />
+        {forShipment ? (
+          <p className="rounded-xl bg-surface-2 p-3 text-sm">
+            ملف <b dir="ltr">{forShipment.fileNo}</b> · {forShipment.client.name}
+            {forShipment.clearer ? ` · المستخلص: ${forShipment.clearer.fullName}` : ''}
+            {problems.shipment && <span className="block text-danger">{problems.shipment}</span>}
+          </p>
+        ) : (
+          <ComboField
+            label="الشحنة"
+            placeholder="اكتب رقم الملف أو البوليصة أو العميل"
+            options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
+            value={shipmentId}
+            onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+            onQueryChange={setSearch}
+            error={problems.shipment}
+          />
+        )}
         {!holder && (<div>
           <div className="mb-1.5 text-sm font-medium text-muted">المستلم</div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
@@ -702,11 +721,11 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 p-3 text-sm">
             <span>
               {custody.prior ? 'عهدة سابقة (من قبل السيستم) · ' : ''}
-              {settled ? 'اتقفلت مع تصفية الشحنة.' : 'عُهد المستخلص بتتقفل كلها مع تصفية الشحنة.'}
+              {settled ? 'اتقفلت مع تصفية العهدة.' : 'عُهد المستخلص بتتقفل كلها مع تصفية العهدة.'}
             </span>
             {(can('finance.custody.settle') || can('finance.approved.edit')) && (
               <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSettling(custody.shipment.id)}>
-                {settled ? 'افتح تصفية الشحنة' : 'تصفية الشحنة'}
+                {settled ? 'افتح تصفية العهدة' : 'تصفية العهدة'}
               </Button>
             )}
           </div>

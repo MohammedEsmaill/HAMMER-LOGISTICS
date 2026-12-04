@@ -248,6 +248,44 @@ export class AccountsQueryDto extends ListQueryDto {
   @IsInt()
   @Min(1)
   accountantId?: number;
+
+  /**
+   * Where the shipment is: under operation, released waiting for its invoices,
+   * invoices issued (in approval), finished.
+   */
+  @IsOptional()
+  @IsEnum(['OPERATING', 'RELEASED', 'ISSUED', 'FINISHED'])
+  phase?: 'OPERATING' | 'RELEASED' | 'ISSUED' | 'FINISHED';
+
+  @IsOptional()
+  @IsEnum(['IMPORT', 'EXPORT'])
+  direction?: 'IMPORT' | 'EXPORT';
+
+  @IsOptional()
+  @IsEnum(['SEA', 'AIR', 'FREE_ZONE'])
+  mode?: 'SEA' | 'AIR' | 'FREE_ZONE';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  clearerId?: number;
+
+  /** the clearer's custody settlement: closed (saved) or not yet */
+  @IsOptional()
+  @IsEnum(['CLOSED', 'NOT_CLOSED'])
+  settlement?: 'CLOSED' | 'NOT_CLOSED';
+
+  /** registered from / to */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  from?: Date;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  to?: Date;
 }
 
 /** A client statement's period; without it, the whole account. */

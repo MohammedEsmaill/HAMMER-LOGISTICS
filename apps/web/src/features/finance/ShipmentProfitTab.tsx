@@ -29,10 +29,11 @@ interface ShipmentProfit {
   notes: string[];
 }
 
-const useShipmentProfit = (shipmentId: number) =>
+export const useShipmentProfit = (shipmentId: number, enabled = true) =>
   useQuery({
     queryKey: ['finance', 'shipment-profit', shipmentId],
     queryFn: () => api.get<ShipmentProfit>(`/finance/shipment-accounts/${shipmentId}/profit`),
+    enabled,
   });
 
 function Kpi({ label, value, hint, tone, strong }: { label: string; value: string; hint: React.ReactNode; tone?: string; strong?: boolean }) {

@@ -1,3 +1,8 @@
+import {
+  phaseWhere,
+  settlementOpen,
+  settlementOpenedAt,
+} from './settlement-opening';
 import { recomputeClientPayments } from './client-allocation';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
@@ -130,42 +135,63 @@ export class ShipmentAccountService {
   // ───── reading ─────
 
   async list(q: AccountsQueryDto) {
+    const openAccount: Prisma.ShipmentWhereInput = {
+      OR: [{ account: null }, { account: { status: 'OPEN' } }],
+    };
+    const and: Prisma.ShipmentWhereInput[] = [];
+    if (q.status === 'OPEN') and.push(openAccount);
+    if (q.phase === 'OPERATING') and.push(openAccount, phaseWhere(false));
+    if (q.phase === 'RELEASED') and.push(openAccount, phaseWhere(true));
+    if (q.settlement === 'CLOSED')
+      and.push({ clearerSettlement: { status: 'SAVED' } });
+    if (q.settlement === 'NOT_CLOSED')
+      and.push({
+        OR: [
+          { clearerSettlement: null },
+          { clearerSettlement: { status: { not: 'SAVED' } } },
+        ],
+      });
+    if (q.search) {
+      const term = q.search.trim();
+      and.push({
+        OR: [
+          { fileNo: { contains: term.toUpperCase() } },
+          { certificateNo: { contains: term } },
+          { mblNumber: { contains: term, mode: 'insensitive' } },
+          { hblNumber: { contains: term, mode: 'insensitive' } },
+          { client: { name: { contains: term, mode: 'insensitive' } } },
+        ],
+      });
+    }
+    const phaseStatus =
+      q.phase === 'ISSUED' || q.phase === 'FINISHED' ? q.phase : undefined;
+    const accountStatus =
+      q.status === 'FINISHED' || q.status === 'ISSUED' ? q.status : phaseStatus;
     const where: Prisma.ShipmentWhereInput = {
       clientId: q.clientId,
-      ...(q.accountantId
-        ? { client: { accountantEmployeeId: q.accountantId } }
-        : {}),
-      ...(q.status === 'FINISHED' || q.status === 'ISSUED'
-        ? { account: { status: q.status } }
-        : {}),
-      ...(q.status === 'OPEN'
-        ? { OR: [{ account: null }, { account: { status: 'OPEN' } }] }
-        : {}),
-      ...(q.paymentStatus
+      clearerId: q.clearerId,
+      direction: q.direction,
+      mode: q.mode,
+      ...(q.from || q.to
         ? {
-            account: {
-              paymentStatus: q.paymentStatus,
-              ...(q.status ? { status: q.status } : {}),
+            createdAt: {
+              ...(q.from ? { gte: q.from } : {}),
+              ...(q.to ? { lt: new Date(q.to.getTime() + 86400000) } : {}),
             },
           }
         : {}),
-      ...(q.search
+      ...(q.accountantId
+        ? { client: { accountantEmployeeId: q.accountantId } }
+        : {}),
+      ...(accountStatus || q.paymentStatus
         ? {
-            AND: [
-              {
-                OR: [
-                  { fileNo: { contains: q.search.toUpperCase() } },
-                  {
-                    client: {
-                      name: { contains: q.search, mode: 'insensitive' },
-                    },
-                  },
-                  { certificateNo: { contains: q.search } },
-                ],
-              },
-            ],
+            account: {
+              ...(accountStatus ? { status: accountStatus } : {}),
+              ...(q.paymentStatus ? { paymentStatus: q.paymentStatus } : {}),
+            },
           }
         : {}),
+      ...(and.length ? { AND: and } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.shipment.findMany({
@@ -176,6 +202,14 @@ export class ShipmentAccountService {
           direction: true,
           mode: true,
           certificateNo: true,
+          mblNumber: true,
+          hblNumber: true,
+          currentStage: true,
+          createdAt: true,
+          clearer: { select: { id: true, fullName: true } },
+          clearerSettlement: {
+            select: { settlementNo: true, status: true, approvalStatus: true },
+          },
           client: {
             select: {
               id: true,
@@ -212,6 +246,23 @@ export class ShipmentAccountService {
       direction: s.direction,
       mode: s.mode,
       certificateNo: s.certificateNo,
+      mblNumber: s.mblNumber,
+      hblNumber: s.hblNumber,
+      createdAt: s.createdAt,
+      stage: stageLabel(shipmentKind(s.direction, s.mode), s.currentStage),
+      released:
+        s.currentStage === finalStage(shipmentKind(s.direction, s.mode)),
+      clearer: s.clearer,
+      settlement: s.clearerSettlement
+        ? s.clearerSettlement.status === 'SAVED'
+          ? 'CLOSED'
+          : 'DRAFT'
+        : s.account?.noSettlement
+          ? 'NONE_NEEDED'
+          : settlementOpen(s.direction, s.mode, s.currentStage) ||
+              s.custodies.length > 0
+            ? 'OPEN'
+            : 'NOT_YET',
       client: s.client,
       status: s.account?.status ?? 'OPEN',
       paymentStatus: s.account?.paymentStatus ?? 'UNPAID',
@@ -318,6 +369,8 @@ export class ShipmentAccountService {
       trucking: await this.truckingSummary(shipmentId),
       // invoices before the shipment is released: the issuing asks to confirm
       release: await this.releaseState(shipmentId),
+      // تصفية العهدة: open by itself from the permit (import) or registration (export)
+      opening: await this.openingState(shipmentId),
       invoices,
       collections,
       settlement: fee,
@@ -338,6 +391,33 @@ export class ShipmentAccountService {
         };
       }),
     };
+  }
+
+  /** Whether the clearer's custody settlement is open, since when, and his name. */
+  private async openingState(shipmentId: number) {
+    const s = await this.prisma.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+      select: {
+        direction: true,
+        mode: true,
+        currentStage: true,
+        stageHistory: true,
+        createdAt: true,
+        clearer: { select: { id: true, fullName: true } },
+        _count: { select: { custodies: true, cardPayments: true } },
+      },
+    });
+    const since =
+      settlementOpenedAt(
+        s.direction,
+        s.mode,
+        s.currentStage,
+        s.stageHistory,
+        s.createdAt,
+      ) ??
+      // a custody or a visa receipt before the permit opens it too
+      (s._count.custodies || s._count.cardPayments ? s.createdAt : null);
+    return { open: since !== null, since, clearer: s.clearer };
   }
 
   /** The shipment's stage, and whether it reached its last one (released). */

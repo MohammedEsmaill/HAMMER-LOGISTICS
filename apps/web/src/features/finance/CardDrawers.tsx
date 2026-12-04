@@ -1,4 +1,5 @@
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import type { PickedShipment } from './CustodyDrawers';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -33,7 +34,18 @@ const validFee = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.tr
  * goes down by the amount and its commission; both go on the shipment's statement at
  * once (the commission its own line), with no custody to settle.
  */
-export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPayment | null; open: boolean; onClose: () => void }) {
+export function CardPaymentDrawer({
+  payment,
+  open,
+  onClose,
+  forShipment,
+}: {
+  payment: CardPayment | null;
+  open: boolean;
+  onClose: () => void;
+  /** opened from a shipment's account: that shipment and its clearer, no search */
+  forShipment?: PickedShipment;
+}) {
   const { can } = useAuth();
   const editable = useEditable(payment, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
   const { data: accounts = [] } = useAccounts();
@@ -56,9 +68,12 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [newItem, setNewItem] = useState('');
   const qc = useQueryClient();
-  const shipment = shipments?.items.find((s) => s.id === shipmentId);
+  const shipment = forShipment ?? shipments?.items.find((s) => s.id === shipmentId);
   // فيزا أشخاص: a clearer's card pays his own shipments' receipts only
-  const cards = allCards.filter((c) => !c.holderClearer || !clearerId || c.holderClearer.id === clearerId || c.id === payment?.account.id);
+  const eligible = allCards.filter((c) => !c.holderClearer || !clearerId || c.holderClearer.id === clearerId || c.id === payment?.account.id);
+  // the clearer's own cards first: a company card only when he has none
+  const own = eligible.filter((c) => clearerId && c.holderClearer?.id === clearerId);
+  const cards = !payment && own.length ? own : eligible;
   const card = cards.find((c) => c.id === cardId);
   const [askNoRef, setAskNoRef] = useState(false);
   const total = (Number(amount) || 0) + (Number(commission) || 0);
@@ -99,7 +114,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
     setNewItem('');
     setFiles([]);
     setCardId(payment?.account.id ?? (cards.length === 1 ? cards[0].id : ''));
-    setShipmentId(payment?.shipment.id ?? '');
+    setShipmentId(payment?.shipment.id ?? forShipment?.id ?? '');
     setClearerId(payment?.clearer.id ?? '');
     setItemId(payment?.expenseType.id ?? defaultItem(items));
     setAmount(payment?.amount ?? '');
@@ -153,9 +168,11 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
       if (!payment && files.length) await uploadPending('CARD', saved.id, files);
       onClose();
     });
-  // the card goes with the clearer: a card of another clearer is dropped
+  // the card goes with the clearer: a card of another clearer is dropped; one card, picked
   useEffect(() => {
-    if (!payment && cardId && !cards.some((c) => c.id === cardId)) setCardId(cards.length === 1 ? cards[0].id : '');
+    if (payment) return;
+    if (cardId && !cards.some((c) => c.id === cardId)) setCardId(cards.length === 1 ? cards[0].id : '');
+    else if (!cardId && cards.length === 1) setCardId(cards[0].id);
   }, [clearerId, cards, cardId, payment]);
 
   return (
@@ -199,17 +216,24 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
                 error={problems.card}
                 onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
               />
-              <ComboField
-                label="الشحنة"
-                placeholder="رقم الشهادة أو البوليصة أو الملف أو العميل"
-                options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
-                value={shipmentId}
-                onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
-                onQueryChange={setSearch}
-                error={problems.shipment}
-              />
+              {forShipment ? (
+                <p className="rounded-xl bg-surface-2 p-3 text-sm">
+                  ملف <b dir="ltr">{forShipment.fileNo}</b> · {forShipment.client.name}
+                </p>
+              ) : (
+                <ComboField
+                  label="الشحنة"
+                  placeholder="رقم الشهادة أو البوليصة أو الملف أو العميل"
+                  options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
+                  value={shipmentId}
+                  onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+                  onQueryChange={setSearch}
+                  error={problems.shipment}
+                />
+              )}
             </>
           )}
+          {!forShipment && (
           <SelectField
             label="المستخلص اللي دفع"
             options={withSaved(clearers.map((c) => ({ value: c.id, label: c.fullName })), payment && { value: payment.clearer.id, label: payment.clearer.fullName })}
@@ -217,6 +241,7 @@ export function CardPaymentDrawer({ payment, open, onClose }: { payment: CardPay
             error={problems.clearer}
             onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
           />
+          )}
           <SelectField
             label="البند"
             options={withSaved(items.map((i) => ({ value: i.id, label: i.name })), payment && { value: payment.expenseType.id, label: payment.expenseType.name })}
