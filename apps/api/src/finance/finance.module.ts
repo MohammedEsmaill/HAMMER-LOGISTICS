@@ -1,3 +1,4 @@
+import { LookupsModule } from '../lookups/lookups.module';
 import {
   PartiesController,
   PartyMovementsController,
@@ -70,6 +71,7 @@ import { AttachmentsController } from './attachments.controller';
 import { AttachmentsService } from './attachments.service';
 
 @Module({
+  imports: [LookupsModule],
   controllers: [
     MoneyAccountsController,
     TransfersController,

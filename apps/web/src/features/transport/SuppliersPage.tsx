@@ -1,6 +1,7 @@
-import { ArrowRight, Plus, Truck } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Pencil, Plus, Trash2, Truck } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -9,13 +10,17 @@ import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { FilterBar } from '@/components/ui/FilterBar';
-import { Badge, PageHeader } from '@/components/ui/misc';
+import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Drawer } from '@/components/ui/Drawer';
+import { useAction } from '@/lib/mutations';
+import { lookupKeys } from '../lookups/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { money, STATUS } from '../finance/api';
 import { DocumentDrawers, type OpenDocument } from '../finance/DocumentDrawers';
-import { useSupplierBalances, useSupplierStatement, type SupplierStatement } from './api';
+import { transportApi, transportKeys, useSupplierBalances, useSupplierStatement, type SupplierStatement } from './api';
 import { OpeningDrawer, TransportPaymentDrawer } from './TransportDrawers';
 
 const RECORD = ['finance.custody.manage', 'finance.bank.record'] as const;
@@ -24,8 +29,15 @@ const RECORD = ['finance.custody.manage', 'finance.bank.record'] as const;
 export default function TransportSuppliersPage() {
   const { data = [], isLoading, error } = useSupplierBalances();
   const navigate = useNavigate();
-  const { canAny } = useAuth();
+  const { canAny, user } = useAuth();
   const [paying, setPaying] = useState(false);
+  // the suppliers are added here (no longer in the fixed lists), by the CEO and the accounts manager
+  const mayManage = !!user?.role.isSystem || !!user?.roles?.includes('ACCOUNTS_MANAGER');
+  const mayAdd = mayManage;
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<{ id: number; name: string } | null>(null);
+  const queryClient = useQueryClient();
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: transportKeys.all }), queryClient.invalidateQueries({ queryKey: lookupKeys.all })]);
 
   const report = (): TableReport => ({
     title: 'أرصدة موردين النقل',
@@ -47,6 +59,11 @@ export default function TransportSuppliersPage() {
         actions={
           <>
             <ReportButton build={report} disabled={!data.length} />
+            {mayAdd && (
+              <Button variant="ghost" icon={<Plus className="size-4" />} onClick={() => setEditing({ id: 0, name: '' })}>
+                مورد نقل
+              </Button>
+            )}
             {canAny(...RECORD) && (
               <Button icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
                 صرف لمورد النقل
@@ -79,8 +96,18 @@ export default function TransportSuppliersPage() {
                 <span className="grid size-10 place-items-center rounded-xl bg-gold/10 text-gold">
                   <Truck className="size-5" />
                 </span>
-                <div className="min-w-0 flex-1 truncate font-bold">{s.name}</div>
+                <div className="min-w-0 flex-1 font-bold leading-tight break-words">{s.name}</div>
                 {!s.isActive && <Badge>موقوف</Badge>}
+                {mayManage && (
+                  <>
+                    <IconButton label={`تعديل ${s.name}`} onClick={() => setEditing({ id: s.id, name: s.name })}>
+                      <Pencil className="size-4" />
+                    </IconButton>
+                    <IconButton label={`مسح ${s.name}`} tone="danger" onClick={() => setDeleting({ id: s.id, name: s.name })}>
+                      <Trash2 className="size-4" />
+                    </IconButton>
+                  </>
+                )}
               </div>
               <div className="flex items-end justify-between gap-2">
                 <div>
@@ -104,7 +131,59 @@ export default function TransportSuppliersPage() {
         </div>
       )}
       <TransportPaymentDrawer payment={null} open={paying} onClose={() => setPaying(false)} />
+      <SupplierDrawer supplier={editing} onClose={() => setEditing(null)} onSaved={refresh} />
+      <ConfirmDialog
+        open={!!deleting}
+        title={deleting ? `مسح ${deleting.name}` : 'مسح المورد'}
+        message="متأكد؟ المورد اللي عليه فواتير أو صرف أو متحدد على شحنات مش بيتمسح."
+        confirmLabel="مسح"
+        onConfirm={() => transportApi.removeSupplier(deleting!.id).then(refresh)}
+        onClose={() => setDeleting(null)}
+      />
     </>
+  );
+}
+
+/** A new transport supplier (id 0), or its name changed. */
+function SupplierDrawer({ supplier, onClose, onSaved }: { supplier: { id: number; name: string } | null; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [name, setName] = useState('');
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    if (!supplier) return;
+    setName(supplier.name);
+    setProblem('');
+  }, [supplier]);
+  const save = useAction(
+    () =>
+      supplier?.id ? transportApi.renameSupplier(supplier.id, name.trim()) : transportApi.addSupplier(name.trim()),
+    { success: supplier?.id ? 'اتحفظ اسم المورد' : 'اتضاف مورد النقل' },
+  );
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return setProblem('اكتب اسم المورد');
+    save.mutateAsync(undefined).then(onSaved).then(onClose, () => undefined);
+  };
+  return (
+    <Drawer
+      open={!!supplier}
+      onClose={onClose}
+      title={supplier?.id ? `تعديل ${supplier.name}` : 'مورد نقل جديد'}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button form="supplier-form" type="submit" loading={save.isPending}>
+            حفظ
+          </Button>
+        </div>
+      }
+    >
+      <form id="supplier-form" noValidate onSubmit={submit} className="space-y-4">
+        <TextField label="اسم المورد" dir="ltr" value={name} error={problem} onChange={(e) => setName(e.target.value)} autoFocus />
+        {save.error ? <ErrorBox error={save.error} /> : null}
+      </form>
+    </Drawer>
   );
 }
 

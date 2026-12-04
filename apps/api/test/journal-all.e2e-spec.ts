@@ -193,8 +193,11 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
   });
 
   it('the journal report carries each cash box, bank and card: opening, in, out, closing', async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    // the office's day (Cairo), not UTC: right after midnight they differ
+    const cairo = (d: Date) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
+    const today = cairo(new Date());
+    const yesterday = cairo(new Date(Date.now() - 86400000));
     const period = (
       await ctx
         .api(ctx.ceoToken)
@@ -224,8 +227,9 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
       today,
     ]);
     const [d1, d2] = days.periods.map(
-      (p: { accounts: { accountId: number; opening: string; closing: string }[] }) =>
-        p.accounts.find((a) => a.accountId === bank)!,
+      (p: {
+        accounts: { accountId: number; opening: string; closing: string }[];
+      }) => p.accounts.find((a) => a.accountId === bank)!,
     );
     // a day closes where the next one opens
     expect(d2.opening).toBe(d1.closing);
@@ -240,8 +244,14 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
         .expect(201)
         .then((r) => r.body.id as number);
     const unused = await add('بند تجربة 86 أ', 'COMMISSIONS');
-    await ctx.api(accountant).delete(`/api/finance/expenses/types/${unused}`).expect(403);
-    await ctx.api(ctx.ceoToken).delete(`/api/finance/expenses/types/${unused}`).expect(200);
+    await ctx
+      .api(accountant)
+      .delete(`/api/finance/expenses/types/${unused}`)
+      .expect(403);
+    await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/finance/expenses/types/${unused}`)
+      .expect(200);
 
     const used = await add('بند تجربة 86 ب', 'COMMISSIONS');
     await ctx
@@ -283,7 +293,11 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
       ).body.items.map((r: { ref: string }) => r.ref);
     const doc = (await other(accountant, bank, 123.45).expect(201)).body;
     const ref = (
-      await ctx.api(ctx.ceoToken).get('/api/finance/journal').query({ search: '123.45' }).expect(200)
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/journal')
+        .query({ search: '123.45' })
+        .expect(200)
     ).body.items[0].ref;
     expect(await find('بنك تجربة 86')).toContain(ref);
     // تمويل للتجربه (ه for ة) still finds تمويل للتجربة

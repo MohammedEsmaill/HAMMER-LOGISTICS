@@ -6,5 +6,6 @@ import { LookupsService } from './lookups.service';
 @Module({
   controllers: [LookupsController, TransportRulesController],
   providers: [LookupsService],
+  exports: [LookupsService],
 })
 export class LookupsModule {}

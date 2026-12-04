@@ -1,7 +1,13 @@
+import { LookupsService } from '../lookups/lookups.service';
+import { CreateLookupDto, UpdateLookupDto } from '../lookups/dto/lookup.dto';
 import {
   Body,
   Controller,
+  Delete,
+  ForbiddenException,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseIntPipe,
   Patch,
@@ -66,9 +72,55 @@ export class ShipmentTransportController {
   }
 }
 
+/** The transport suppliers are added and renamed by the CEO and the accounts manager only. */
+const mayManageSuppliers = (actor: AuthUser) =>
+  actor.role.isSystem || actor.roles.includes('ACCOUNTS_MANAGER');
+const assertSuppliers = (actor: AuthUser) => {
+  if (!mayManageSuppliers(actor))
+    throw new ForbiddenException(
+      'موردين النقل بيضيفهم المدير التنفيذي ومدير الحسابات بس',
+    );
+};
+
 @Controller('finance')
 export class TransportFinanceController {
-  constructor(private readonly transport: TransportService) {}
+  constructor(
+    private readonly transport: TransportService,
+    private readonly lookups: LookupsService,
+  ) {}
+
+  @Post('transport-suppliers')
+  @RequireAnyPermission(...TRANSPORT_FINANCE)
+  addSupplier(@CurrentUser() actor: AuthUser, @Body() dto: CreateLookupDto) {
+    assertSuppliers(actor);
+    return this.lookups.create(actor, 'transport-suppliers', {
+      name: dto.name,
+    });
+  }
+
+  @Patch('transport-suppliers/:id')
+  @RequireAnyPermission(...TRANSPORT_FINANCE)
+  renameSupplier(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateLookupDto,
+  ) {
+    assertSuppliers(actor);
+    return this.lookups.update(actor, 'transport-suppliers', id, {
+      name: dto.name,
+    });
+  }
+
+  @Delete('transport-suppliers/:id')
+  @RequireAnyPermission(...TRANSPORT_FINANCE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeSupplier(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    assertSuppliers(actor);
+    return this.lookups.remove(actor, 'transport-suppliers', id);
+  }
 
   @Get('transport-claims')
   @RequireAnyPermission(...TRANSPORT_FINANCE)

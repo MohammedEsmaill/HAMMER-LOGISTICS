@@ -128,6 +128,10 @@ export interface TransportPaymentInput {
 }
 
 export const transportApi = {
+  /** the CEO / accounts manager: transport suppliers are kept on their page */
+  addSupplier: (name: string) => api.post<{ id: number; name: string }>('/finance/transport-suppliers', { name }),
+  renameSupplier: (id: number, name: string) => api.patch<{ id: number; name: string }>(`/finance/transport-suppliers/${id}`, { name }),
+  removeSupplier: (id: number) => api.delete(`/finance/transport-suppliers/${id}`),
   setTrip: (shipmentId: number, seq: number, input: { arrivedAt?: string | null; leftAt?: string | null; notes?: string | null }) =>
     api.put<ShipmentTransport>(`/shipments/${shipmentId}/trips/${seq}`, input),
   createClaim: (input: ClaimInput) => api.post<TransportClaim>('/finance/transport-claims', input),

@@ -50,7 +50,6 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'document-types', label: 'أوراق العملاء' },
   { key: 'shipment-papers', label: 'مستندات الشحنة' },
   { key: 'zones', label: 'المناطق' },
-  { key: 'transport-suppliers', label: 'موردين النقل' },
   { key: 'transport-rules', label: 'اختيار مورد النقل' },
   { key: 'declarants', label: 'مقدمُ البيان' },
   { key: 'countries', label: 'الدول' },
