@@ -21,7 +21,7 @@ const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BAN
  * time before), the cash receipts and the fee; beside it the shipment's other costs.
  */
 export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
-  const { can, canAny } = useAuth();
+  const { canAny } = useAuth();
   const id = view.shipment.id;
   const { data: form, error } = useSettlementForm(id);
   const [issuing, setIssuing] = useState(false);
@@ -79,6 +79,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
 
         <Part
           title={`العهد (${custodies.length})`}
+          badge={custodies.length === 0 && <Badge tone="gold">مدفوعة مقدماً من المستخلص</Badge>}
           action={
             mayIssue && (
               <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
@@ -87,9 +88,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
             )
           }
         >
-          {custodies.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-gold/40 bg-gold/5 p-3 text-sm text-gold">مدفوعة مقدماً من المستخلص: مفيش عهدة على الشحنة، والتصفية كلها هتتزود على رصيده لما تتقفل.</p>
-          ) : (
+          {custodies.length === 0 ? null : (
             <Rows
               head={['العهدة', 'التاريخ', 'المبلغ']}
               rows={custodies.map((c) => ({
@@ -111,7 +110,6 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
 
         <Part
           title={`إيصالات الفيزا (${cards.length})`}
-          hint="بتتخصم من كارت المستخلص وبتدخل كشف العميل على طول · مش داخلة في الفرق"
           action={
             mayCard && (
               <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setCarding(true)}>
@@ -121,7 +119,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           }
         >
           {cards.length === 0 ? (
-            <p className="text-sm text-muted">مفيش إيصالات فيزا لسه.</p>
+            <p className="text-sm text-muted">مفيش</p>
           ) : (
             <Rows
               head={['التاريخ', 'البند', 'الإيصال', 'الكارت', 'المبلغ', 'العمولة']}
@@ -145,9 +143,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           )}
         </Part>
 
-        <Part title={`إيصالات نقدي (${cash.length})`} hint={saved ? undefined : 'بتتكتب لما المستخلص ييجي يحاسب'}>
+        <Part title={`إيصالات نقدي (${cash.length})`}>
           {cash.length === 0 ? (
-            <p className="text-sm text-muted">{saved ? 'مفيش إيصالات نقدي.' : 'لسه المستخلص ما جاش يحاسب.'}</p>
+            <p className="text-sm text-muted">مفيش</p>
           ) : (
             <Rows
               head={['البند', 'الإيصال', 'المبلغ']}
@@ -165,42 +163,28 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           )}
         </Part>
 
-        <div className="flex items-center justify-between border-t border-dashed border-line pt-3">
-          <div>
-            <b>فئة المستخلص</b>
-            <div className="text-xs text-muted">{saved ? 'زي ما اتقفلت' : 'من جدول الأتعاب (تتعدل في التصفية)'} · على المكتب، مش على العميل</div>
-          </div>
-          <b dir="ltr">{money(fee, 'EGP')}</b>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Fig label="الفئة" value={money(fee, 'EGP')} />
+          <Fig label="نقدي" value={money(cashTotal, 'EGP')} />
+          <Fig label="العهد" value={money(custodyTotal, 'EGP')} />
+          {saved ? (
+            <Fig label="الفرق" value={money(Math.abs(Number(saved.difference)), 'EGP')} side={sideOf(saved.difference)} tone={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'} />
+          ) : (
+            <Fig label="رصيد المستخلص" value={money(Math.abs(Number(form.position.balance)), 'EGP')} side={sideOf(form.position.balance)} />
+          )}
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-line pt-3">
-          <span className="text-sm text-muted">
-            {saved ? (
-              <>
-                الفئة + النقدي {money(fee + cashTotal, 'EGP')} − العهد {money(custodyTotal, 'EGP')} ={' '}
-                <b dir="ltr" className={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'}>
-                  {money(Math.abs(Number(saved.difference)), 'EGP')}
-                </b>{' '}
-                {sideOf(saved.difference)}
-              </>
-            ) : (
-              <>
-                التصفية لسه مفتوحة: رصيد المستخلص ما اتغيرش · رصيده دلوقتي {money(Math.abs(Number(form.position.balance)), 'EGP')} {sideOf(form.position.balance)}
-              </>
-            )}
-          </span>
-          {maySettle && (
+        {maySettle && (
+          <div className="flex justify-end">
             <Button variant={saved ? 'ghost' : 'primary'} onClick={() => setSettling(true)}>
               {saved ? 'افتح التصفية' : 'تصفية العهدة'}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       <div className="space-y-4">
         <section className="space-y-2 rounded-2xl border border-line p-4">
           <h3 className="font-bold text-gold">مصاريف تانية على الشحنة</h3>
-          <div className="text-xs text-muted">عهد المندوبين والتحويلات البنكية: مش من المستخلص</div>
           {others.length === 0 ? (
             <p className="text-sm text-muted">مفيش.</p>
           ) : (
@@ -228,9 +212,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
         <section className="space-y-2 rounded-2xl border border-line p-4 text-sm">
           <h3 className="font-bold text-gold">إجمالي مصاريف التخليص</h3>
           <Line label="فيزا (بالعمولة)" value={cardTotal} />
-          <Line label={saved ? 'نقدي من التصفية' : 'نقدي من التصفية (لما تتقفل)'} value={cashTotal} />
+          <Line label="نقدي من التصفية" value={cashTotal} />
           <Line label="عهد المندوبين والتحويلات" value={othersTotal} />
-          <Line label="فئة المستخلص (مش على العميل)" value={fee} />
+          <Line label="فئة المستخلص" value={fee} />
           <Line label="الإجمالي" value={cardTotal + cashTotal + othersTotal + fee} strong />
         </section>
       </div>
@@ -240,20 +224,31 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       <SettlementDrawer shipmentId={settling ? id : null} onClose={() => setSettling(false)} />
       <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
       <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
-      {!can('finance.custody.settle') && !can('finance.approved.edit') && !saved && view.opening.open && (
-        <p className="text-xs text-muted lg:col-span-2">قفل التصفية للمحاسب.</p>
-      )}
     </div>
   );
 }
 
-function Part({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+function Fig({ label, value, side, tone = '' }: { label: string; value: string; side?: string; tone?: string }) {
+  return (
+    <div className="rounded-xl bg-surface-2 p-3">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="flex items-baseline justify-end gap-1">
+        {side && <span className="text-xs text-muted">{side}</span>}
+        <b className={`text-lg ${tone}`} dir="ltr">
+          {value}
+        </b>
+      </div>
+    </div>
+  );
+}
+
+function Part({ title, badge, action, children }: { title: string; badge?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="space-y-2 border-t border-dashed border-line pt-3">
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <b>{title}</b>
-          {hint && <div className="text-xs text-muted">{hint}</div>}
+          {badge}
         </div>
         {action}
       </div>

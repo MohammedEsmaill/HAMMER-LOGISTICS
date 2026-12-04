@@ -178,7 +178,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
       onClose={onClose}
       width="max-w-4xl"
       title={form ? `تصفية العهدة · ${form.shipment.fileNo}` : 'تصفية العهدة'}
-      subtitle={form && custodies.length === 0 ? 'مدفوعة مقدماً من المستخلص (مفيش عهدة على الشحنة)' : undefined}
+      subtitle={form && custodies.length === 0 ? 'مدفوعة مقدماً من المستخلص' : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -206,7 +206,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
           <section className="space-y-2">
             <h3 className="font-semibold text-gold">العُهد على الشحنة ({custodies.length})</h3>
             {custodies.length === 0 ? (
-              <p className="rounded-xl bg-gold/10 p-3 text-sm text-gold">مدفوعة مقدماً من المستخلص: مفيش عهدة على الشحنة، فالتصفية كلها (الفئة + النقدي) هتتزود على رصيده.</p>
+              <p className="text-sm text-muted">مفيش</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-3">
                 {custodies.map((c) => (
@@ -229,21 +229,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             <h3 className="font-semibold text-gold">بنود التصفية</h3>
             {(
               <div className="grid items-end gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 sm:grid-cols-[2fr_1fr]">
-                <div>
-                  <b>فئة المستخلص</b>
-                  <div className="text-xs text-muted">
-                    من جدول الأتعاب: {money(form.defaultFee.base, 'EGP')}
-                    {Number(form.defaultFee.extraRate) > 0 && form.defaultFee.containers > 1
-                      ? ` + ${money(form.defaultFee.extraRate, 'EGP')} × ${form.defaultFee.containers - 1}`
-                      : ''}{' '}
-                    · مش بتروح على حساب العميل
-                  </div>
-                </div>
+                <b>فئة المستخلص</b>
                 <TextField label="الفئة" dir="ltr" inputMode="decimal" value={fee} onChange={(e) => setFee(digits(e.target.value))} />
               </div>
             )}
 
-            <div className="text-sm font-semibold">إيصالات نقدي (من العهدة أو من فلوس المستخلص)</div>
+            <div className="text-sm font-semibold">إيصالات نقدي</div>
             <datalist id={listId}>
               {types.map((t) => (
                 <option key={t.id} value={t.name} />
@@ -303,10 +294,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
               <Plus className="size-4" /> إيصال نقدي
             </button>
 
-            <div className="pt-2 text-sm font-semibold">إيصالات فيزا (من كارت المستخلص · مش داخلة في الفرق)</div>
+            <div className="pt-2 text-sm font-semibold">إيصالات فيزا</div>
             {earlierCards.length > 0 && (
               <div className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
-                <div className="text-xs text-muted">متسجلة على الشحنة قبل التصفية:</div>
                 {earlierCards.map((c) => (
                   <div key={c.id} className="flex flex-wrap justify-between gap-2">
                     <span>
@@ -385,13 +375,13 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
           </section>
 
           <section className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-4">
-            <Figure label="قيمة التصفية (نقدي)" value={feeValue + cashTotal} hint="الفئة + النقدي" />
-            <Figure label="مدفوع بالفيزا" value={cardTotal} hint="مش داخل في الفرق" muted />
+            <Figure label="الفئة + النقدي" value={feeValue + cashTotal} />
+            <Figure label="فيزا" value={cardTotal} muted />
             <Figure label="عهد الشحنة" value={custodyTotal} />
             <Figure
               label="الفرق"
-              value={difference}
-              hint={difference >= 0 ? 'صرف أكتر ← يتزود على رصيده' : 'معاه زيادة ← يتخصم من رصيده'}
+              value={Math.abs(difference)}
+              hint={difference >= 0 ? 'له' : 'عليه'}
               tone={difference >= 0 ? 'text-success' : 'text-gold'}
             />
             {(
