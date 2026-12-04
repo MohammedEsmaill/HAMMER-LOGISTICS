@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -53,6 +54,16 @@ export class MoneyAccountsController {
     @Body() dto: UpdateAccountDto,
   ) {
     return this.accounts.update(actor, id, dto);
+  }
+
+  /** The CEO / moderator delete a bank account or a visa card (balance zero). */
+  @Delete(':id')
+  @RequirePermissions('finance.accounts.manage')
+  remove(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.accounts.remove(actor, id);
   }
 
   @Get(':id/movements')

@@ -1,4 +1,5 @@
-import { CreditCard, Landmark, Pencil, Plus, Wallet } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { CreditCard, Landmark, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -9,9 +10,22 @@ import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { AccountDrawer } from './AccountDrawers';
-import { CURRENCIES, money, useAccounts, type Currency, type MoneyAccount } from './api';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { CURRENCIES, financeApi, financeKeys, money, useAccounts, type Currency, type MoneyAccount } from './api';
 
-function AccountCard({ account, onOpen, onEdit, index }: { account: MoneyAccount; onOpen: () => void; onEdit?: () => void; index: number }) {
+function AccountCard({
+  account,
+  onOpen,
+  onEdit,
+  onDelete,
+  index,
+}: {
+  account: MoneyAccount;
+  onOpen: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  index: number;
+}) {
   const Icon = account.type === 'CASH' ? Wallet : account.type === 'CARD' ? CreditCard : Landmark;
   return (
     <motion.div
@@ -42,6 +56,11 @@ function AccountCard({ account, onOpen, onEdit, index }: { account: MoneyAccount
             <Pencil className="size-4" />
           </IconButton>
         )}
+        {onDelete && account.type !== 'CASH' && (
+          <IconButton label={`مسح ${account.name}`} tone="danger" onClick={onDelete}>
+            <Trash2 className="size-4" />
+          </IconButton>
+        )}
       </div>
       {account.balance === null ? null : account.ownership === 'PERSONAL' ? (
         <div className="text-sm text-muted">
@@ -66,6 +85,8 @@ export default function TreasuryPage() {
   const { data: accounts = [], isLoading, error } = useAccounts();
   const [editing, setEditing] = useState<MoneyAccount | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [deleting, setDeleting] = useState<MoneyAccount | null>(null);
+  const queryClient = useQueryClient();
   const manage = can('finance.accounts.manage');
 
   // owners' personal accounts are payment channels: apart, and out of the totals
@@ -156,6 +177,7 @@ export default function TreasuryPage() {
                         }
                       : undefined
                   }
+                  onDelete={manage ? () => setDeleting(a) : undefined}
                 />
               ))}
             </div>
@@ -182,6 +204,7 @@ export default function TreasuryPage() {
                         }
                       : undefined
                   }
+                  onDelete={manage ? () => setDeleting(a) : undefined}
                 />
               ))}
             </div>
@@ -190,6 +213,18 @@ export default function TreasuryPage() {
       </div>
 
       <AccountDrawer account={editing} open={accountOpen} onClose={() => setAccountOpen(false)} />
+      <ConfirmDialog
+        open={!!deleting}
+        title={deleting ? `مسح ${deleting.name}` : 'مسح الحساب'}
+        message={
+          deleting && Number(deleting.balance ?? 0) !== 0
+            ? `رصيده ${money(deleting.balance, deleting.currency)}: لازم تحوّله لحساب تاني الأول.`
+            : 'متأكد؟ لو عليه حركات قديمة هيختفي من القوايم وحركاته هتفضل في اليوميات والتقارير.'
+        }
+        confirmLabel="مسح"
+        onConfirm={() => financeApi.deleteAccount(deleting!.id).then(() => queryClient.invalidateQueries({ queryKey: financeKeys.all }))}
+        onClose={() => setDeleting(null)}
+      />
     </>
   );
 }

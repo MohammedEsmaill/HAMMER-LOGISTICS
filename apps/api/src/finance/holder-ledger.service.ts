@@ -95,7 +95,7 @@ export class HolderLedgerService {
         include: { account: { select: { name: true } } },
       }),
       this.prisma.moneyAccount.findMany({
-        where: { type: 'CARD', holderClearerId: clearerId },
+        where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
         select: { id: true, name: true, balance: true, isActive: true },
         orderBy: { name: 'asc' },
       }),

@@ -495,6 +495,7 @@ model User {
   settlementsManaged   ClearerSettlement[] @relation("SettlementManagerBy")
   settlementsApproved  ClearerSettlement[] @relation("SettlementApprovedBy")
   settlementsRejected  ClearerSettlement[] @relation("SettlementRejectedBy")
+
   @@map("users")
 }
 
@@ -786,6 +787,7 @@ model Shipment {
   transportSupplier   TransportSupplier? @relation(fields: [transportSupplierId], references: [id], onDelete: Restrict)
 
   clearerSettlement ClearerSettlement?
+
   @@index([clientId])
   @@index([operationEmployeeId])
   @@index([clearerId])
@@ -898,24 +900,26 @@ model AuditLog {
 
 /// The two cash boxes (one per currency) and the bank accounts.
 model MoneyAccount {
-  id             Int              @id @default(autoincrement())
-  name           String
-  type           MoneyAccountType
-  currency       Currency
-  bankName       String?          @map("bank_name")
-  accountNumber  String?          @map("account_number")
-  openingBalance Decimal          @default(0) @map("opening_balance") @db.Decimal(14, 2)
-  balance        Decimal          @default(0) @db.Decimal(14, 2) // opening + movements; CHECK >= 0 on company accounts
-  isActive       Boolean          @default(true) @map("is_active")
+  id              Int              @id @default(autoincrement())
+  name            String
+  type            MoneyAccountType
+  currency        Currency
+  bankName        String?          @map("bank_name")
+  accountNumber   String?          @map("account_number")
+  openingBalance  Decimal          @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  balance         Decimal          @default(0) @db.Decimal(14, 2) // opening + movements; CHECK >= 0 on company accounts
+  /// deleted by the CEO / moderator after its movements: hidden from the lists, its history kept
+  deletedAt       DateTime?        @map("deleted_at")
+  isActive        Boolean          @default(true) @map("is_active")
   /// A personal account belongs to an owner and is a payment channel: it may go below zero.
-  ownership      AccountOwnership @default(COMPANY)
-  ownerPartyId   Int?             @map("owner_party_id")
+  ownership       AccountOwnership @default(COMPANY)
+  ownerPartyId    Int?             @map("owner_party_id")
   /// فيزا أشخاص: a company card in a clearer's name, he pays shipment receipts with it
-  holderClearerId Int?            @map("holder_clearer_id")
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  holderClearerId Int?             @map("holder_clearer_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
 
-  holderClearer      Clearer?        @relation("CardHolder", fields: [holderClearerId], references: [id], onDelete: Restrict)
+  holderClearer      Clearer?                 @relation("CardHolder", fields: [holderClearerId], references: [id], onDelete: Restrict)
   movements          MoneyMovement[]
   reconciliations    BankReconciliation[]
   reconciledItems    BankReconciliationItem[]
@@ -1510,7 +1514,7 @@ model ClearerFeePayment {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  fee        ClearerFee? @relation(fields: [feeId], references: [id], onDelete: Restrict)
+  fee         ClearerFee?     @relation(fields: [feeId], references: [id], onDelete: Restrict)
   account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
   beneficiary Beneficiary?    @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
   movements   MoneyMovement[]
@@ -1520,7 +1524,7 @@ model ClearerFeePayment {
   approvedBy  User?           @relation("FeePayApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   rejectedBy  User?           @relation("FeePayRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
-  clearer    Clearer    @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  clearer Clearer @relation(fields: [clearerId], references: [id], onDelete: Restrict)
 
   @@index([feeId])
   @@index([clearerId])
@@ -2255,20 +2259,20 @@ model AssetTransaction {
 /// by the amount and its commission; both are on the shipment's actual expenses and its
 /// statement at once, with no custody to settle.
 model CardPayment {
-  id            Int      @id @default(autoincrement())
-  accountId     Int      @map("account_id")
-  shipmentId    Int      @map("shipment_id")
+  id            Int       @id @default(autoincrement())
+  accountId     Int       @map("account_id")
+  shipmentId    Int       @map("shipment_id")
   /// the clearer who paid it with the card
-  clearerId     Int      @map("clearer_id")
-  expenseTypeId Int      @map("expense_type_id")
-  amount        Decimal  @db.Decimal(14, 2)
+  clearerId     Int       @map("clearer_id")
+  expenseTypeId Int       @map("expense_type_id")
+  amount        Decimal   @db.Decimal(14, 2)
   /// the card's commission: its own line on the statement
-  commission    Decimal  @default(0) @db.Decimal(14, 2)
-  paymentDate   DateTime @map("payment_date") @db.Date
+  commission    Decimal   @default(0) @db.Decimal(14, 2)
+  paymentDate   DateTime  @map("payment_date") @db.Date
   /// the receipt or operation number
   reference     String?
   /// the shipment's settlement it was entered with, or that took it in
-  settlementId  Int?     @map("settlement_id")
+  settlementId  Int?      @map("settlement_id")
   /// taken off a settlement after it was saved: its card line is reversed, the row kept
   voidedAt      DateTime? @map("voided_at")
   notes         String?
@@ -2288,17 +2292,17 @@ model CardPayment {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  account     MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  account     MoneyAccount       @relation(fields: [accountId], references: [id], onDelete: Restrict)
   settlement  ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
-  shipment    Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  clearer     Clearer         @relation(fields: [clearerId], references: [id], onDelete: Restrict)
-  expenseType ExpenseType     @relation(fields: [expenseTypeId], references: [id], onDelete: Restrict)
+  shipment    Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  clearer     Clearer            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  expenseType ExpenseType        @relation(fields: [expenseTypeId], references: [id], onDelete: Restrict)
   movements   MoneyMovement[]
-  createdBy   User            @relation("CardPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy  User?           @relation("CardPaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy   User?           @relation("CardPaymentManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy  User?           @relation("CardPaymentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy  User?           @relation("CardPaymentRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  createdBy   User               @relation("CardPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?              @relation("CardPaymentReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?              @relation("CardPaymentManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?              @relation("CardPaymentApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?              @relation("CardPaymentRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([shipmentId])
   @@index([accountId])

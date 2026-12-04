@@ -60,6 +60,7 @@ export class MoneyAccountsService {
       'finance.collections.manage',
     ].some((p) => can(actor, p as Permission));
     const accounts = await this.prisma.moneyAccount.findMany({
+      where: { deletedAt: null },
       orderBy: [
         { type: 'asc' },
         { ownership: 'asc' },
@@ -208,6 +209,75 @@ export class MoneyAccountsService {
       );
       return after;
     });
+  }
+
+  /**
+   * Deletes a bank account or a visa card (the CEO / moderator). Its balance must be
+   * zero. With no movement it goes for good; after movements it is hidden (no longer
+   * listed or picked) and its history stays in the journal and the reports.
+   */
+  async remove(actor: AuthUser, id: number) {
+    const account = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "money_accounts" WHERE "id" = ${id} FOR UPDATE`;
+      const a = await tx.moneyAccount.findUnique({ where: { id } });
+      if (!a || a.deletedAt) throw new NotFoundException('الحساب غير موجود');
+      if (a.type === 'CASH')
+        throw new BadRequestException('الخزنة مينفعش تتمسح');
+      if (!a.balance.isZero())
+        throw new BadRequestException(
+          `رصيد ${a.name} ${a.balance.toFixed(2)}: حوّله لحساب تاني الأول`,
+        );
+      return a;
+    });
+    const moves = await this.prisma.moneyMovement.count({
+      where: { accountId: id },
+    });
+    let removed = false;
+    if (moves === 0) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.moneyAccount.delete({ where: { id } });
+          await this.audit.log(
+            {
+              userId: actor.id,
+              action: 'DELETE',
+              entity: 'money_account',
+              entityId: id,
+              before: account,
+            },
+            tx,
+          );
+        });
+        removed = true;
+      } catch (e) {
+        // still named by a document (a beneficiary, a reconciliation ...): hidden instead
+        if (
+          !(e instanceof Prisma.PrismaClientKnownRequestError) ||
+          e.code !== 'P2003'
+        )
+          throw e;
+      }
+    }
+    if (!removed) {
+      await this.prisma.$transaction(async (tx) => {
+        const after = await tx.moneyAccount.update({
+          where: { id },
+          data: { deletedAt: new Date(), isActive: false },
+        });
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'DELETE',
+            entity: 'money_account',
+            entityId: id,
+            before: account,
+            after,
+          },
+          tx,
+        );
+      });
+    }
+    return { deleted: true, hidden: !removed };
   }
 
   /** The account statement: its ledger lines with the document each came from. */

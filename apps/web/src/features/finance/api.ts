@@ -304,6 +304,8 @@ export const financeApi = {
     api.post<MoneyAccount>('/finance/accounts', input),
   updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null }>) =>
     api.patch<MoneyAccount>(`/finance/accounts/${id}`, input),
+  /** the CEO / moderator: a bank account or a visa card with a zero balance */
+  deleteAccount: (id: number) => api.delete<{ deleted: boolean; hidden: boolean }>(`/finance/accounts/${id}`),
   createTransfer: (input: TransferInput) => api.post<Transfer>('/finance/transfers', input),
   updateTransfer: (id: number, input: Partial<TransferInput> & { version: number }) =>
     api.patch<Transfer>(`/finance/transfers/${id}`, input),

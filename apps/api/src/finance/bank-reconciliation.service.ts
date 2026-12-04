@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, isTopManager } from '../auth/auth-user';
@@ -60,7 +65,11 @@ export class BankReconciliationService {
   async accounts() {
     const rows = await this.prisma.moneyAccount.findMany({
       // the visa card is matched against its statement too, daily
-      where: { type: { in: ['BANK', 'CARD'] }, ownership: 'COMPANY' },
+      where: {
+        type: { in: ['BANK', 'CARD'] },
+        ownership: 'COMPANY',
+        deletedAt: null,
+      },
       orderBy: [{ isActive: 'desc' }, { id: 'asc' }],
       select: {
         id: true,
@@ -68,12 +77,18 @@ export class BankReconciliationService {
         currency: true,
         bankName: true,
         isActive: true,
-        reconciliations: { orderBy: { toDate: 'desc' }, take: 1, select: { id: true, toDate: true, status: true } },
+        reconciliations: {
+          orderBy: { toDate: 'desc' },
+          take: 1,
+          select: { id: true, toDate: true, status: true },
+        },
       },
     });
     return rows.map(({ reconciliations: [last], ...a }) => ({
       ...a,
-      last: last ? { id: last.id, to: day(last.toDate), status: last.status } : null,
+      last: last
+        ? { id: last.id, to: day(last.toDate), status: last.status }
+        : null,
     }));
   }
 
@@ -84,12 +99,15 @@ export class BankReconciliationService {
       take: 200,
       include: {
         account: { select: { id: true, name: true, currency: true } },
-        createdBy: { select: { email: true, employee: { select: { fullName: true } } } },
+        createdBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
         _count: { select: { items: true } },
       },
     });
     const latest = new Map<number, number>();
-    for (const r of rows) if (!latest.has(r.accountId)) latest.set(r.accountId, r.id);
+    for (const r of rows)
+      if (!latest.has(r.accountId)) latest.set(r.accountId, r.id);
     return rows.map(({ createdBy, _count, ...r }) => ({
       ...r,
       createdBy: createdBy.employee?.fullName ?? createdBy.email,
@@ -110,17 +128,42 @@ export class BankReconciliationService {
       select: { id: true, toDate: true, status: true, statementBalance: true },
     });
     const end = to ?? todayCairo();
-    const start = from ?? (last ? addDays(last.toDate, 1) : await this.firstDate(accountId, end));
-    const lines = await this.outstanding(this.prisma, accountId, end, editingId);
+    const start =
+      from ??
+      (last ? addDays(last.toDate, 1) : await this.firstDate(accountId, end));
+    const lines = await this.outstanding(
+      this.prisma,
+      accountId,
+      end,
+      editingId,
+    );
     const system = await this.balanceAt(this.prisma, accountId, end);
     const ticked = editingId
-      ? new Set((await this.prisma.bankReconciliationItem.findMany({ where: { reconciliationId: editingId }, select: { lineKey: true } })).map((i) => i.lineKey))
+      ? new Set(
+          (
+            await this.prisma.bankReconciliationItem.findMany({
+              where: { reconciliationId: editingId },
+              select: { lineKey: true },
+            })
+          ).map((i) => i.lineKey),
+        )
       : new Set<string>();
     return {
-      account: { id: account.id, name: account.name, currency: account.currency },
+      account: {
+        id: account.id,
+        name: account.name,
+        currency: account.currency,
+      },
       from: day(start),
       to: day(end),
-      last: last ? { id: last.id, to: day(last.toDate), status: last.status, statementBalance: last.statementBalance.toFixed(2) } : null,
+      last: last
+        ? {
+            id: last.id,
+            to: day(last.toDate),
+            status: last.status,
+            statementBalance: last.statementBalance.toFixed(2),
+          }
+        : null,
       systemBalance: system.toFixed(2),
       lines: lines.map((l) => ({
         key: l.key,
@@ -143,17 +186,27 @@ export class BankReconciliationService {
       where: { id },
       include: {
         account: { select: { id: true, name: true, currency: true } },
-        createdBy: { select: { email: true, employee: { select: { fullName: true } } } },
-        updatedBy: { select: { email: true, employee: { select: { fullName: true } } } },
+        createdBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
+        updatedBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
       },
     });
     if (!r) throw new NotFoundException('التسوية غير موجودة');
-    const latest = await this.prisma.bankReconciliation.findFirst({ where: { accountId: r.accountId }, orderBy: { toDate: 'desc' }, select: { id: true } });
+    const latest = await this.prisma.bankReconciliation.findFirst({
+      where: { accountId: r.accountId },
+      orderBy: { toDate: 'desc' },
+      select: { id: true },
+    });
     const draft = await this.draft(r.accountId, r.fromDate, r.toDate, r.id);
     return {
       ...r,
       createdBy: r.createdBy.employee?.fullName ?? r.createdBy.email,
-      updatedBy: r.updatedBy ? (r.updatedBy.employee?.fullName ?? r.updatedBy.email) : null,
+      updatedBy: r.updatedBy
+        ? (r.updatedBy.employee?.fullName ?? r.updatedBy.email)
+        : null,
       latest: latest?.id === r.id,
       // the lines as the screen shows them: those it ticked, and those still outstanding then
       lines: draft.lines,
@@ -164,9 +217,14 @@ export class BankReconciliationService {
   async create(actor: AuthUser, input: ReconcileInput) {
     return this.prisma.$transaction(async (tx) => {
       await this.bankAccount(input.accountId, tx);
-      const last = await tx.bankReconciliation.findFirst({ where: { accountId: input.accountId }, orderBy: { toDate: 'desc' } });
+      const last = await tx.bankReconciliation.findFirst({
+        where: { accountId: input.accountId },
+        orderBy: { toDate: 'desc' },
+      });
       if (last && input.from <= last.toDate)
-        throw new BadRequestException(`آخر تسوية للحساب ده لحد ${day(last.toDate)}، فالتسوية الجديدة تبدأ من بعده`);
+        throw new BadRequestException(
+          `آخر تسوية للحساب ده لحد ${day(last.toDate)}، فالتسوية الجديدة تبدأ من بعده`,
+        );
       const figures = await this.compute(tx, input);
       const row = await tx.bankReconciliation.create({
         data: {
@@ -175,53 +233,109 @@ export class BankReconciliationService {
           toDate: input.to,
           ...figures.data,
           note: input.note?.trim() || null,
-          bankLines: (input.bankLines ?? undefined) as Prisma.InputJsonValue | undefined,
+          bankLines: (input.bankLines ?? undefined) as
+            Prisma.InputJsonValue | undefined,
           createdById: actor.id,
         },
       });
       await this.saveItems(tx, row.id, input.accountId, figures.cleared);
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'bank_reconciliation', entityId: String(row.id), after: row }, tx);
-      return { id: row.id, status: row.status, difference: row.difference.toFixed(2) };
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'bank_reconciliation',
+          entityId: String(row.id),
+          after: row,
+        },
+        tx,
+      );
+      return {
+        id: row.id,
+        status: row.status,
+        difference: row.difference.toFixed(2),
+      };
     });
   }
 
   /** The latest reconciliation of its account, while it has a difference (the CEO: any latest). */
-  async update(actor: AuthUser, id: number, version: number, input: Omit<ReconcileInput, 'accountId' | 'from' | 'to'>) {
+  async update(
+    actor: AuthUser,
+    id: number,
+    version: number,
+    input: Omit<ReconcileInput, 'accountId' | 'from' | 'to'>,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.bankReconciliation.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('التسوية غير موجودة');
       await this.assertLatest(tx, before.accountId, id);
       if (before.status === 'MATCHED' && !isTopManager(actor))
-        throw new ForbiddenException('التسوية المتطابقة متقفلة، وتعديلها للمدير التنفيذي أو المدير العام بس');
-      if (before.version !== version) throw new BadRequestException('التسوية اتعدلت من حد تاني، حدّث الصفحة');
-      await tx.bankReconciliationItem.deleteMany({ where: { reconciliationId: id } });
-      const full = { ...input, accountId: before.accountId, from: before.fromDate, to: before.toDate };
+        throw new ForbiddenException(
+          'التسوية المتطابقة متقفلة، وتعديلها للمدير التنفيذي أو المدير العام بس',
+        );
+      if (before.version !== version)
+        throw new BadRequestException('التسوية اتعدلت من حد تاني، حدّث الصفحة');
+      await tx.bankReconciliationItem.deleteMany({
+        where: { reconciliationId: id },
+      });
+      const full = {
+        ...input,
+        accountId: before.accountId,
+        from: before.fromDate,
+        to: before.toDate,
+      };
       const figures = await this.compute(tx, full);
       const after = await tx.bankReconciliation.update({
         where: { id },
         data: {
           ...figures.data,
           note: input.note?.trim() || null,
-          bankLines: (input.bankLines ?? before.bankLines ?? undefined) as Prisma.InputJsonValue | undefined,
+          bankLines: (input.bankLines ?? before.bankLines ?? undefined) as
+            Prisma.InputJsonValue | undefined,
           updatedById: actor.id,
           version: { increment: 1 },
         },
       });
       await this.saveItems(tx, id, before.accountId, figures.cleared);
-      await this.audit.log({ userId: actor.id, action: 'UPDATE', entity: 'bank_reconciliation', entityId: String(id), before, after }, tx);
-      return { id, status: after.status, difference: after.difference.toFixed(2) };
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'bank_reconciliation',
+          entityId: String(id),
+          before,
+          after,
+        },
+        tx,
+      );
+      return {
+        id,
+        status: after.status,
+        difference: after.difference.toFixed(2),
+      };
     });
   }
 
   /** The CEO removes the latest reconciliation of an account, to do it again. */
   async remove(actor: AuthUser, id: number) {
-    if (!isTopManager(actor)) throw new ForbiddenException('حذف تسوية للمدير التنفيذي أو المدير العام بس');
+    if (!isTopManager(actor))
+      throw new ForbiddenException(
+        'حذف تسوية للمدير التنفيذي أو المدير العام بس',
+      );
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.bankReconciliation.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('التسوية غير موجودة');
       await this.assertLatest(tx, before.accountId, id);
       await tx.bankReconciliation.delete({ where: { id } });
-      await this.audit.log({ userId: actor.id, action: 'DELETE', entity: 'bank_reconciliation', entityId: String(id), before }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'bank_reconciliation',
+          entityId: String(id),
+          before,
+        },
+        tx,
+      );
     });
     return { id };
   }
@@ -236,7 +350,10 @@ export class BankReconciliationService {
       ADJUSTMENT_OUT: { kind: 'ADJUSTMENT', direction: 'OUT' },
     } as const;
     const m = map[input.kind];
-    const reason = input.kind === 'INTEREST' ? `فوايد دائنة · ${input.reason}` : input.reason;
+    const reason =
+      input.kind === 'INTEREST'
+        ? `فوايد دائنة · ${input.reason}`
+        : input.reason;
     return this.others.create(actor, {
       accountId: input.accountId,
       kind: m.kind,
@@ -251,45 +368,84 @@ export class BankReconciliationService {
 
   private async compute(tx: Tx, input: ReconcileInput) {
     const today = todayCairo();
-    if (input.from > input.to) throw new BadRequestException('بداية الفترة بعد نهايتها');
-    if (input.to > today) throw new BadRequestException('مينفعش تسوية لتاريخ لسه ما جاش');
+    if (input.from > input.to)
+      throw new BadRequestException('بداية الفترة بعد نهايتها');
+    if (input.to > today)
+      throw new BadRequestException('مينفعش تسوية لتاريخ لسه ما جاش');
     const lines = await this.outstanding(tx, input.accountId, input.to);
     const byKey = new Map(lines.map((l) => [l.key, l]));
     const unknown = input.clearedKeys.filter((k) => !byKey.has(k));
-    if (unknown.length) throw new BadRequestException('فيه حركات اتعلّمت ومبقتش موجودة أو اتسوّت قبل كده، حدّث الصفحة');
+    if (unknown.length)
+      throw new BadRequestException(
+        'فيه حركات اتعلّمت ومبقتش موجودة أو اتسوّت قبل كده، حدّث الصفحة',
+      );
     const keys = new Set(input.clearedKeys);
     const cleared = lines.filter((l) => keys.has(l.key));
     const pending = lines.filter((l) => !keys.has(l.key));
-    const outIn = pending.filter((l) => l.amount.isPositive()).reduce((s, l) => s.plus(l.amount), ZERO);
-    const outOut = pending.filter((l) => l.amount.isNegative()).reduce((s, l) => s.minus(l.amount), ZERO);
+    const outIn = pending
+      .filter((l) => l.amount.isPositive())
+      .reduce((s, l) => s.plus(l.amount), ZERO);
+    const outOut = pending
+      .filter((l) => l.amount.isNegative())
+      .reduce((s, l) => s.minus(l.amount), ZERO);
     const system = await this.balanceAt(tx, input.accountId, input.to);
     const statement = new Prisma.Decimal(input.statementBalance);
     const difference = statement.minus(system.minus(outIn).plus(outOut));
-    const status = difference.isZero() ? ('MATCHED' as const) : ('DIFFERENCE' as const);
+    const status = difference.isZero()
+      ? ('MATCHED' as const)
+      : ('DIFFERENCE' as const);
     if (status === 'DIFFERENCE' && !input.note?.trim())
-      throw new BadRequestException(`فيه فرق ${difference.toFixed(2)}: اكتب ملاحظة بسببه عشان تحفظ`);
+      throw new BadRequestException(
+        `فيه فرق ${difference.toFixed(2)}: اكتب ملاحظة بسببه عشان تحفظ`,
+      );
     return {
       cleared,
-      data: { statementBalance: statement, systemBalance: system, outstandingIn: outIn, outstandingOut: outOut, difference, status },
+      data: {
+        statementBalance: statement,
+        systemBalance: system,
+        outstandingIn: outIn,
+        outstandingOut: outOut,
+        difference,
+        status,
+      },
     };
   }
 
-  private async saveItems(tx: Tx, reconciliationId: number, accountId: number, lines: Line[]) {
+  private async saveItems(
+    tx: Tx,
+    reconciliationId: number,
+    accountId: number,
+    lines: Line[],
+  ) {
     if (!lines.length) return;
     await tx.bankReconciliationItem.createMany({
-      data: lines.map((l) => ({ reconciliationId, accountId, lineKey: l.key, entryDate: l.date, amount: l.amount })),
+      data: lines.map((l) => ({
+        reconciliationId,
+        accountId,
+        lineKey: l.key,
+        entryDate: l.date,
+        amount: l.amount,
+      })),
     });
   }
 
   private async assertLatest(tx: Tx, accountId: number, id: number) {
-    const latest = await tx.bankReconciliation.findFirst({ where: { accountId }, orderBy: { toDate: 'desc' }, select: { id: true } });
-    if (latest?.id !== id) throw new BadRequestException('دي مش آخر تسوية للحساب، والتعديل على آخر تسوية بس');
+    const latest = await tx.bankReconciliation.findFirst({
+      where: { accountId },
+      orderBy: { toDate: 'desc' },
+      select: { id: true },
+    });
+    if (latest?.id !== id)
+      throw new BadRequestException(
+        'دي مش آخر تسوية للحساب، والتعديل على آخر تسوية بس',
+      );
   }
 
   private async bankAccount(id: number, tx: Tx = this.prisma) {
     const account = await tx.moneyAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('الحساب غير موجود');
-    if (account.type === 'CASH' || account.ownership !== 'COMPANY') throw new BadRequestException('التسوية للحسابات البنكية بتاعة الشركة بس');
+    if (account.type === 'CASH' || account.ownership !== 'COMPANY')
+      throw new BadRequestException('التسوية للحسابات البنكية بتاعة الشركة بس');
     return account;
   }
 
@@ -300,7 +456,11 @@ export class BankReconciliationService {
   }
 
   /** Our balance of the account at the end of the day. */
-  private async balanceAt(tx: Tx, accountId: number, to: Date): Promise<Prisma.Decimal> {
+  private async balanceAt(
+    tx: Tx,
+    accountId: number,
+    to: Date,
+  ): Promise<Prisma.Decimal> {
     const [r] = await tx.$queryRaw<{ b: Prisma.Decimal | null }[]>`
       SELECT SUM("debit" - "credit") AS b FROM "gl_lines_v"
        WHERE "account_key" = ${`MA:${accountId}`} AND "entry_date" <= ${to}::date`;
@@ -311,7 +471,12 @@ export class BankReconciliationService {
    * The account's lines up to the date that no reconciliation ticked (but the one being
    * edited), oldest first. The opening balance stands agreed.
    */
-  private async outstanding(tx: Tx, accountId: number, to: Date, editingId?: number): Promise<Line[]> {
+  private async outstanding(
+    tx: Tx,
+    accountId: number,
+    to: Date,
+    editingId?: number,
+  ): Promise<Line[]> {
     const rows = await tx.$queryRaw<
       {
         entry_date: Date;
@@ -357,7 +522,10 @@ export class BankReconciliationService {
     const done = new Set(
       (
         await tx.bankReconciliationItem.findMany({
-          where: { accountId, ...(editingId ? { reconciliationId: { not: editingId } } : {}) },
+          where: {
+            accountId,
+            ...(editingId ? { reconciliationId: { not: editingId } } : {}),
+          },
           select: { lineKey: true },
         })
       ).map((i) => i.lineKey),
