@@ -109,23 +109,9 @@ export default function TransportSuppliersPage() {
                   </>
                 )}
               </div>
-              <div className="flex items-end justify-between gap-2">
-                <div>
-                  <div className="text-xs text-muted">الرصيد اللي ليه</div>
-                  <b className={`text-xl ${Number(s.balance) > 0 ? 'text-gold' : ''}`} dir="ltr">
-                    {money(s.balance, 'EGP')}
-                  </b>
-                </div>
-                <div className="text-end text-xs text-muted">
-                  <div>
-                    فواتير <span dir="ltr">{money(s.billed)}</span>
-                  </div>
-                  <div>
-                    اتصرف <span dir="ltr">{money(s.paid)}</span>
-                  </div>
-                  {s.lastPayment && <div>آخر صرف {formatDate(s.lastPayment)}</div>}
-                </div>
-              </div>
+              <b className={`block text-xl ${Number(s.balance) > 0 ? 'text-gold' : ''}`} dir="ltr" style={{ textAlign: 'right' }}>
+                {money(s.balance, 'EGP')}
+              </b>
             </motion.div>
           ))}
         </div>
