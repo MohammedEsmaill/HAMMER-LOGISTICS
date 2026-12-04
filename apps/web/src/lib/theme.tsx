@@ -1,33 +1,67 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ThemeContext, type Theme } from './use-theme';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ThemeContext, type Theme, type ThemeMode } from './use-theme';
 
-const KEY = 'hammerline-theme';
+/** The preferred mode, kept in a cookie for a year (index.html reads it before the app loads). */
+const COOKIE = 'hammerline-theme';
+const OLD_KEY = 'hammerline-theme';
+const MODES: ThemeMode[] = ['system', 'light', 'dark'];
 
-function stored(): Theme {
+function readMode(): ThemeMode {
+  const m = document.cookie.match(/(?:^|;\s*)hammerline-theme=(system|light|dark)/);
+  if (m) return m[1] as ThemeMode;
+  // the old choice (before the cookie), kept once
   try {
-    return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark';
+    const old = localStorage.getItem(OLD_KEY);
+    if (old === 'light' || old === 'dark') return old;
   } catch {
-    return 'dark';
+    // private mode
+  }
+  return 'system';
+}
+
+function writeMode(mode: ThemeMode) {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${COOKIE}=${mode}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
+  try {
+    localStorage.removeItem(OLD_KEY);
+  } catch {
+    // private mode
   }
 }
 
-/** Dark (the brand's black and gold) by default; the choice is remembered per browser. */
+const deviceQuery = () => window.matchMedia('(prefers-color-scheme: dark)');
+
+/** System (the device's setting) by default; light or dark when picked. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(stored);
+  const [mode, setModeState] = useState<ThemeMode>(readMode);
+  const [deviceDark, setDeviceDark] = useState(() => deviceQuery().matches);
+
+  // the device switching (night mode on a schedule) shows at once
+  useEffect(() => {
+    const q = deviceQuery();
+    const onChange = (e: MediaQueryListEvent) => setDeviceDark(e.matches);
+    q.addEventListener('change', onChange);
+    return () => q.removeEventListener('change', onChange);
+  }, []);
+
+  const theme: Theme = mode === 'system' ? (deviceDark ? 'dark' : 'light') : mode;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#f6f3ec');
-    try {
-      localStorage.setItem(KEY, theme);
-    } catch {
-      // private mode: the theme just is not remembered
-    }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#f6f3ec');
   }, [theme]);
 
-  const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
-  const value = useMemo(() => ({ theme, toggle }), [theme, toggle]);
+  const value = useMemo(
+    () => ({
+      theme,
+      mode,
+      setMode: (m: ThemeMode) => {
+        if (!MODES.includes(m)) return;
+        writeMode(m);
+        setModeState(m);
+      },
+    }),
+    [theme, mode],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

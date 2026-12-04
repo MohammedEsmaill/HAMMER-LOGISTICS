@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, LogIn, Mail, Moon, Sun } from 'lucide-react';
+import { Lock, LogIn, Mail } from 'lucide-react';
 import { motion } from 'motion/react';
 import { lazy, Suspense, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -8,7 +8,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { TextField } from '@/components/ui/TextField';
-import { useTheme } from '@/lib/use-theme';
+import { ThemeMenu } from '@/components/ThemeMenu';
 import { loginSchema, type LoginForm } from './login-schema';
 
 const GoldScene = lazy(() => import('@/components/three/GoldScene'));
@@ -21,7 +21,6 @@ const STEPS = [
 
 export function LoginPage() {
   const { login } = useAuth();
-  const { theme, toggle } = useTheme();
   const [serverError, setServerError] = useState<unknown>(null);
   const {
     register,
@@ -90,14 +89,7 @@ export function LoginPage() {
 
       {/* form */}
       <section className="relative flex items-center justify-center p-6 sm:p-10">
-        <button
-          type="button"
-          onClick={toggle}
-          className="focus-ring absolute top-5 left-5 rounded-xl border border-line bg-surface p-2.5 text-muted hover:text-gold"
-          aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}
-        >
-          {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
-        </button>
+        <ThemeMenu className="absolute top-5 left-5 rounded-xl border border-line bg-surface" />
 
         <motion.div
           className="w-full max-w-md"

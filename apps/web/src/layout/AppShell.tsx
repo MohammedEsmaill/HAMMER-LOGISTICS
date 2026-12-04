@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Suspense, useState } from 'react';
 import { NavLink, useLocation, useOutlet } from 'react-router';
@@ -8,7 +8,7 @@ import { HelpButton } from '@/features/guide/HelpButton';
 import { useWaitingCount } from '@/features/inbox/use-inbox';
 import { QuickSearch } from '@/features/search/QuickSearch';
 import { Spinner } from '@/components/ui/Spinner';
-import { useTheme } from '@/lib/use-theme';
+import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, type NavGroup, type NavItem } from './nav';
 
 const COLLAPSED_KEY = 'hl.sidebar.collapsed';
@@ -150,7 +150,6 @@ function PageFallback() {
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const { theme, toggle } = useTheme();
   const location = useLocation();
   const outlet = useOutlet();
   const [drawer, setDrawer] = useState(false);
@@ -212,13 +211,7 @@ export function AppShell() {
             <QuickSearch />
             <HelpButton />
             <Bell />
-            <button
-              onClick={toggle}
-              className="focus-ring rounded-xl p-2.5 text-muted hover:text-gold"
-              aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}
-            >
-              {theme === 'dark' ? <Sun className="size-5" /> : <Moon className="size-5" />}
-            </button>
+            <ThemeMenu />
             <div className="hidden text-end sm:block">
               <div className="text-sm font-semibold">{user?.name}</div>
               <div className="text-xs text-muted">{user?.role.name}</div>
