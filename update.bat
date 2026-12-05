@@ -11,6 +11,8 @@ if /i not "%~1"=="--copy" (
 )
 cd /d "%~2"
 
+rem the watchdog would start the system again while it is being rebuilt
+taskkill /fi "WINDOWTITLE eq HAMMER - WATCHDOG*" /t /f >nul 2>&1
 rem the running system locks its files, and npm cannot replace them
 netstat -ano | findstr /r /c:":3000 .*LISTENING" /c:":4173 .*LISTENING" >nul
 if not errorlevel 1 (
@@ -82,11 +84,12 @@ echo       without it the national IDs and phones in a restored backup cannot be
 echo.
 exit /b 0
 
-rem The old builds go first: a leftover HAMMER node process is stopped, and a folder Windows
-rem still holds a moment (antivirus, indexing) is tried again before giving up.
+rem The old builds go first: the watchdog (it would start the web app again on the old build
+rem mid-update) and any leftover HAMMER node process are stopped, and a folder Windows still
+rem holds a moment (antivirus, indexing) is tried again before giving up.
 :cleandist
 powershell -NoProfile -Command ^
-  "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'dist[\\/]main\.js|apps[\\/]web[\\/]node_modules[\\/]vite' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };" ^
+  "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'dist[\\/]main\.js|apps[\\/]web[\\/]node_modules[\\/]vite') -or ($_.Name -match '^(powershell|pwsh)\.exe$' -and $_.CommandLine -match 'watchdog\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };" ^
   "foreach ($d in 'apps\api\dist','apps\web\dist') { for ($i = 0; $i -lt 10 -and (Test-Path $d); $i++) { Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue; if (Test-Path $d) { Start-Sleep 2 } } };" ^
   "if ((Test-Path 'apps\api\dist') -or (Test-Path 'apps\web\dist')) { Write-Host 'Could not delete the old dist folders: close any window open inside them, then run update.bat again.'; exit 1 }"
 exit /b %errorlevel%
