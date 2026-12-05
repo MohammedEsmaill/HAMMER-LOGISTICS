@@ -22,7 +22,6 @@ import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
 import { assertReceiptsFree, receiptKey } from './receipts';
-import { settlementMessage } from './clearer-messages';
 import { markNotBillable } from './billing';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -376,11 +375,6 @@ export class ClearerSettlementsService {
         const after = await tx.clearerSettlement.findUniqueOrThrow({
           where: { id: settlement.id },
         });
-        await settlementMessage(
-          tx,
-          after,
-          (await this.position(tx, after.clearerId)).balance,
-        );
         await this.audit.log(
           {
             userId: actor.id,

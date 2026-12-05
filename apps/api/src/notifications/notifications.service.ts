@@ -1,3 +1,4 @@
+import { whatsappNumber } from './whatsapp-number';
 import { openContact } from '../common/crypto/personal-data';
 import {
   Injectable,
@@ -116,19 +117,7 @@ function header(s: ShipmentInfo): string[] {
   ];
 }
 
-/**
- * An Egyptian mobile as WhatsApp knows it: 01012345678 → 201012345678. Anything else
- * (a landline, a typo) gives null, and the message names the person without a mention.
- */
-export function whatsappNumber(
-  phone: string | null | undefined,
-): string | null {
-  const digits = (phone ?? '').replace(/\D/g, '');
-  const local = digits.startsWith('20')
-    ? digits.slice(2)
-    : digits.replace(/^0/, '');
-  return /^1[0125]\d{8}$/.test(local) ? `20${local}` : null;
-}
+export { whatsappNumber } from './whatsapp-number';
 
 /** "@201012345678" in the text with its id beside it, or the plain name when there is no number. */
 function mention(person: { fullName: string; phone: string | null }) {

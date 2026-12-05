@@ -688,6 +688,46 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         .expect(404);
   });
 
+  it('his WhatsApp hears of a settlement once it is approved, not when it is saved', async () => {
+    const id = await register();
+    const saved = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/settlements', {
+          shipmentId: id,
+          fee: 900,
+          items: [{ expenseType: 'توكيل', amount: 50, receiptNo: 'R-9701' }],
+        })
+        .expect(201)
+    ).body;
+    const sent = () =>
+      ctx.prisma.notification.count({
+        where: { dedupeKey: { startsWith: `SETTLEMENT:${saved.id}:` } },
+      });
+    expect(await sent()).toBe(0);
+    const review = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post(`/api/finance/approvals/SETTLEMENT/${saved.id}/review`, {
+          version: saved.version,
+        })
+        .expect(201)
+    ).body;
+    expect(await sent()).toBe(0);
+    await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/finance/approvals/SETTLEMENT/${saved.id}/approve`, {
+        version: review.version,
+      })
+      .expect(201);
+    expect(await sent()).toBe(1);
+    const n = await ctx.prisma.notification.findFirstOrThrow({
+      where: { dedupeKey: { startsWith: `SETTLEMENT:${saved.id}:` } },
+    });
+    expect(n.text).toContain('اتعتمدت');
+    expect(n.text).toContain('مستحقاتك');
+  });
+
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {
     const id = await register();
     const before = Number((await position()).position.balance);

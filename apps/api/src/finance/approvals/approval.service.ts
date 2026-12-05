@@ -1,3 +1,4 @@
+import { approvedForClearer } from '../clearer-messages';
 import { recomputeClientPayments } from '../client-allocation';
 import {
   BadRequestException,
@@ -201,7 +202,9 @@ export class ApprovalService {
       const doc = await this.find(tx, table, id);
       if (type === 'CUSTODY') {
         // a custody is approved once, issue and settlement together
-        const [custody] = await tx.$queryRaw<{ status: string; holder: string }[]>`
+        const [custody] = await tx.$queryRaw<
+          { status: string; holder: string }[]
+        >`
           SELECT "status"::text, "holder_type"::text AS holder FROM "custodies" WHERE "id" = ${id}`;
         // a clearer's custody is approved when given: his shipment's settlement on its own
         if (custody?.holder !== 'CLEARER' && custody?.status !== 'SETTLED') {
@@ -219,9 +222,7 @@ export class ApprovalService {
           ? turn
           : STEPS[APPROVABLE[type].flow][action]?.permission;
       if (doc.created_by === actor.id && !ownAllowed(needed)) {
-        throw new ForbiddenException(
-          'مينفعش تراجع حركة انت اللي سجلتها',
-        );
+        throw new ForbiddenException('مينفعش تراجع حركة انت اللي سجلتها');
       }
       let set: Prisma.Sql;
       let to: ApprovalStatus;
@@ -285,6 +286,12 @@ export class ApprovalService {
           set,
           reason,
         );
+      // the clearer hears of his settlement or permit copy once it is approved, not before
+      if (
+        to === 'APPROVED' &&
+        (type === 'SETTLEMENT' || type === 'PERMIT_COPY')
+      )
+        await approvedForClearer(tx, type, id);
       // the running account: approved invoices are owed, rejected collections drop out
       if (type === 'INVOICE' || type === 'COLLECTION') {
         const [owner] = await tx.$queryRaw<{ client_id: number }[]>(
@@ -380,9 +387,7 @@ export class ApprovalService {
       const turns = this.turnsOf(actor);
       if (!turns.length)
         return { items: [], total: 0, page: q.page, pageSize: q.pageSize };
-      where.push(
-        Prisma.sql`(${Prisma.join(turns, ' OR ')})`,
-      );
+      where.push(Prisma.sql`(${Prisma.join(turns, ' OR ')})`);
     }
     if (!canSeeRestricted(actor)) {
       where.push(Prisma.sql`"type" NOT IN (${Prisma.join(RESTRICTED_TYPES)})`);

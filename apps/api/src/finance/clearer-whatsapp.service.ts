@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { openContact } from '../common/crypto/personal-data';
-import { whatsappNumber } from '../notifications/notifications.service';
+import { whatsappNumber } from '../notifications/whatsapp-number';
 import { WhatsappService } from '../notifications/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { HolderLedgerService } from './holder-ledger.service';
