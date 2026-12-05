@@ -1,3 +1,4 @@
+import { dueTone, sideOf } from '@/features/finance/settlement-api';
 import { personName } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -351,23 +352,26 @@ export default function HomePage() {
 
           {data.ownLedger && (
             <Panel title="كشف حسابي" className="@5xl:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كله</Link>}>
-              <Row>
-                <span className="flex-1 text-muted">رصيدك</span>
-                <b dir="ltr">{money(Math.abs(Number(data.ownLedger.position.balance)), 'EGP')}</b>
-                <Badge tone={Number(data.ownLedger.position.balance) < 0 ? 'danger' : 'success'}>{Number(data.ownLedger.position.balance) < 0 ? 'عليك' : 'ليك'}</Badge>
-              </Row>
-              <Row>
-                <span className="flex-1 text-muted">عهد مفتوحة ({data.ownLedger.position.openCount})</span>
-                <b dir="ltr">{money(data.ownLedger.position.openTotal, 'EGP')}</b>
-              </Row>
+              <div className="grid gap-3 px-4 pb-3 sm:grid-cols-2">
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <div className="text-xs text-muted">إجمالي العهد المفتوحة ({data.ownLedger.position.openCount})</div>
+                  <b className="text-lg" dir="ltr">
+                    {money(data.ownLedger.position.openTotal, 'EGP')}
+                  </b>
+                </div>
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <div className="text-xs text-muted">المستحقات</div>
+                  <b className={`text-lg ${dueTone(data.ownLedger.position.balance)}`} dir="ltr">
+                    {money(data.ownLedger.position.balance, 'EGP')}
+                  </b>{' '}
+                  <span className="text-xs text-muted">{sideOf(data.ownLedger.position.balance)}</span>
+                </div>
+              </div>
               {data.ownLedger.lines.map((l, i) => (
                 <Row key={i}>
-                  <span className="min-w-0 flex-1 truncate">
-                    {l.description}
-                    {l.fileNo && <span className="text-muted"> · {l.fileNo}</span>}
-                  </span>
-                  <b dir="ltr" className={Number(l.debit) > 0 ? 'text-gold' : 'text-success'}>
-                    {money(Number(l.debit) > 0 ? l.debit : l.credit, 'EGP')}
+                  <span className="min-w-0 flex-1 truncate">{l.description}</span>
+                  <b dir="ltr" className={Number(l.debit) > 0 ? 'text-danger' : 'text-success'}>
+                    {Number(l.debit) > 0 ? `-${money(l.debit, 'EGP')}` : `+${money(l.credit, 'EGP')}`}
                   </b>
                 </Row>
               ))}

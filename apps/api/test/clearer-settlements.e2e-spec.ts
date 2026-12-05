@@ -619,6 +619,75 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     expect(text).toContain('العهد المفتوحة');
   });
 
+  it('the clearer sees a settlement on his own screens only once it is approved', async () => {
+    const id = await register();
+    const before = (
+      await ctx.api(clearerToken).get('/api/finance/ledgers/me').expect(200)
+    ).body;
+    const saved = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/settlements', {
+          shipmentId: id,
+          fee: 1500,
+          items: [{ expenseType: 'توكيل', amount: 100, receiptNo: 'R-9601' }],
+        })
+        .expect(201)
+    ).body;
+    const pending = (
+      await ctx.api(clearerToken).get('/api/finance/ledgers/me').expect(200)
+    ).body;
+    expect(pending.position.balance).toBe(before.position.balance);
+    expect(pending.waiting).toBe(before.waiting + 1);
+    const shipment = (
+      await ctx
+        .api(clearerToken)
+        .get(`/api/finance/ledgers/me/shipments/${id}`)
+        .expect(200)
+    ).body;
+    expect(shipment.settlement).toEqual({ state: 'REVIEW' });
+    const states = (
+      await ctx
+        .api(clearerToken)
+        .get('/api/finance/ledgers/me/shipments')
+        .expect(200)
+    ).body;
+    expect(
+      states.find((r: { shipmentId: number }) => r.shipmentId === id),
+    ).toMatchObject({ state: 'REVIEW', difference: null });
+
+    await ctx.prisma.clearerSettlement.update({
+      where: { id: saved.id },
+      data: { approvalStatus: 'APPROVED' },
+    });
+    const after = (
+      await ctx.api(clearerToken).get('/api/finance/ledgers/me').expect(200)
+    ).body;
+    expect(Number(after.position.balance)).toBe(
+      Number(before.position.balance) + 1600,
+    );
+    expect(
+      (
+        await ctx
+          .api(clearerToken)
+          .get(`/api/finance/ledgers/me/shipments/${id}`)
+          .expect(200)
+      ).body.settlement,
+    ).toMatchObject({ state: 'CLOSED', fee: '1500', difference: '1600' });
+    // not his shipment: not found
+    const other = await ctx.prisma.shipment
+      .findFirstOrThrow({
+        where: { clearerId: { not: fx.ids.clearer } },
+        select: { id: true },
+      })
+      .catch(() => null);
+    if (other)
+      await ctx
+        .api(clearerToken)
+        .get(`/api/finance/ledgers/me/shipments/${other.id}`)
+        .expect(404);
+  });
+
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {
     const id = await register();
     const before = Number((await position()).position.balance);

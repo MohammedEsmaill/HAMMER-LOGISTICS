@@ -37,7 +37,9 @@ export interface ClearerStatement {
   opening: { balance: string; date: string | null };
   position: ClearerPosition;
   operations: { total: number; settled: number };
-  totals: ClearerTotals;
+  totals?: ClearerTotals;
+  /** his own screen: settlements and copies still being reviewed (not in his numbers yet) */
+  waiting?: number;
   openCustodies: {
     id: number;
     custodyNo: string;
@@ -224,6 +226,9 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
 
   return (
     <div className="space-y-5">
+      {!!st.waiting && (
+        <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{`فيه ${st.waiting} تصفية لسه بتتراجع: هتظهر هنا وتتحسب في مستحقاتك أول ما تتعتمد.`}</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
         <Figure label="المستحقات" value={money(b, 'EGP')} hint={sideOf(b)} tone={dueTone(b)} />

@@ -301,6 +301,194 @@ export class HolderLedgerService {
     };
   }
 
+  /**
+   * The clearer's own statement (his account): a settlement or a permit copy shows only
+   * once it is approved; until then it is counted as waiting, not in his numbers.
+   */
+  async clearerOwn(clearerId: number) {
+    const st = await this.clearer(clearerId);
+    const waits = (l: (typeof st.lines)[number]) =>
+      (l.kind === 'SETTLEMENT' || l.kind === 'PERMIT_COPY') &&
+      l.approvalStatus !== 'APPROVED';
+    let balance = ZERO;
+    const lines = st.lines
+      .filter((l) => !waits(l))
+      .map((l) => {
+        balance = balance.plus(l.credit).minus(l.debit);
+        return { ...l, balance };
+      });
+    return {
+      holder: st.holder,
+      opening: st.opening,
+      position: {
+        ...st.position,
+        balance,
+        net: st.position.openTotal.minus(balance),
+      },
+      operations: st.operations,
+      openCustodies: st.openCustodies,
+      lines,
+      cards: st.cards,
+      // how many are still being reviewed: on his screen, not in his numbers yet
+      waiting: st.lines.filter(waits).length,
+    };
+  }
+
+  /** The clearer's shipments, each with where its settlement stands (his own screen). */
+  async clearerShipments(clearerId: number) {
+    const [shipments, copies] = await Promise.all([
+      this.prisma.shipment.findMany({
+        where: { clearerId },
+        select: {
+          id: true,
+          custodies: {
+            where: { holderType: 'CLEARER', cancelledAt: null },
+            select: { amount: true, status: true },
+          },
+          clearerSettlement: {
+            select: { status: true, approvalStatus: true, difference: true },
+          },
+        },
+      }),
+      this.prisma.permitCopy.findMany({
+        where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+        select: { shipmentId: true },
+      }),
+    ]);
+    const rows = shipments.map((s) => {
+      const t = s.clearerSettlement;
+      const open = s.custodies
+        .filter((c) => c.status === 'OPEN')
+        .reduce((x, c) => x.plus(c.amount), ZERO);
+      const state =
+        t?.status === 'SAVED'
+          ? t.approvalStatus === 'APPROVED'
+            ? 'CLOSED'
+            : 'REVIEW'
+          : open.gt(0)
+            ? 'OPEN'
+            : 'NOT_YET';
+      return {
+        shipmentId: s.id,
+        state,
+        openCustodies: open,
+        difference: state === 'CLOSED' ? t!.difference : null,
+      };
+    });
+    // a copy on another clearer's shipment: shown too
+    for (const c of copies)
+      if (!rows.some((r) => r.shipmentId === c.shipmentId))
+        rows.push({
+          shipmentId: c.shipmentId,
+          state: 'COPY',
+          openCustodies: ZERO,
+          difference: null,
+        });
+    return rows;
+  }
+
+  /** «حسابي على الشحنة»: his settlement (once approved), custodies, copies and card receipts. */
+  async clearerShipment(clearerId: number, shipmentId: number) {
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { id: shipmentId },
+      select: { id: true, fileNo: true, clearerId: true },
+    });
+    const copies = await this.prisma.permitCopy.findMany({
+      where: { shipmentId, clearerId, approvalStatus: { not: 'REJECTED' } },
+      orderBy: { id: 'asc' },
+    });
+    if (!shipment || (shipment.clearerId !== clearerId && !copies.length))
+      throw new NotFoundException('الشحنة غير موجودة');
+    const mine = shipment.clearerId === clearerId;
+    const [custodies, settlement, cards] = await Promise.all([
+      mine
+        ? this.prisma.custody.findMany({
+            where: { shipmentId, holderType: 'CLEARER', cancelledAt: null },
+            select: {
+              id: true,
+              custodyNo: true,
+              amount: true,
+              issueDate: true,
+              status: true,
+            },
+            orderBy: { issueDate: 'asc' },
+          })
+        : [],
+      mine
+        ? this.prisma.clearerSettlement.findUnique({
+            where: { shipmentId },
+            include: {
+              items: {
+                orderBy: { lineNo: 'asc' },
+                include: { expenseType: { select: { name: true } } },
+              },
+            },
+          })
+        : null,
+      this.prisma.cardPayment.findMany({
+        where: {
+          shipmentId,
+          clearerId,
+          voidedAt: null,
+          approvalStatus: { not: 'REJECTED' },
+        },
+        include: { expenseType: { select: { name: true } } },
+        orderBy: { paymentDate: 'asc' },
+      }),
+    ]);
+    const saved = settlement?.status === 'SAVED' ? settlement : null;
+    const approved = saved?.approvalStatus === 'APPROVED';
+    return {
+      shipment: { id: shipment.id, fileNo: shipment.fileNo },
+      custodies,
+      settlement: saved
+        ? approved
+          ? {
+              state: 'CLOSED' as const,
+              settlementNo: saved.settlementNo,
+              settlementDate: saved.settlementDate,
+              fee: saved.fee,
+              cashTotal: saved.cashTotal,
+              custodyTotal: saved.custodyTotal,
+              difference: saved.difference,
+              items: saved.items.map((i) => ({
+                id: i.id,
+                item: i.expenseType.name,
+                receiptNo: i.receiptNo,
+                amount: i.amount,
+              })),
+            }
+          : { state: 'REVIEW' as const }
+        : {
+            state: custodies.length ? ('OPEN' as const) : ('NOT_YET' as const),
+          },
+      copies: copies.map((c) =>
+        c.approvalStatus === 'APPROVED'
+          ? {
+              id: c.id,
+              reference: c.reference,
+              copyDate: c.copyDate,
+              approved: true,
+              amount: c.amount,
+              tip: c.tip,
+            }
+          : {
+              id: c.id,
+              reference: c.reference,
+              copyDate: c.copyDate,
+              approved: false,
+            },
+      ),
+      cards: cards.map((c) => ({
+        id: c.id,
+        date: c.paymentDate,
+        item: c.expenseType.name,
+        reference: c.reference,
+        amount: c.amount.plus(c.commission),
+      })),
+    };
+  }
+
   async agent(employeeId: number) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },

@@ -255,7 +255,30 @@ export class LedgersController {
     if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
       throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
     }
-    return this.ledgers.clearer(actor.clearerId);
+    return this.ledgers.clearerOwn(actor.clearerId);
+  }
+
+  /** His shipments and where each one's settlement stands. */
+  @Get('me/shipments')
+  @RequirePermissions('finance.ledger.own')
+  myShipments(@CurrentUser() actor: AuthUser) {
+    if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
+      throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
+    }
+    return this.ledgers.clearerShipments(actor.clearerId);
+  }
+
+  /** «حسابي على الشحنة»: what he spent and was given on one shipment. */
+  @Get('me/shipments/:shipmentId')
+  @RequirePermissions('finance.ledger.own')
+  myShipment(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
+      throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
+    }
+    return this.ledgers.clearerShipment(actor.clearerId, shipmentId);
   }
 
   @Get('clearers/:id')

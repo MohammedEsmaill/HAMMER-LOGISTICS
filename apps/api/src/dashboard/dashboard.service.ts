@@ -296,7 +296,7 @@ export class DashboardService {
       actor.accountType === 'CLEARER' &&
       actor.clearerId
     ) {
-      const own = await this.holders.clearer(actor.clearerId);
+      const own = await this.holders.clearerOwn(actor.clearerId);
       out.ownLedger = {
         position: own.position,
         openCustodies: own.openCustodies,

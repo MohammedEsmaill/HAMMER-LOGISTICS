@@ -1,3 +1,4 @@
+import { MyShipmentAccount, useIsClearer } from '../finance/clearer-own';
 import { AR } from '@/lib/format';
 import { ArrowRight, Calculator, FileDown, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/auth/auth-context';
@@ -23,7 +24,7 @@ import { SHIPMENT_TYPES, STAGE_LABELS } from './rules';
 import { StageSelect } from './StagePanel';
 import { TransportTab } from '../transport/TransportTab';
 
-type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'profit' | 'audit';
+type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'profit' | 'audit' | 'mine';
 
 const dateTime = (iso: string) => new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -78,6 +79,7 @@ export default function ShipmentDetailPage() {
   const rules = SHIPMENT_TYPES[shipment.kind];
   const Icon = MODE_ICONS[shipment.mode];
   const finished = shipment.currentStage === shipment.stages.at(-1)?.stage;
+  const clearer = useIsClearer();
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'overview', label: 'البيانات' },
     { key: 'customs', label: 'النافذة', count: shipment.inspections.length || undefined },
@@ -86,6 +88,7 @@ export default function ShipmentDetailPage() {
     { key: 'history', label: 'سجل المراحل' },
     // the CEO, the accounts manager and financial relations
     ...(can('finance.profit.view') ? [{ key: 'profit' as const, label: 'الربحية' }] : []),
+    ...(clearer ? [{ key: 'mine' as const, label: 'حسابي على الشحنة' }] : []),
     ...(can('audit.view') ? [{ key: 'audit' as const, label: 'السجل' }] : []),
   ];
 
@@ -158,6 +161,7 @@ export default function ShipmentDetailPage() {
             {tab === 'history' && <HistoryTab shipment={shipment} />}
             {tab === 'profit' && <ShipmentProfitTab shipmentId={shipment.id} />}
             {tab === 'audit' && <ShipmentAuditTab shipmentId={shipment.id} />}
+            {tab === 'mine' && <MyShipmentAccount shipmentId={shipment.id} />}
           </motion.div>
         </AnimatePresence>
       </div>

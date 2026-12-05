@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/auth-context';
 import { FilterBar } from '@/components/ui/FilterBar';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { SettlementState, useIsClearer, useMyShipmentStates } from '../finance/clearer-own';
 import { Badge, PageHeader } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -51,6 +52,8 @@ export default function ShipmentsPage() {
     Object.entries({ search: q.search, kind: q.kind, stage: q.stage, declarantId: q.declarantId }).filter(([, v]) => v !== '' && v !== undefined).map(([k, v]) => [k, String(v)]),
   ).toString();
 
+  const clearer = useIsClearer();
+  const { data: states = [] } = useMyShipmentStates(clearer);
   const columns: Column<ShipmentListItem>[] = [
     {
       header: 'الملف',
@@ -91,6 +94,8 @@ export default function ShipmentsPage() {
     { header: 'المرحلة', cell: (s) => <Badge tone={s.currentStage === 'REGISTERED' ? 'muted' : 'gold'}>{s.stageLabel}</Badge> },
     { header: 'الأوبريشن', cell: (s) => <span className="text-sm">{s.operationEmployee.fullName}</span> },
     { header: 'ETA', cell: (s) => <span className="text-sm whitespace-nowrap">{formatDate(s.eta)}</span> },
+    // a clearer: where each shipment's settlement stands
+    ...(clearer ? [{ header: 'التصفية', cell: (s: ShipmentListItem) => <SettlementState s={states.find((x) => x.shipmentId === s.id)} /> }] : []),
   ];
 
   return (
