@@ -470,4 +470,50 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
       ).toBe(true);
     });
   });
+
+  it('lets the CEO change an opening balance after movements: the balance and every running balance move by the difference', async () => {
+    const before = await ctx.prisma.moneyAccount.findUniqueOrThrow({
+      where: { id: bankEgp },
+    });
+    const moves = await ctx.prisma.moneyMovement.findMany({
+      where: { accountId: bankEgp },
+      orderBy: { id: 'asc' },
+    });
+    expect(moves.length).toBeGreaterThan(0);
+    const raised = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/accounts/${bankEgp}`, {
+        openingBalance: Number(before.openingBalance) + 1000,
+      })
+      .expect(200);
+    expect(Number(raised.body.balance)).toBe(Number(before.balance) + 1000);
+    const after = await ctx.prisma.moneyMovement.findMany({
+      where: { accountId: bankEgp },
+      orderBy: { id: 'asc' },
+    });
+    after.forEach((m, i) =>
+      expect(Number(m.balanceAfter)).toBe(Number(moves[i].balanceAfter) + 1000),
+    );
+    // never below zero on any day
+    const lowest = Math.min(
+      Number(before.balance),
+      ...moves.map((m) => Number(m.balanceAfter)),
+    );
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/accounts/${bankEgp}`, {
+        openingBalance: Number(before.openingBalance) - lowest - 1,
+      })
+      .expect(400);
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/accounts/${bankEgp}`, {
+        openingBalance: Number(before.openingBalance),
+      })
+      .expect(200);
+    const back = await ctx.prisma.moneyAccount.findUniqueOrThrow({
+      where: { id: bankEgp },
+    });
+    expect(back.balance.toString()).toBe(before.balance.toString());
+  });
 });

@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { useIsCeo } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Drawer } from '@/components/ui/Drawer';
@@ -58,6 +59,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
   }, [isCard, account, setValue]);
   // who only sets the accounts up (the moderator) sees no figures: the opening balance stays as it is
   const noFigures = !!account && account.openingBalance === null;
+  const isCeo = useIsCeo();
   const { data: parties = [] } = usePartyOptions(open && !account);
   const owners = parties.filter((p) => p.kind === 'OWNER');
   const { data: clearers = [] } = useClearerOptions();
@@ -190,6 +192,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
             step="0.01"
             min={0}
             dir="ltr"
+            hint={account ? (isCeo ? 'لو على الحساب حركات: رصيده وكل الأرصدة بعد كل حركة بتتحرك بنفس الفرق' : 'بيتعدل قبل أول حركة بس، وبعدها بيعدله المدير التنفيذي') : undefined}
             error={e.openingBalance?.message}
             {...register('openingBalance')}
           />

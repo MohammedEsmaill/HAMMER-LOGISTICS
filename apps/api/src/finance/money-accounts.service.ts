@@ -186,14 +186,35 @@ export class MoneyAccountsService {
         );
       }
       if (dto.openingBalance !== undefined) {
+        const opening = decimal(dto.openingBalance);
         const used = await tx.moneyMovement.count({ where: { accountId: id } });
-        if (used) {
+        if (used && !actor.role.isSystem) {
           throw new BadRequestException(
-            'الرصيد الافتتاحي بيتعدل قبل أول حركة بس. أي فرق بعد كده يتسجل كحركة تسوية',
+            'الرصيد الافتتاحي بيتعدل قبل أول حركة بس. بعد كده بيعدله المدير التنفيذي',
           );
         }
-        data.openingBalance = decimal(dto.openingBalance);
-        data.balance = decimal(dto.openingBalance);
+        // after movements (the CEO): the balance and every running balance move by the difference
+        const delta = opening.minus(account.openingBalance);
+        if (used && !delta.isZero()) {
+          const [low] = await tx.$queryRaw<{ min: Prisma.Decimal | null }[]>`
+            SELECT min("balance_after") AS min FROM "money_movements" WHERE "account_id" = ${id}`;
+          const lowest = Prisma.Decimal.min(
+            low?.min ?? account.balance,
+            account.balance,
+          ).plus(delta);
+          if (lowest.isNegative())
+            throw new BadRequestException(
+              `الرصيد ده هيخلي رصيد ${account.name} بالسالب في يوم من الأيام (${lowest.toFixed(2)})`,
+            );
+          // the ledger stays append-only but for this shift (see the migration opening_shift)
+          await tx.$executeRaw`SELECT set_config('hammer.opening_shift', 'on', true)`;
+          await tx.$executeRaw`
+            UPDATE "money_movements" SET "balance_after" = "balance_after" + ${delta}
+             WHERE "account_id" = ${id}`;
+          await tx.$executeRaw`SELECT set_config('hammer.opening_shift', 'off', true)`;
+        }
+        data.openingBalance = opening;
+        data.balance = account.balance.plus(delta);
       }
       const after = await tx.moneyAccount.update({ where: { id }, data });
       await this.audit.log(
