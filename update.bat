@@ -44,6 +44,8 @@ if not defined PREV goto failed_early
 echo [2/6] Latest code...
 git pull || goto rollback
 
+call :cleandist || goto rollback
+
 echo [3/6] API: packages, database changes, build...
 pushd apps\api
 rem the key that encrypts national IDs and phones: made once, never replaced
@@ -80,6 +82,15 @@ echo       without it the national IDs and phones in a restored backup cannot be
 echo.
 exit /b 0
 
+rem The old builds go first: a leftover HAMMER node process is stopped, and a folder Windows
+rem still holds a moment (antivirus, indexing) is tried again before giving up.
+:cleandist
+powershell -NoProfile -Command ^
+  "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'dist[\\/]main\.js|apps[\\/]web[\\/]node_modules[\\/]vite' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };" ^
+  "foreach ($d in 'apps\api\dist','apps\web\dist') { for ($i = 0; $i -lt 10 -and (Test-Path $d); $i++) { Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue; if (Test-Path $d) { Start-Sleep 2 } } };" ^
+  "if ((Test-Path 'apps\api\dist') -or (Test-Path 'apps\web\dist')) { Write-Host 'Could not delete the old dist folders: close any window open inside them, then run update.bat again.'; exit 1 }"
+exit /b %errorlevel%
+
 rem Starts the API hidden, waits up to 2 minutes for it to answer, then stops it.
 :trystart
 powershell -NoProfile -Command ^
@@ -97,6 +108,7 @@ echo ================================================================
 echo   The update failed. Going back to the previous version and data...
 echo ================================================================
 git reset --hard %PREV%
+call :cleandist
 docker compose exec -T db pg_restore -U hammer --clean --if-exists --no-owner --no-privileges --single-transaction -d hammer_logistics < "%DUMP%"
 if errorlevel 1 echo Could not restore the data. It is saved in %DUMP%
 pushd apps\api
