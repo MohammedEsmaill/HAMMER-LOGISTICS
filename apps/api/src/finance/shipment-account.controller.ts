@@ -22,6 +22,7 @@ import {
   ClientLedgerQueryDto,
   CreateCollectionDto,
   ExtraLineDto,
+  TaxSerialDto,
   FinishDto,
   ReopenDto,
   StatementOverrideDto,
@@ -163,6 +164,17 @@ export class InvoicesController {
   @RequireAnyPermission(...READ, 'finance.client-ledger.view')
   get(@Param('id', ParseIntPipe) id: number) {
     return this.accounts.invoice(id);
+  }
+
+  /** The e-invoice serial (the client accountant), before or after the approval. */
+  @Patch(':id/tax-serial')
+  @RequirePermissions('finance.statement.manage')
+  setTaxSerial(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TaxSerialDto,
+  ) {
+    return this.accounts.setTaxSerial(actor, id, dto.serial ?? null);
   }
 }
 

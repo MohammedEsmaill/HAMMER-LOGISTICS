@@ -30,6 +30,8 @@ export interface Invoice extends Approval {
   invoiceDate: string;
   valueDate: string | null;
   customerRef: string | null;
+  /** the e-invoice serial (VAT invoices) */
+  taxSerial: string | null;
   subtotal: string;
   vatRate: string;
   vatAmount: string;
@@ -266,6 +268,8 @@ export interface AccountsQuery {
   clientId?: number | string;
   clearerId?: number | string;
   settlement?: string;
+  /** MISSING: a VAT invoice without its tax serial */
+  taxSerial?: string;
   from?: string;
   to?: string;
   page: number;
@@ -310,6 +314,7 @@ export const useClientLedger = (id: number | null, period: LedgerPeriod = {}) =>
   });
 
 export const accountApi = {
+  setTaxSerial: (invoiceId: number, serial: string | null) => api.patch<Invoice>(`/finance/invoices/${invoiceId}/tax-serial`, { serial }),
   override: (itemId: number, input: { excluded?: boolean; description?: string | null; amount?: number | null }) =>
     api.patch<ShipmentAccountView>(`/finance/shipment-accounts/items/${itemId}`, input),
   addExtra: (shipmentId: number, input: { currency: Currency; description: string; amount: number }) =>

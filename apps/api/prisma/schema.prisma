@@ -1641,6 +1641,8 @@ model Invoice {
   invoiceDate DateTime    @map("invoice_date") @db.Date
   valueDate   DateTime?   @map("value_date") @db.Date
   customerRef String?     @map("customer_ref")
+  /// the serial the client accountant uploads it with to the tax portal (VAT invoices only)
+  taxSerial   String?     @unique @map("tax_serial")
   subtotal    Decimal     @db.Decimal(14, 2)
   vatRate     Decimal     @default(0) @map("vat_rate") @db.Decimal(5, 2)
   vatAmount   Decimal     @default(0) @map("vat_amount") @db.Decimal(14, 2)

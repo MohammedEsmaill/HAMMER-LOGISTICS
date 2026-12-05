@@ -1,6 +1,6 @@
 import { DocumentDrawers } from './DocumentDrawers';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, FileText, Lock, Plus, RotateCcw, Trash2, Unlock, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowRight, FileText, Lock, Pencil, Plus, RotateCcw, Trash2, Unlock, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
@@ -11,9 +11,10 @@ import { Badge, IconButton } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
-import { toastError } from '@/lib/mutations';
+import { toastError, useAction } from '@/lib/mutations';
+import { Drawer } from '@/components/ui/Drawer';
 import { FormTabs } from '../shipments/FormTabs';
-import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type ShipmentAccountView } from './account-api';
+import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type Invoice, type ShipmentAccountView } from './account-api';
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { ClearanceTab } from './ClearanceTab';
@@ -350,30 +351,99 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
   );
 }
 
+/** A VAT invoice's e-invoice serial: shown, and set or changed by the client accountant. */
+function TaxSerial({ invoice, onEdit }: { invoice: Invoice; onEdit: () => void }) {
+  const { can } = useAuth();
+  if (invoice.voidedAt || !(Number(invoice.vatRate) > 0)) return null;
+  const mayEdit = can('finance.statement.manage');
+  if (invoice.taxSerial)
+    return (
+      <span className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-sm">
+        <span className="text-muted">سيريال الضرايب:</span>
+        <b dir="ltr">{invoice.taxSerial}</b>
+        {mayEdit && <IconButton label="تعديل السيريال" onClick={onEdit}><Pencil className="size-3.5" /></IconButton>}
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-2 rounded-xl border border-warning/50 px-3 py-1.5 text-sm text-warning">
+      <AlertTriangle className="size-4" /> من غير سيريال
+      {mayEdit && (
+        <Button className="h-8 px-3 text-xs" onClick={onEdit}>
+          إضافة
+        </Button>
+      )}
+    </span>
+  );
+}
+
+function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
+  const [serial, setSerial] = useState('');
+  useEffect(() => {
+    if (invoice) setSerial(invoice.taxSerial ?? '');
+  }, [invoice]);
+  const save = useAction(() => accountApi.setTaxSerial(invoice!.id, serial.trim() || null), {
+    success: 'اتحفظ السيريال',
+    invalidate: [financeKeys.all],
+  });
+  return (
+    <Drawer
+      open={!!invoice}
+      onClose={onClose}
+      title={invoice ? `سيريال الضرايب · ${invoice.invoiceNo}` : ''}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button form="serial-form" type="submit" loading={save.isPending}>
+            حفظ
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="serial-form"
+        noValidate
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutateAsync(undefined).then(onClose, () => undefined);
+        }}
+      >
+        <TextField label="السيريال اللي هترفع بيه الفاتورة على منظومة الضرايب" dir="ltr" autoFocus value={serial} onChange={(e) => setSerial(e.target.value)} />
+        <p className="text-xs text-muted">ميتكررش على فاتورتين. وينفع يتعدّل بعد الاعتماد كمان، من غير ما الفاتورة ترجع للمراجعة. فاضي = يتشال.</p>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+      </form>
+    </Drawer>
+  );
+}
+
 function InvoicesTab({ view }: { view: ShipmentAccountView }) {
+  const [serialOf, setSerialOf] = useState<Invoice | null>(null);
   if (!view.invoices.length) return <p className="py-6 text-center text-muted">الفواتير بتطلع لما الحساب يتنهي.</p>;
   return (
     <div className="space-y-2">
       {view.invoices.map((i) => (
-        <Link
-          key={i.id}
-          to={`/print/invoices/${i.id}`}
-          className={`flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50 ${i.voidedAt ? 'opacity-55' : ''}`}
-        >
-          <FileText className="size-5 text-gold" />
-          <div className="min-w-40 flex-1">
-            <div className="font-bold">
-              {i.type} <span dir="ltr">{i.invoiceNo}</span>
+        <div key={i.id} className={`flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50 ${i.voidedAt ? 'opacity-55' : ''}`}>
+          <Link to={`/print/invoices/${i.id}`} className="flex min-w-40 flex-1 items-center gap-3">
+            <FileText className="size-5 text-gold" />
+            <div className="flex-1">
+              <div className="font-bold">
+                {i.type} <span dir="ltr">{i.invoiceNo}</span>
+              </div>
+              <div className="text-xs text-muted">
+                {formatDate(i.invoiceDate)}
+                {Number(i.vatRate) > 0 ? ` · بالضريبة ${Number(i.vatRate)}%` : ' · من غير ضريبة'}
+                {i.voidedAt && ` · اتلغت ${formatDate(i.voidedAt)}`}
+              </div>
             </div>
-            <div className="text-xs text-muted">
-              {formatDate(i.invoiceDate)}
-              {i.voidedAt && ` · اتلغت ${formatDate(i.voidedAt)}`}
-            </div>
-          </div>
+          </Link>
+          <TaxSerial invoice={i} onEdit={() => setSerialOf(i)} />
           <b dir="ltr">{money(i.total, i.currency)}</b>
           {i.voidedAt ? <Badge tone="danger">ملغية</Badge> : <Badge tone={STATUS[i.approvalStatus].tone}>{i.approvalStatus === 'APPROVED' ? 'APPROVED' : `DRAFT · ${STATUS[i.approvalStatus].label}`}</Badge>}
-        </Link>
+        </div>
       ))}
+      <TaxSerialDrawer invoice={serialOf} onClose={() => setSerialOf(null)} />
     </div>
   );
 }

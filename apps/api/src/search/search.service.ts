@@ -111,9 +111,15 @@ export class SearchService {
 
   private async invoices(q: string): Promise<SearchHit[]> {
     const rows = await this.prisma.invoice.findMany({
-      where: { invoiceNo: { contains: q, mode: 'insensitive' } },
+      where: {
+        OR: [
+          { invoiceNo: { contains: q, mode: 'insensitive' } },
+          { taxSerial: { contains: q, mode: 'insensitive' } },
+        ],
+      },
       select: {
         invoiceNo: true,
+        taxSerial: true,
         total: true,
         currency: true,
         voidedAt: true,
@@ -130,7 +136,7 @@ export class SearchService {
     });
     return rows.map((i) => ({
       group: 'invoices',
-      title: `فاتورة ${i.invoiceNo}${i.voidedAt ? ' (ملغاة)' : ''}`,
+      title: `فاتورة ${i.invoiceNo}${i.taxSerial ? ` · ${i.taxSerial}` : ''}${i.voidedAt ? ' (ملغاة)' : ''}`,
       subtitle: `${i.shipment.fileNo} · ${i.shipment.client.name} · ${new Prisma.Decimal(i.total).toFixed(2)} ${i.currency}`,
       link: `/shipment-accounts/${i.shipment.id}`,
     }));

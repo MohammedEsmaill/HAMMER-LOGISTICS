@@ -36,7 +36,7 @@ export default function ShipmentAccountsPage() {
   const navigate = useNavigate();
   const [pageSize, setPageSize] = usePageSize();
   const [q, set] = useListState(
-    { search: '', phase: 'OPERATING', kind: '', clientId: '', clearerId: '', settlement: '', from: '', to: '', page: 1 },
+    { search: '', phase: 'OPERATING', kind: '', clientId: '', clearerId: '', settlement: '', taxSerial: '', from: '', to: '', page: 1 },
     { numbers: ['clientId', 'clearerId'] },
   );
   const { data: clients = [] } = useClientOptions();
@@ -55,6 +55,7 @@ export default function ShipmentAccountsPage() {
         ['العميل', q.clientId && clients.find((c) => c.id === Number(q.clientId))?.name],
         ['المستخلص', q.clearerId && clearers.find((c) => c.id === Number(q.clearerId))?.fullName],
         ['التصفية', q.settlement && (q.settlement === 'CLOSED' ? 'مقفولة' : 'مش مقفولة')],
+        ['سيريال الضرايب', q.taxSerial && 'فواتير بالضريبة من غير سيريال'],
         ['من', q.from && formatDate(q.from)],
         ['لـ', q.to && formatDate(q.to)],
         ['بحث', q.search && `«${q.search}»`],
@@ -118,11 +119,11 @@ export default function ShipmentAccountsPage() {
     { header: 'تصفية العهدة', cell: (r) => <Badge tone={SETTLEMENT_STATE[r.settlement].tone}>{SETTLEMENT_STATE[r.settlement].label}</Badge> },
   ];
 
-  const active = [q.kind, q.clientId, q.clearerId, q.settlement, q.from, q.to].filter(Boolean).length + (q.phase === 'OPERATING' ? 0 : 1);
+  const active = [q.kind, q.clientId, q.clearerId, q.settlement, q.taxSerial, q.from, q.to].filter(Boolean).length + (q.phase === 'OPERATING' ? 0 : 1);
   return (
     <>
       <PageHeader title="حسابات الشحنات" actions={<ReportButton build={report} />} />
-      <FilterBar search={<SearchInput value={q.search} onChange={(search) => set({ search })} placeholder="رقم العملية أو رقم الشهادة أو رقم البوليصة" />} active={active}>
+      <FilterBar search={<SearchInput value={q.search} onChange={(search) => set({ search })} placeholder="رقم العملية أو الشهادة أو البوليصة أو سيريال الضرايب" />} active={active}>
         <div className="w-52">
           <SelectField
             label="الحالة"
@@ -169,6 +170,15 @@ export default function ShipmentAccountsPage() {
             ]}
             value={q.settlement}
             onChange={(e) => set({ settlement: e.target.value })}
+          />
+        </div>
+        <div className="w-52">
+          <SelectField
+            label="سيريال الضرايب"
+            placeholder="الكل"
+            options={[{ value: 'MISSING', label: 'فواتير بالضريبة من غير سيريال' }]}
+            value={q.taxSerial}
+            onChange={(e) => set({ taxSerial: e.target.value })}
           />
         </div>
         <div className="w-40">

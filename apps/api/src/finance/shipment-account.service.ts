@@ -161,10 +161,21 @@ export class ShipmentAccountService {
           { clearerSettlement: { status: { not: 'SAVED' } } },
         ],
       });
+    if (q.taxSerial === 'MISSING')
+      and.push({
+        invoices: {
+          some: { voidedAt: null, vatRate: { gt: 0 }, taxSerial: null },
+        },
+      });
     if (q.search) {
       const term = q.search.trim();
       and.push({
         OR: [
+          {
+            invoices: {
+              some: { taxSerial: { contains: term, mode: 'insensitive' } },
+            },
+          },
           { fileNo: { contains: term.toUpperCase() } },
           { certificateNo: { contains: term } },
           { mblNumber: { contains: term, mode: 'insensitive' } },
@@ -467,6 +478,50 @@ export class ShipmentAccountService {
   }
 
   /** One invoice, with the shipment header it prints with and its approval trail. */
+  /**
+   * The serial the client accountant uploads a VAT invoice with to the tax portal: once in
+   * the system, and set or changed even after the invoice is approved (no new approval).
+   */
+  async setTaxSerial(actor: AuthUser, id: number, serial: string | null) {
+    const value = serial?.trim() || null;
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.invoice.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('الفاتورة غير موجودة');
+      if (before.voidedAt) throw new BadRequestException('الفاتورة دي اتلغت');
+      if (!before.vatRate.greaterThan(0))
+        throw new BadRequestException('السيريال للفواتير اللي عليها ضريبة بس');
+      if (value) {
+        const taken = await tx.invoice.findFirst({
+          where: {
+            id: { not: id },
+            taxSerial: { equals: value, mode: 'insensitive' },
+          },
+          select: { invoiceNo: true },
+        });
+        if (taken)
+          throw new BadRequestException(
+            `السيريال ${value} متسجل على فاتورة ${taken.invoiceNo}`,
+          );
+      }
+      const after = await tx.invoice.update({
+        where: { id },
+        data: { taxSerial: value },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'invoice',
+          entityId: id,
+          before: { taxSerial: before.taxSerial },
+          after: { taxSerial: after.taxSerial },
+        },
+        tx,
+      );
+    });
+    return this.invoice(id);
+  }
+
   async invoice(id: number) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },

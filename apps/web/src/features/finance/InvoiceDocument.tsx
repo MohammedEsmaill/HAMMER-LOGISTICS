@@ -103,6 +103,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
           {clearance ? (
             <>
               <Field label="Invoice Number:">{invoice.invoiceNo}</Field>
+              {invoice.taxSerial && <Field label="E-Invoice Serial:">{invoice.taxSerial}</Field>}
               <Field label="Invoice Date:">{printDate(invoice.invoiceDate)}</Field>
               <Field label="Value Date">{printDate(invoice.valueDate)}</Field>
             </>

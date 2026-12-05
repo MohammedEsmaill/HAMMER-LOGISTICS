@@ -276,6 +276,11 @@ export class AccountsQueryDto extends ListQueryDto {
   @IsEnum(['CLOSED', 'NOT_CLOSED'])
   settlement?: 'CLOSED' | 'NOT_CLOSED';
 
+  /** shipments with a VAT invoice still without its tax serial */
+  @IsOptional()
+  @IsEnum(['MISSING'])
+  taxSerial?: 'MISSING';
+
   /** registered from / to */
   @IsOptional()
   @Type(() => Date)
@@ -299,4 +304,13 @@ export class ClientLedgerQueryDto {
   @Type(() => Date)
   @IsDate()
   to?: Date;
+}
+
+/** The e-invoice serial of a VAT invoice; empty takes it off. */
+export class TaxSerialDto {
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  serial?: string | null;
 }

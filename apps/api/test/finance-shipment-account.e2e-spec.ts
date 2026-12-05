@@ -484,6 +484,76 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     expect(egp.billed).toBe('12050.00'); // 3800 + 8250 with VAT
   });
 
+  it('lets the client accountant give a VAT invoice its tax serial, once in the system, even after the approval', async () => {
+    const view = (await account()).body;
+    const clearance = view.invoices.find(
+      (i: { type: string; voidedAt: string | null }) =>
+        i.type === 'CLEARANCE' && !i.voidedAt,
+    );
+    const statement = view.invoices.find(
+      (i: { type: string; voidedAt: string | null }) =>
+        i.type === 'STATEMENT' && !i.voidedAt,
+    );
+    expect(clearance.approvalStatus).toBe('APPROVED');
+    const missing = async () =>
+      (
+        await ctx
+          .api(accountant)
+          .get('/api/finance/shipment-accounts')
+          .query({ taxSerial: 'MISSING', pageSize: 100 })
+          .expect(200)
+      ).body.items.map((r: { id: number }) => r.id);
+    expect(await missing()).toContain(shipmentId);
+    // the treasury manager does not hold the statement
+    await ctx
+      .api(treasury)
+      .patch(`/api/finance/invoices/${clearance.id}/tax-serial`, {
+        serial: 'EG-1',
+      })
+      .expect(403);
+    // a STATEMENT carries no VAT, so no serial
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/invoices/${statement.id}/tax-serial`, {
+        serial: 'EG-1',
+      })
+      .expect(400);
+    // once in the system
+    await ctx.prisma.invoice.update({
+      where: { id: statement.id },
+      data: { taxSerial: 'EG-TAKEN' },
+    });
+    const clash = await ctx
+      .api(accountant)
+      .patch(`/api/finance/invoices/${clearance.id}/tax-serial`, {
+        serial: ' eg-taken ',
+      })
+      .expect(400);
+    expect(JSON.stringify(clash.body)).toContain(statement.invoiceNo);
+    await ctx.prisma.invoice.update({
+      where: { id: statement.id },
+      data: { taxSerial: null },
+    });
+    const set = await ctx
+      .api(accountant)
+      .patch(`/api/finance/invoices/${clearance.id}/tax-serial`, {
+        serial: ' EG-3091-0447 ',
+      })
+      .expect(200);
+    // the approval stays
+    expect(set.body).toMatchObject({
+      taxSerial: 'EG-3091-0447',
+      approvalStatus: 'APPROVED',
+    });
+    expect(await missing()).not.toContain(shipmentId);
+    const found = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/search')
+      .query({ q: '3091-0447' })
+      .expect(200);
+    expect(JSON.stringify(found.body)).toContain(clearance.invoiceNo);
+  });
+
   it('freezes the statement and the custodies once finished', async () => {
     const res = await account();
     const item = res.body.draft.EGP.lines[0];
