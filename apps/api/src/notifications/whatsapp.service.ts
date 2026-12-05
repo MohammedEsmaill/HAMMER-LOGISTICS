@@ -20,7 +20,14 @@ interface Socket {
   ev: { on(event: string, listener: (arg: never) => void): void };
   sendMessage(
     jid: string,
-    content: { text: string; mentions?: string[] },
+    content:
+      | { text: string; mentions?: string[] }
+      | {
+          document: Buffer;
+          mimetype: string;
+          fileName: string;
+          caption?: string;
+        },
   ): Promise<unknown>;
   groupFetchAllParticipating(): Promise<
     Record<string, { id: string; subject: string; size?: number }>
@@ -184,5 +191,23 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       jid,
       mentions.length ? { text, mentions } : { text },
     );
+  }
+
+  /** A file (a clearer's statement) with its caption, to one person. */
+  async sendDocument(
+    jid: string,
+    file: Buffer,
+    fileName: string,
+    mimetype: string,
+    caption: string,
+  ) {
+    if (!this.socket || this.state !== 'CONNECTED')
+      throw new Error('واتساب غير متصل');
+    await this.socket.sendMessage(jid, {
+      document: file,
+      mimetype,
+      fileName,
+      caption,
+    });
   }
 }

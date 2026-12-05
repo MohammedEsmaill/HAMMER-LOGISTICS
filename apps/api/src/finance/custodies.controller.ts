@@ -9,7 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ClearerWhatsappService } from './clearer-whatsapp.service';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
@@ -205,7 +209,24 @@ export class ClearerFeesController {
 
 @Controller('finance/ledgers')
 export class LedgersController {
-  constructor(private readonly ledgers: HolderLedgerService) {}
+  constructor(
+    private readonly ledgers: HolderLedgerService,
+    private readonly whatsapp: ClearerWhatsappService,
+  ) {}
+
+  /** The clearer's statement to his WhatsApp: a summary, and the file made on the screen. */
+  @Post('clearers/:id/whatsapp')
+  @RequirePermissions('finance.ledgers.view')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 ** 2 } }),
+  )
+  sendStatement(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.whatsapp.send(actor, id, file);
+  }
 
   @Get()
   @RequirePermissions('finance.ledgers.view')
@@ -217,8 +238,11 @@ export class LedgersController {
   @Get('clearer-reports/:kind')
   @RequirePermissions('finance.ledgers.view')
   clearerReport(
-    @Param('kind', new ParseEnumPipe(['open', 'settlements', 'cards', 'items']))
-    kind: 'open' | 'settlements' | 'cards' | 'items',
+    @Param(
+      'kind',
+      new ParseEnumPipe(['open', 'settlements', 'cards', 'items', 'dues']),
+    )
+    kind: 'open' | 'settlements' | 'cards' | 'items' | 'dues',
     @Query() q: ClearerReportQueryDto,
   ) {
     return this.ledgers.clearerReport(kind, q);

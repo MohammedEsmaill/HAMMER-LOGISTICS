@@ -17,6 +17,8 @@ import {
   stageLabel,
 } from '../shipments/stages';
 
+import { OPEN_CLEARER_CUSTODY_DAYS } from '../notifications/notifications.service';
+
 const DAY = 86_400_000;
 /** A shipment this long in one stage needs a look. */
 export const STUCK_DAYS = 5;
@@ -122,7 +124,15 @@ export class DashboardService {
           beneficiary: { select: { name: true } },
         },
       });
-      const lateCount = open.filter((c) => c.issueDate < late).length;
+      // a clearer's custody waits for the shipment's settlement: late after 20 days
+      const lateClearer = new Date(
+        today.getTime() - OPEN_CLEARER_CUSTODY_DAYS * DAY,
+      );
+      const lateCount = open.filter((c) =>
+        c.holderType === 'CLEARER'
+          ? c.issueDate < lateClearer
+          : c.issueDate < late,
+      ).length;
       kpis.push({
         key: 'custodies',
         label: 'عهد مفتوحة',

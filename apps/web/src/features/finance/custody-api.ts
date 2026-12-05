@@ -171,6 +171,7 @@ export interface ClearerTotals {
   settled: string;
   paid: string;
   lastPaid: string | null;
+  settledDues: string;
 }
 
 export interface Holders {

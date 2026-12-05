@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { HandCoins, Pencil } from 'lucide-react';
+import { HandCoins, MessageCircle, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth, useIsTopManager } from '@/auth/auth-context';
 import { ReportButton } from '@/components/report/ReportButton';
 import type { TableReport } from '@/components/report/table-report';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { tableExcelBlob } from '@/components/report/table-excel';
+import { toast } from 'sonner';
+import { useCompany } from './account-api';
 import { ComboField } from '@/components/ui/ComboField';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Drawer } from '@/components/ui/Drawer';
@@ -126,6 +130,17 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   const [settling, setSettling] = useState<number | null>(null);
   const [paying, setPaying] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [sending, setSending] = useState(false);
+  const { user } = useAuth();
+  const { data: company } = useCompany();
+  // the same Excel as «تقرير», sent with a summary to the clearer's own WhatsApp
+  const sendStatement = async () => {
+    const file = await tableExcelBlob(clearerStatementReport(st), company!, user?.name || user?.email || '');
+    const form = new FormData();
+    form.append('file', file, 'statement.xlsx');
+    const res = await api.upload<{ sentTo: string }>(`/finance/ledgers/clearers/${st.holder.id}/whatsapp`, form);
+    toast.success(`اتبعت الكشف على ${res.sentTo}`);
+  };
   const mayPay = can('finance.fees.pay') || can('finance.bank.record');
   const b = Number(st.position.balance);
 
@@ -226,6 +241,9 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
                 <Pencil className="size-4" /> الرصيد الافتتاحي
               </Button>
             )}
+            <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSending(true)}>
+              <MessageCircle className="size-4" /> ابعت الكشف واتساب
+            </Button>
             {mayPay && (
               <Button className="h-9 px-3 text-sm" onClick={() => setPaying(true)}>
                 <HandCoins className="size-4" /> سداد للمستخلص
@@ -233,6 +251,15 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
             )}
           </div>
         )}
+        <ConfirmDialog
+          open={sending}
+          title="كشف الحساب على واتساب"
+          message={`هيتبعت لـ ${st.holder.name} على الواتساب بتاعه: ملخص حسابه (العهد المفتوحة والمستحقات وآخر حركاته) وملف إكسل بالكشف كامل.`}
+          confirmLabel="ابعت"
+          danger={false}
+          onConfirm={sendStatement}
+          onClose={() => setSending(false)}
+        />
       </div>
 
       <section className="space-y-2">
@@ -526,9 +553,12 @@ export function ClearerPaymentDrawer({
 }
 
 
-type ReportKind = 'open' | 'settlements' | 'cards' | 'items';
+type ReportKind = 'open' | 'dues' | 'settlements' | 'cards' | 'items';
+/** now: no period */
+const NOW: ReportKind[] = ['open', 'dues'];
 const REPORTS: Record<ReportKind, string> = {
   open: 'العهد المفتوحة',
+  dues: 'تصفية المستحقات',
   settlements: 'تصفيات الفترة',
   cards: 'مصروفات الفيزا',
   items: 'بنود التصفية',
@@ -546,11 +576,11 @@ export function ClearerReports() {
 
   const build = async (): Promise<TableReport> => {
     const rows = await api.get<Row[]>(`/finance/ledgers/clearer-reports/${kind}`, {
-      ...(kind === 'open' ? {} : { from, to }),
+      ...(NOW.includes(kind) ? {} : { from, to }),
       ...(clearerId ? { clearerId } : {}),
     });
     const n = (k: string) => rows.reduce((t, r) => t + Number(r[k] ?? 0), 0);
-    const filters = [...(kind === 'open' ? [] : [`من ${formatDate(from)} لـ ${formatDate(to)}`]), ...(clearer ? [`المستخلص: ${clearer.fullName}`] : [])];
+    const filters = [...(NOW.includes(kind) ? [] : [`من ${formatDate(from)} لـ ${formatDate(to)}`]), ...(clearer ? [`المستخلص: ${clearer.fullName}`] : [])];
     const base = { title: REPORTS[kind], filters, signatures: true };
     if (kind === 'open')
       return {
@@ -570,6 +600,41 @@ export function ClearerReports() {
             rows: rows.map((r) => [r.clearer, `${r.custodyNo}${r.prior ? ' (سابقة)' : ''}`, r.fileNo, r.client, r.issueDate, r.days, r.amount] as never),
             totals: [['الإجمالي', '', '', '', null, null, n('amount')]],
             empty: 'مفيش عهد مفتوحة',
+          },
+        ],
+      };
+    if (kind === 'dues')
+      return {
+        ...base,
+        filters: [`حتى ${formatDate(today())}`, ...filters],
+        summary: [
+          { label: 'مستحقات العمليات المصفّاة', value: money(n('settledDues'), 'EGP') },
+          { label: 'المسدد', value: money(n('paid'), 'EGP') },
+          { label: 'المستحقات', value: money(n('balance'), 'EGP') },
+          { label: 'عمليات مفتوحة', value: String(n('open')) },
+        ],
+        sections: [
+          {
+            columns: [
+              { header: 'المستخلص', width: 20 },
+              { header: 'العمليات', kind: 'number' },
+              { header: 'المصفّاة', kind: 'number' },
+              { header: 'المفتوحة', kind: 'number' },
+              { header: 'نسبة التصفية', width: 10 },
+              { header: 'العهد المفتوحة', kind: 'money' },
+              { header: 'الرصيد الافتتاحي', kind: 'money' },
+              { header: 'مستحقات المصفّاة', kind: 'money' },
+              { header: 'المسدد', kind: 'money' },
+              { header: 'المستحقات', kind: 'money' },
+              { header: 'آخر سداد', kind: 'date' },
+              { header: 'الموقف', width: 8 },
+            ],
+            rows: rows.map(
+              (r) =>
+                [r.clearer, r.operations, r.settled, r.open, r.ratio === null ? '—' : `${r.ratio}%`, r.openTotal, r.opening, r.settledDues, r.paid, r.balance, r.lastPaid, r.side] as never,
+            ),
+            totals: [['الإجمالي', n('operations'), n('settled'), n('open'), '', n('openTotal'), n('opening'), n('settledDues'), n('paid'), n('balance'), null, '']],
+            empty: 'مفيش مستخلصين ليهم حركات',
           },
         ],
       };
@@ -644,8 +709,8 @@ export function ClearerReports() {
         value={kind}
         onChange={(e) => setKind(e.target.value as ReportKind)}
       />
-      <TextField label="من" type="date" value={from} disabled={kind === 'open'} onChange={(e) => setFrom(e.target.value)} />
-      <TextField label="لـ" type="date" value={to} disabled={kind === 'open'} onChange={(e) => setTo(e.target.value)} />
+      <TextField label="من" type="date" value={from} disabled={NOW.includes(kind)} onChange={(e) => setFrom(e.target.value)} />
+      <TextField label="لـ" type="date" value={to} disabled={NOW.includes(kind)} onChange={(e) => setTo(e.target.value)} />
       <SelectField
         label="المستخلص"
         placeholder="الكل"

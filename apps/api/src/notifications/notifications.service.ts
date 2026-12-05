@@ -34,6 +34,11 @@ export const MORNING_HOUR = 9;
 export const STUCK_HOURS = 48;
 /** A custody open this many days is a reminder in the bell, then again every week. */
 export const OPEN_CUSTODY_DAYS = 5;
+/** A clearer's custody waits for the shipment's settlement: late after 20 days. */
+export const OPEN_CLEARER_CUSTODY_DAYS = 20;
+/** How long a custody may stay open before it is late, by who holds it. */
+export const lateAfter = (holderType: string) =>
+  holderType === 'CLEARER' ? OPEN_CLEARER_CUSTODY_DAYS : OPEN_CUSTODY_DAYS;
 const CUSTODY_REPEAT_DAYS = 7;
 const MAX_ATTEMPTS = 5;
 /** Messages still unsent after this long are dropped, not sent late. */
@@ -550,8 +555,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Custodies open over OPEN_CUSTODY_DAYS: the bell only (no WhatsApp), to who settles
-   * custodies and to who issued it; again every week while it stays open.
+   * Custodies open over OPEN_CUSTODY_DAYS (a clearer's: OPEN_CLEARER_CUSTODY_DAYS): the
+   * bell only (no WhatsApp), to who settles custodies and to who issued it; again every
+   * week while it stays open.
    */
   async openCustodies(now = new Date()): Promise<number> {
     const today = todayCairo(now);
@@ -566,6 +572,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         custodyNo: true,
+        holderType: true,
         issueDate: true,
         amount: true,
         currency: true,
@@ -581,11 +588,15 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       this.prisma,
       'finance.custody.settle',
     );
+    let late = 0;
     for (const c of custodies) {
       const age = Math.round(
         (today.getTime() - c.issueDate.getTime()) / DAY_MS,
       );
-      const round = Math.floor((age - OPEN_CUSTODY_DAYS) / CUSTODY_REPEAT_DAYS);
+      const after = lateAfter(c.holderType);
+      if (age < after) continue;
+      late++;
+      const round = Math.floor((age - after) / CUSTODY_REPEAT_DAYS);
       const holder =
         c.clearer?.fullName ?? c.agent?.fullName ?? c.beneficiary?.name ?? '';
       await this.inbox.forUsers(this.prisma, [...settlers, c.createdById], {
@@ -597,7 +608,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         shipmentId: c.shipment.id,
       });
     }
-    return custodies.length;
+    return late;
   }
 
   /**

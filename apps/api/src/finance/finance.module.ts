@@ -59,6 +59,8 @@ import {
 } from './assets.controller';
 import { AssetsService } from './assets.service';
 import { CardPaymentsController } from './card-payments.controller';
+import { WhatsappModule } from '../notifications/whatsapp.module';
+import { ClearerWhatsappService } from './clearer-whatsapp.service';
 import { PermitCopiesController } from './permit-copies.controller';
 import { PermitCopiesService } from './permit-copies.service';
 import { ClearerSettlementsController } from './clearer-settlements.controller';
@@ -73,7 +75,7 @@ import { AttachmentsController } from './attachments.controller';
 import { AttachmentsService } from './attachments.service';
 
 @Module({
-  imports: [LookupsModule],
+  imports: [LookupsModule, WhatsappModule],
   controllers: [
     MoneyAccountsController,
     TransfersController,
@@ -134,6 +136,7 @@ import { AttachmentsService } from './attachments.service';
     AssetsService,
     CardPaymentsService,
     PermitCopiesService,
+    ClearerWhatsappService,
     TransportService,
     AttachmentsService,
   ],

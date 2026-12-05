@@ -17,8 +17,22 @@ const toCell = (v: ReportCell, c: ReportColumn): Cell => {
   return v;
 };
 
-/** A page's report as an .xlsx on the company letterhead, one sheet. */
+/** A page's report as an .xlsx on the company letterhead, one sheet: downloaded. */
 export async function downloadTableExcel(report: TableReport, company: CompanySettings, generatedBy: string) {
+  const blob = await tableExcelBlob(report, company, generatedBy);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${report.title} ${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // the browser takes the file (and its name) a moment after the click
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The same .xlsx as a file, to send (a clearer's statement on WhatsApp). */
+export async function tableExcelBlob(report: TableReport, company: CompanySettings, generatedBy: string): Promise<Blob> {
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   wb.creator = company.name;
@@ -58,13 +72,5 @@ export async function downloadTableExcel(report: TableReport, company: CompanySe
   if (report.signatures) sheet.signatures();
 
   const buffer = await wb.xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${report.title} ${new Date().toISOString().slice(0, 10)}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // the browser takes the file (and its name) a moment after the click
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }

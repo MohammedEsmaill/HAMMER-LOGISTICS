@@ -280,6 +280,10 @@ export class HolderLedgerService {
         settled: fee.plus(cash).plus(card),
         paid: sum(payments.map((p) => p.amount)),
         lastPaid,
+        // what the settled operations left owed to him: their differences and the copies
+        settledDues: sum(settlements.map((t) => t.difference)).plus(
+          sum(copies.map((c) => c.amount.plus(c.tip))),
+        ),
       },
       openCustodies: open.map((c) => ({
         id: c.id,
@@ -330,10 +334,39 @@ export class HolderLedgerService {
    * what their cards paid, and the settlement lines by item.
    */
   async clearerReport(
-    kind: 'open' | 'settlements' | 'cards' | 'items',
+    kind: 'open' | 'settlements' | 'cards' | 'items' | 'dues',
     q: { from?: Date; to?: Date; clearerId?: number },
   ) {
     const clearerId = q.clearerId;
+    // تصفية المستحقات (the office's second sheet): each clearer as he stands now
+    if (kind === 'dues') {
+      const clearers = await this.prisma.clearer.findMany({
+        where: clearerId ? { id: clearerId } : {},
+        select: { id: true },
+        orderBy: { fullName: 'asc' },
+      });
+      const rows = [];
+      for (const c of clearers) {
+        const st = await this.clearer(c.id);
+        if (!st.lines.length && !st.position.openCount) continue;
+        const ops = st.operations;
+        rows.push({
+          clearer: st.holder.name,
+          operations: ops.total,
+          settled: ops.settled,
+          open: ops.total - ops.settled,
+          ratio: ops.total ? Math.round((ops.settled / ops.total) * 100) : null,
+          openTotal: st.position.openTotal,
+          opening: st.opening.balance,
+          settledDues: st.totals.settledDues,
+          paid: st.totals.paid,
+          balance: st.position.balance,
+          lastPaid: st.totals.lastPaid,
+          side: st.position.balance.isNegative() ? 'مدين' : 'دائن',
+        });
+      }
+      return rows;
+    }
     const range =
       q.from || q.to
         ? { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) }

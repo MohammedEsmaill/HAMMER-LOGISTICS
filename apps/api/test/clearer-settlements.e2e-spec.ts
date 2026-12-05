@@ -1,3 +1,5 @@
+import { NotificationsService } from '../src/notifications/notifications.service';
+import { ClearerWhatsappService } from '../src/finance/clearer-whatsapp.service';
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
@@ -564,6 +566,57 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .query({ version: copy.version })
       .expect(200);
     expect(Number((await position()).position.balance)).toBe(before);
+  });
+
+  it("a clearer's custody is late after 20 days (the bell), the dues report, the statement on WhatsApp", async () => {
+    const id = await register();
+    const cu = (await custody(id, 1000).expect(201)).body;
+    const notifications = ctx.app.get(NotificationsService);
+    const at = async (days: number) => {
+      await ctx.prisma.custody.update({
+        where: { id: cu.id },
+        data: { issueDate: new Date(Date.now() - days * 86_400_000) },
+      });
+      await notifications.openCustodies();
+      return ctx.prisma.inboxItem.count({
+        where: { dedupeKey: { startsWith: `CUSTODY_OPEN:${cu.id}:` } },
+      });
+    };
+    expect(await at(10)).toBe(0);
+    expect(await at(21)).toBeGreaterThan(0);
+    // back to today: an old custody waiting for approval would hold last month open
+    await ctx.prisma.custody.update({
+      where: { id: cu.id },
+      data: { issueDate: new Date(new Date().toISOString().slice(0, 10)) },
+    });
+
+    const dues = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/ledgers/clearer-reports/dues')
+        .query({ clearerId: fx.ids.clearer })
+        .expect(200)
+    ).body;
+    const st = await position();
+    expect(dues).toHaveLength(1);
+    expect(dues[0]).toMatchObject({
+      balance: st.position.balance,
+      openTotal: st.position.openTotal,
+      side: Number(st.position.balance) < 0 ? 'مدين' : 'دائن',
+    });
+
+    // the system's WhatsApp is not linked in the tests: refused with the reason
+    const res = await ctx
+      .api(ctx.ceoToken)
+      .post(`/api/finance/ledgers/clearers/${fx.ids.clearer}/whatsapp`)
+      .attach('file', Buffer.from('xlsx'), 'statement.xlsx')
+      .expect(400);
+    expect(JSON.stringify(res.body)).toMatch(/واتساب|رقم موبايل/);
+    const text = await ctx.app
+      .get(ClearerWhatsappService)
+      .summary(fx.ids.clearer);
+    expect(text).toContain('المستحقات');
+    expect(text).toContain('العهد المفتوحة');
   });
 
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {
