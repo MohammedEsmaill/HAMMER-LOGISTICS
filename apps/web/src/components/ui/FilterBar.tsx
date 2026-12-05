@@ -26,7 +26,7 @@ export function FilterBar({
   if (!phone) {
     return (
       <div className={`flex flex-wrap items-end gap-3 ${className}`}>
-        {search && <div className="min-w-60 flex-1">{search}</div>}
+        {search && <div className="min-w-60 flex-1 basis-[30rem]">{search}</div>}
         {children}
       </div>
     );
