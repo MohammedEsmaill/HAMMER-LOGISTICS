@@ -170,7 +170,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           <Fig label="نقدي" value={money(cashTotal, 'EGP')} />
           <Fig label="العهد" value={money(custodyTotal, 'EGP')} />
           {saved ? (
-            <Fig label="الفرق" value={money(Math.abs(Number(saved.difference)), 'EGP')} side={sideOf(saved.difference)} tone={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'} />
+            <Fig label="الفرق" value={money(Math.abs(Number(saved.difference)), 'EGP')} side={Number(saved.difference) >= 0 ? 'دائن' : 'مدين'} tone={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'} />
           ) : (
             <Fig label="رصيد المستخلص" value={money(Math.abs(Number(form.position.balance)), 'EGP')} side={sideOf(form.position.balance)} />
           )}

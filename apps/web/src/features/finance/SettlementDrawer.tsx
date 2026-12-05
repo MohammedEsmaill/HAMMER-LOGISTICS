@@ -274,7 +274,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             <Figure
               label="الفرق"
               value={Math.abs(difference)}
-              hint={difference >= 0 ? 'له' : 'عليه'}
+              hint={difference >= 0 ? 'دائن' : 'مدين'}
               tone={difference >= 0 ? 'text-success' : 'text-gold'}
             />
             {(
