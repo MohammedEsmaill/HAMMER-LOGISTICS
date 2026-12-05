@@ -7,6 +7,8 @@ export interface Trip {
   seq: number;
   containerNo: string | null;
   type: 'HQ40' | 'HQ20' | 'LCL';
+  /** left the port for the factory */
+  portLeftAt: string | null;
   arrivedAt: string | null;
   leftAt: string | null;
   notes: string | null;
@@ -157,7 +159,7 @@ export const transportApi = {
   addSupplier: (name: string) => api.post<{ id: number; name: string }>('/finance/transport-suppliers', { name }),
   renameSupplier: (id: number, name: string) => api.patch<{ id: number; name: string }>(`/finance/transport-suppliers/${id}`, { name }),
   removeSupplier: (id: number) => api.delete(`/finance/transport-suppliers/${id}`),
-  setTrip: (shipmentId: number, seq: number, input: { arrivedAt?: string | null; leftAt?: string | null; notes?: string | null }) =>
+  setTrip: (shipmentId: number, seq: number, input: { portLeftAt?: string | null; arrivedAt?: string | null; leftAt?: string | null; notes?: string | null }) =>
     api.put<ShipmentTransport>(`/shipments/${shipmentId}/trips/${seq}`, input),
   createClaim: (input: ClaimInput) => api.post<TransportClaim>('/finance/transport-claims', input),
   updateClaim: (id: number, input: Partial<Omit<ClaimInput, 'shipmentId' | 'notes'>> & { version: number; notes?: string | null }) =>

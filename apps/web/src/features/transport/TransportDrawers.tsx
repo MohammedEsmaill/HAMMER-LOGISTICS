@@ -90,7 +90,7 @@ export function ClaimDrawer({
       claim
         ? transportApi.updateClaim(claim.id, { version: claim.version, ...body(), notes: notes.trim() || null })
         : transportApi.createClaim({ shipmentId: Number(shipmentId), ...body(), notes: notes.trim() || undefined }),
-    { success: claim ? 'اتحفظت فاتورة المورد' : 'اتسجلت فاتورة المورد', invalidate: [financeKeys.all, transportKeys.all, ['shipment-accounts']] },
+    { success: claim ? 'تم حفظ فاتورة المورد' : 'تم تسجيل فاتورة المورد', invalidate: [financeKeys.all, transportKeys.all, ['shipment-accounts']] },
   );
 
   useEffect(() => {
@@ -121,17 +121,17 @@ export function ClaimDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!claim && !shipmentId) p.shipment = 'اختار الشحنة';
-    if (!supplierId) p.supplier = 'اختار مورد النقل';
-    if (!invoiceNo.trim()) p.invoiceNo = 'اكتب رقم فاتورة المورد';
-    if (!validAmount(total)) p.total = 'اكتب إجمالي فاتورة المورد';
-    if (!validOptional(amount)) p.amount = 'اكتب مبلغ صحيح';
-    if (!validOptional(demurrage)) p.demurrage = 'اكتب مبلغ صحيح';
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!claim && !shipmentId) p.shipment = 'اختر الشحنة';
+    if (!supplierId) p.supplier = 'اختر مورد النقل';
+    if (!invoiceNo.trim()) p.invoiceNo = 'أدخل رقم فاتورة المورد';
+    if (!validAmount(total)) p.total = 'أدخل إجمالي فاتورة المورد';
+    if (!validOptional(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+    if (!validOptional(demurrage)) p.demurrage = 'أدخل مبلغاً صحيحاً';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     for (const [i, l] of lines.entries())
-      if (!l.itemId || !(Number(l.quantity) >= 1) || !validOptional(l.unitPrice) || !l.unitPrice) p.lines = `الإيصال ${i + 1}: اختار البند واكتب الكمية والسعر`;
-    if (!p.total && Math.abs(remaining) > 0.004) p.remaining = `الباقي من إجمالي الفاتورة ${money(remaining, 'EGP')}: لازم يوصل صفر`;
-    if (files.some((f) => f.name.trim().length < 2)) p.files = 'اكتب اسم كل مرفق';
+      if (!l.itemId || !(Number(l.quantity) >= 1) || !validOptional(l.unitPrice) || !l.unitPrice) p.lines = `الإيصال ${i + 1}: اختر البند وأدخل الكمية والسعر`;
+    if (!p.total && Math.abs(remaining) > 0.004) p.remaining = `المتبقي من إجمالي الفاتورة ${money(remaining, 'EGP')}: يجب أن يساوي صفراً`;
+    if (files.some((f) => f.name.trim().length < 2)) p.files = 'أدخل اسماً لكل مرفق';
     setProblems(p);
     if (Object.keys(p).length) return;
     save
@@ -204,7 +204,7 @@ export function ClaimDrawer({
           <div className="grid items-end gap-3 rounded-xl border border-line p-3 sm:grid-cols-[2fr_1fr]">
             <TextField label="إجمالي فاتورة المورد" dir="ltr" inputMode="decimal" value={total} error={problems.total} onChange={(e) => setTotal(digits(e.target.value))} />
             <div>
-              <div className="text-xs text-muted">الباقي</div>
+              <div className="text-xs text-muted">المتبقي</div>
               <b dir="ltr" className={`text-xl ${total.trim() === '' ? 'text-muted' : Math.abs(remaining) <= 0.004 ? 'text-success' : 'text-danger'}`}>
                 {money(remaining, 'EGP')}
               </b>
@@ -223,13 +223,13 @@ export function ClaimDrawer({
             </div>
             {vatIncluded && n(amount) > 0 && (
               <p className="mt-2 text-xs text-muted">
-                من غير الضريبة <b dir="ltr">{money(net, 'EGP')}</b> + ضريبة <b dir="ltr">{money(n(amount) - net, 'EGP')}</b>
+                غير شامل الضريبة <b dir="ltr">{money(net, 'EGP')}</b> + ضريبة <b dir="ltr">{money(n(amount) - net, 'EGP')}</b>
               </p>
             )}
           </section>
 
           <section className="rounded-xl border border-line p-3">
-            {step(2, 'البياتات', 'فاتورة STATEMENT · من غير ضريبة · من غير رقم إيصال')}
+            {step(2, 'البياتات', 'فاتورة STATEMENT · بدون ضريبة · بدون رقم إيصال')}
             <div className="grid gap-3 sm:grid-cols-3">
               <TextField label="عدد البياتات" dir="ltr" inputMode="numeric" value={demurrageCount} onChange={(e) => setDemurrageCount(e.target.value.replace(/\D/g, ''))} />
               <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={demurrage} error={problems.demurrage} onChange={(e) => setDemurrage(digits(e.target.value))} />
@@ -237,19 +237,19 @@ export function ClaimDrawer({
           </section>
 
           <section className="space-y-2 rounded-xl border border-line p-3">
-            {step(3, 'بنود التصفية', 'فاتورة STATEMENT · بسعرها')}
+            {step(3, 'بنود التصفية', 'فاتورة STATEMENT · بسعر البند')}
             {lines.map((l) => (
               <div key={l.key} className="grid items-end gap-2 sm:grid-cols-[1.4fr_0.6fr_0.9fr_0.9fr_auto]">
                 <SelectField
-                  label={isTip(l) ? 'البند · مش على العميل' : 'البند'}
+                  label={isTip(l) ? 'البند · لا يُحمَّل على العميل' : 'البند'}
                   options={options.map((i) => ({ value: i.id, label: i.name }))}
                   value={l.itemId}
                   onChange={(e) => setLine(l.key, { itemId: e.target.value ? Number(e.target.value) : '' })}
                 />
                 <TextField label="الكمية" dir="ltr" inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/\D/g, '') })} />
                 <TextField label="السعر" dir="ltr" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: digits(e.target.value) })} />
-                <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'من غير رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
-                <IconButton label="شيل الإيصال" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'بدون رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
+                <IconButton label="حذف الإيصال" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </div>

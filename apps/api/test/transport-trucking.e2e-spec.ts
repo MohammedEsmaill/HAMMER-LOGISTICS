@@ -79,10 +79,25 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
 
   afterAll(() => closeTestContext(ctx));
 
-  it("keeps each container trip: arrived and left (the بياتات come on the supplier's invoice)", async () => {
+  it("keeps each container trip: left the port, arrived, left (the بياتات come on the supplier's invoice)", async () => {
+    // not at the factory before it left the port
     await ctx
       .api(fx.tokens.opsA)
       .put(`/api/shipments/${shipmentId}/trips/1`, {
+        arrivedAt: cairo(3, '15:00'),
+      })
+      .expect(400);
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/1`, {
+        portLeftAt: cairo(3, '16:00'),
+        arrivedAt: cairo(3, '15:00'),
+      })
+      .expect(400);
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/trips/1`, {
+        portLeftAt: cairo(3, '09:00'),
         arrivedAt: cairo(3, '15:00'),
         leftAt: cairo(2, '11:00'),
       })
@@ -90,6 +105,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     const res = await ctx
       .api(fx.tokens.opsA)
       .put(`/api/shipments/${shipmentId}/trips/2`, {
+        portLeftAt: cairo(3, '18:00'),
         arrivedAt: cairo(3, '22:00'),
       })
       .expect(200);
@@ -438,7 +454,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .api(accountant)
       .post('/api/finance/transport-claims', { ...body, total: 18000 })
       .expect(400);
-    expect(JSON.stringify(short.body)).toContain('الباقي');
+    expect(JSON.stringify(short.body)).toContain('المتبقي');
     const claim = (
       await ctx
         .api(accountant)

@@ -42,12 +42,14 @@ export async function truckingDraft(
   });
   const trips = shipment.containers.map((c) => {
     const trip = shipment.trips.find((t) => t.seq === c.seq);
+    const portLeftAt = trip?.portLeftAt ?? null;
     const arrivedAt = trip?.arrivedAt ?? null;
     const leftAt = trip?.leftAt ?? null;
     return {
       seq: c.seq,
       containerNo: c.containerNo,
       type: c.type,
+      portLeftAt,
       arrivedAt,
       leftAt,
       notes: trip?.notes ?? null,

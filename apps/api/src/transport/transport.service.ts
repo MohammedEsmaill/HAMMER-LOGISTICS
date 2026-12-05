@@ -171,30 +171,41 @@ export class TransportService {
       if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
       assertMayEdit(actor, shipment);
       if (!shipment.containers.length)
-        throw new NotFoundException('الحاوية مش على الشحنة');
+        throw new NotFoundException('الحاوية غير مسجلة على الشحنة');
       const before = shipment.trips[0] ?? null;
       const pick = <T>(sent: T | null | undefined, kept: T | null) =>
         sent === undefined ? kept : sent;
+      const portLeftAt = pick(dto.portLeftAt, before?.portLeftAt ?? null);
       const arrivedAt = pick(dto.arrivedAt, before?.arrivedAt ?? null);
       const leftAt = pick(dto.leftAt, before?.leftAt ?? null);
       const notes = pick(dto.notes, before?.notes ?? null);
       // a few minutes of clock difference are let through
       const soon = Date.now() + 10 * 60_000;
-      if (
-        (arrivedAt && arrivedAt.getTime() > soon) ||
-        (leftAt && leftAt.getTime() > soon)
-      )
-        throw new BadRequestException('الميعاد ده لسه مجاش');
+      if ([portLeftAt, arrivedAt, leftAt].some((d) => d && d.getTime() > soon))
+        throw new BadRequestException('لا يمكن تسجيل ميعاد في المستقبل');
+      if (arrivedAt && !portLeftAt)
+        throw new BadRequestException(
+          'يجب تسجيل خروج الحاوية من الميناء أولاً',
+        );
       if (leftAt && !arrivedAt)
-        throw new BadRequestException('سجّل وصول الحاوية للمصنع الأول');
+        throw new BadRequestException(
+          'يجب تسجيل وصول الحاوية إلى المصنع أولاً',
+        );
+      if (portLeftAt && arrivedAt && arrivedAt < portLeftAt)
+        throw new BadRequestException(
+          'لا يمكن أن يسبق الوصول إلى المصنع الخروج من الميناء',
+        );
       if (arrivedAt && leftAt && leftAt < arrivedAt)
-        throw new BadRequestException('المغادرة لازم تبقى بعد الوصول');
+        throw new BadRequestException(
+          'لا يمكن أن تسبق المغادرة الوصول إلى المصنع',
+        );
       const after = await tx.shipmentTrip.upsert({
         where: { shipmentId_seq: { shipmentId, seq } },
-        update: { arrivedAt, leftAt, notes, updatedById: actor.id },
+        update: { portLeftAt, arrivedAt, leftAt, notes, updatedById: actor.id },
         create: {
           shipmentId,
           seq,
+          portLeftAt,
           arrivedAt,
           leftAt,
           notes,
@@ -264,7 +275,7 @@ export class TransportService {
         if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
         const supplierId =
           dto.supplierId ?? (await transportSupplierOf(tx, shipment))?.id;
-        if (!supplierId) throw new BadRequestException('اختار مورد النقل');
+        if (!supplierId) throw new BadRequestException('اختر مورد النقل');
         await this.assertSupplier(tx, supplierId);
         const claim = await tx.transportClaim.create({
           data: {
@@ -377,7 +388,7 @@ export class TransportService {
               })
             : null;
         if (!item)
-          throw new BadRequestException(`الإيصال ${i + 1}: اختار البند`);
+          throw new BadRequestException(`الإيصال ${i + 1}: اختر البند`);
         const unitPrice = decimal(line.unitPrice);
         const amount = unitPrice.times(line.quantity).toDecimalPlaces(2);
         await tx.transportClaimItem.create({
@@ -399,11 +410,11 @@ export class TransportService {
     const all = claim.amount.plus(claim.demurrage).plus(itemsTotal);
     if (!all.greaterThan(0))
       throw new BadRequestException(
-        'الفاتورة فاضية: اكتب النولون أو البياتات أو الإيصالات',
+        'الفاتورة فارغة: أدخل النولون أو البياتات أو الإيصالات',
       );
     if (dto.total !== undefined && !all.equals(decimal(dto.total)))
       throw new BadRequestException(
-        `الباقي من إجمالي الفاتورة ${decimal(dto.total).minus(all).toFixed(2)}: لازم يوصل صفر`,
+        `المتبقي من إجمالي الفاتورة ${decimal(dto.total).minus(all).toFixed(2)}: يجب أن يساوي صفراً`,
       );
     return tx.transportClaim.update({
       where: { id: claim.id },
@@ -430,7 +441,7 @@ export class TransportService {
         where: { shipmentId: before.shipmentId },
       });
       if (account && account.status !== 'OPEN')
-        throw new BadRequestException('حساب الشحنة اتقفل: افتحه الأول');
+        throw new BadRequestException('حساب الشحنة مغلق: يجب إعادة فتحه أولاً');
       await tx.transportClaim.update({
         where: { id },
         data: { demurrageBilled: amount === null ? null : decimal(amount) },
@@ -905,7 +916,6 @@ function duplicateInvoice(e: unknown): never {
     (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') ||
     (e instanceof Error &&
       e.message.includes('transport_claims_supplier_invoice'));
-  if (duplicate)
-    throw new ConflictException('رقم فاتورة المورد ده متسجل قبل كده');
+  if (duplicate) throw new ConflictException('رقم فاتورة المورد مسجل من قبل');
   throw e;
 }

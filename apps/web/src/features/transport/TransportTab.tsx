@@ -40,30 +40,56 @@ function Row({ label, value, tone, strong }: { label: React.ReactNode; value: st
 
 const cellInput = 'h-10 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-1.5 text-xs outline-none focus:border-gold disabled:opacity-60';
 
-/** One container's trip, a table row: when it arrived at the factory and left. */
+/** A trip time for who only reads it: day/month and the hour. */
+function Time({ iso }: { iso: string | null }) {
+  if (!iso) return <span className="text-muted">—</span>;
+  const d = new Date(iso);
+  return (
+    <span dir="ltr" className="whitespace-nowrap">
+      {d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true })}
+    </span>
+  );
+}
+
+/** Where a container is, from its three times. */
+const tripState = (t: Trip) =>
+  t.leftAt
+    ? { label: 'غادرت المصنع', tone: 'success' as const }
+    : t.arrivedAt
+      ? { label: 'داخل المصنع', tone: 'warning' as const }
+      : t.portLeftAt
+        ? { label: 'في الطريق', tone: 'info' as const }
+        : { label: 'في الميناء', tone: 'muted' as const };
+
+/** One container's trip, a table row: when it left the port, arrived at the factory and left it. */
 function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Trip; editable: boolean }) {
   const qc = useQueryClient();
+  const [port, setPort] = useState(local(trip.portLeftAt));
   const [arrived, setArrived] = useState(local(trip.arrivedAt));
   const [left, setLeft] = useState(local(trip.leftAt));
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    setPort(local(trip.portLeftAt));
     setArrived(local(trip.arrivedAt));
     setLeft(local(trip.leftAt));
-  }, [trip.arrivedAt, trip.leftAt]);
-  const changed = arrived !== local(trip.arrivedAt) || left !== local(trip.leftAt);
+  }, [trip.portLeftAt, trip.arrivedAt, trip.leftAt]);
+  const changed = port !== local(trip.portLeftAt) || arrived !== local(trip.arrivedAt) || left !== local(trip.leftAt);
 
   const save = async () => {
-    if (left && !arrived) return toast.error('سجّل الوصول الأول');
-    if (arrived && left && left < arrived) return toast.error('المغادرة لازم تبقى بعد الوصول');
+    if (arrived && !port) return toast.error('يجب تسجيل الخروج من الميناء أولاً');
+    if (left && !arrived) return toast.error('يجب تسجيل الوصول إلى المصنع أولاً');
+    if (port && arrived && arrived < port) return toast.error('لا يمكن أن يسبق الوصول إلى المصنع الخروج من الميناء');
+    if (arrived && left && left < arrived) return toast.error('لا يمكن أن تسبق المغادرة الوصول إلى المصنع');
     setBusy(true);
     try {
       const res = await transportApi.setTrip(shipmentId, trip.seq, {
+        portLeftAt: port ? new Date(port).toISOString() : null,
         arrivedAt: arrived ? new Date(arrived).toISOString() : null,
         leftAt: left ? new Date(left).toISOString() : null,
       });
       qc.setQueryData(transportKeys.shipment(shipmentId), res);
       await qc.invalidateQueries({ queryKey: ['shipment-accounts'] });
-      toast.success('اتسجلت النقلة');
+      toast.success('تم حفظ مواعيد النقلة');
     } catch (e) {
       toastError(e);
     } finally {
@@ -78,22 +104,21 @@ function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Tri
       </td>
       <td className="px-3 py-2 text-muted">{TYPE_LABEL[trip.type]}</td>
       <td className="px-3 py-2">
-        <input aria-label="وصلت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable} value={arrived} onChange={(e) => setArrived(e.target.value)} className={cellInput} />
+        {editable ? <input aria-label="الخروج من الميناء" type="datetime-local" max={nowLocal()} value={port} onChange={(e) => setPort(e.target.value)} className={cellInput} /> : <Time iso={trip.portLeftAt} />}
       </td>
       <td className="px-3 py-2">
-        <input aria-label="غادرت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable || !arrived} value={left} onChange={(e) => setLeft(e.target.value)} className={cellInput} />
+        {editable ? <input aria-label="الوصول إلى المصنع" type="datetime-local" max={nowLocal()} disabled={!port} value={arrived} onChange={(e) => setArrived(e.target.value)} className={cellInput} /> : <Time iso={trip.arrivedAt} />}
+      </td>
+      <td className="px-3 py-2">
+        {editable ? <input aria-label="المغادرة من المصنع" type="datetime-local" max={nowLocal()} disabled={!arrived} value={left} onChange={(e) => setLeft(e.target.value)} className={cellInput} /> : <Time iso={trip.leftAt} />}
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
         {editable && changed ? (
           <Button className="h-9 px-3 text-sm" loading={busy} onClick={save}>
             حفظ
           </Button>
-        ) : !trip.arrivedAt ? (
-          <Badge>لسه ماوصلتش</Badge>
-        ) : trip.atFactory ? (
-          <Badge tone="warning">عند المصنع</Badge>
         ) : (
-          <Badge tone="success">رجعت</Badge>
+          <Badge tone={tripState(trip).tone}>{tripState(trip).label}</Badge>
         )}
       </td>
     </tr>
@@ -141,21 +166,25 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
     <div className="@container">
       <div className={`grid gap-4 ${f ? '@5xl:grid-cols-[2.2fr_1fr]' : ''}`}>
         <section className="min-w-0 space-y-4 rounded-2xl border border-line p-4">
+          {f && (
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold text-gold">النقل{data.supplier ? ` · ${data.supplier.name}` : ''}</h3>
-              <p className="text-xs text-muted">{data.supplier ? (data.supplier.byRule ? 'مورد النقل تلقائي من قاعدة المنطقة' : 'مورد النقل متحدد على الشحنة') : 'مفيش مورد نقل للمنطقة دي'}</p>
+              <p className="text-xs text-muted">{data.supplier ? (data.supplier.byRule ? 'تم تحديد مورد النقل تلقائياً وفقاً لمنطقة المصنع' : 'تم تحديد مورد النقل على الشحنة') : 'لا يوجد مورد نقل لمنطقة المصنع'}</p>
             </div>
-            {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية عند المصنع' : `${atFactory} حاويات عند المصنع`}</Badge>}
+            {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية داخل المصنع' : `${atFactory} حاويات داخل المصنع`}</Badge>}
           </div>
+          )}
+          {f && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
-            <span className="text-muted">الطريق:</span>
+            <span className="text-muted">خط السير:</span>
             <span>
               ميناء <b dir="ltr">{data.route.port ?? '—'}</b>
             </span>
             <span className="text-gold">←</span>
-            <span>{data.route.address || data.route.zone || <span className="text-warning">عنوان المصنع مش متسجل</span>}</span>
+            <span>{data.route.address || data.route.zone || <span className="text-warning">عنوان المصنع غير مسجل</span>}</span>
           </div>
+          )}
 
           <div className="space-y-2">
             <h4 className="font-semibold">النقلات ({data.trips.length})</h4>
@@ -164,7 +193,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-muted">
-                      {['الحاوية', 'النوع', 'وصلت المصنع', 'غادرت المصنع', ''].map((h, i) => (
+                      {['الحاوية', 'النوع', 'الخروج من الميناء', 'الوصول إلى المصنع', 'المغادرة من المصنع', 'الحالة'].map((h, i) => (
                         <th key={i} className="px-3 py-2 text-start font-normal">
                           {h}
                         </th>
@@ -179,14 +208,14 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
                 </table>
               </div>
             ) : (
-              <EmptyState compact text="مفيش حاويات على الشحنة." />
+              <EmptyState compact text="لا توجد حاويات على الشحنة." />
             )}
           </div>
 
           {f && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="font-semibold">فواتير موردين النقل ({f.claims.length})</h4>
+                <h4 className="font-semibold">فواتير موردي النقل ({f.claims.length})</h4>
                 {record && (
                   <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
                     فاتورة مورد
@@ -198,7 +227,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-line text-xs text-muted">
-                        {['التاريخ', 'الفاتورة', 'النولون', 'البياتات', 'الإيصالات', 'الإجمالي', ''].map((h, i) => (
+                        {['التاريخ', 'رقم الفاتورة', 'النولون', 'البياتات', 'الإيصالات', 'الإجمالي', ''].map((h, i) => (
                           <th key={i} className="px-3 py-2 text-start font-normal">
                             {h}
                           </th>
@@ -234,7 +263,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
                   </table>
                 </div>
               ) : (
-                <EmptyState compact text="لسه مفيش فاتورة من مورد النقل." />
+                <EmptyState compact text="لا توجد فواتير من مورد النقل حتى الآن." />
               )}
             </div>
           )}
@@ -244,19 +273,19 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
           <div className="space-y-4">
             <section className="rounded-2xl border border-line p-4 text-sm">
               <h3 className="mb-2 font-bold text-gold">إجمالي النقل</h3>
-              <Row label="النولون (من غير الضريبة)" value={money(freight, 'EGP')} />
+              <Row label="النولون (غير شامل الضريبة)" value={money(freight, 'EGP')} />
               {freightVat > 0 && <Row label="ضريبة النولون" value={money(freightVat, 'EGP')} />}
               <Row label="البياتات" value={money(demurrage, 'EGP')} />
               <Row label="الإيصالات" value={money(items, 'EGP')} />
-              <Row strong label="الإجمالي للمورد" value={money(freight + freightVat + demurrage + items, 'EGP')} tone="text-gold" />
+              <Row strong label="الإجمالي المستحق للمورد" value={money(freight + freightVat + demurrage + items, 'EGP')} tone="text-gold" />
             </section>
             {billing && (
               <section className="rounded-2xl border border-line p-4 text-sm">
                 <h3 className="mb-2 font-bold text-gold">فاتورة البيع</h3>
-                <Row label={f.invoice ? <bdi>TRUCKING {f.invoice.invoiceNo}</bdi> : 'سعر العميل (مقترح +15%)'} value={money(price, 'EGP')} />
-                <Row label="على كشف العميل (بياتات وإيصالات)" value={money(onStatement, 'EGP')} />
+                <Row label={f.invoice ? <bdi>TRUCKING {f.invoice.invoiceNo}</bdi> : 'سعر العميل (المقترح: التكلفة + 15%)'} value={money(price, 'EGP')} />
+                <Row label="المُحمَّل على كشف العميل (بياتات وإيصالات)" value={money(onStatement, 'EGP')} />
                 <Row strong label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />
-                {!f.invoice && <p className="mt-1 text-xs text-muted">فاتورة النقل بتطلع مع فواتير الشحنة من «إصدار الفواتير».</p>}
+                {!f.invoice && <p className="mt-1 text-xs text-muted">تصدر فاتورة النقل مع فواتير الشحنة عند «إصدار الفواتير».</p>}
               </section>
             )}
           </div>

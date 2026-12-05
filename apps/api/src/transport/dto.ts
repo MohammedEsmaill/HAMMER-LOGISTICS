@@ -24,6 +24,11 @@ export class TripDto {
   @IsOptional()
   @Type(() => Date)
   @IsDate()
+  portLeftAt?: Date | null;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
   arrivedAt?: Date | null;
 
   @IsOptional()

@@ -2421,6 +2421,8 @@ model ShipmentTrip {
   shipmentId  Int       @map("shipment_id")
   /// the container's seq on the shipment
   seq         Int
+  /// left the port for the factory (the operation employee)
+  portLeftAt  DateTime? @map("port_left_at")
   arrivedAt   DateTime? @map("arrived_at")
   leftAt      DateTime? @map("left_at")
   notes       String?
