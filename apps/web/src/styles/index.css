@@ -241,3 +241,44 @@ table:not(:is(.report-page, .invoice-page) table) :is(th, td).cell-start {
 table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .inline-flex) {
   justify-content: flex-start;
 }
+
+/*
+ * The A4 sheets on a small screen (a phone, a tablet): the whole page shrunk to the
+ * screen's width, as a PDF viewer does, instead of scrolling sideways. Printing is
+ * not touched.
+ */
+@media screen and (max-width: 820px) {
+  .report-page,
+  .print-sheet,
+  .sheet-fit {
+    zoom: 0.72;
+  }
+  .report-print-landscape :is(.report-page, .sheet-fit) {
+    zoom: 0.5;
+  }
+}
+@media screen and (max-width: 600px) {
+  .report-page,
+  .print-sheet,
+  .sheet-fit {
+    zoom: 0.5;
+  }
+  .report-print-landscape :is(.report-page, .sheet-fit) {
+    zoom: 0.36;
+  }
+}
+@media screen and (max-width: 420px) {
+  .report-page,
+  .print-sheet,
+  .sheet-fit {
+    zoom: 0.44;
+  }
+  .report-print-landscape :is(.report-page, .sheet-fit) {
+    zoom: 0.31;
+  }
+}
+@media screen and (min-width: 821px) and (max-width: 1180px) {
+  .report-print-landscape :is(.report-page, .sheet-fit) {
+    zoom: 0.7;
+  }
+}

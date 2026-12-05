@@ -142,7 +142,7 @@ export default function TableReportPage() {
       </div>
       <div className="overflow-x-auto py-6 print:overflow-visible print:py-0">
         <div
-          className="mx-auto bg-white px-8 py-7 text-[12px] leading-relaxed shadow-2xl print:px-0 print:py-0 print:shadow-none"
+          className="sheet-fit mx-auto bg-white px-8 py-7 text-[12px] leading-relaxed shadow-2xl print:px-0 print:py-0 print:shadow-none"
           dir="rtl"
           style={{ width: wide ? '297mm' : '210mm', color: INK }}
         >
