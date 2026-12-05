@@ -12,7 +12,7 @@ import { useAction } from '@/lib/mutations';
 import { financeKeys, money } from './api';
 import { useShipmentExpenseTypes } from './custody-api';
 import { ApprovalTrail } from './MovementDrawers';
-import { settlementApi, sideOf, useSettlementForm, type SettlementForm } from './settlement-api';
+import { dueTone, settlementApi, sideOf, useSettlementForm, type SettlementForm } from './settlement-api';
 
 type Cash = {
   key: number;
@@ -273,15 +273,15 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             <Figure label="عهد الشحنة" value={custodyTotal} />
             <Figure
               label="الفرق"
-              value={Math.abs(difference)}
-              hint={difference >= 0 ? 'دائن' : 'مدين'}
-              tone={difference >= 0 ? 'text-success' : 'text-gold'}
+              value={difference}
+              hint={sideOf(difference)}
+              tone={dueTone(difference)}
             />
             {(
               <div className="text-sm sm:col-span-3">
-                رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {sideOf(balanceBefore)} ← بعد التصفية{' '}
-                <b dir="ltr" className="text-gold">
-                  {money(Math.abs(balanceBefore + difference), 'EGP')}
+                المستحقات: <b dir="ltr" className={dueTone(balanceBefore)}>{money(balanceBefore, 'EGP')}</b> ← بعد التصفية{' '}
+                <b dir="ltr" className={dueTone(balanceBefore + difference)}>
+                  {money(balanceBefore + difference, 'EGP')}
                 </b>{' '}
                 {sideOf(balanceBefore + difference)}
               </div>

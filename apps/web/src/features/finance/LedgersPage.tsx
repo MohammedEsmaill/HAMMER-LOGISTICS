@@ -13,7 +13,7 @@ import { money } from './api';
 import { useHolders, useStatement, type Holders, type HolderTotals, type Statement } from './custody-api';
 import { StatementTable } from './LedgerDrawers';
 import { ClearerReports, ClearerStatementView, clearerStatementReport, useClearerStatement } from './ClearerLedger';
-import { sideOf } from './settlement-api';
+import { dueTone, sideOf } from './settlement-api';
 
 type Tab = 'clearers' | 'agents' | 'way-out';
 
@@ -143,7 +143,6 @@ function HolderList({ rows, onOpen, currency }: { rows: HolderRow[]; onOpen: (id
 /** The clearers as the sheet: his balance, his open custodies, the carried net. */
 type ClearerRow = Holders['clearers'][number];
 function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number) => void }) {
-  const abs = (v: string | number) => money(Math.abs(Number(v)), 'EGP');
   const columns: Column<ClearerRow>[] = [
     { header: 'المستخلص', cell: (r) => <span className="font-semibold">{r.name}</span> },
     { header: 'الشحنات', cell: (r) => (r.operations ? `${r.operations.settled} / ${r.operations.total}` : '—') },
@@ -159,21 +158,13 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
         ),
     },
     {
-      header: 'رصيده',
+      header: 'المستحقات',
       cell: (r) => (
         <span className="whitespace-nowrap">
-          <b className={Number(r.balance) >= 0 ? 'text-success' : 'text-gold'} dir="ltr">
-            {abs(r.balance)}
+          <b className={dueTone(r.balance)} dir="ltr">
+            {money(r.balance, 'EGP')}
           </b>{' '}
           <span className="text-xs text-muted">{sideOf(r.balance)}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'الرصيد النهائي المرحل',
-      cell: (r) => (
-        <span className="whitespace-nowrap">
-          <b dir="ltr">{abs(r.net ?? 0)}</b> <span className="text-xs text-muted">{Number(r.net ?? 0) >= 0 ? 'مدين' : 'دائن'}</span>
         </span>
       ),
     },
@@ -192,7 +183,7 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
             دائن: <b className="text-success" dir="ltr">{money(sum((r) => Math.max(0, Number(r.balance))), 'EGP')}</b>
           </div>
           <div>
-            مدين: <b className="text-gold" dir="ltr">{money(sum((r) => Math.max(0, -Number(r.balance))), 'EGP')}</b>
+            مدين: <b className="text-danger" dir="ltr">{money(sum((r) => Math.max(0, -Number(r.balance))), 'EGP')}</b>
           </div>
         </div>
       )}
@@ -212,9 +203,7 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
         { header: 'اتصفت', kind: 'number' },
         { header: 'عهد مفتوحة', kind: 'number' },
         { header: 'قيمتها', kind: 'money' },
-        { header: 'دائن', kind: 'money' },
-        { header: 'مدين', kind: 'money' },
-        { header: 'المرحل', kind: 'money' },
+        { header: 'المستحقات', kind: 'money' },
       ],
       rows: rows.map((r) => [
         r.name,
@@ -222,9 +211,7 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
         r.operations?.settled ?? null,
         r.openCustodies || null,
         Number(r.openTotal ?? 0) || null,
-        Number(r.balance) > 0 ? r.balance : null,
-        Number(r.balance) < 0 ? Math.abs(Number(r.balance)) : null,
-        r.net ?? null,
+        r.balance,
       ]),
       empty: 'مفيش مستخلصين',
     },

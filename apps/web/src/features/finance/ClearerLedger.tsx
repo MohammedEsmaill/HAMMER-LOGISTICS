@@ -24,7 +24,7 @@ import { custodyApi, type FeePayment } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
-import { sideOf, type ClearerPosition } from './settlement-api';
+import { dueTone, sideOf, type ClearerPosition } from './settlement-api';
 
 /** The clearer's account, as the office's sheet: his balance, his open custodies, the net. */
 export interface ClearerStatement {
@@ -77,16 +77,12 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
   filters: [],
   summary: [
     {
-      label: 'رصيده',
-      value: `${abs(st.position.balance)} ${sideOf(st.position.balance)}`,
-    },
-    {
-      label: `عهد مفتوحة (${st.position.openCount})`,
+      label: `إجمالي العهد المفتوحة (${st.position.openCount})`,
       value: money(st.position.openTotal, 'EGP'),
     },
     {
-      label: 'الرصيد النهائي المرحل',
-      value: `${abs(st.position.net)} ${Number(st.position.net) >= 0 ? 'مدين' : 'دائن'}`,
+      label: 'المستحقات',
+      value: `${money(st.position.balance, 'EGP')} ${sideOf(st.position.balance)}`,
     },
   ],
   signatures: true,
@@ -99,7 +95,7 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
         { header: 'المرجع', width: 13 },
         { header: 'دائن', kind: 'money' },
         { header: 'مدين', kind: 'money' },
-        { header: 'الرصيد', kind: 'money' },
+        { header: 'المستحقات', kind: 'money' },
       ],
       rows: st.lines.map((l) => [l.date, [l.description, l.detail].filter(Boolean).join(' · '), l.reference, Number(l.credit) || null, Number(l.debit) || null, l.balance]),
       empty: 'مفيش حركات لسه',
@@ -130,7 +126,6 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   const [opening, setOpening] = useState(false);
   const mayPay = can('finance.fees.pay') || can('finance.bank.record');
   const b = Number(st.position.balance);
-  const net = Number(st.position.net);
 
   const lineCols: Column<ClearerStatement['lines'][number]>[] = [
     {
@@ -165,7 +160,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       header: 'مدين',
       cell: (l) =>
         Number(l.debit) ? (
-          <b className="text-gold" dir="ltr">
+          <b className="text-danger" dir="ltr">
             {money(l.debit, 'EGP')}
           </b>
         ) : (
@@ -173,10 +168,10 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         ),
     },
     {
-      header: 'الرصيد',
+      header: 'المستحقات',
       cell: (l) => (
         <span className="whitespace-nowrap">
-          <b dir="ltr">{abs(l.balance)}</b> <span className="text-xs text-muted">{sideOf(l.balance)}</span>
+          <b dir="ltr" className={dueTone(l.balance)}>{money(l.balance, 'EGP')}</b>
         </span>
       ),
     },
@@ -212,15 +207,9 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Figure label="رصيده" value={abs(b)} hint={b >= 0 ? 'دائن' : 'مدين'} tone={b >= 0 ? 'text-success' : 'text-gold'} />
-        <Figure label={`عهد مفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
-        <Figure
-          label="الرصيد النهائي المرحل"
-          value={abs(net)}
-          hint={net >= 0 ? 'مدين' : 'دائن'}
-          tone={net >= 0 ? 'text-gold' : 'text-success'}
-        />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
+        <Figure label="المستحقات" value={money(b, 'EGP')} hint={sideOf(b)} tone={dueTone(b)} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>
@@ -487,11 +476,11 @@ export function ClearerPaymentDrawer({
           )}
           {balance !== null && (
             <p className="rounded-xl bg-surface-2 p-3 text-sm">
-              رصيده: <b dir="ltr">{abs(balance)}</b> {sideOf(balance)}
+              المستحقات: <b dir="ltr" className={dueTone(balance)}>{money(balance, 'EGP')}</b>
               {!payment && Number(amount) > 0 && (
                 <>
                   {' '}
-                  ← بعد السداد <b dir="ltr">{abs(balance - Number(amount))}</b> {sideOf(balance - Number(amount))}
+                  ← بعد السداد <b dir="ltr" className={dueTone(balance - Number(amount))}>{money(balance - Number(amount), 'EGP')}</b>
                 </>
               )}
             </p>

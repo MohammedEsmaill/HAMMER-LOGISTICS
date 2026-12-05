@@ -155,3 +155,5 @@ export const settlementApi = {
 
 /** + owed to him («له»), − he owes («عليه»). */
 export const sideOf = (v: string | number) => (Number(v) >= 0 ? 'دائن' : 'مدين');
+/** His dues: green while owed to him, red when he owes. */
+export const dueTone = (v: string | number) => (Number(v) >= 0 ? 'text-success' : 'text-danger');

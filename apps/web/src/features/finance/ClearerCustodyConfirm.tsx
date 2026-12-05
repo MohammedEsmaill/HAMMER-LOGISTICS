@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatDate } from '@/lib/format';
 import { money } from './api';
-import { settlementApi, sideOf, type ClearerCheck } from './settlement-api';
+import { dueTone, settlementApi, sideOf, type ClearerCheck } from './settlement-api';
 
 /**
  * Before a clearer's custody: up to three on a shipment, none once it is settled. Another
@@ -63,7 +63,7 @@ export function useClearerCustodyConfirm() {
               </div>
             )}
             <div className="text-muted">
-              رصيده: <b dir="ltr">{money(Math.abs(Number(c.position.balance)), 'EGP')}</b> {sideOf(c.position.balance)}
+              المستحقات: <b dir="ltr" className={dueTone(c.position.balance)}>{money(c.position.balance, 'EGP')}</b> {sideOf(c.position.balance)}
             </div>
           </div>
         )
