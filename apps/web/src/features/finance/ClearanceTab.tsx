@@ -11,6 +11,8 @@ import { CardPaymentDrawer } from './CardDrawers';
 import { CustodyDrawer, IssueCustodyDrawer, type PickedShipment } from './CustodyDrawers';
 import { DocumentDrawers } from './DocumentDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
+import { usePermitCopies } from './permit-api';
+import { PermitCopyDrawer } from './PermitDrawers';
 import { dueTone, sideOf, useSettlementForm } from './settlement-api';
 
 const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'إيداع دولاري' };
@@ -29,6 +31,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const [settling, setSettling] = useState(false);
   const [cardId, setCardId] = useState<number | null>(null);
   const [custodyId, setCustodyId] = useState<number | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyId, setCopyId] = useState<number | null>(null);
+  const { data: permits } = usePermitCopies(id);
 
   if (error) return <ErrorBox error={error} />;
   if (!form) return <div className="h-48 rounded-2xl shimmer" />;
@@ -46,6 +51,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
   const others = view.custodies.filter((c) => c.holderType !== 'CLEARER');
   const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
+  const copies = permits?.items ?? [];
+  const copiesTotal = copies.reduce((t, c) => t + Number(c.amount) + Number(c.tip), 0);
+  const temporary = view.shipment.customsRegime === 'TEMPORARY';
 
   const mayIssue = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
   // visa receipts are recorded here only, before or after the settlement closes
@@ -185,6 +193,42 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       </section>
 
       <div className="min-w-0 space-y-4">
+        {(temporary || copies.length > 0) && (
+          <section className="space-y-2 rounded-2xl border border-line p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-gold">نسخة السماح</h3>
+              {mayCard && temporary && (
+                <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setCopying(true)}>
+                  نسخة سماح
+                </Button>
+              )}
+            </div>
+            {copies.length === 0 ? (
+              <p className="text-sm text-muted">مفيش.</p>
+            ) : (
+              <Rows
+                head={['المستخلص', 'الإيصال', 'النسخة', 'الإكرامية']}
+                rows={copies.map((c) => ({
+                  key: c.id,
+                  onClick: () => setCopyId(c.id),
+                  cells: [
+                    <span key="n">
+                      {c.clearer.fullName} {c.approvalStatus !== 'PENDING' && <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
+                    </span>,
+                    c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">من غير رقم</span>,
+                    <b key="a" dir="ltr">
+                      {money(c.amount, 'EGP')}
+                    </b>,
+                    <span key="t" dir="ltr">
+                      {money(c.tip, 'EGP')}
+                    </span>,
+                  ],
+                }))}
+              />
+            )}
+          </section>
+        )}
+
         <section className="space-y-2 rounded-2xl border border-line p-4">
           <h3 className="font-bold text-gold">مصاريف تانية على الشحنة</h3>
           {others.length === 0 ? (
@@ -216,8 +260,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           <Line label="فيزا (بالعمولة)" value={cardTotal} />
           <Line label="نقدي من التصفية" value={cashTotal} />
           <Line label="عهد المندوبين والتحويلات" value={othersTotal} />
+          {copies.length > 0 && <Line label="نسخ السماح (بالإكرامية)" value={copiesTotal} />}
           <Line label="فئة المستخلص" value={fee} />
-          <Line label="الإجمالي" value={cardTotal + cashTotal + othersTotal + fee} strong />
+          <Line label="الإجمالي" value={cardTotal + cashTotal + othersTotal + copiesTotal + fee} strong />
         </section>
       </div>
 
@@ -226,6 +271,8 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       <SettlementDrawer shipmentId={settling ? id : null} onClose={() => setSettling(false)} />
       <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
       <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
+      <PermitCopyDrawer copy={null} open={copying} onClose={() => setCopying(false)} forShipment={picked} defaultClearerId={permits?.lastClearerId} />
+      <DocumentDrawers open={copyId ? { type: 'PERMIT_COPY', id: copyId } : null} onClose={() => setCopyId(null)} />
     </div>
     </div>
   );

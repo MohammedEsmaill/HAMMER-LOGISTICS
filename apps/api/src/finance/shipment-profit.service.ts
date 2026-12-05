@@ -26,7 +26,7 @@ export class ShipmentProfitService {
 
   async get(shipmentId: number) {
     const acc = await this.accounts.get(shipmentId);
-    const [custodies, settlement, cards, trucking] = await Promise.all([
+    const [custodies, settlement, cards, trucking, copies] = await Promise.all([
       this.prisma.custody.findMany({
         // a rejected custody was reversed: no money left the box
         where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
@@ -57,6 +57,11 @@ export class ShipmentProfitService {
       }),
       // what the transport suppliers billed, and the price before the invoice
       truckingDraft(this.prisma, shipmentId),
+      // نسخة السماح: the copy (billed) and its tip (ours), paid by the clearer
+      this.prisma.permitCopy.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        select: { amount: true, tip: true },
+      }),
     ]);
 
     const final = acc.account.status === 'FINISHED';
@@ -96,7 +101,9 @@ export class ShipmentProfitService {
       const open = mine.filter((c) => c.status === 'OPEN');
       const card =
         currency === 'EGP'
-          ? sum(cards.map((c) => c.amount.plus(c.commission)))
+          ? sum(cards.map((c) => c.amount.plus(c.commission))).plus(
+              sum(copies.map((c) => c.amount.plus(c.tip))),
+            )
           : ZERO;
       const saved =
         currency === 'EGP' && settlement?.status === 'SAVED'
@@ -131,6 +138,8 @@ export class ShipmentProfitService {
           openCustodies: fixed(openAmount),
           bankCharges: fixed(bankCharges),
           clearerFee: fixed(clearerFee),
+          // in what was spent: إكراميات and copy tips, not billed to the client
+          tips: fixed(acc.draft[currency].tips),
           transport: fixed(transportCost),
           total: fixed(cost),
         },

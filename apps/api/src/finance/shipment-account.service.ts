@@ -56,8 +56,8 @@ export function defaultLine(
 }
 
 export interface DraftLine {
-  /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
-  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE';
+  /** CARD: a receipt paid with the visa card; CARD_FEE: its commission; PERMIT: نسخة السماح */
+  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT';
   id: number;
   description: string;
   defaultDescription?: string;
@@ -233,6 +233,10 @@ export class ShipmentAccountService {
           },
           collections: { select: { currency: true, amount: true } },
           cardPayments: { select: { amount: true, commission: true } },
+          permitCopies: {
+            where: { approvalStatus: { not: 'REJECTED' } },
+            select: { amount: true, tip: true },
+          },
         },
         orderBy: { id: 'desc' },
         skip: (q.page - 1) * q.pageSize,
@@ -275,10 +279,14 @@ export class ShipmentAccountService {
           .reduce((t, c) => t.plus(c.spentAmount), ZERO)
           .plus(
             currency === 'EGP'
-              ? s.cardPayments.reduce(
-                  (t, c) => t.plus(c.amount).plus(c.commission),
-                  ZERO,
-                )
+              ? s.cardPayments
+                  .reduce((t, c) => t.plus(c.amount).plus(c.commission), ZERO)
+                  .plus(
+                    s.permitCopies.reduce(
+                      (t, c) => t.plus(c.amount).plus(c.tip),
+                      ZERO,
+                    ),
+                  )
               : ZERO,
           ),
         billed: s.invoices
@@ -506,14 +514,16 @@ export class ShipmentAccountService {
 
   /**
    * The client statement as it stands: settled custody items with their overrides, the
-   * receipts paid with the visa card (each with its commission), then the extra lines.
+   * receipts paid with the visa card (each with its commission), the permit copies, then
+   * the extra lines. The lines not billed to the client (إكراميات, a copy's tip) are left out.
    */
   async draft(db: Tx | PrismaService, shipmentId: number) {
-    const [items, extras, cards] = await Promise.all([
+    const [items, extras, cards, copies, tips] = await Promise.all([
       // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
       db.custodyItem
         .findMany({
           where: {
+            notBillable: false,
             OR: [
               { custody: { shipmentId, status: 'SETTLED' } },
               { settlement: { shipmentId, status: 'SAVED' } },
@@ -550,7 +560,47 @@ export class ShipmentAccountService {
         include: { expenseType: { select: { name: true } } },
         orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
       }),
+      db.permitCopy.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
+      }),
+      // not on the statement, but spent all the same
+      db.custodyItem.findMany({
+        where: {
+          notBillable: true,
+          OR: [
+            { custody: { shipmentId, status: 'SETTLED' } },
+            { settlement: { shipmentId, status: 'SAVED' } },
+          ],
+        },
+        select: { amount: true, custody: { select: { currency: true } } },
+      }),
     ]);
+    const tipsIn = (currency: Currency) =>
+      tips
+        .filter((t) => (t.custody?.currency ?? 'EGP') === currency)
+        .reduce((s, t) => s.plus(t.amount), ZERO)
+        .plus(
+          currency === 'EGP'
+            ? copies.reduce((s, c) => s.plus(c.tip), ZERO)
+            : ZERO,
+        );
+    // نسخة السماح: the copy only (its tip is ours), in EGP
+    const copyLines = (currency: Currency): DraftLine[] =>
+      currency !== 'EGP'
+        ? []
+        : copies.map((c) => ({
+            source: 'PERMIT' as const,
+            id: c.id,
+            description: c.reference
+              ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
+              : 'TEMPORARY ADMISSION COPY',
+            amount: c.amount,
+            actualAmount: c.amount,
+            excluded: false,
+            overridden: false,
+            expenseType: 'نسخة سماح',
+          }));
     // the card pays in EGP
     const cardLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
@@ -585,7 +635,12 @@ export class ShipmentAccountService {
           ]);
     const result = {} as Record<
       Currency,
-      { lines: DraftLine[]; total: Prisma.Decimal; actualTotal: Prisma.Decimal }
+      {
+        lines: DraftLine[];
+        total: Prisma.Decimal;
+        actualTotal: Prisma.Decimal;
+        tips: Prisma.Decimal;
+      }
     >;
     for (const currency of CURRENCIES) {
       const lines: DraftLine[] = [
@@ -610,6 +665,7 @@ export class ShipmentAccountService {
             };
           }),
         ...cardLines(currency),
+        ...copyLines(currency),
         ...extras
           .filter((e) => e.currency === currency)
           .map((e) => ({
@@ -629,7 +685,11 @@ export class ShipmentAccountService {
         actualTotal: items
           .filter((i) => i.custody.currency === currency)
           .reduce((t, i) => t.plus(i.amount), ZERO)
-          .plus(cardLines(currency).reduce((t, l) => t.plus(l.amount), ZERO)),
+          .plus(cardLines(currency).reduce((t, l) => t.plus(l.amount), ZERO))
+          .plus(copyLines(currency).reduce((t, l) => t.plus(l.amount), ZERO))
+          .plus(tipsIn(currency)),
+        /** إكراميات and copy tips: spent, not billed */
+        tips: tipsIn(currency),
       };
     }
     return result;
@@ -1022,6 +1082,7 @@ export class ShipmentAccountService {
       fileNo: s.fileNo,
       direction: s.direction,
       mode: s.mode,
+      customsRegime: s.customsRegime,
       client: { id: s.client.id, name: s.client.name },
       // the invoice is issued in the factory's name; the account stays the client's
       factory: {

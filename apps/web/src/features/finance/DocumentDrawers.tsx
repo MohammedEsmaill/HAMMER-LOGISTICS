@@ -16,6 +16,8 @@ import { AssetTxDrawer } from './AssetDrawers';
 import type { AssetTx } from './assets-api';
 import type { PartyMovement } from './parties-api';
 import { CardPaymentDrawer } from './CardDrawers';
+import { PermitCopyDrawer } from './PermitDrawers';
+import type { PermitCopy } from './permit-api';
 import type { CardPayment } from './card-api';
 import { ClaimDrawer, TransportPaymentDrawer } from '../transport/TransportDrawers';
 import type { TransportClaim, TransportPayment } from '../transport/api';
@@ -54,6 +56,7 @@ function OpenDrawers({ open, onClose }: { open: OpenDocument; onClose: () => voi
       <InvoiceDrawer invoiceId={open?.type === 'INVOICE' ? open.id : null} onClose={onClose} />
       <PartyMovementDrawer movement={shown('PARTY') as PartyMovement | null} open={!!shown('PARTY')} onClose={onClose} />
       <CardPaymentDrawer payment={shown('CARD') as CardPayment | null} open={!!shown('CARD')} onClose={onClose} />
+      <PermitCopyDrawer copy={shown('PERMIT_COPY') as PermitCopy | null} open={!!shown('PERMIT_COPY')} onClose={onClose} />
       <ClaimDrawer claim={shown('TRANSPORT_CLAIM') as TransportClaim | null} open={!!shown('TRANSPORT_CLAIM')} onClose={onClose} />
       <TransportPaymentDrawer payment={shown('TRANSPORT') as TransportPayment | null} open={!!shown('TRANSPORT')} onClose={onClose} />
       <AssetTxDrawer tx={shown('ASSET') as AssetTx | null} open={!!shown('ASSET')} onClose={onClose} />

@@ -90,6 +90,12 @@ export const APPROVABLE = {
     flow: 'TWO_LEVELS',
     restricted: false,
   },
+  PERMIT_COPY: {
+    table: 'permit_copies',
+    label: 'نسخة سماح',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
   TRANSPORT_CLAIM: {
     table: 'transport_claims',
     label: 'فاتورة مورد نقل',

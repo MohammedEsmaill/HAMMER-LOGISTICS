@@ -30,7 +30,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         .post(
           '/api/shipments',
           fx.seaImport({
-            referenceNumber: `880000000000000000${n}`,
+            referenceNumber: `88${String(n).padStart(17, '0')}`,
             mblNumber: `QA88MBL${n}`,
           }),
         )
@@ -358,6 +358,212 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         reference: 'r-9502',
       })
       .expect(400);
+  });
+
+  it('إكراميات: out of the custody, off the client statement, a cost of the shipment, «إكراميات تخليص» in the books', async () => {
+    const id = await register();
+    await custody(id, 5000).expect(201);
+    const types = (
+      await ctx
+        .api(accountant)
+        .get('/api/finance/custodies/expense-types')
+        .expect(200)
+    ).body as { id: number; name: string; notBillable: boolean }[];
+    const tip = types.find((t) => t.name === 'إكراميات')!;
+    expect(tip.notBillable).toBe(true);
+    // only the fixed lists' managers mark an item
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/custodies/expense-types/${tip.id}`, {
+        notBillable: false,
+      })
+      .expect(403);
+    const before = Number((await position()).position.balance);
+    // a tip has no receipt: no confirmation asked for it
+    const saved = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/settlements', {
+          shipmentId: id,
+          fee: 2600,
+          items: [
+            { expenseType: 'أرضيات', amount: 1800, receiptNo: 'R-7710' },
+            { expenseType: 'إكراميات', amount: 300 },
+          ],
+        })
+        .expect(201)
+    ).body;
+    expect(saved.difference).toBe('-300');
+    expect(Number((await position()).position.balance)).toBe(before - 300);
+    const view = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get(`/api/finance/shipment-accounts/${id}`)
+        .expect(200)
+    ).body;
+    const lines = view.draft.EGP.lines as { description: string }[];
+    expect(lines.map((l) => l.description)).toEqual([
+      'PAYMENT RECEIPT NO-R-7710',
+    ]);
+    expect(view.draft.EGP.total).toBe('1800');
+    expect(view.draft.EGP.tips).toBe('300');
+    expect(
+      view.totals.find((t: { currency: string }) => t.currency === 'EGP')
+        .actual,
+    ).toBe('2100');
+    const profit = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get(`/api/finance/shipment-accounts/${id}/profit`)
+        .expect(200)
+    ).body;
+    const egp = profit.currencies.find(
+      (c: { currency: string }) => c.currency === 'EGP',
+    );
+    expect(egp.cost.tips).toBe('300.00');
+    expect(egp.expenseProfit).toBe('-300.00');
+    const gl = await ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
+      SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"
+       WHERE "source_type" = 'SETTLEMENT' AND "source_id" = ${saved.id as number}
+       GROUP BY "account_key" ORDER BY "account_key"`;
+    expect(gl).toEqual(
+      expect.arrayContaining([
+        { k: 'REIMBURSABLE', d: '1800.00' },
+        { k: 'CLEARANCE_TIPS', d: '300.00' },
+        { k: 'CLEARER_FEES', d: '2600.00' },
+      ]),
+    );
+    // the line keeps what it was: unmarking the item later does not change it
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/custodies/expense-types/${tip.id}`, {
+        notBillable: false,
+      })
+      .expect(200);
+    expect(
+      (
+        await ctx
+          .api(ctx.ceoToken)
+          .get(`/api/finance/shipment-accounts/${id}`)
+          .expect(200)
+      ).body.draft.EGP.total,
+    ).toBe('1800');
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/finance/custodies/expense-types/${tip.id}`, {
+        notBillable: true,
+      })
+      .expect(200);
+  });
+
+  it("نسخة السماح: on a temporary shipment, the copy on the client, the tip ours, both on the clearer's dues", async () => {
+    n++;
+    const id = (
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({
+            referenceNumber: `88${String(n).padStart(17, '0')}`,
+            mblNumber: `QA88MBL${n}`,
+            customsRegime: 'TEMPORARY',
+          }),
+        )
+        .expect(201)
+    ).body.id as number;
+    const final = await register();
+    const before = Number((await position()).position.balance);
+    // a final shipment has no copy
+    await ctx
+      .api(accountant)
+      .post('/api/finance/permit-copies', {
+        shipmentId: final,
+        clearerId: fx.ids.clearer,
+        amount: 260,
+        tip: 110,
+        reference: 'N-5520',
+      })
+      .expect(400);
+    const copy = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/permit-copies', {
+          shipmentId: id,
+          clearerId: fx.ids.clearer,
+          amount: 260,
+          tip: 110,
+          reference: 'n-5521',
+        })
+        .expect(201)
+    ).body;
+    expect(copy).toMatchObject({
+      reference: 'N-5521',
+      amount: '260',
+      tip: '110',
+    });
+    // the receipt number is used once, across every receipt
+    await ctx
+      .api(accountant)
+      .post('/api/finance/permit-copies', {
+        shipmentId: id,
+        clearerId: fx.ids.clearer,
+        amount: 260,
+        reference: 'N-5521',
+      })
+      .expect(400);
+    await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', {
+        shipmentId: final,
+        fee: 0,
+        items: [{ expenseType: 'توكيل', amount: 10, receiptNo: 'N-5521' }],
+      })
+      .expect(400);
+
+    const st = await position();
+    expect(Number(st.position.balance)).toBe(before + 370);
+    expect(
+      st.lines.find((l: { kind: string }) => l.kind === 'PERMIT_COPY'),
+    ).toMatchObject({ credit: '370', reference: 'N-5521' });
+    const view = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get(`/api/finance/shipment-accounts/${id}`)
+        .expect(200)
+    ).body;
+    expect(view.shipment.customsRegime).toBe('TEMPORARY');
+    expect(view.draft.EGP.lines).toEqual([
+      expect.objectContaining({
+        source: 'PERMIT',
+        description: 'PAYMENT RECEIPT NO-N-5521',
+        amount: '260',
+      }),
+    ]);
+    expect(view.draft.EGP.tips).toBe('110');
+    const gl = await ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
+      SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"
+       WHERE "source_type" = 'PERMIT_COPY' AND "source_id" = ${copy.id as number}
+       GROUP BY "account_key" ORDER BY "account_key"`;
+    expect(gl).toEqual([
+      { k: 'CLEARANCE_TIPS', d: '110.00' },
+      { k: 'CLEARER_PAYABLE', d: '-370.00' },
+      { k: 'REIMBURSABLE', d: '260.00' },
+    ]);
+    // in the approvals like the rest, and taken off before it is approved
+    const ops = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/approvals')
+        .query({ type: 'PERMIT_COPY' })
+        .expect(200)
+    ).body;
+    expect(ops.items.some((o: { id: number }) => o.id === copy.id)).toBe(true);
+    await ctx
+      .api(accountant)
+      .delete(`/api/finance/permit-copies/${copy.id}`)
+      .query({ version: copy.version })
+      .expect(200);
+    expect(Number((await position()).position.balance)).toBe(before);
   });
 
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {

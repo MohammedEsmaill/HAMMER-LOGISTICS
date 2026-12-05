@@ -36,6 +36,7 @@ import {
   UpdateIssueDto,
 } from './dto/custody.dto';
 import { LedgerService } from './ledger.service';
+import { markNotBillable } from './billing';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
@@ -985,7 +986,7 @@ export class CustodiesService {
   }
 
   private async createItems(tx: Tx, custodyId: number, items: ResolvedItem[]) {
-    for (const [i, item] of items.entries()) {
+    for (const [i, item] of (await markNotBillable(tx, items)).entries()) {
       await tx.custodyItem.create({
         data: { custodyId, lineNo: i + 1, ...item },
       });

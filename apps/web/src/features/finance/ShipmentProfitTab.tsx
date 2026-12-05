@@ -9,7 +9,7 @@ import { CURRENCIES, money, type Currency } from './api';
 interface CurrencyProfit {
   currency: Currency;
   revenue: { statement: string; clearance: string; trucking: string; total: string };
-  cost: { spent: string; openCustodies: string; bankCharges: string; clearerFee: string; transport: string; total: string };
+  cost: { spent: string; openCustodies: string; bankCharges: string; clearerFee: string; transport: string; total: string; tips?: string };
   expenseProfit: string;
   clearanceProfit: string;
   truckingProfit: string;
@@ -142,6 +142,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
               <Group title="المصاريف (كشف حساب العميل)" />
               <Line label="كشف حساب العميل" value={money(p.revenue.statement)} />
               <Line label="المصروف الفعلي من العهد" sub={p.custodies.join('، ') || undefined} value={minus(p.cost.spent)} tone="text-danger" />
+              {Number(p.cost.tips ?? 0) > 0 && <Line label="منه إكراميات (مش على العميل)" value={money(p.cost.tips!)} />}
               {Number(p.cost.bankCharges) > 0 && <Line label="مصاريف بنكية" value={minus(p.cost.bankCharges)} tone="text-danger" />}
               <Line label="ربح المصاريف" value={money(p.expenseProfit)} tone={signed(p.expenseProfit)} bold />
 

@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
@@ -91,7 +91,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   const remaining = Math.round((num(total) - feeValue - cashTotal) * 100) / 100;
   const difference = feeValue + cashTotal - custodyTotal;
   const balanceBefore = Number(form?.position.balance ?? 0) - Number(saved?.difference ?? 0);
-  const missing = useMemo(() => cash.filter((c) => !c.receiptNo.trim()).length, [cash]);
+  // إكراميات and the like: off the client's statement, and no receipt
+  const offStatement = (c: Cash) => {
+    const name = c.settlementItemId ? items.find((it) => it.id === c.settlementItemId)?.name : c.expenseType.trim();
+    return types.some((t) => t.notBillable && t.name === name);
+  };
+  const missing = cash.filter((c) => !c.receiptNo.trim() && !offStatement(c)).length;
 
   const body = (confirmNoReceipt: boolean) => ({
     shipmentId: shipmentId!,
@@ -102,12 +107,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
       c.settlementItemId
         ? {
             settlementItemId: c.settlementItemId,
-            receiptNo: c.receiptNo.trim() || undefined,
+            receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
           }
         : {
             expenseType: c.expenseType.trim(),
             amount: num(c.amount),
-            receiptNo: c.receiptNo.trim() || undefined,
+            receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
           },
     ),
   });
@@ -229,9 +234,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   }
                 />
                 {c.settlementItemId ? (
-                  <TextField label='البند' value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
+                  <TextField label={offStatement(c) ? 'البند · مش على العميل' : 'البند'} value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
                 ) : (
-                  <TextField label='البند' list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
+                  <TextField label={offStatement(c) ? 'البند · مش على العميل' : 'البند'} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
                 )}
                 <TextField
                   label='المبلغ'
@@ -241,7 +246,11 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   disabled={!!c.settlementItemId}
                   onChange={(e) => setCashAt(c.key, { amount: digits(e.target.value) })}
                 />
-                <TextField label='رقم الإيصال' dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                {offStatement(c) ? (
+                  <TextField label="رقم الإيصال" value="" placeholder="من غير رقم" disabled />
+                ) : (
+                  <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                )}
                 <IconButton label="شيل الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>

@@ -1,0 +1,197 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
+import { AuthUser } from '../auth/auth-user';
+import { PrismaService, Tx } from '../prisma/prisma.service';
+import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
+import { claimDocument } from './document-version';
+import {
+  CreatePermitCopyDto,
+  UpdatePermitCopyDto,
+} from './dto/permit-copy.dto';
+import { decimal } from './money';
+import { assertDayEditable, openDate } from './days';
+import { assertReceiptsFree, receiptKey } from './receipts';
+import { DOCUMENT_INCLUDE } from './transfers.service';
+
+const INCLUDE = {
+  clearer: { select: { id: true, fullName: true } },
+  shipment: {
+    select: {
+      id: true,
+      fileNo: true,
+      certificateNo: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
+} as const;
+
+/**
+ * نسخة السماح: a temporary-admission shipment's copy, got by a clearer (عمرو السيد) and paid
+ * from his own card. The copy is billed to the client; the tip is ours («إكراميات تخليص»).
+ * Both are owed to the clearer: his dues go up by them. Reviewed then approved like the rest.
+ */
+@Injectable()
+export class PermitCopiesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** The shipment's copies, and the clearer who got the last copy anywhere (the default). */
+  async ofShipment(shipmentId: number) {
+    const [items, last] = await Promise.all([
+      this.prisma.permitCopy.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        include: INCLUDE,
+        orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.permitCopy.findFirst({
+        orderBy: { id: 'desc' },
+        select: { clearerId: true },
+      }),
+    ]);
+    return { items, lastClearerId: last?.clearerId ?? null };
+  }
+
+  async get(id: number) {
+    const copy = await this.prisma.permitCopy.findUnique({
+      where: { id },
+      include: { ...INCLUDE, ...DOCUMENT_INCLUDE },
+    });
+    if (!copy) throw new NotFoundException('نسخة السماح غير موجودة');
+    return copy;
+  }
+
+  async create(actor: AuthUser, dto: CreatePermitCopyDto) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      await this.openTemporary(tx, dto.shipmentId);
+      await this.assertClearer(tx, dto.clearerId);
+      await assertReceiptsFree(tx, [dto.reference]);
+      const copy = await tx.permitCopy.create({
+        data: {
+          shipmentId: dto.shipmentId,
+          clearerId: dto.clearerId,
+          amount: decimal(dto.amount),
+          tip: decimal(dto.tip ?? 0),
+          copyDate: await openDate(tx, dto.copyDate, 'التاريخ'),
+          reference: dto.reference ? receiptKey(dto.reference) : null,
+          notes: dto.notes,
+          createdById: actor.id,
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'permit_copy',
+          entityId: copy.id,
+          after: copy,
+        },
+        tx,
+      );
+      return copy.id;
+    });
+    return this.get(id);
+  }
+
+  async update(actor: AuthUser, id: number, dto: UpdatePermitCopyDto) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'PERMIT_COPY', id, dto.version);
+      const before = await tx.permitCopy.findUniqueOrThrow({ where: { id } });
+      const { resetApproval } = assertCanEdit(actor, before);
+      await assertDayEditable(tx, actor, before.copyDate);
+      await this.openTemporary(tx, before.shipmentId);
+      if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
+      if (dto.reference)
+        await assertReceiptsFree(tx, [dto.reference], { permitCopyId: id });
+      const after = await tx.permitCopy.update({
+        where: { id },
+        data: {
+          clearerId: dto.clearerId,
+          amount: dto.amount !== undefined ? decimal(dto.amount) : undefined,
+          tip: dto.tip !== undefined ? decimal(dto.tip) : undefined,
+          copyDate:
+            dto.copyDate !== undefined
+              ? await openDate(tx, dto.copyDate, 'التاريخ', actor)
+              : undefined,
+          reference:
+            dto.reference === undefined
+              ? undefined
+              : dto.reference
+                ? receiptKey(dto.reference)
+                : null,
+          notes: dto.notes === undefined ? undefined : dto.notes,
+          ...(resetApproval ? APPROVAL_RESET : {}),
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'permit_copy',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.get(id);
+  }
+
+  /** Taken off before it is approved (its recorder, or the CEO). */
+  async remove(actor: AuthUser, id: number, version: number) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'PERMIT_COPY', id, version);
+      const before = await tx.permitCopy.findUniqueOrThrow({ where: { id } });
+      if (before.approvalStatus === 'APPROVED')
+        throw new ForbiddenException('النسخة اتعتمدت: مينفعش تتمسح');
+      assertCanEdit(actor, before);
+      await this.openTemporary(tx, before.shipmentId);
+      await tx.permitCopy.delete({ where: { id } });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'permit_copy',
+          entityId: id,
+          before,
+        },
+        tx,
+      );
+    });
+  }
+
+  /** A temporary-admission shipment whose account is still open. */
+  private async openTemporary(tx: Tx, shipmentId: number) {
+    const shipment = await tx.shipment.findUnique({
+      where: { id: shipmentId },
+      select: {
+        id: true,
+        customsRegime: true,
+        account: { select: { status: true } },
+      },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    if (shipment.customsRegime !== 'TEMPORARY')
+      throw new BadRequestException('نسخة السماح لشحنات السماح المؤقت بس');
+    if (shipment.account && shipment.account.status !== 'OPEN')
+      throw new BadRequestException(
+        'حساب الشحنة اتقفل (اتصدرت فواتيره): افتحه الأول علشان تسجّل عليه',
+      );
+    return shipment;
+  }
+
+  private async assertClearer(tx: Tx, id: number) {
+    const clearer = await tx.clearer.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!clearer) throw new BadRequestException('المستخلص غير موجود');
+  }
+}

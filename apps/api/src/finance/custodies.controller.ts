@@ -31,6 +31,7 @@ import {
   FeesQueryDto,
   CancelCustodyDto,
   IssueCustodyDto,
+  NotBillableDto,
   PayFeeDto,
   SettleCustodyDto,
   UpdateFeePaymentDto,
@@ -85,6 +86,17 @@ export class CustodiesController {
   @RequireAnyPermission(...READ, 'finance.ledger.own')
   types() {
     return this.expenses.types('SHIPMENT');
+  }
+
+  /** إكراميات and the like: a shipment item off the client's statement. */
+  @Patch('expense-types/:id')
+  @RequirePermissions('lookups.manage')
+  setNotBillable(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: NotBillableDto,
+  ) {
+    return this.expenses.setNotBillable(actor, id, dto.notBillable);
   }
 
   @Get()

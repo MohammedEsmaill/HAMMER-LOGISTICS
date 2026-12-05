@@ -371,3 +371,9 @@ export class ClearerReportQueryDto {
   @Min(1)
   clearerId?: number;
 }
+
+/** A shipment item billed to the client or not (إكراميات). */
+export class NotBillableDto {
+  @IsBoolean()
+  notBillable!: boolean;
+}

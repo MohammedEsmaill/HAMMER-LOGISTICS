@@ -344,6 +344,7 @@ model Clearer {
   freeZones     ClearerFreeZone[]
 
   cardPayments CardPayment[]
+  permitCopies PermitCopy[]
   cards        MoneyAccount[]      @relation("CardHolder")
   settlements  ClearerSettlement[]
   payments     ClearerFeePayment[]
@@ -467,12 +468,17 @@ model User {
   assetsCreated             FixedAsset[]           @relation("AssetCreatedBy")
   assetTxCreated            AssetTransaction[]     @relation("AssetTxCreatedBy")
   cardPaymentsCreated       CardPayment[]          @relation("CardPaymentCreatedBy")
+  permitCopiesCreated       PermitCopy[]           @relation("PermitCopyCreatedBy")
   attachmentsUploaded       FinanceAttachment[]    @relation("AttachmentUploadedBy")
   attachmentsDeleted        FinanceAttachment[]    @relation("AttachmentDeletedBy")
   cardPaymentsReviewed      CardPayment[]          @relation("CardPaymentReviewedBy")
   cardPaymentsManaged       CardPayment[]          @relation("CardPaymentManagerBy")
   cardPaymentsApproved      CardPayment[]          @relation("CardPaymentApprovedBy")
   cardPaymentsRejected      CardPayment[]          @relation("CardPaymentRejectedBy")
+  permitCopiesReviewed      PermitCopy[]           @relation("PermitCopyReviewedBy")
+  permitCopiesManaged       PermitCopy[]           @relation("PermitCopyManagerBy")
+  permitCopiesApproved      PermitCopy[]           @relation("PermitCopyApprovedBy")
+  permitCopiesRejected      PermitCopy[]           @relation("PermitCopyRejectedBy")
   transportClaimsCreated    TransportClaim[]       @relation("TransportClaimCreatedBy")
   transportPaymentsCreated  TransportPayment[]     @relation("TransportPaymentCreatedBy")
   transportClaimsReviewed   TransportClaim[]       @relation("TransportClaimReviewedBy")
@@ -779,6 +785,7 @@ model Shipment {
   inboxItems    InboxItem[]
 
   cardPayments    CardPayment[]
+  permitCopies    PermitCopy[]
   trips           ShipmentTrip[]
   transportClaims TransportClaim[]
 
@@ -1187,6 +1194,9 @@ model ExpenseType {
 
   /// SHIPMENT types: paid with the visa card (أرضيات ...)
   cardItem        Boolean          @default(false) @map("card_item")
+  /// SHIPMENT types: a cost of the shipment not billed to the client (إكراميات): out of
+  /// the custody like any receipt, off the client's statement, on «إكراميات تخليص»
+  notBillable     Boolean          @default(false) @map("not_billable")
   generalExpenses GeneralExpense[]
   custodyItems    CustodyItem[]
   settlementItem  SettlementItem?
@@ -1404,6 +1414,8 @@ model CustodyItem {
   receiptNo        String?      @map("receipt_no") // "861-26": digits and dashes
   receiptKind      ReceiptKind? @map("receipt_kind")
   description      String?
+  /// its item was not billed to the client when it was entered (إكراميات): kept as it was
+  notBillable      Boolean      @default(false) @map("not_billable")
 
   custody           Custody?           @relation(fields: [custodyId], references: [id], onDelete: Cascade)
   settlement        ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: Cascade)
@@ -2497,4 +2509,48 @@ model TransportPayment {
 
   @@index([supplierId])
   @@map("transport_payments")
+}
+
+/// نسخة السماح: on a temporary-admission shipment, a clearer (عمرو السيد) gets the copy and
+/// pays it from his own card. The copy is billed to the client; the tip is our cost
+/// («إكراميات تخليص»). Both are owed to the clearer (his dues).
+model PermitCopy {
+  id         Int      @id @default(autoincrement())
+  shipmentId Int      @map("shipment_id")
+  clearerId  Int      @map("clearer_id")
+  copyDate   DateTime @map("copy_date") @db.Date
+  /// the receipt number: unique with every other receipt
+  reference  String?
+  /// the copy's price, billed to the client
+  amount     Decimal  @db.Decimal(14, 2)
+  /// the tip: not billed
+  tip        Decimal  @default(0) @db.Decimal(14, 2)
+  notes      String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  shipment   Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  clearer    Clearer  @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  createdBy  User     @relation("PermitCopyCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User?    @relation("PermitCopyReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy  User?    @relation("PermitCopyManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy User?    @relation("PermitCopyApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy User?    @relation("PermitCopyRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId])
+  @@index([clearerId])
+  @@map("permit_copies")
 }

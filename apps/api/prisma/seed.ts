@@ -707,6 +707,17 @@ async function main() {
     });
   }
 
+  // إكراميات: out of the custody, not billed to the client
+  if (
+    (await prisma.expenseType.count({ where: { notBillable: true } })) === 0
+  ) {
+    await prisma.expenseType.upsert({
+      where: { scope_name: { scope: 'SHIPMENT', name: 'إكراميات' } },
+      update: { notBillable: true },
+      create: { scope: 'SHIPMENT', name: 'إكراميات', notBillable: true },
+    });
+  }
+
   for (const name of FREE_ZONES) {
     await prisma.freeZone.upsert({
       where: { name: U(name) },

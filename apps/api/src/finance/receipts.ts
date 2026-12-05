@@ -7,8 +7,8 @@ export const receiptKey = (no: string | null | undefined) =>
   (no ?? '').replace(/\s+/g, '').toUpperCase();
 
 /**
- * A receipt number is used once in the whole system: on a settlement line (cash) or a
- * card payment, whatever the shipment or the clearer. `except` leaves out the rows being
+ * A receipt number is used once in the whole system: on a settlement line (cash), a
+ * card payment or a permit copy, whatever the shipment or the clearer. `except` leaves out the rows being
  * rewritten (a settlement's own lines, the card payment being edited).
  */
 export async function assertReceiptsFree(
@@ -18,6 +18,7 @@ export async function assertReceiptsFree(
     settlementId?: number;
     custodyId?: number;
     cardPaymentIds?: number[];
+    permitCopyId?: number;
   } = {},
 ) {
   const keys = numbers.map(receiptKey).filter(Boolean);
@@ -29,6 +30,7 @@ export async function assertReceiptsFree(
   }
   if (!keys.length) return;
   const card = except.cardPaymentIds?.length ? except.cardPaymentIds : [0];
+  const copy = except.permitCopyId ?? 0;
   const [hit] = await db.$queryRaw<
     { no: string; file_no: string; what: string }[]
   >`
@@ -50,6 +52,12 @@ export async function assertReceiptsFree(
         JOIN "shipments" s ON s."id" = p."shipment_id"
         JOIN "money_accounts" a ON a."id" = p."account_id"
        WHERE p."reference" IS NOT NULL AND p."id" NOT IN (${Prisma.join(card)})
+      UNION ALL
+      SELECT upper(regexp_replace(n."reference", '\\s', '', 'g')), s."file_no", 'نسخة سماح ' || cl."full_name"
+        FROM "permit_copies" n
+        JOIN "shipments" s ON s."id" = n."shipment_id"
+        JOIN "clearers" cl ON cl."id" = n."clearer_id"
+       WHERE n."reference" IS NOT NULL AND n."id" <> ${copy}
     ) x WHERE x.no IN (${Prisma.join(keys)}) LIMIT 1`;
   if (hit)
     throw new BadRequestException(

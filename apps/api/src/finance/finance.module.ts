@@ -59,6 +59,8 @@ import {
 } from './assets.controller';
 import { AssetsService } from './assets.service';
 import { CardPaymentsController } from './card-payments.controller';
+import { PermitCopiesController } from './permit-copies.controller';
+import { PermitCopiesService } from './permit-copies.service';
 import { ClearerSettlementsController } from './clearer-settlements.controller';
 import { ClearerSettlementsService } from './clearer-settlements.service';
 import { CardPaymentsService } from './card-payments.service';
@@ -97,6 +99,7 @@ import { AttachmentsService } from './attachments.service';
     AssetsController,
     AssetTransactionsController,
     CardPaymentsController,
+    PermitCopiesController,
     ClearerSettlementsController,
     ShipmentTransportController,
     TransportFinanceController,
@@ -130,6 +133,7 @@ import { AttachmentsService } from './attachments.service';
     BankReconciliationService,
     AssetsService,
     CardPaymentsService,
+    PermitCopiesService,
     TransportService,
     AttachmentsService,
   ],

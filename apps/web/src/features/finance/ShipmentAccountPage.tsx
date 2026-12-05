@@ -73,6 +73,8 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
           />
         ) : line.source === 'EXTRA' ? (
           <Badge tone="gold">إضافي</Badge>
+        ) : line.source === 'PERMIT' ? (
+          <Badge tone="muted">نسخة سماح</Badge>
         ) : (
           <Badge tone="info">فيزا</Badge>
         )}

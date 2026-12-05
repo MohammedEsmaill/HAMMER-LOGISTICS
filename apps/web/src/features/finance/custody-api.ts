@@ -162,9 +162,20 @@ export interface HolderTotals {
   openCustodies: number;
 }
 
+/** As the office's sheet: containers, the fee, cash (the fee in it), visa, all settled, paid. */
+export interface ClearerTotals {
+  containers: number;
+  fee: string;
+  cash: string;
+  card: string;
+  settled: string;
+  paid: string;
+  lastPaid: string | null;
+}
+
 export interface Holders {
   /** balance: + owed to him (له), − he owes (عليه); net: open custodies − balance */
-  clearers: ({ id: number; name: string; openTotal?: string; net?: string; operations?: { total: number; settled: number } } & HolderTotals)[];
+  clearers: ({ id: number; name: string; openTotal?: string; net?: string; operations?: { total: number; settled: number }; totals?: ClearerTotals } & HolderTotals)[];
   agents: ({ id: number; name: string } & HolderTotals)[];
   wayOut: HolderTotals | null;
 }
@@ -199,7 +210,7 @@ export const useCustody = (id: number | null) =>
   useQuery({ queryKey: custodyKeys.one(id ?? 0), queryFn: () => api.get<Custody>(`/finance/custodies/${id}`), enabled: !!id });
 
 export const useShipmentExpenseTypes = () =>
-  useQuery({ queryKey: custodyKeys.types, queryFn: () => api.get<{ id: number; name: string }[]>('/finance/custodies/expense-types') });
+  useQuery({ queryKey: custodyKeys.types, queryFn: () => api.get<{ id: number; name: string; notBillable: boolean }[]>('/finance/custodies/expense-types') });
 
 export const useFees = (q: { clearerId?: number; shipmentId?: number; unpaid?: boolean }, enabled = true) =>
   useQuery({

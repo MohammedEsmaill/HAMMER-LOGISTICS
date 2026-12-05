@@ -58,52 +58,78 @@ export class HolderLedgerService {
     });
     if (!clearer) throw new NotFoundException('المستخلص غير موجود');
     const today = new Date();
-    const [open, settlements, payments, cards, shipments] = await Promise.all([
-      this.prisma.custody.findMany({
-        where: {
-          clearerId,
-          holderType: 'CLEARER',
-          status: 'OPEN',
-          cancelledAt: null,
-        },
-        include: {
-          shipment: {
-            select: {
-              id: true,
-              fileNo: true,
-              client: { select: { name: true } },
+    const [open, settlements, payments, cards, shipments, copies, cardPaid] =
+      await Promise.all([
+        this.prisma.custody.findMany({
+          where: {
+            clearerId,
+            holderType: 'CLEARER',
+            status: 'OPEN',
+            cancelledAt: null,
+          },
+          include: {
+            shipment: {
+              select: {
+                id: true,
+                fileNo: true,
+                client: { select: { name: true } },
+              },
             },
           },
-        },
-        orderBy: { issueDate: 'asc' },
-      }),
-      this.prisma.clearerSettlement.findMany({
-        where: { clearerId, status: 'SAVED' },
-        include: {
-          shipment: {
-            select: {
-              id: true,
-              fileNo: true,
-              client: { select: { name: true } },
+          orderBy: { issueDate: 'asc' },
+        }),
+        this.prisma.clearerSettlement.findMany({
+          where: { clearerId, status: 'SAVED' },
+          include: {
+            shipment: {
+              select: {
+                id: true,
+                fileNo: true,
+                client: { select: { name: true } },
+              },
+            },
+            custodies: { select: { custodyNo: true } },
+          },
+        }),
+        this.prisma.clearerFeePayment.findMany({
+          where: { clearerId },
+          include: { account: { select: { name: true } } },
+        }),
+        this.prisma.moneyAccount.findMany({
+          where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
+          select: { id: true, name: true, balance: true, isActive: true },
+          orderBy: { name: 'asc' },
+        }),
+        this.prisma.shipment.findMany({
+          where: { clearerId },
+          select: { id: true, containersCount: true },
+        }),
+        this.prisma.permitCopy.findMany({
+          where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+          include: {
+            shipment: {
+              select: {
+                id: true,
+                fileNo: true,
+                certificateNo: true,
+                containersCount: true,
+              },
             },
           },
-          custodies: { select: { custodyNo: true } },
-        },
-      }),
-      this.prisma.clearerFeePayment.findMany({
-        where: { clearerId },
-        include: { account: { select: { name: true } } },
-      }),
-      this.prisma.moneyAccount.findMany({
-        where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
-        select: { id: true, name: true, balance: true, isActive: true },
-        orderBy: { name: 'asc' },
-      }),
-      this.prisma.shipment.count({ where: { clearerId } }),
-    ]);
+        }),
+        // the shipments' visa receipts he paid with the company's card
+        this.prisma.cardPayment.aggregate({
+          where: {
+            clearerId,
+            voidedAt: null,
+            approvalStatus: { not: 'REJECTED' },
+          },
+          _sum: { amount: true, commission: true },
+        }),
+      ]);
     type Line = {
       date: Date;
-      kind: 'OPENING' | 'SETTLEMENT' | 'PAYMENT';
+      kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PAYMENT';
       description: string;
       detail: string | null;
       reference: string;
@@ -154,6 +180,27 @@ export class HolderLedgerService {
         order: 1,
       });
     }
+    for (const c of copies)
+      lines.push({
+        date: c.copyDate,
+        kind: 'PERMIT_COPY',
+        description: `نسخة سماح ${c.shipment.fileNo}`,
+        detail: [
+          `النسخة ${c.amount.toFixed(2)}`,
+          c.tip.isZero() ? null : `إكرامية ${c.tip.toFixed(2)}`,
+          c.shipment.certificateNo ? `شهادة ${c.shipment.certificateNo}` : null,
+        ]
+          .filter(Boolean)
+          .join(' + '),
+        reference: c.reference ?? `PC-${c.id}`,
+        documentId: c.id,
+        fileNo: c.shipment.fileNo,
+        shipmentId: c.shipment.id,
+        credit: c.amount.plus(c.tip),
+        debit: ZERO,
+        approvalStatus: c.approvalStatus,
+        order: 1,
+      });
     for (const p of payments)
       lines.push({
         date: p.paymentDate,
@@ -186,6 +233,20 @@ export class HolderLedgerService {
       return { ...l, balance };
     });
     const openTotal = open.reduce((s, c) => s.plus(c.amount), ZERO);
+    const sum = (xs: Prisma.Decimal[]) => xs.reduce((t, x) => t.plus(x), ZERO);
+    const fee = sum(settlements.map((t) => t.fee));
+    const cash = sum(settlements.map((t) => t.cashTotal));
+    const card = (cardPaid._sum.amount ?? ZERO)
+      .plus(cardPaid._sum.commission ?? ZERO)
+      .plus(sum(copies.map((c) => c.amount.plus(c.tip))));
+    const lastPaid = payments.reduce<Date | null>(
+      (d, p) => (!d || p.paymentDate > d ? p.paymentDate : d),
+      null,
+    );
+    const operations = new Set([
+      ...settlements.map((t) => t.shipmentId),
+      ...copies.map((c) => c.shipmentId),
+    ]).size;
     return {
       holder: { type: 'CLEARER', id: clearer.id, name: clearer.fullName },
       opening: { balance: clearer.openingBalance, date: clearer.openingDate },
@@ -196,7 +257,30 @@ export class HolderLedgerService {
         // as the sheet's «الرصيد النهائي المرحل»: what he holds of ours, net
         net: openTotal.minus(balance),
       },
-      operations: { total: shipments, settled: settlements.length },
+      operations: {
+        total: Math.max(shipments.length, operations),
+        settled: operations,
+      },
+      // as the office's sheet: the containers, the fee, what was spent in cash (the fee
+      // in it) and with a visa card, the whole settled, and what he was paid
+      totals: {
+        containers: [
+          ...shipments,
+          ...copies
+            .map((c) => c.shipment)
+            .filter(
+              (s, i, all) =>
+                !shipments.some((m) => m.id === s.id) &&
+                all.findIndex((o) => o.id === s.id) === i,
+            ),
+        ].reduce((t, s) => t + (s.containersCount ?? 0), 0),
+        fee,
+        cash: fee.plus(cash),
+        card,
+        settled: fee.plus(cash).plus(card),
+        paid: sum(payments.map((p) => p.amount)),
+        lastPaid,
+      },
       openCustodies: open.map((c) => ({
         id: c.id,
         custodyNo: c.custodyNo,
@@ -428,6 +512,7 @@ export class HolderLedgerService {
             openCustodies:
               clearerOpen.find((g) => g.clearerId === c.id)?._count ?? 0,
             operations: st.operations,
+            totals: st.totals,
           };
         }),
       ),

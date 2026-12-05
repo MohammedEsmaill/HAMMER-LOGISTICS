@@ -64,7 +64,7 @@ export interface PrintHeader {
 
 export interface DraftLine {
   /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
-  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE';
+  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT';
   id: number;
   description: string;
   defaultDescription?: string;
@@ -99,11 +99,11 @@ export const ACCOUNT_STATUS: Record<AccountStatus, { label: string; tone: 'gold'
 };
 
 export interface ShipmentAccountView {
-  shipment: PrintHeader & { mode: string };
+  shipment: PrintHeader & { mode: string; customsRegime: 'FINAL' | 'TEMPORARY' | null };
   account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null; noSettlement?: boolean };
   custodies: { id: number; custodyNo: string; status: 'OPEN' | 'SETTLED'; currency: Currency; amount: string; spentAmount: string; holderType: string; approvalStatus: ApprovalStatus }[];
   openCustodies: string[];
-  draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string }>;
+  draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string; tips: string }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;

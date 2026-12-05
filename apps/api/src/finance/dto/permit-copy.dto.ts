@@ -1,0 +1,96 @@
+import { Type } from 'class-transformer';
+import {
+  IsDate,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { Money, NotFuture, Trim } from '../../common/validation';
+import { PositiveMoney } from '../money';
+
+/** نسخة السماح on a temporary-admission shipment. */
+export class CreatePermitCopyDto {
+  @IsInt()
+  @Min(1)
+  shipmentId!: number;
+
+  /** the clearer who got it and paid it */
+  @IsInt()
+  @Min(1)
+  clearerId!: number;
+
+  /** the copy's price (260), billed to the client */
+  @PositiveMoney()
+  amount!: number;
+
+  /** the tip (110): our cost, not billed */
+  @IsOptional()
+  @Money()
+  tip?: number;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(1, { message: 'اكتب رقم الإيصال' })
+  @MaxLength(30)
+  reference?: string;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @NotFuture('التاريخ')
+  copyDate?: Date;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(500)
+  notes?: string;
+}
+
+export class UpdatePermitCopyDto {
+  @IsInt()
+  @Min(0)
+  version!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  clearerId?: number;
+
+  @IsOptional()
+  @PositiveMoney()
+  amount?: number;
+
+  @IsOptional()
+  @Money()
+  tip?: number;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(30)
+  reference?: string | null;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  @NotFuture('التاريخ')
+  copyDate?: Date;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(500)
+  notes?: string | null;
+}
+
+export class DeletePermitCopyDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  version!: number;
+}

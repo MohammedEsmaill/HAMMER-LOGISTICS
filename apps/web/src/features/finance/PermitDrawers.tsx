@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Drawer } from '@/components/ui/Drawer';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { SelectField } from '@/components/ui/SelectField';
+import { TextField } from '@/components/ui/TextField';
+import { useAction } from '@/lib/mutations';
+import { useClearerOptions } from '../shipments/api';
+import { financeKeys, money, today } from './api';
+import type { PickedShipment } from './CustodyDrawers';
+import { useEditable } from './finance-helpers';
+import { ApprovalTrail } from './MovementDrawers';
+import { PERMIT_COPY_PRICE, PERMIT_COPY_TIP, permitApi, type PermitCopy } from './permit-api';
+
+const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
+const validTip = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
+
+/**
+ * نسخة السماح on a temporary-admission shipment: the clearer who got it (عمرو by default),
+ * the receipt, the copy's price (billed to the client) and the tip (ours). Both go on the
+ * clearer's dues.
+ */
+export function PermitCopyDrawer({
+  copy,
+  open,
+  onClose,
+  forShipment,
+  defaultClearerId,
+}: {
+  copy: PermitCopy | null;
+  open: boolean;
+  onClose: () => void;
+  forShipment?: PickedShipment;
+  /** the clearer of the last copy anywhere */
+  defaultClearerId?: number | null;
+}) {
+  const editable = useEditable(copy, 'finance.custody.manage');
+  const { data: clearers = [] } = useClearerOptions();
+  const [clearerId, setClearerId] = useState<number | ''>('');
+  const [reference, setReference] = useState('');
+  const [amount, setAmount] = useState('');
+  const [tip, setTip] = useState('');
+  const [date, setDate] = useState(today());
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setProblems({});
+    setClearerId(copy?.clearer.id ?? defaultClearerId ?? '');
+    setReference(copy?.reference ?? '');
+    setAmount(copy?.amount ?? String(PERMIT_COPY_PRICE));
+    setTip(copy ? (Number(copy.tip) ? copy.tip : '') : String(PERMIT_COPY_TIP));
+    setDate(copy?.copyDate.slice(0, 10) ?? today());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, copy]);
+
+  const save = useAction(
+    () =>
+      copy
+        ? permitApi.update(copy.id, {
+            version: copy.version,
+            clearerId: clearerId ? Number(clearerId) : undefined,
+            amount: Number(amount),
+            tip: Number(tip) || 0,
+            reference: reference.trim() || null,
+            copyDate: date,
+          })
+        : permitApi.create({
+            shipmentId: forShipment!.id,
+            clearerId: Number(clearerId),
+            amount: Number(amount),
+            tip: Number(tip) || 0,
+            reference: reference.trim() || undefined,
+            copyDate: date,
+          }),
+    { success: copy ? 'اتحفظت نسخة السماح' : 'اتسجلت نسخة السماح', invalidate: [financeKeys.all] },
+  );
+  const remove = useAction(() => permitApi.remove(copy!.id, copy!.version), { success: 'اتمسحت نسخة السماح', invalidate: [financeKeys.all] });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!clearerId) p.clearer = 'اختار المستخلص';
+    if (!reference.trim()) p.reference = 'اكتب رقم الإيصال';
+    if (!validAmount(amount)) p.amount = 'اكتب قيمة صحيحة';
+    if (!validTip(tip)) p.tip = 'اكتب إكرامية صحيحة';
+    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    setProblems(p);
+    if (Object.keys(p).length) return;
+    save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+
+  const shipment = copy?.shipment ?? forShipment;
+  const total = (Number(amount) || 0) + (Number(tip) || 0);
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={copy ? `نسخة سماح PC-${copy.id}` : 'نسخة سماح'}
+      subtitle={shipment ? `${shipment.client.name} · ملف ${shipment.fileNo}` : undefined}
+      footer={
+        editable && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm text-muted">
+              على مستحقات المستخلص: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+            </div>
+            <div className="flex gap-2">
+              {copy && copy.approvalStatus !== 'APPROVED' && (
+                <Button variant="ghost" className="text-danger" onClick={() => setDeleting(true)}>
+                  مسح
+                </Button>
+              )}
+              <Button variant="ghost" onClick={onClose}>
+                إلغاء
+              </Button>
+              <Button form="permit-form" type="submit" loading={save.isPending}>
+                {copy ? 'حفظ التعديل' : 'تسجيل'}
+              </Button>
+            </div>
+          </div>
+        )
+      }
+    >
+      <form id="permit-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!editable} className="space-y-4">
+          <SelectField
+            label="المستخلص"
+            options={[
+              ...clearers.map((c) => ({ value: c.id, label: c.fullName })),
+              ...(copy && !clearers.some((c) => c.id === copy.clearer.id) ? [{ value: copy.clearer.id, label: copy.clearer.fullName }] : []),
+            ]}
+            value={clearerId}
+            error={problems.clearer}
+            onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label="رقم الإيصال" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+            <TextField label="قيمة النسخة" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+            <TextField label="الإكرامية" dir="ltr" inputMode="decimal" value={tip} error={problems.tip} onChange={(e) => setTip(e.target.value.replace(/[^\d.]/g, ''))} />
+          </div>
+        </fieldset>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {remove.error ? <ErrorBox error={remove.error} /> : null}
+        {copy && <ApprovalTrail doc={copy} />}
+      </form>
+      <ConfirmDialog
+        open={deleting}
+        title="مسح نسخة السماح"
+        message="هتتمسح النسخة وتتشال من مستحقات المستخلص وكشف العميل."
+        confirmLabel="مسح"
+        onConfirm={() => remove.mutateAsync(undefined).then(onClose)}
+        onClose={() => setDeleting(false)}
+      />
+    </Drawer>
+  );
+}

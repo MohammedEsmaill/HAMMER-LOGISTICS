@@ -67,6 +67,7 @@ const TYPE_OPTIONS = [
   { value: 'PARTY', label: 'الحسابات الداخلية' },
   { value: 'ASSET', label: 'الأصول الثابتة' },
   { value: 'CARD', label: 'إيصالات الفيزا' },
+  { value: 'PERMIT_COPY', label: 'نسخ السماح' },
   { value: 'TRANSPORT_CLAIM', label: 'فواتير موردين النقل' },
   { value: 'TRANSPORT', label: 'الصرف لموردين النقل' },
 ];

@@ -54,46 +54,92 @@ export class ExpensesService {
   types(scope: ExpenseScope = 'GENERAL') {
     return this.prisma.expenseType.findMany({
       where: { scope },
-      select: { id: true, name: true, category: true },
+      select: { id: true, name: true, category: true, notBillable: true },
       orderBy: { name: 'asc' },
     });
   }
 
+  /** A shipment item billed to the client or not (إكراميات): the lines entered from now on. */
+  async setNotBillable(actor: AuthUser, id: number, notBillable: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.expenseType.findUnique({ where: { id } });
+      if (!before || before.scope !== 'SHIPMENT')
+        throw new NotFoundException('البند مش من بنود الشحنة');
+      const after = await tx.expenseType.update({
+        where: { id },
+        data: { notBillable },
+        select: { id: true, name: true, category: true, notBillable: true },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'expense_type',
+          entityId: id,
+          before: { notBillable: before.notBillable },
+          after: { notBillable },
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+
   /** The main items taken off the list (the fixed lists screen): kept in the books, not offered. */
-  async hiddenCategories(db: Tx | PrismaService = this.prisma): Promise<ExpenseCategory[]> {
+  async hiddenCategories(
+    db: Tx | PrismaService = this.prisma,
+  ): Promise<ExpenseCategory[]> {
     const row = await db.setting.findUnique({ where: { key: HIDDEN_KEY } });
     return Array.isArray(row?.value) ? (row.value as ExpenseCategory[]) : [];
   }
 
   async categories() {
     const hidden = await this.hiddenCategories();
-    return (Object.keys(EXPENSE_CATEGORIES) as ExpenseCategory[]).map((key) => ({
-      key,
-      label: EXPENSE_CATEGORIES[key],
-      hidden: hidden.includes(key),
-    }));
+    return (Object.keys(EXPENSE_CATEGORIES) as ExpenseCategory[]).map(
+      (key) => ({
+        key,
+        label: EXPENSE_CATEGORIES[key],
+        hidden: hidden.includes(key),
+      }),
+    );
   }
 
   /** Takes a main item off the list, once nothing is left under it; or brings it back. */
-  async setCategoryHidden(actor: AuthUser, key: ExpenseCategory, hide: boolean) {
-    if (!(key in EXPENSE_CATEGORIES)) throw new NotFoundException('البند الرئيسي غير موجود');
+  async setCategoryHidden(
+    actor: AuthUser,
+    key: ExpenseCategory,
+    hide: boolean,
+  ) {
+    if (!(key in EXPENSE_CATEGORIES))
+      throw new NotFoundException('البند الرئيسي غير موجود');
     return this.prisma.$transaction(async (tx) => {
       if (hide) {
-        const under = await tx.expenseType.count({ where: { scope: 'GENERAL', category: key } });
+        const under = await tx.expenseType.count({
+          where: { scope: 'GENERAL', category: key },
+        });
         if (under)
           throw new BadRequestException(
             `تحت «${EXPENSE_CATEGORIES[key]}» ${under} بند فرعي، امسحهم الأول`,
           );
       }
       const before = await this.hiddenCategories(tx);
-      const after = hide ? [...new Set([...before, key])] : before.filter((k) => k !== key);
+      const after = hide
+        ? [...new Set([...before, key])]
+        : before.filter((k) => k !== key);
       await tx.setting.upsert({
         where: { key: HIDDEN_KEY },
         create: { key: HIDDEN_KEY, value: after },
         update: { value: after },
       });
       await this.audit.log(
-        { userId: actor.id, action: hide ? 'DELETE' : 'RESTORE', entity: 'expense_category', entityId: key, before: { hidden: before }, after: { hidden: after } },
+        {
+          userId: actor.id,
+          action: hide ? 'DELETE' : 'RESTORE',
+          entity: 'expense_category',
+          entityId: key,
+          before: { hidden: before },
+          after: { hidden: after },
+        },
         tx,
       );
       return this.categories();
@@ -105,10 +151,23 @@ export class ExpensesService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.expenseType.findUnique({
         where: { id },
-        include: { _count: { select: { generalExpenses: true, custodyItems: true, cardPayments: true } }, settlementItem: { select: { id: true } } },
+        include: {
+          _count: {
+            select: {
+              generalExpenses: true,
+              custodyItems: true,
+              cardPayments: true,
+            },
+          },
+          settlementItem: { select: { id: true } },
+        },
       });
-      if (!before || before.scope !== 'GENERAL') throw new NotFoundException('البند غير موجود');
-      const used = before._count.generalExpenses + before._count.custodyItems + before._count.cardPayments;
+      if (!before || before.scope !== 'GENERAL')
+        throw new NotFoundException('البند غير موجود');
+      const used =
+        before._count.generalExpenses +
+        before._count.custodyItems +
+        before._count.cardPayments;
       if (used || before.settlementItem)
         throw new BadRequestException(
           `«${before.name}» اتسجل عليه ${used} مصروف، ومينفعش يتمسح عشان التقارير والحسابات القديمة`,
@@ -117,37 +176,73 @@ export class ExpensesService {
       const { _count, settlementItem, ...snapshot } = before;
       void _count;
       void settlementItem;
-      await this.audit.log({ userId: actor.id, action: 'DELETE', entity: 'expense_type', entityId: id, before: snapshot }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'expense_type',
+          entityId: id,
+          before: snapshot,
+        },
+        tx,
+      );
     });
   }
 
   private async assertCategoryOpen(tx: Tx, category: ExpenseCategory) {
     if ((await this.hiddenCategories(tx)).includes(category))
-      throw new BadRequestException(`«${EXPENSE_CATEGORIES[category]}» اتمسح من القايمة`);
+      throw new BadRequestException(
+        `«${EXPENSE_CATEGORIES[category]}» اتمسح من القايمة`,
+      );
   }
 
   /** A new item on the fixed list of general expenses (the fixed lists screen). */
-  async createType(actor: AuthUser, name: string, category: ExpenseCategory = 'GENERAL_EXPENSES') {
+  async createType(
+    actor: AuthUser,
+    name: string,
+    category: ExpenseCategory = 'GENERAL_EXPENSES',
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await this.assertCategoryOpen(tx, category);
       const clean = name.replace(/\s+/g, ' ').trim();
-      const exists = await tx.expenseType.findUnique({ where: { scope_name: { scope: 'GENERAL', name: clean } } });
+      const exists = await tx.expenseType.findUnique({
+        where: { scope_name: { scope: 'GENERAL', name: clean } },
+      });
       if (exists) throw new BadRequestException(`«${clean}» موجود في القايمة`);
-      const created = await tx.expenseType.create({ data: { scope: 'GENERAL', name: clean, category }, select: TYPE.select });
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'expense_type', entityId: created.id, after: created }, tx);
+      const created = await tx.expenseType.create({
+        data: { scope: 'GENERAL', name: clean, category },
+        select: TYPE.select,
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'expense_type',
+          entityId: created.id,
+          after: created,
+        },
+        tx,
+      );
       return created;
     });
   }
 
   /** Moves a general expense type under another main item, or renames it. */
-  async setCategory(actor: AuthUser, id: number, category?: ExpenseCategory, name?: string) {
+  async setCategory(
+    actor: AuthUser,
+    id: number,
+    category?: ExpenseCategory,
+    name?: string,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.expenseType.findUnique({ where: { id } });
       if (!before || before.scope !== 'GENERAL')
         throw new NotFoundException('نوع المصروف غير موجود');
       const clean = name?.replace(/\s+/g, ' ').trim();
       if (clean && clean !== before.name) {
-        const taken = await tx.expenseType.findUnique({ where: { scope_name: { scope: 'GENERAL', name: clean } } });
+        const taken = await tx.expenseType.findUnique({
+          where: { scope_name: { scope: 'GENERAL', name: clean } },
+        });
         if (taken) throw new BadRequestException(`«${clean}» موجود في القايمة`);
       }
       const after = await tx.expenseType.update({
@@ -304,7 +399,12 @@ export class ExpensesService {
         : await egpCashBox(tx);
       assertMayRecordOn(actor, account, 'finance.expenses.manage');
       const bank = bankPayment(account, dto);
-      const type = await this.typeFor(tx, dto.expenseType, dto.category, can(actor, 'finance.expenses.manage'));
+      const type = await this.typeFor(
+        tx,
+        dto.expenseType,
+        dto.category,
+        can(actor, 'finance.expenses.manage'),
+      );
       const expense = await tx.generalExpense.create({
         data: {
           expenseTypeId: type.id,
@@ -371,7 +471,14 @@ export class ExpensesService {
         where: { id },
         data: {
           expenseTypeId: dto.expenseType
-            ? (await this.typeFor(tx, dto.expenseType, dto.category, can(actor, 'finance.expenses.manage'))).id
+            ? (
+                await this.typeFor(
+                  tx,
+                  dto.expenseType,
+                  dto.category,
+                  can(actor, 'finance.expenses.manage'),
+                )
+              ).id
             : undefined,
           payee: dto.payee,
           amount,
@@ -403,17 +510,28 @@ export class ExpensesService {
    * given with it; an existing one keeps its own.
    */
   /** A type by its name; a new one is added only by who may write free text (not the accountant). */
-  private async typeFor(tx: Tx, name: string, category?: ExpenseCategory, mayAdd = true) {
+  private async typeFor(
+    tx: Tx,
+    name: string,
+    category?: ExpenseCategory,
+    mayAdd = true,
+  ) {
     const clean = name.replace(/\s+/g, ' ').trim();
     const found = await tx.expenseType.findUnique({
       where: { scope_name: { scope: 'GENERAL', name: clean } },
     });
     if (found) return found;
     if (!mayAdd)
-      throw new BadRequestException(`«${clean}» مش في قايمة بنود المصروفات. البنود بتتضاف من «القوائم الثابتة»`);
+      throw new BadRequestException(
+        `«${clean}» مش في قايمة بنود المصروفات. البنود بتتضاف من «القوائم الثابتة»`,
+      );
     // the items stand on their own: a new one goes to the general expenses account
     return tx.expenseType.create({
-      data: { scope: 'GENERAL', name: clean, category: category ?? 'GENERAL_EXPENSES' },
+      data: {
+        scope: 'GENERAL',
+        name: clean,
+        category: category ?? 'GENERAL_EXPENSES',
+      },
     });
   }
 

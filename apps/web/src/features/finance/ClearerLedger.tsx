@@ -25,6 +25,7 @@ import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
 import { dueTone, sideOf, type ClearerPosition } from './settlement-api';
+import type { ClearerTotals } from './custody-api';
 
 /** The clearer's account, as the office's sheet: his balance, his open custodies, the net. */
 export interface ClearerStatement {
@@ -32,6 +33,7 @@ export interface ClearerStatement {
   opening: { balance: string; date: string | null };
   position: ClearerPosition;
   operations: { total: number; settled: number };
+  totals: ClearerTotals;
   openCustodies: {
     id: number;
     custodyNo: string;
@@ -45,7 +47,7 @@ export interface ClearerStatement {
   }[];
   lines: {
     date: string;
-    kind: 'OPENING' | 'SETTLEMENT' | 'PAYMENT';
+    kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PAYMENT';
     description: string;
     detail: string | null;
     reference: string;

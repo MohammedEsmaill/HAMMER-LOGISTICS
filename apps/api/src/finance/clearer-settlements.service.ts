@@ -23,6 +23,7 @@ import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
 import { assertReceiptsFree, receiptKey } from './receipts';
 import { settlementMessage } from './clearer-messages';
+import { markNotBillable } from './billing';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
 const ZERO = new Prisma.Decimal(0);
@@ -254,7 +255,10 @@ export class ClearerSettlementsService {
           editing ? actor : undefined,
         );
 
-        const items = await this.resolveCash(tx, shipment, dto.items);
+        const items = await markNotBillable(
+          tx,
+          await this.resolveCash(tx, shipment, dto.items),
+        );
         // visa receipts are recorded from the shipment's page (Dec 2026): a settlement
         // sent without card lines leaves the card payments as they are
         const touchCards = dto.cards !== undefined;
@@ -278,8 +282,9 @@ export class ClearerSettlementsService {
             cardPaymentIds: ownCards.map((o) => o.id),
           },
         );
+        // a tip has no receipt
         const missing =
-          items.filter((i) => !i.receiptNo).length +
+          items.filter((i) => !i.receiptNo && !i.notBillable).length +
           cardLines.filter((c) => !c.receiptNo).length;
         if (missing && !dto.confirmNoReceipt)
           throw new BadRequestException(
@@ -400,10 +405,10 @@ export class ClearerSettlementsService {
 
   /**
    * The clearer's two numbers: the custodies not settled yet, and his balance (the
-   * opening one + the settlements' differences − what he was paid).
+   * opening one + the settlements' differences + the permit copies he paid − what he was paid).
    */
   async position(db: Tx | PrismaService, clearerId: number) {
-    const [clearer, open, settled, paid] = await Promise.all([
+    const [clearer, open, settled, paid, copies] = await Promise.all([
       db.clearer.findUniqueOrThrow({
         where: { id: clearerId },
         select: { openingBalance: true },
@@ -426,9 +431,15 @@ export class ClearerSettlementsService {
         where: { clearerId },
         _sum: { amount: true },
       }),
+      db.permitCopy.aggregate({
+        where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+        _sum: { amount: true, tip: true },
+      }),
     ]);
     const balance = clearer.openingBalance
       .plus(settled._sum.difference ?? ZERO)
+      .plus(copies._sum.amount ?? ZERO)
+      .plus(copies._sum.tip ?? ZERO)
       .minus(paid._sum.amount ?? ZERO);
     const openTotal = open._sum.amount ?? ZERO;
     return {

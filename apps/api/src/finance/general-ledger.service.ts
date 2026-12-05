@@ -85,6 +85,7 @@ const FIXED: GlAccount[] = [
   a('DEPRECIATION', '56', 'إهلاك الأصول الثابتة', 'EXPENSE', '5'),
   a('ASSET_DISPOSAL', '57', 'خسائر (أرباح) بيع وتكهين الأصول', 'EXPENSE', '5'),
   a('TRANSPORT_COST', '58', 'تكلفة النقل', 'EXPENSE', '5'),
+  a('CLEARANCE_TIPS', '59', 'إكراميات تخليص', 'EXPENSE', '5'),
 ];
 
 const ZERO = new Prisma.Decimal(0);

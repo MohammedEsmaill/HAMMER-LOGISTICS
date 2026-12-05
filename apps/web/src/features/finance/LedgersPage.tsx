@@ -140,12 +140,28 @@ function HolderList({ rows, onOpen, currency }: { rows: HolderRow[]; onOpen: (id
   );
 }
 
-/** The clearers as the sheet: his balance, his open custodies, the carried net. */
+/** The clearers as the office's sheet: operations, what was spent, open custodies, paid, dues. */
 type ClearerRow = Holders['clearers'][number];
+const ratio = (r: ClearerRow) => (r.operations?.total ? `${Math.round((r.operations.settled / r.operations.total) * 100)}%` : '—');
+const whole = (v: string | number | undefined) => (v === undefined ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }));
 function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number) => void }) {
+  const amount = (label: string, of: (t: NonNullable<ClearerRow['totals']>) => string) => ({
+    header: label,
+    cell: (r: ClearerRow) => (
+      <span dir="ltr" className="whitespace-nowrap">
+        {whole(r.totals && of(r.totals))}
+      </span>
+    ),
+  });
   const columns: Column<ClearerRow>[] = [
     { header: 'المستخلص', cell: (r) => <span className="font-semibold">{r.name}</span> },
-    { header: 'الشحنات', cell: (r) => (r.operations ? `${r.operations.settled} / ${r.operations.total}` : '—') },
+    { header: 'العمليات', cell: (r) => (r.operations ? `${r.operations.settled} / ${r.operations.total}` : '—') },
+    { header: 'نسبة التصفية', cell: (r) => ratio(r) },
+    { header: 'الحاويات', cell: (r) => r.totals?.containers ?? '—' },
+    amount('الفئة', (t) => t.fee),
+    amount('المصروف نقدي', (t) => t.cash),
+    amount('المصروف فيزا', (t) => t.card),
+    amount('إجمالي التصفية', (t) => t.settled),
     {
       header: 'عهد مفتوحة',
       cell: (r) =>
@@ -157,6 +173,8 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
           <span className="text-muted">—</span>
         ),
     },
+    amount('المسدد له', (t) => t.paid),
+    { header: 'آخر سداد', cell: (r) => <span className="whitespace-nowrap">{r.totals?.lastPaid ? formatDate(r.totals.lastPaid) : '—'}</span> },
     {
       header: 'المستحقات',
       cell: (r) => (
@@ -168,7 +186,6 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
         </span>
       ),
     },
-    { header: 'آخر حركة', cell: (r) => <span className="whitespace-nowrap">{formatDate(r.lastDate)}</span> },
   ];
   const sum = (f: (r: ClearerRow) => number) => rows.reduce((t, r) => t + f(r), 0);
   return (
@@ -198,19 +215,35 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
   sections: [
     {
       columns: [
-        { header: 'المستخلص', width: 24 },
-        { header: 'الشحنات', kind: 'number' },
+        { header: 'المستخلص', width: 22 },
+        { header: 'العمليات', kind: 'number' },
         { header: 'اتصفت', kind: 'number' },
+        { header: 'نسبة التصفية', width: 10 },
+        { header: 'الحاويات', kind: 'number' },
+        { header: 'الفئة', kind: 'money' },
+        { header: 'المصروف نقدي', kind: 'money' },
+        { header: 'المصروف فيزا', kind: 'money' },
+        { header: 'إجمالي التصفية', kind: 'money' },
         { header: 'عهد مفتوحة', kind: 'number' },
         { header: 'قيمتها', kind: 'money' },
+        { header: 'المسدد له', kind: 'money' },
+        { header: 'آخر سداد', kind: 'date' },
         { header: 'المستحقات', kind: 'money' },
       ],
       rows: rows.map((r) => [
         r.name,
         r.operations?.total ?? null,
         r.operations?.settled ?? null,
+        ratio(r),
+        r.totals?.containers ?? null,
+        r.totals?.fee ?? null,
+        r.totals?.cash ?? null,
+        r.totals?.card ?? null,
+        r.totals?.settled ?? null,
         r.openCustodies || null,
         Number(r.openTotal ?? 0) || null,
+        r.totals?.paid ?? null,
+        r.totals?.lastPaid ?? null,
         r.balance,
       ]),
       empty: 'مفيش مستخلصين',

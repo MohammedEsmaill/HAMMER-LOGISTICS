@@ -127,7 +127,7 @@ describe('The visa card (e2e)', () => {
       expenseTypeId: floors,
       amount: 3200,
       commission: 25,
-      reference: '861-26',
+      reference: 'V-861-26',
       notes: 'أرضيات الساحة',
     };
     // only an item of the card's list
@@ -150,7 +150,7 @@ describe('The visa card (e2e)', () => {
     expect(res.body).toMatchObject({
       amount: '3200',
       commission: '25',
-      reference: '861-26',
+      reference: 'V-861-26',
       approvalStatus: 'PENDING',
     });
     // the shipment's clearer, when not given
@@ -169,7 +169,7 @@ describe('The visa card (e2e)', () => {
     ).toEqual([
       expect.objectContaining({
         source: 'CARD',
-        description: 'PAYMENT RECEIPT NO-861-26',
+        description: 'PAYMENT RECEIPT NO-V-861-26',
         amount: '3200',
       }),
       expect.objectContaining({
