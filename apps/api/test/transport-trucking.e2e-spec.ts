@@ -555,6 +555,23 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
           .expect(200)
       ).body.draft.EGP.total,
     ).toBe('2010');
+    // in the books once approved
+    const books = () => ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
+      SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"
+       WHERE "source_type" = 'TRANSPORT_CLAIM' AND "source_id" = ${claim.id as number}
+       GROUP BY "account_key" ORDER BY "account_key"`;
+    expect(await books()).toEqual([]);
+    for (const step of ['review', 'approve']) {
+      const { version } = await ctx.prisma.transportClaim.findUniqueOrThrow({
+        where: { id: claim.id as number },
+      });
+      await ctx
+        .api(ctx.ceoToken)
+        .post(`/api/finance/approvals/TRANSPORT_CLAIM/${claim.id}/${step}`, {
+          version,
+        })
+        .expect(201);
+    }
     const gl = await ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
       SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"
        WHERE "source_type" = 'TRANSPORT_CLAIM' AND "source_id" = ${claim.id as number}
