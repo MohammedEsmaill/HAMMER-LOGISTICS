@@ -89,10 +89,10 @@ function InspectionRow({ shipment, item, authority, editable }: { shipment: Ship
 }
 
 /** العرض الرقابي: one request per authority, each with its result. */
-export function InspectionsTab({ shipment }: { shipment: Shipment }) {
+export function InspectionsTab({ shipment, readOnly = false }: { shipment: Shipment; readOnly?: boolean }) {
   const { can } = useAuth();
   const mine = useMayWorkOn(shipment);
-  const editable = can('shipments.customs.update') && mine;
+  const editable = !readOnly && can('shipments.customs.update') && mine;
   const { data: authorities = [] } = useLookup('inspection-authorities');
   const [authorityId, setAuthorityId] = useState('');
   const [requestedAt, setRequestedAt] = useState(today());
@@ -145,7 +145,7 @@ export function InspectionsTab({ shipment }: { shipment: Shipment }) {
           ) : null}
         </div>
       )}
-      {shipment.inspections.length === 0 && <EmptyState compact text="مفيش طلبات عرض رقابي على الشحنة." />}
+      {shipment.inspections.length === 0 && <EmptyState compact text={shipment.noInspection ? 'الشحنة من غير عرض رقابي.' : 'مفيش طلبات عرض رقابي على الشحنة.'} />}
       {shipment.inspections.map((item) => (
         <InspectionRow key={`${item.id}-${shipment.version}`} shipment={shipment} item={item} authority={nameOf(item.authorityId)} editable={editable} />
       ))}

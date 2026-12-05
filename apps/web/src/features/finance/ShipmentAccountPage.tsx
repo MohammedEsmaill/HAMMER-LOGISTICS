@@ -20,6 +20,7 @@ import { ClearanceTab } from './ClearanceTab';
 import { useShipmentProfit } from './ShipmentProfitTab';
 import { useShipment, type Shipment } from '../shipments/api';
 import { OverviewTab } from '../shipments/OverviewTab';
+import { InspectionsTab } from '../shipments/InspectionsTab';
 import { DocumentsTab } from '../shipments/DocumentsTab';
 import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
 import { TransportTab } from '../transport/TransportTab';
@@ -561,7 +562,18 @@ export default function ShipmentAccountPage() {
 
       <FormTabs tabs={tabs} active={tab} onChange={setTab} layoutId="account-tab" />
       <div className="card p-5">
-        {tab === 'data' && (shipment ? <OverviewTab shipment={shipment} readOnly /> : <Spinner className="size-6" />)}
+        {tab === 'data' &&
+          (shipment ? (
+            <div className="space-y-6">
+              <OverviewTab shipment={shipment} readOnly />
+              <section className="space-y-3">
+                <h3 className="font-semibold text-gold">العروض الرقابية ({shipment.inspections.length})</h3>
+                <InspectionsTab shipment={shipment} readOnly />
+              </section>
+            </div>
+          ) : (
+            <Spinner className="size-6" />
+          ))}
         {tab === 'clearance' && <ClearanceTab view={view} />}
         {tab === 'statement' && <StatementTab view={view} editable={editable} />}
         {tab === 'transport' && (shipment ? <TransportAccountTab view={view} shipment={shipment} /> : <Spinner className="size-6" />)}
