@@ -10,7 +10,6 @@ export interface Trip {
   arrivedAt: string | null;
   leftAt: string | null;
   notes: string | null;
-  nights: number;
   atFactory: boolean;
 }
 
@@ -64,13 +63,10 @@ export interface TransportPayment extends Approval {
 export interface ShipmentTransport {
   supplier: { id: number; name: string; byRule: boolean } | null;
   factory: { name: string; contactName: string | null; contactMobile: string | null };
-  hours: { from: string; to: string; own: boolean };
-  route: { port: string | null; zone: string | null };
+  /** the arrival port to the factory's address */
+  route: { port: string | null; address: string | null; zone: string | null };
   trips: Trip[];
-  nights: number;
   finance: {
-    rate: string;
-    demurrage: string;
     cost: string;
     supplierDemurrage: string;
     suggested: string;

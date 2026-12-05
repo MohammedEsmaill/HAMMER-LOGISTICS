@@ -114,7 +114,7 @@ export interface ShipmentAccountView {
   release: { stage: string; finalStage: string; released: boolean };
   /** تصفية العهدة: open by itself from the permit (import) or registration (export) */
   opening: { open: boolean; since: string | null; clearer: { id: number; fullName: string } | null };
-  trucking: { cost: string; claims: number; suggested: string; nights: number; rate: string; demurrage: string; atFactory: number };
+  trucking: { cost: string; claims: number; suggested: string; atFactory: number };
   invoices: Invoice[];
   collections: Collection[];
   /** the clearer's settlement (one per shipment) */

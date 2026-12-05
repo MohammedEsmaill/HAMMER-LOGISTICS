@@ -59,8 +59,6 @@ const factorySchema = z.object({
   /** its TRUCKING and CLEARANCE invoices with VAT */
   invoicesWithVat: z.boolean().default(true),
   zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
-  unloadingFrom: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 08:00')),
-  unloadingTo: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 18:00')),
 });
 
 const EMPTY_FACTORY = {
@@ -71,19 +69,13 @@ const EMPTY_FACTORY = {
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
   invoicesWithVat: true,
   zone: '',
-  unloadingFrom: '',
-  unloadingTo: '',
 } as unknown as z.input<typeof factorySchema>;
 
-/** The factory's area (typed) and unloading hours: the trucking and the demurrage. */
-function TransportFields({ field, error }: { field: (key: 'zone' | 'unloadingFrom' | 'unloadingTo') => object; error: (key: string) => string | undefined }) {
+/** The factory's area (typed): its transport supplier by the zone's rule. */
+function TransportFields({ field, error }: { field: (key: 'zone') => object; error: (key: string) => string | undefined }) {
   return (
     <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
       <TextField label="المنطقة" autoComplete="off" error={error('zone')} {...field('zone')} />
-      <div className="grid grid-cols-2 gap-2">
-        <TextField label="مواعيد التعتيق: من" type="time" dir="ltr" error={error('unloadingFrom')} {...field('unloadingFrom')} />
-        <TextField label="إلى" type="time" dir="ltr" error={error('unloadingTo')} {...field('unloadingTo')} />
-      </div>
     </div>
   );
 }
@@ -119,7 +111,6 @@ const clientSchema = z.object({
   openingUsd: z.preprocess((v) => (v === '' ? 0 : v), money),
   openingUsdSide: z.enum(['OWED', 'AHEAD']),
   openingDate: z.string(),
-  demurrageRate: z.preprocess((v) => (v === '' ? 0 : v), money),
   factories: z.array(factorySchema),
 }).refine((f) => !(f.openingEgp || f.openingUsd) || !!f.openingDate, { path: ['openingDate'], message: 'اكتب تاريخ الرصيد السابق' });
 
@@ -187,7 +178,6 @@ function ClientFormDrawer({
       openingUsd: Math.abs(Number(client?.openingUsd ?? 0)) || '',
       openingUsdSide: Number(client?.openingUsd ?? 0) < 0 ? 'AHEAD' : 'OWED',
       openingDate: client?.openingDate?.slice(0, 10) ?? today(),
-      demurrageRate: client?.demurrageRate && Number(client.demurrageRate) ? client.demurrageRate : '',
       factories: [],
     } as ClientForm);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -251,16 +241,6 @@ function ClientFormDrawer({
             <input type="checkbox" className="size-4 accent-[var(--gold-2)]" {...register('scanRegisters')} />
             الـ SCAN يسجل شحناته (زي WAY OUT)
           </label>
-          <TextField
-            label="سعر البياتة لليلة (جنيه)"
-            type="number"
-            step="0.01"
-            min="0"
-            dir="ltr"
-            placeholder="0"
-            error={errors.demurrageRate?.message}
-            {...register('demurrageRate')}
-          />
         </section>
 
         {(!client || client.openingEgp !== undefined) && (
@@ -476,10 +456,9 @@ function ClientDetailsDrawer({
                       <div className="text-xs text-muted">
                         ض: <span dir="ltr">{f.taxNumber}</span>{f.commercialRegister && <> · س.ت: <span dir="ltr">{f.commercialRegister}</span></>} · {f.address}
                       </div>
-                      {(f.zone || f.unloadingFrom) && (
+                      {f.zone && (
                         <div className="text-xs text-muted">
-                          {f.zone && <>المنطقة: <b className="text-ink">{f.zone.name}</b></>}
-                          {f.unloadingFrom && f.unloadingTo && <> · التعتيق <span dir="ltr">{f.unloadingFrom}–{f.unloadingTo}</span></>}
+                          المنطقة: <b className="text-ink">{f.zone.name}</b>
                         </div>
                       )}
                       {f.quoteFinalBase !== undefined && (

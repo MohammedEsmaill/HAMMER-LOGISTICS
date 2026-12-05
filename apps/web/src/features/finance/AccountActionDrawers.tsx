@@ -39,9 +39,9 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [noSettlement, setNoSettlement] = useState(false);
   const early = !view.release.released;
   const [problem, setProblem] = useState('');
-  // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice or demurrage)
+  // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice)
   const t = view.trucking;
-  const trucked = t.claims > 0 || Number(t.demurrage) > 0;
+  const trucked = t.claims > 0;
   const suggestedTrucking = Number(t.suggested) > 0 ? String(Number(t.suggested)) : '';
   const [trucking, setTrucking] = useState(trucked);
   const [truckingAmount, setTruckingAmount] = useState(suggestedTrucking);
@@ -83,8 +83,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
-  const demurrage = trucking ? Number(t.demurrage) : 0;
-  const truckingSub = trucking ? Number(truckingAmount || 0) + demurrage : 0;
+  const truckingSub = trucking ? Number(truckingAmount || 0) : 0;
   const truckingVat = Math.round(truckingSub * 14) / 100;
   const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
@@ -208,16 +207,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
                 المقترح: فواتير المورد {money(t.cost)} + 15% = {money(t.suggested, 'EGP')}
               </p>
             )}
-            {t.atFactory > 0 && <p className="text-xs text-warning">فيه {t.atFactory} حاوية لسه عند المصنع: بياتتها مش داخلة</p>}
+            {t.atFactory > 0 && <p className="text-xs text-warning">فيه {t.atFactory} حاوية لسه عند المصنع</p>}
             <div className="space-y-1 rounded-xl border border-gold/30 bg-gold/5 p-3 text-sm">
-              {demurrage > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted">
-                    DEMURRAGE ({t.nights} × {money(t.rate)})
-                  </span>
-                  <span dir="ltr">{money(demurrage)}</span>
-                </div>
-              )}
               <div className="flex justify-between">
                 <span className="text-muted">SubTotal</span>
                 <span dir="ltr">{money(truckingSub)}</span>

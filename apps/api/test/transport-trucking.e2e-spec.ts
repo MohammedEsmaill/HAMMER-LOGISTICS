@@ -1,4 +1,3 @@
-import { demurrageNights } from '../src/transport/demurrage';
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
@@ -80,26 +79,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
 
   afterAll(() => closeTestContext(ctx));
 
-  it('counts the nights from the unloading hours: the time outside them is free', () => {
-    const at = (s: string) => new Date(`${s}+02:00`);
-    expect(
-      demurrageNights(at('2026-11-10T22:00'), at('2026-11-11T14:00')),
-    ).toBe(0);
-    expect(
-      demurrageNights(at('2026-11-10T15:00'), at('2026-11-11T11:00')),
-    ).toBe(1);
-    expect(
-      demurrageNights(at('2026-11-10T15:00'), at('2026-11-12T10:00')),
-    ).toBe(2);
-    expect(
-      demurrageNights(at('2026-11-10T06:00'), at('2026-11-10T17:00')),
-    ).toBe(0);
-    expect(
-      demurrageNights(at('2026-11-10T09:00'), at('2026-11-10T19:00')),
-    ).toBe(1);
-  });
-
-  it('keeps each container trip: arrived, left, and the nights it waited', async () => {
+  it("keeps each container trip: arrived and left (the بياتات come on the supplier's invoice)", async () => {
     await ctx
       .api(fx.tokens.opsA)
       .put(`/api/shipments/${shipmentId}/trips/1`, {
@@ -114,10 +94,10 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       })
       .expect(200);
     expect(res.body.trips).toMatchObject([
-      { seq: 1, containerNo: 'MKLU8400015', nights: 1, atFactory: false },
+      { seq: 1, containerNo: 'MKLU8400015', atFactory: false },
       { seq: 2, atFactory: true },
     ]);
-    expect(res.body.nights).toBe(1);
+    expect(res.body.trips[0].nights).toBeUndefined();
     // the operation team sees no money
     expect(res.body.finance).toBeNull();
     expect(res.body.supplier).toMatchObject({
@@ -143,7 +123,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
         leftAt: cairo(2, '14:00'),
       })
       .expect(200);
-    expect(done.body.trips[1]).toMatchObject({ nights: 0, atFactory: false });
+    expect(done.body.trips[1]).toMatchObject({ atFactory: false });
   });
 
   it("records the supplier's invoice: owed to it, waiting for approval; its number once", async () => {
@@ -197,7 +177,6 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       cost: '4000',
       supplierDemurrage: '200',
       suggested: '4600',
-      demurrage: '300',
     });
   });
 
@@ -276,11 +255,8 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .api(clientAccountant)
       .get(`/api/finance/shipment-accounts/${shipmentId}`)
       .expect(200);
-    expect(before.body.trucking).toMatchObject({
-      suggested: '4600',
-      nights: 1,
-      rate: '300',
-    });
+    expect(before.body.trucking).toMatchObject({ suggested: '4600' });
+    expect(before.body.trucking.nights).toBeUndefined();
     const res = await ctx
       .api(clientAccountant)
       .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {

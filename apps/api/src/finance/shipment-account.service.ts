@@ -463,16 +463,13 @@ export class ShipmentAccountService {
     };
   }
 
-  /** What the TRUCKING invoice will carry: the suggested price and the demurrage nights. */
+  /** What the TRUCKING invoice will carry: the suggested price on the suppliers' invoices. */
   private async truckingSummary(shipmentId: number) {
     const d = await truckingDraft(this.prisma, shipmentId);
     return {
       cost: d.cost,
       claims: d.claims,
       suggested: d.suggested,
-      nights: d.nights,
-      rate: d.rate,
-      demurrage: d.demurrage,
       atFactory: d.trips.filter((t) => t.atFactory).length,
     };
   }
@@ -1252,8 +1249,8 @@ export class ShipmentAccountService {
 
   /**
    * The TRUCKING invoice (HT0001 …): the trucking price (the suppliers' invoices + 15%
-   * unless typed), and the nights the containers waited at the factory at the client's
-   * rate; VAT 14%, less the tax the client withholds. None when there is neither.
+   * unless typed); VAT 14% (a factory invoiced with VAT), less the tax the client
+   * withholds. None without a price.
    */
   private async issueTrucking(
     tx: Tx,

@@ -503,35 +503,22 @@ function TransportAccountTab({ view, shipment, billing }: { view: ShipmentAccoun
   const t = view.trucking;
   const sales = view.invoices.filter((i) => i.type === 'TRUCKING' && !i.voidedAt);
   const importSea = shipment.direction === 'IMPORT' && shipment.mode === 'SEA';
-  if (!importSea && !sales.length && !t.claims) return <EmptyState compact text="مفيش نقل على الشحنة دي." />;
+  if (importSea) return <TransportTab shipment={shipment} billing={billing} />;
+  if (!sales.length && !t.claims) return <EmptyState compact text="مفيش نقل على الشحنة دي." />;
   return (
-    <div className="space-y-5">
-      {billing && (
-        <section className="space-y-2">
-          <h3 className="font-bold text-gold">فواتير البيع</h3>
-          {sales.length ? (
-            sales.map((i) => (
-              <Link key={i.id} to={`/print/invoices/${i.id}`} className="flex items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50">
-                <FileText className="size-5 text-gold" />
-                <span className="flex-1">
-                  <bdi>TRUCKING {i.invoiceNo}</bdi> · <bdi>{formatDate(i.invoiceDate)}</bdi>
-                </span>
-                <b dir="ltr">{money(i.total, i.currency)}</b>
-                <Badge tone={STATUS[i.approvalStatus].tone}>{STATUS[i.approvalStatus].label}</Badge>
-              </Link>
-            ))
-          ) : (
-            <p className="text-sm text-muted">فاتورة النقل بتطلع مع فواتير الشحنة من «إصدار الفواتير».</p>
-          )}
-        </section>
-      )}
-      {importSea && (
-        <section className={`space-y-2 ${billing ? 'border-t border-line pt-4' : ''}`}>
-          <h3 className="font-bold text-gold">فواتير الشراء والرحلات</h3>
-          <TransportTab shipment={shipment} billing={billing} />
-        </section>
-      )}
-    </div>
+    <section className="space-y-2">
+      <h3 className="font-bold text-gold">فواتير البيع</h3>
+      {sales.map((i) => (
+        <Link key={i.id} to={`/print/invoices/${i.id}`} className="flex items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50">
+          <FileText className="size-5 text-gold" />
+          <span className="flex-1">
+            <bdi>TRUCKING {i.invoiceNo}</bdi> · <bdi>{formatDate(i.invoiceDate)}</bdi>
+          </span>
+          <b dir="ltr">{money(i.total, i.currency)}</b>
+          <Badge tone={STATUS[i.approvalStatus].tone}>{STATUS[i.approvalStatus].label}</Badge>
+        </Link>
+      ))}
+    </section>
   );
 }
 

@@ -118,10 +118,8 @@ export class TransportService {
     const base = {
       supplier,
       factory: shipment.factory,
-      hours: draft.hours,
       route: draft.route,
       trips: draft.trips,
-      nights: draft.nights,
     };
     if (!money) return { ...base, finance: null };
     const [claims, invoice] = await Promise.all([
@@ -144,8 +142,6 @@ export class TransportService {
     return {
       ...base,
       finance: {
-        rate: draft.rate,
-        demurrage: draft.demurrage,
         cost: draft.cost,
         supplierDemurrage: draft.supplierDemurrage,
         suggested: draft.suggested,

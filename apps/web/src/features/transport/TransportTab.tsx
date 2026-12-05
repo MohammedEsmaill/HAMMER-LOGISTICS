@@ -7,9 +7,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/Spinner';
-import { TextField } from '@/components/ui/TextField';
 import { toastError } from '@/lib/mutations';
 import { toast } from 'sonner';
+import { formatDate } from '@/lib/format';
 import { money, STATUS } from '../finance/api';
 import type { Shipment } from '../shipments/api';
 import { useMayEdit } from '../shipments/may-work-on';
@@ -27,18 +27,20 @@ const local = (iso: string | null) => {
 };
 const nowLocal = () => local(new Date().toISOString());
 
-function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: string; hint?: string }) {
+function Row({ label, value, tone, strong }: { label: React.ReactNode; value: string; tone?: string; strong?: boolean }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface-2 p-4">
-      <div className="text-xs text-muted">{label}</div>
-      <div className={`mt-1 text-xl font-bold ${tone ?? ''}`} dir="ltr" style={{ textAlign: 'right' }}>
+    <div className={`flex justify-between gap-3 py-1.5 ${strong ? 'mt-1 border-t border-line pt-2.5 font-bold' : ''}`}>
+      <span className={strong ? '' : 'text-muted'}>{label}</span>
+      <b dir="ltr" className={tone}>
         {value}
-      </div>
-      {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+      </b>
     </div>
   );
 }
 
+const cellInput = 'h-10 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-1.5 text-xs outline-none focus:border-gold disabled:opacity-60';
+
+/** One container's trip, a table row: when it arrived at the factory and left. */
 function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Trip; editable: boolean }) {
   const qc = useQueryClient();
   const [arrived, setArrived] = useState(local(trip.arrivedAt));
@@ -69,45 +71,43 @@ function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Tri
     }
   };
 
-  const nights = trip.nights;
   return (
-    <div
-      className={`grid items-end gap-3 rounded-2xl border p-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1fr)] ${nights > 0 ? 'border-warning/40 bg-warning/5' : 'border-line'}`}
-    >
-      <div>
-        <div className="font-bold" dir="ltr" style={{ textAlign: 'right' }}>
-          {trip.containerNo ?? `حاوية ${trip.seq}`}
-        </div>
-        <div className="text-xs text-muted">{TYPE_LABEL[trip.type]}</div>
-      </div>
-      <TextField label="وصلت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable} value={arrived} onChange={(e) => setArrived(e.target.value)} />
-      <TextField label="غادرت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable || !arrived} value={left} onChange={(e) => setLeft(e.target.value)} />
-      <div className="flex flex-wrap items-center gap-2 pb-2">
-        {!trip.arrivedAt ? (
-          <Badge>لسه ماوصلتش</Badge>
-        ) : nights > 0 ? (
-          <Badge tone="warning">
-            {trip.atFactory ? 'لحد دلوقتي ' : ''}بياتة {nights} {nights === 1 ? 'ليلة' : 'ليالي'}
-          </Badge>
-        ) : (
-          <Badge tone="success">{trip.atFactory ? 'عند المصنع' : 'بدون بياتة'}</Badge>
-        )}
-        {editable && changed && (
+    <tr className="border-b border-line last:border-0">
+      <td className="px-3 py-2 font-bold whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+        {trip.containerNo ?? `حاوية ${trip.seq}`}
+      </td>
+      <td className="px-3 py-2 text-muted">{TYPE_LABEL[trip.type]}</td>
+      <td className="px-3 py-2">
+        <input aria-label="وصلت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable} value={arrived} onChange={(e) => setArrived(e.target.value)} className={cellInput} />
+      </td>
+      <td className="px-3 py-2">
+        <input aria-label="غادرت المصنع" type="datetime-local" max={nowLocal()} disabled={!editable || !arrived} value={left} onChange={(e) => setLeft(e.target.value)} className={cellInput} />
+      </td>
+      <td className="px-3 py-2 whitespace-nowrap">
+        {editable && changed ? (
           <Button className="h-9 px-3 text-sm" loading={busy} onClick={save}>
             حفظ
           </Button>
+        ) : !trip.arrivedAt ? (
+          <Badge>لسه ماوصلتش</Badge>
+        ) : trip.atFactory ? (
+          <Badge tone="warning">عند المصنع</Badge>
+        ) : (
+          <Badge tone="success">رجعت</Badge>
         )}
-      </div>
-    </div>
+      </td>
+    </tr>
   );
 }
 
+const claimTotal = (c: TransportClaim) => Number(c.amount) + Number(c.demurrage) + Number(c.itemsTotal);
+
 /**
- * «النقل»: each container's trip to the factory (when it arrived and left) and the nights
- * it waited, counted from the factory's unloading hours; for the accounts, the transport
- * suppliers' invoices and the price suggested for the TRUCKING invoice.
+ * «النقل», as مصاريف التخليص: the supplier and the route (the port to the factory's
+ * address), each container's trip in a row (arrived, left), and the suppliers' invoices;
+ * beside it, the totals and, for who holds the client's side, the TRUCKING invoice. The
+ * بياتات come on the supplier's invoice.
  */
-/** `billing` false: the costs only, without the client's price, statement or profit. */
 export function TransportTab({ shipment, billing = true }: { shipment: Shipment; billing?: boolean }) {
   const { canAny } = useAuth();
   const { data, isLoading, error } = useShipmentTransport(shipment.id);
@@ -125,88 +125,143 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
     );
   if (error || !data) return <ErrorBox error={error} />;
   const f = data.finance;
+  const live = f ? f.claims.filter((c) => c.approvalStatus !== 'REJECTED') : [];
+  const sum = (pick: (c: TransportClaim) => number) => live.reduce((t, c) => t + pick(c), 0);
+  const freight = sum((c) => Number(c.amount) - Number(c.freightVat));
+  const freightVat = sum((c) => Number(c.freightVat));
+  const demurrage = sum((c) => Number(c.demurrage));
+  const items = sum((c) => Number(c.itemsTotal));
   const price = f ? Number(f.invoice?.subtotal ?? f.suggested) : 0;
-  // the freight without its VAT
   const cost = f ? Number(f.cost) : 0;
   // the بياتات and receipts go on the client's STATEMENT (إكراميات not)
-  const onStatement = f ? f.claims.filter((c) => c.approvalStatus !== 'REJECTED').reduce((t, c) => t + Number(c.demurrageBilled ?? c.demurrage) + Number(c.itemsTotal) - Number(c.tipsTotal), 0) : 0;
+  const onStatement = sum((c) => Number(c.demurrageBilled ?? c.demurrage) + Number(c.itemsTotal) - Number(c.tipsTotal));
+  const atFactory = data.trips.filter((t) => t.atFactory).length;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-        <span>
-          <span className="text-muted">مورد النقل: </span>
-          <b>{data.supplier ? data.supplier.name : '—'}</b>
-          {data.supplier?.byRule && <span className="text-muted"> (تلقائي)</span>}
-        </span>
-        <span>
-          <span className="text-muted">الطريق: </span>
-          {data.route.port ?? '—'} ← {data.route.zone ?? 'المنطقة مش متسجلة على المصنع'}
-        </span>
-        <span>
-          <span className="text-muted">مواعيد التعتيق: </span>
-          <span dir="ltr">
-            {data.hours.from} – {data.hours.to}
-          </span>
-          {!data.hours.own && <span className="text-warning"> (افتراضي: المصنع ملوش مواعيد)</span>}
-        </span>
-      </div>
+    <div className="@container">
+      <div className={`grid gap-4 ${f ? '@5xl:grid-cols-[2.2fr_1fr]' : ''}`}>
+        <section className="min-w-0 space-y-4 rounded-2xl border border-line p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-bold text-gold">النقل{data.supplier ? ` · ${data.supplier.name}` : ''}</h3>
+              <p className="text-xs text-muted">{data.supplier ? (data.supplier.byRule ? 'مورد النقل تلقائي من قاعدة المنطقة' : 'مورد النقل متحدد على الشحنة') : 'مفيش مورد نقل للمنطقة دي'}</p>
+            </div>
+            {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية عند المصنع' : `${atFactory} حاويات عند المصنع`}</Badge>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+            <span className="text-muted">الطريق:</span>
+            <span>
+              ميناء <b dir="ltr">{data.route.port ?? '—'}</b>
+            </span>
+            <span className="text-gold">←</span>
+            <span>{data.route.address || data.route.zone || <span className="text-warning">عنوان المصنع مش متسجل</span>}</span>
+          </div>
 
-      {f && (
-        <div className={`grid gap-3 sm:grid-cols-2 ${billing ? 'lg:grid-cols-4' : ''}`}>
-          {billing && <Stat label={f.invoice ? `فاتورة النقل ${f.invoice.invoiceNo}` : 'سعر العميل (مقترح +15%)'} value={money(f.invoice?.subtotal ?? f.suggested, 'EGP')} tone="text-gold" />}
-          <Stat label="النولون (من غير الضريبة)" value={money(cost, 'EGP')} />
-          {billing && <Stat label="بياتات وإيصالات على كشف العميل" value={money(onStatement, 'EGP')} tone={onStatement ? 'text-warning' : undefined} />}
-          {billing && <Stat label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />}
-        </div>
-      )}
-
-      <section className="space-y-3">
-        <h3 className="font-semibold text-gold">النقلات</h3>
-        {data.trips.length ? (
-          data.trips.map((t) => <TripRow key={t.seq} shipmentId={shipment.id} trip={t} editable={editable} />)
-        ) : (
-          <EmptyState compact text="مفيش حاويات على الشحنة." />
-        )}
-      </section>
-
-      {f && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-gold">فواتير موردين النقل</h3>
-            {record && (
-              <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
-                فاتورة مورد
-              </Button>
+          <div className="space-y-2">
+            <h4 className="font-semibold">النقلات ({data.trips.length})</h4>
+            {data.trips.length ? (
+              <div className="overflow-x-auto rounded-xl border border-line">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-xs text-muted">
+                      {['الحاوية', 'النوع', 'وصلت المصنع', 'غادرت المصنع', ''].map((h, i) => (
+                        <th key={i} className="px-3 py-2 text-start font-normal">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.trips.map((t) => (
+                      <TripRow key={t.seq} shipmentId={shipment.id} trip={t} editable={editable} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState compact text="مفيش حاويات على الشحنة." />
             )}
           </div>
-          {f.claims.length ? (
-            <div className="divide-y divide-line rounded-2xl border border-line">
-              {f.claims.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setClaim(c)}
-                  className="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-start hover:bg-gold/5"
-                >
-                  <span>
-                    <b>{c.supplier.name}</b> · فاتورة <span dir="ltr">{c.invoiceNo}</span>
-                    <span className="text-muted"> · {c.invoiceDate.slice(0, 10)}</span>
-                  </span>
-                  <span className="flex items-center gap-3">
-                    {Number(c.amount) > 0 && <span className="text-sm">نولون <b dir="ltr">{money(c.amount)}</b>{c.freightVatIncluded && <span className="text-muted"> شامل ضريبة</span>}</span>}
-                    {Number(c.demurrage) > 0 && <span className="text-sm text-warning">بياتات {money(c.demurrage)}</span>}
-                    {Number(c.itemsTotal) > 0 && <span className="text-sm text-muted">إيصالات {money(c.itemsTotal)}</span>}
-                    <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>
-                  </span>
-                </button>
-              ))}
+
+          {f && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-semibold">فواتير موردين النقل ({f.claims.length})</h4>
+                {record && (
+                  <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
+                    فاتورة مورد
+                  </Button>
+                )}
+              </div>
+              {f.claims.length ? (
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-line text-xs text-muted">
+                        {['التاريخ', 'الفاتورة', 'النولون', 'البياتات', 'الإيصالات', 'الإجمالي', ''].map((h, i) => (
+                          <th key={i} className="px-3 py-2 text-start font-normal">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {f.claims.map((c) => (
+                        <tr key={c.id} onClick={() => setClaim(c)} className={`cursor-pointer border-b border-line last:border-0 hover:bg-gold/5 ${c.approvalStatus === 'REJECTED' ? 'opacity-55' : ''}`}>
+                          <td className="px-3 py-2 whitespace-nowrap">{formatDate(c.invoiceDate)}</td>
+                          <td className="px-3 py-2 font-bold whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+                            {c.invoiceNo}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+                            {money(c.amount)}
+                            {c.freightVatIncluded && <span className="text-xs text-muted"> +VAT</span>}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+                            {money(c.demurrage)}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+                            {money(c.itemsTotal)}
+                          </td>
+                          <td className="px-3 py-2 font-bold whitespace-nowrap" dir="ltr" style={{ textAlign: 'right' }}>
+                            {money(claimTotal(c))}
+                          </td>
+                          <td className="px-3 py-2">
+                            <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState compact text="لسه مفيش فاتورة من مورد النقل." />
+              )}
             </div>
-          ) : (
-            <EmptyState compact text="لسه مفيش فاتورة من مورد النقل." />
           )}
         </section>
-      )}
+
+        {f && (
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-line p-4 text-sm">
+              <h3 className="mb-2 font-bold text-gold">إجمالي النقل</h3>
+              <Row label="النولون (من غير الضريبة)" value={money(freight, 'EGP')} />
+              {freightVat > 0 && <Row label="ضريبة النولون" value={money(freightVat, 'EGP')} />}
+              <Row label="البياتات" value={money(demurrage, 'EGP')} />
+              <Row label="الإيصالات" value={money(items, 'EGP')} />
+              <Row strong label="الإجمالي للمورد" value={money(freight + freightVat + demurrage + items, 'EGP')} tone="text-gold" />
+            </section>
+            {billing && (
+              <section className="rounded-2xl border border-line p-4 text-sm">
+                <h3 className="mb-2 font-bold text-gold">فاتورة البيع</h3>
+                <Row label={f.invoice ? <bdi>TRUCKING {f.invoice.invoiceNo}</bdi> : 'سعر العميل (مقترح +15%)'} value={money(price, 'EGP')} />
+                <Row label="على كشف العميل (بياتات وإيصالات)" value={money(onStatement, 'EGP')} />
+                <Row strong label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />
+                {!f.invoice && <p className="mt-1 text-xs text-muted">فاتورة النقل بتطلع مع فواتير الشحنة من «إصدار الفواتير».</p>}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
 
       <ClaimDrawer
         claim={claim}

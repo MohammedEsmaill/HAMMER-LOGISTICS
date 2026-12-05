@@ -91,7 +91,7 @@ export class ShipmentProfitService {
           ? new Prisma.Decimal(acc.clearanceQuote.amount)
           : ZERO;
 
-      // before issuing: the suggested price and the demurrage on the nights so far
+      // before issuing: the suggested price
       const truckingRevenue = truckingInvoices.length
         ? sum(truckingInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
         : currency === 'EGP'
