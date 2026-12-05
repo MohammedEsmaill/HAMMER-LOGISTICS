@@ -296,6 +296,70 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     ).toBe(0);
   });
 
+  it('visa receipts from the shipment page: kept when the settlement is saved without card lines, allowed after it closes', async () => {
+    const id = await register();
+    const item = (
+      await ctx
+        .api(accountant)
+        .get('/api/finance/card-payments/items')
+        .expect(200)
+    ).body[0].id;
+    const before = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/card-payments', {
+          accountId: card,
+          shipmentId: id,
+          expenseTypeId: item,
+          amount: 100,
+          reference: 'R-9501',
+        })
+        .expect(201)
+    ).body.id;
+    await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', {
+        shipmentId: id,
+        fee: 1000,
+        items: [{ expenseType: 'توكيل', amount: 200, receiptNo: 'R-9502' }],
+      })
+      .expect(201);
+    expect(
+      (
+        await ctx.prisma.cardPayment.findUniqueOrThrow({
+          where: { id: before },
+        })
+      ).voidedAt,
+    ).toBeNull();
+    // after the close: still recorded from outside, the settlement's card total follows
+    await ctx
+      .api(accountant)
+      .post('/api/finance/card-payments', {
+        accountId: card,
+        shipmentId: id,
+        expenseTypeId: item,
+        amount: 50,
+        commission: 5,
+        reference: 'R-9503',
+      })
+      .expect(201);
+    const s = await ctx.prisma.clearerSettlement.findUniqueOrThrow({
+      where: { shipmentId: id },
+    });
+    expect(Number(s.cardTotal)).toBe(155);
+    // the receipt number is used once, across cash and visa
+    await ctx
+      .api(accountant)
+      .post('/api/finance/card-payments', {
+        accountId: card,
+        shipmentId: id,
+        expenseTypeId: item,
+        amount: 10,
+        reference: 'r-9502',
+      })
+      .expect(400);
+  });
+
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {
     const id = await register();
     const before = Number((await position()).position.balance);

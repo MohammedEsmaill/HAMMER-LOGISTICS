@@ -139,15 +139,6 @@ export class CardPaymentsService {
         throw new BadRequestException('اختار الفيزا اللي اتدفع منها');
       if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
       const shipment = await this.openShipment(tx, dto.shipmentId);
-      // after the custody settlement is closed, its visa lines are edited in it
-      const closed = await tx.clearerSettlement.findFirst({
-        where: { shipmentId: shipment.id, status: 'SAVED' },
-        select: { id: true },
-      });
-      if (closed)
-        throw new BadRequestException(
-          'تصفية العهدة اتقفلت: ضيف إيصال الفيزا من «افتح التصفية»',
-        );
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);
@@ -174,6 +165,7 @@ export class CardPaymentsService {
         },
       });
       await this.post(tx, payment, actor.id);
+      await refreshSettlementCards(tx, payment.shipmentId);
       await this.audit.log(
         {
           userId: actor.id,
@@ -237,6 +229,7 @@ export class CardPaymentsService {
         },
       });
       if (moneyChanged) await this.post(tx, after, actor.id);
+      await refreshSettlementCards(tx, after.shipmentId);
       await this.audit.log(
         {
           userId: actor.id,
@@ -307,4 +300,23 @@ export class CardPaymentsService {
       actorId,
     });
   }
+}
+
+/** A closed custody settlement shows what the clearer's cards paid on its shipment: kept up to date. */
+async function refreshSettlementCards(
+  tx: Prisma.TransactionClient,
+  shipmentId: number,
+) {
+  const payments = await tx.cardPayment.findMany({
+    where: { shipmentId, voidedAt: null },
+    select: { amount: true, commission: true },
+  });
+  const cardTotal = payments.reduce(
+    (t, p) => t.plus(p.amount).plus(p.commission),
+    new Prisma.Decimal(0),
+  );
+  await tx.clearerSettlement.updateMany({
+    where: { shipmentId },
+    data: { cardTotal },
+  });
 }

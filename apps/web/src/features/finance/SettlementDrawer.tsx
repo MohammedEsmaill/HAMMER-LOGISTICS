@@ -21,15 +21,6 @@ type Cash = {
   amount: string;
   receiptNo: string;
 };
-type Card = {
-  key: number;
-  id?: number;
-  accountId: number | '';
-  expenseType: string;
-  amount: string;
-  commission: string;
-  receiptNo: string;
-};
 
 let seq = 1;
 const num = (v: string) => (v.trim() === '' ? 0 : Number(v));
@@ -47,17 +38,6 @@ function initial(form: SettlementForm) {
         amount: i.amount,
         receiptNo: i.receiptNo ?? '',
       })),
-      cards: form.cardPayments
-        .filter((c) => c.settlementId === s.id)
-        .map((c) => ({
-          key: seq++,
-          id: c.id,
-          accountId: c.account.id,
-          expenseType: c.expenseType.name,
-          amount: c.amount,
-          commission: c.commission,
-          receiptNo: c.reference ?? '',
-        })),
     };
   const d = s?.status === 'DRAFT' ? s.draft : null;
   return {
@@ -68,14 +48,6 @@ function initial(form: SettlementForm) {
       expenseType: i.expenseType ?? '',
       amount: i.amount !== undefined ? String(i.amount) : '',
       receiptNo: i.receiptNo ?? '',
-    })),
-    cards: (d?.cards ?? []).map((c) => ({
-      key: seq++,
-      accountId: c.accountId,
-      expenseType: c.expenseType,
-      amount: String(c.amount),
-      commission: c.commission !== undefined ? String(c.commission) : '',
-      receiptNo: c.receiptNo ?? '',
     })),
   };
 }
@@ -89,8 +61,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   const { data: form, isLoading, error } = useSettlementForm(shipmentId);
   const { data: types = [] } = useShipmentExpenseTypes();
   const [fee, setFee] = useState('');
+  const [total, setTotal] = useState('');
   const [cash, setCash] = useState<Cash[]>([]);
-  const [cards, setCards] = useState<Card[]>([]);
   const [problem, setProblem] = useState('');
   const [askNoReceipt, setAskNoReceipt] = useState(0);
 
@@ -98,8 +70,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     if (!form) return;
     const i = initial(form);
     setFee(i.fee);
+    // a closed settlement opens balanced; a new one waits for the sheet's total
+    setTotal(form.settlement?.status === 'SAVED' ? String(Math.round((Number(i.fee) + i.cash.reduce((t, c) => t + Number(c.amount || 0), 0)) * 100) / 100) : '');
     setCash(i.cash);
-    setCards(i.cards);
     setProblem('');
   }, [form]);
 
@@ -113,12 +86,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   const custodies = (form?.custodies ?? []).filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id));
   const custodyTotal = custodies.reduce((s, c) => s + Number(c.amount), 0);
   const cashTotal = cash.reduce((s, c) => s + priceOf(c), 0);
-  const earlierCards = (form?.cardPayments ?? []).filter((c) => !saved || c.settlementId !== saved.id).filter((c) => c.settlementId === null);
-  const cardTotal = cards.reduce((s, c) => s + num(c.amount) + num(c.commission), 0) + earlierCards.reduce((s, c) => s + Number(c.amount) + Number(c.commission), 0);
   const feeValue = num(fee);
+  // قيمة التسوية: the total on the clearer's sheet; the fee and every cash receipt come off it
+  const remaining = Math.round((num(total) - feeValue - cashTotal) * 100) / 100;
   const difference = feeValue + cashTotal - custodyTotal;
   const balanceBefore = Number(form?.position.balance ?? 0) - Number(saved?.difference ?? 0);
-  const missing = useMemo(() => cash.filter((c) => !c.receiptNo.trim()).length + cards.filter((c) => !c.receiptNo.trim()).length, [cash, cards]);
+  const missing = useMemo(() => cash.filter((c) => !c.receiptNo.trim()).length, [cash]);
 
   const body = (confirmNoReceipt: boolean) => ({
     shipmentId: shipmentId!,
@@ -137,14 +110,6 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             receiptNo: c.receiptNo.trim() || undefined,
           },
     ),
-    cards: cards.map((c) => ({
-      id: c.id,
-      accountId: Number(c.accountId),
-      expenseType: c.expenseType.trim(),
-      amount: num(c.amount),
-      commission: num(c.commission),
-      receiptNo: c.receiptNo.trim() || undefined,
-    })),
   });
   const save = useAction(
     (confirmNoReceipt: boolean) =>
@@ -160,16 +125,14 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     for (const [i, c] of cash.entries()) {
       if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: اكتب البند والمبلغ`);
     }
-    for (const [i, c] of cards.entries()) {
-      if (!c.accountId || c.expenseType.trim().length < 2 || !(num(c.amount) > 0)) return setProblem(`إيصال الفيزا ${i + 1}: اختار الكارت واكتب البند والمبلغ`);
-    }
+    if (total.trim() === '') return setProblem('اكتب قيمة التسوية اللي في ورقة المستخلص');
+    if (Math.abs(remaining) > 0.004) return setProblem(`الباقي من قيمة التسوية ${money(remaining, 'EGP')}: لازم يوصل صفر قبل القفل`);
     setProblem('');
     if (missing) return setAskNoReceipt(missing);
     save.mutateAsync(true).then(onClose, () => undefined);
   };
 
   const setCashAt = (key: number, patch: Partial<Cash>) => setCash((l) => l.map((c) => (c.key === key ? { ...c, ...patch } : c)));
-  const setCardAt = (key: number, patch: Partial<Card>) => setCards((l) => l.map((c) => (c.key === key ? { ...c, ...patch } : c)));
   const listId = 'settlement-types';
 
   return (
@@ -227,6 +190,15 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
 
           <section className="space-y-3">
             <h3 className="font-semibold text-gold">بنود التصفية</h3>
+            <div className="grid items-end gap-3 rounded-xl border border-line bg-surface-2 p-3 sm:grid-cols-2">
+              <TextField label="قيمة التسوية" dir="ltr" inputMode="decimal" value={total} onChange={(e) => setTotal(digits(e.target.value))} />
+              <div className="pb-1">
+                <div className="text-xs text-muted">الباقي</div>
+                <b dir="ltr" className={`text-xl ${total.trim() === '' ? 'text-muted' : Math.abs(remaining) <= 0.004 ? 'text-success' : 'text-danger'}`}>
+                  {money(remaining, 'EGP')}
+                </b>
+              </div>
+            </div>
             {(
               <div className="grid items-end gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 sm:grid-cols-[2fr_1fr]">
                 <b>فئة المستخلص</b>
@@ -294,89 +266,10 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
               <Plus className="size-4" /> إيصال نقدي
             </button>
 
-            <div className="pt-2 text-sm font-semibold">إيصالات فيزا</div>
-            {earlierCards.length > 0 && (
-              <div className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
-                {earlierCards.map((c) => (
-                  <div key={c.id} className="flex flex-wrap justify-between gap-2">
-                    <span>
-                      {c.expenseType.name} · {c.account.name} {c.reference ? `· ${c.reference}` : ''}
-                    </span>
-                    <b dir="ltr">
-                      {money(c.amount, 'EGP')}
-                      {Number(c.commission) ? ` + ${money(c.commission, 'EGP')}` : ''}
-                    </b>
-                  </div>
-                ))}
-              </div>
-            )}
-            {form.cards.length === 0 && cards.length === 0 ? (
-              <p className="text-sm text-muted">المستخلص ملوش كارت فيزا.</p>
-            ) : (
-              cards.map((c) => (
-                <div key={c.key} className="grid items-end gap-2 sm:grid-cols-[1.2fr_1.2fr_1fr_0.8fr_1fr_auto]">
-                  <SelectField
-                    label='الكارت'
-                    placeholder="اختار الكارت"
-                    options={form.cards.map((k) => ({
-                      value: k.id,
-                      label: `${k.name} · ${money(k.balance, 'EGP')}`,
-                    }))}
-                    value={c.accountId}
-                    onChange={(e) =>
-                      setCardAt(c.key, {
-                        accountId: e.target.value ? Number(e.target.value) : '',
-                      })
-                    }
-                  />
-                  <TextField label='البند' list={listId} value={c.expenseType} onChange={(e) => setCardAt(c.key, { expenseType: e.target.value })} />
-                  <TextField
-                    label='المبلغ'
-                    dir="ltr"
-                    inputMode="decimal"
-                    value={c.amount}
-                    onChange={(e) => setCardAt(c.key, { amount: digits(e.target.value) })}
-                  />
-                  <TextField
-                    label='العمولة البنكية'
-                    dir="ltr"
-                    inputMode="decimal"
-                    value={c.commission}
-                    onChange={(e) => setCardAt(c.key, { commission: digits(e.target.value) })}
-                  />
-                  <TextField label='رقم الإيصال' dir="ltr" value={c.receiptNo} onChange={(e) => setCardAt(c.key, { receiptNo: e.target.value })} />
-                  <IconButton label="شيل الإيصال" onClick={() => setCards((l) => l.filter((x) => x.key !== c.key))}>
-                    <Trash2 className="size-4" />
-                  </IconButton>
-                </div>
-              ))
-            )}
-            {form.cards.length > 0 && (
-              <button
-                type="button"
-                className="flex items-center gap-1 text-sm text-gold hover:underline"
-                onClick={() =>
-                  setCards((l) => [
-                    ...l,
-                    {
-                      key: seq++,
-                      accountId: form.cards.length === 1 ? form.cards[0].id : '',
-                      expenseType: '',
-                      amount: '',
-                      commission: '',
-                      receiptNo: '',
-                    },
-                  ])
-                }
-              >
-                <Plus className="size-4" /> إيصال فيزا
-              </button>
-            )}
           </section>
 
-          <section className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-4">
+          <section className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-3">
             <Figure label="الفئة + النقدي" value={feeValue + cashTotal} />
-            <Figure label="فيزا" value={cardTotal} muted />
             <Figure label="عهد الشحنة" value={custodyTotal} />
             <Figure
               label="الفرق"
@@ -385,7 +278,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
               tone={difference >= 0 ? 'text-success' : 'text-gold'}
             />
             {(
-              <div className="text-sm sm:col-span-4">
+              <div className="text-sm sm:col-span-3">
                 رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {sideOf(balanceBefore)} ← بعد التصفية{' '}
                 <b dir="ltr" className="text-gold">
                   {money(Math.abs(balanceBefore + difference), 'EGP')}

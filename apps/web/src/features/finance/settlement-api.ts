@@ -145,7 +145,8 @@ export const settlementApi = {
     settlementDate?: string;
     fee: number;
     items: CashLineInput[];
-    cards: CardLineInput[];
+    /** left out: the visa receipts stay as they are (recorded from the shipment's page) */
+    cards?: CardLineInput[];
     confirmNoReceipt?: boolean;
     notes?: string;
   }) => api.post<Settlement>('/finance/settlements', body),

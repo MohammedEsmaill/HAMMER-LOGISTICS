@@ -41,8 +41,9 @@ export async function assertReceiptsFree(
         LEFT JOIN "clearers" cl ON cl."id" = t."clearer_id"
         JOIN "shipments" s ON s."id" = COALESCE(t."shipment_id", c."shipment_id")
        WHERE i."receipt_no" IS NOT NULL
-         AND i."settlement_id" IS DISTINCT FROM ${except.settlementId ?? null}::int
-         AND i."custody_id" IS DISTINCT FROM ${except.custodyId ?? null}::int
+         -- the document being saved is left out of the search (and only it)
+         AND (${except.settlementId ?? null}::int IS NULL OR i."settlement_id" IS DISTINCT FROM ${except.settlementId ?? null}::int)
+         AND (${except.custodyId ?? null}::int IS NULL OR i."custody_id" IS DISTINCT FROM ${except.custodyId ?? null}::int)
       UNION ALL
       SELECT upper(regexp_replace(p."reference", '\\s', '', 'g')), s."file_no", 'فيزا ' || a."name"
         FROM "card_payments" p

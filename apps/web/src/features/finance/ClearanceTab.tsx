@@ -48,7 +48,8 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
 
   const mayIssue = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
-  const mayCard = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
+  // visa receipts are recorded here only, before or after the settlement closes
+  const mayCard = !finished && canAny('finance.custody.manage', 'finance.bank.record');
   const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit');
 
   const state = saved ? (

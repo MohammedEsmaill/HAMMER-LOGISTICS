@@ -232,7 +232,8 @@ describe('The visa card (e2e)', () => {
     const lines = await ctx.prisma.$queryRaw<
       { account_key: string; debit: string; credit: string }[]
     >`
-      SELECT "account_key", "debit"::text, "credit"::text FROM "gl_lines_v" WHERE "source_type" = 'CARD' ORDER BY "account_key"`;
+      SELECT "account_key", "debit"::text, "credit"::text FROM "gl_lines_v" WHERE "source_type" = 'CARD'
+         AND "source_id" IN (SELECT "id" FROM "card_payments" WHERE "shipment_id" = ${shipmentId}) ORDER BY "account_key"`;
     expect(lines).toEqual([
       { account_key: `MA:${card}`, debit: '0', credit: '3025.00' },
       { account_key: 'REIMBURSABLE', debit: '3025.00', credit: '0' },

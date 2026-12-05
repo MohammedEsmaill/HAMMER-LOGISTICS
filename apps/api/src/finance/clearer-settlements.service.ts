@@ -255,6 +255,9 @@ export class ClearerSettlementsService {
         );
 
         const items = await this.resolveCash(tx, shipment, dto.items);
+        // visa receipts are recorded from the shipment's page (Dec 2026): a settlement
+        // sent without card lines leaves the card payments as they are
+        const touchCards = dto.cards !== undefined;
         const cardLines = dto.cards ?? [];
         const ownCards = editing
           ? await tx.cardPayment.findMany({
@@ -334,16 +337,17 @@ export class ClearerSettlementsService {
           });
 
         // the card lines: new ones paid, changed ones reversed and paid again, dropped ones voided
-        await this.writeCards(
-          tx,
-          actor,
-          settlement.id,
-          shipment.id,
-          shipment.clearerId,
-          settlementDate,
-          cardLines,
-          ownCards,
-        );
+        if (touchCards)
+          await this.writeCards(
+            tx,
+            actor,
+            settlement.id,
+            shipment.id,
+            shipment.clearerId,
+            settlementDate,
+            cardLines,
+            ownCards,
+          );
         const cardTotal = sum(
           (await this.cardPaymentsOf(tx, shipment.id)).map((p) =>
             p.amount.plus(p.commission),
