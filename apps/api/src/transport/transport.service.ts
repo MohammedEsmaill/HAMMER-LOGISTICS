@@ -227,6 +227,45 @@ export class TransportService {
     return this.overview(actor, shipmentId);
   }
 
+  /** The shipment's transport supplier picked by hand (the accountant); null: the zone's rule. */
+  async setShipmentSupplier(
+    actor: AuthUser,
+    shipmentId: number,
+    supplierId: number | null,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.shipment.findUnique({
+        where: { id: shipmentId },
+        select: { id: true, transportSupplierId: true },
+      });
+      if (!before) throw new NotFoundException('الشحنة غير موجودة');
+      if (supplierId) {
+        const supplier = await tx.transportSupplier.findUnique({
+          where: { id: supplierId },
+        });
+        if (!supplier) throw new NotFoundException('مورد النقل غير موجود');
+        if (!supplier.isActive)
+          throw new BadRequestException(`المورد ${supplier.name} موقوف`);
+      }
+      await tx.shipment.update({
+        where: { id: shipmentId },
+        data: { transportSupplierId: supplierId },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'shipment',
+          entityId: shipmentId,
+          before: { transportSupplierId: before.transportSupplierId },
+          after: { transportSupplierId: supplierId },
+        },
+        tx,
+      );
+    });
+    return this.overview(actor, shipmentId);
+  }
+
   // ───── the suppliers' invoices ─────
 
   async listClaims(q: TransportDocsQueryDto) {
@@ -677,11 +716,13 @@ export class TransportService {
       this.prisma.transportSupplier.findMany({ orderBy: { name: 'asc' } }),
       this.prisma.transportClaim.groupBy({
         by: ['supplierId'],
-        where: { approvalStatus: { not: 'REJECTED' } },
+        // on the supplier's account once approved
+        where: { approvalStatus: 'APPROVED' },
         _sum: { amount: true, demurrage: true, itemsTotal: true },
       }),
       this.prisma.transportPayment.groupBy({
         by: ['supplierId'],
+        where: { approvalStatus: { not: 'REJECTED' } },
         _sum: { amount: true },
         _max: { paymentDate: true },
       }),
@@ -715,7 +756,8 @@ export class TransportService {
     if (!supplier) throw new NotFoundException('مورد النقل غير موجود');
     const [claims, payments] = await Promise.all([
       this.prisma.transportClaim.findMany({
-        where: { supplierId, approvalStatus: { not: 'REJECTED' } },
+        // on the supplier's account once approved
+        where: { supplierId, approvalStatus: 'APPROVED' },
         include: {
           shipment: {
             select: {
@@ -727,7 +769,9 @@ export class TransportService {
           },
         },
       }),
-      this.prisma.transportPayment.findMany({ where: { supplierId } }),
+      this.prisma.transportPayment.findMany({
+        where: { supplierId, approvalStatus: { not: 'REJECTED' } },
+      }),
     ]);
     const op = supplier.openingBalance;
     const lines = [

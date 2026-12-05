@@ -142,6 +142,41 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     expect(done.body.trips[1]).toMatchObject({ atFactory: false });
   });
 
+  it("lets the accountant change the shipment's supplier, and back to the zone's rule", async () => {
+    const other = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/transport-suppliers', { name: 'OTHER TRUCKING' })
+        .expect(201)
+    ).body.id as number;
+    await ctx
+      .api(fx.tokens.opsA)
+      .put(`/api/shipments/${shipmentId}/transport-supplier`, {
+        supplierId: other,
+      })
+      .expect(403);
+    const picked = await ctx
+      .api(accountant)
+      .put(`/api/shipments/${shipmentId}/transport-supplier`, {
+        supplierId: other,
+      })
+      .expect(200);
+    expect(picked.body.supplier).toMatchObject({
+      id: other,
+      byRule: false,
+    });
+    const back = await ctx
+      .api(accountant)
+      .put(`/api/shipments/${shipmentId}/transport-supplier`, {
+        supplierId: null,
+      })
+      .expect(200);
+    expect(back.body.supplier).toMatchObject({
+      name: 'HAMMER LINE TRANSPORT',
+      byRule: true,
+    });
+  });
+
   it("records the supplier's invoice: owed to it, waiting for approval; its number once", async () => {
     const res = await ctx
       .api(accountant)
@@ -232,6 +267,23 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       flow: 'OUT',
     });
 
+    // the supplier's invoice is on its account once approved
+    const pending = await ctx
+      .api(treasury)
+      .get(`/api/finance/transport-suppliers/${supplierId}/statement`)
+      .expect(200);
+    expect(pending.body.totals).toMatchObject({ owed: '0', paid: '3000' });
+    for (const step of ['review', 'approve']) {
+      const { version } = await ctx.prisma.transportClaim.findUniqueOrThrow({
+        where: { id: claimId },
+      });
+      await ctx
+        .api(ctx.ceoToken)
+        .post(`/api/finance/approvals/TRANSPORT_CLAIM/${claimId}/${step}`, {
+          version,
+        })
+        .expect(201);
+    }
     const statement = await ctx
       .api(treasury)
       .get(`/api/finance/transport-suppliers/${supplierId}/statement`)

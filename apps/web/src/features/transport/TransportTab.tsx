@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
+import { SelectField } from '@/components/ui/SelectField';
 import { Spinner } from '@/components/ui/Spinner';
 import { toastError } from '@/lib/mutations';
 import { toast } from 'sonner';
@@ -13,7 +14,7 @@ import { formatDate } from '@/lib/format';
 import { money, STATUS } from '../finance/api';
 import type { Shipment } from '../shipments/api';
 import { useMayEdit } from '../shipments/may-work-on';
-import { transportApi, transportKeys, useShipmentTransport, type TransportClaim, type Trip } from './api';
+import { transportApi, transportKeys, useShipmentTransport, useSupplierBalances, type ShipmentTransport, type TransportClaim, type Trip } from './api';
 import { ClaimDrawer } from './TransportDrawers';
 
 const TYPE_LABEL: Record<Trip['type'], string> = { HQ40: '40HQ', HQ20: '20', LCL: 'LCL' };
@@ -48,6 +49,45 @@ function Time({ iso }: { iso: string | null }) {
     <span dir="ltr" className="whitespace-nowrap">
       {d.toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true })}
     </span>
+  );
+}
+
+/** The accountant changes the shipment's transport supplier, or puts it back on the zone's rule. */
+function SupplierPicker({ shipmentId, data, onDone }: { shipmentId: number; data: ShipmentTransport; onDone: () => void }) {
+  const qc = useQueryClient();
+  const { data: suppliers = [] } = useSupplierBalances();
+  const [value, setValue] = useState<string>(data.supplier && !data.supplier.byRule ? String(data.supplier.id) : 'AUTO');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await transportApi.setShipmentSupplier(shipmentId, value === 'AUTO' ? null : Number(value));
+      qc.setQueryData(transportKeys.shipment(shipmentId), res);
+      toast.success('تم تغيير مورد النقل');
+      onDone();
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="w-64">
+        <SelectField
+          label="مورد النقل"
+          options={[{ value: 'AUTO', label: 'تلقائي وفقاً لمنطقة المصنع' }, ...suppliers.filter((s) => s.isActive || String(s.id) === value).map((s) => ({ value: String(s.id), label: s.name }))]}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <Button className="h-11 px-4" loading={busy} onClick={save}>
+        حفظ
+      </Button>
+      <Button variant="ghost" className="h-11 px-4" onClick={onDone}>
+        إلغاء
+      </Button>
+    </div>
   );
 }
 
@@ -141,6 +181,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
   const record = canAny('finance.custody.manage', 'finance.bank.record');
   const [claim, setClaim] = useState<TransportClaim | null>(null);
   const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   if (isLoading)
     return (
@@ -172,9 +213,17 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
               <h3 className="text-lg font-bold text-gold">النقل{data.supplier ? ` · ${data.supplier.name}` : ''}</h3>
               <p className="text-xs text-muted">{data.supplier ? (data.supplier.byRule ? 'تم تحديد مورد النقل تلقائياً وفقاً لمنطقة المصنع' : 'تم تحديد مورد النقل على الشحنة') : 'لا يوجد مورد نقل لمنطقة المصنع'}</p>
             </div>
-            {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية داخل المصنع' : `${atFactory} حاويات داخل المصنع`}</Badge>}
+            <div className="flex items-center gap-2">
+              {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية داخل المصنع' : `${atFactory} حاويات داخل المصنع`}</Badge>}
+              {record && !picking && (
+                <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setPicking(true)}>
+                  تغيير المورد
+                </Button>
+              )}
+            </div>
           </div>
           )}
+          {f && picking && <SupplierPicker shipmentId={shipment.id} data={data} onDone={() => setPicking(false)} />}
           {f && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
             <span className="text-muted">خط السير:</span>

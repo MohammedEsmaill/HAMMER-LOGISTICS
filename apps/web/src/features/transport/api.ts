@@ -159,6 +159,9 @@ export const transportApi = {
   addSupplier: (name: string) => api.post<{ id: number; name: string }>('/finance/transport-suppliers', { name }),
   renameSupplier: (id: number, name: string) => api.patch<{ id: number; name: string }>(`/finance/transport-suppliers/${id}`, { name }),
   removeSupplier: (id: number) => api.delete(`/finance/transport-suppliers/${id}`),
+  /** the accountant: the shipment's supplier by hand; null: back to the zone's rule */
+  setShipmentSupplier: (shipmentId: number, supplierId: number | null) =>
+    api.put<ShipmentTransport>(`/shipments/${shipmentId}/transport-supplier`, { supplierId }),
   setTrip: (shipmentId: number, seq: number, input: { portLeftAt?: string | null; arrivedAt?: string | null; leftAt?: string | null; notes?: string | null }) =>
     api.put<ShipmentTransport>(`/shipments/${shipmentId}/trips/${seq}`, input),
   createClaim: (input: ClaimInput) => api.post<TransportClaim>('/finance/transport-claims', input),

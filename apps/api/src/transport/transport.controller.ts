@@ -16,7 +16,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsDate, IsOptional } from 'class-validator';
+import { IsDate, IsInt, IsOptional, Min } from 'class-validator';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
@@ -35,6 +35,14 @@ import { TRANSPORT_FINANCE, TransportService } from './transport.service';
 
 /** The treasury manager and the accountant record; the reviewers and the journal read. */
 const RECORD = ['finance.custody.manage', 'finance.bank.record'] as const;
+
+class ShipmentSupplierDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  supplierId?: number | null;
+}
 
 class PeriodDto {
   @IsOptional()
@@ -71,6 +79,21 @@ export class ShipmentTransportController {
     @Body() dto: TripDto,
   ) {
     return this.transport.setTrip(actor, id, seq, dto);
+  }
+
+  /** The accountant changes the shipment's transport supplier; none: back to the zone's rule. */
+  @Put('transport-supplier')
+  @RequireAnyPermission(...RECORD)
+  setSupplier(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ShipmentSupplierDto,
+  ) {
+    return this.transport.setShipmentSupplier(
+      actor,
+      id,
+      dto.supplierId ?? null,
+    );
   }
 }
 
