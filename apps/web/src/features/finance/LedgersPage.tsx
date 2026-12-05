@@ -173,7 +173,7 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
       header: 'الرصيد النهائي المرحل',
       cell: (r) => (
         <span className="whitespace-nowrap">
-          <b dir="ltr">{abs(r.net ?? 0)}</b> <span className="text-xs text-muted">{Number(r.net ?? 0) >= 0 ? 'معاه' : 'له'}</span>
+          <b dir="ltr">{abs(r.net ?? 0)}</b> <span className="text-xs text-muted">{Number(r.net ?? 0) >= 0 ? 'مدين' : 'دائن'}</span>
         </span>
       ),
     },
@@ -189,10 +189,10 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
             عهد مفتوحة: <b dir="ltr">{money(sum((r) => Number(r.openTotal ?? 0)), 'EGP')}</b>
           </div>
           <div>
-            مستحق للمستخلصين: <b className="text-success" dir="ltr">{money(sum((r) => Math.max(0, Number(r.balance))), 'EGP')}</b>
+            دائن: <b className="text-success" dir="ltr">{money(sum((r) => Math.max(0, Number(r.balance))), 'EGP')}</b>
           </div>
           <div>
-            عليهم: <b className="text-gold" dir="ltr">{money(sum((r) => Math.max(0, -Number(r.balance))), 'EGP')}</b>
+            مدين: <b className="text-gold" dir="ltr">{money(sum((r) => Math.max(0, -Number(r.balance))), 'EGP')}</b>
           </div>
         </div>
       )}
@@ -212,8 +212,8 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
         { header: 'اتصفت', kind: 'number' },
         { header: 'عهد مفتوحة', kind: 'number' },
         { header: 'قيمتها', kind: 'money' },
-        { header: 'له', kind: 'money' },
-        { header: 'عليه', kind: 'money' },
+        { header: 'دائن', kind: 'money' },
+        { header: 'مدين', kind: 'money' },
         { header: 'المرحل', kind: 'money' },
       ],
       rows: rows.map((r) => [

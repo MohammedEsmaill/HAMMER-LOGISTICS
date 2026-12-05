@@ -86,7 +86,7 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
     },
     {
       label: 'الرصيد النهائي المرحل',
-      value: `${abs(st.position.net)} ${Number(st.position.net) >= 0 ? 'معاه' : 'له'}`,
+      value: `${abs(st.position.net)} ${Number(st.position.net) >= 0 ? 'مدين' : 'دائن'}`,
     },
   ],
   signatures: true,
@@ -97,8 +97,8 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
         { header: 'التاريخ', kind: 'date' },
         { header: 'البيان', width: 34 },
         { header: 'المرجع', width: 13 },
-        { header: 'له', kind: 'money' },
-        { header: 'عليه / اتدفعله', kind: 'money' },
+        { header: 'دائن', kind: 'money' },
+        { header: 'مدين', kind: 'money' },
         { header: 'الرصيد', kind: 'money' },
       ],
       rows: st.lines.map((l) => [l.date, [l.description, l.detail].filter(Boolean).join(' · '), l.reference, Number(l.credit) || null, Number(l.debit) || null, l.balance]),
@@ -151,7 +151,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       cell: (l) => <span dir="ltr" className="whitespace-nowrap">{l.reference || '—'}</span>,
     },
     {
-      header: 'له',
+      header: 'دائن',
       cell: (l) =>
         Number(l.credit) ? (
           <b className="text-success" dir="ltr">
@@ -162,7 +162,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         ),
     },
     {
-      header: 'عليه / اتدفعله',
+      header: 'مدين',
       cell: (l) =>
         Number(l.debit) ? (
           <b className="text-gold" dir="ltr">
@@ -213,12 +213,12 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Figure label="رصيده" value={abs(b)} hint={b >= 0 ? 'له عندنا' : 'عليه لينا'} tone={b >= 0 ? 'text-success' : 'text-gold'} />
+        <Figure label="رصيده" value={abs(b)} hint={b >= 0 ? 'دائن' : 'مدين'} tone={b >= 0 ? 'text-success' : 'text-gold'} />
         <Figure label={`عهد مفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
         <Figure
           label="الرصيد النهائي المرحل"
           value={abs(net)}
-          hint={net >= 0 ? 'معاه من فلوسنا (العهد − رصيده)' : 'له بعد خصم العهد'}
+          hint={net >= 0 ? 'مدين' : 'دائن'}
           tone={net >= 0 ? 'text-gold' : 'text-success'}
         />
       </div>
@@ -349,8 +349,8 @@ function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: bool
           <SelectField
             label="الرصيد"
             options={[
-              { value: 'له', label: 'له (مستحق للمستخلص)' },
-              { value: 'عليه', label: 'عليه (مستحق للشركة)' },
+              { value: 'له', label: 'دائن (مستحق للمستخلص)' },
+              { value: 'عليه', label: 'مدين (مستحق للشركة)' },
             ]}
             value={side}
             onChange={(e) => setSide(e.target.value as 'له' | 'عليه')}
