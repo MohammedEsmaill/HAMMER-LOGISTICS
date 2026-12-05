@@ -728,6 +728,35 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     expect(n.text).toContain('مستحقاتك');
   });
 
+  it("each clearer's monthly summary on day 1 (approved only, once)", async () => {
+    const notifications = ctx.app.get(NotificationsService);
+    const today = new Date();
+    const firstNext = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1, 8),
+    );
+    const ym = today.toISOString().slice(0, 7);
+    await notifications.clearerMonthly(firstNext);
+    await notifications.clearerMonthly(firstNext); // once a month
+    const sent = await ctx.prisma.notification.findMany({
+      where: { dedupeKey: `CLEARER_MONTH:${fx.ids.clearer}:${ym}` },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].kind).toBe('CLEARER_MONTHLY');
+    expect(sent[0].text).toContain('مستحقاتك آخر الشهر');
+    // not on any other day
+    await ctx.prisma.notification.deleteMany({
+      where: { dedupeKey: `CLEARER_MONTH:${fx.ids.clearer}:${ym}` },
+    });
+    await notifications.clearerMonthly(
+      new Date(firstNext.getTime() + 86_400_000),
+    );
+    expect(
+      await ctx.prisma.notification.count({
+        where: { dedupeKey: `CLEARER_MONTH:${fx.ids.clearer}:${ym}` },
+      }),
+    ).toBe(0);
+  });
+
   it('a shipment with no custody: the whole settlement goes to his balance', async () => {
     const id = await register();
     const before = Number((await position()).position.balance);

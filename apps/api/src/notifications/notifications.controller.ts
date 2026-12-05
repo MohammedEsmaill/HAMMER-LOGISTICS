@@ -1,3 +1,4 @@
+import { IsBoolean } from 'class-validator';
 import {
   Body,
   Controller,
@@ -25,6 +26,11 @@ export class GroupDto {
   name!: string;
 }
 
+class ClearerMonthlyDto {
+  @IsBoolean()
+  on!: boolean;
+}
+
 /** Linking the office WhatsApp number and choosing the staff group: CEO only. */
 @Controller('notifications')
 @RequirePermissions('notifications.manage')
@@ -41,7 +47,17 @@ export class NotificationsController {
       qr: this.whatsapp.qr,
       account: this.whatsapp.account,
       group: await this.notifications.group(),
+      clearerMonthly: await this.notifications.clearerMonthlyOn(),
     };
+  }
+
+  /** The clearers' monthly summary on their WhatsApp, on or off. */
+  @Patch('whatsapp/clearer-monthly')
+  setClearerMonthly(
+    @CurrentUser() actor: AuthUser,
+    @Body() dto: ClearerMonthlyDto,
+  ) {
+    return this.notifications.setClearerMonthly(actor, dto.on);
   }
 
   @Post('whatsapp/link')

@@ -1,3 +1,4 @@
+import { monthlyClearerSummaries } from '../finance/clearer-messages';
 import { whatsappNumber } from './whatsapp-number';
 import { openContact } from '../common/crypto/personal-data';
 import {
@@ -29,6 +30,8 @@ export interface WhatsappGroup {
 }
 
 const GROUP_KEY = 'whatsapp.group';
+/** The clearers' monthly summary on their WhatsApp: on unless turned off. */
+const CLEARER_MONTHLY_KEY = 'whatsapp.clearerMonthly';
 const STUCK_SCAN_KEY = 'notifications.stuck-scan';
 /** The morning alerts go out from 9 AM, Cairo time. */
 export const MORNING_HOUR = 9;
@@ -253,6 +256,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.openCustodies(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
+      await this.clearerMonthly(now);
     } catch (error) {
       this.logger.error(`Notification scan failed: ${String(error)}`);
     } finally {
@@ -692,6 +696,51 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       if (await this.enqueue(this.prisma, 'DOCUMENT_EXPIRY', key, text)) sent++;
     }
     return sent;
+  }
+
+  /** Day 1 of the month: last month's summary to each clearer (once per month). */
+  async clearerMonthly(now = new Date()): Promise<number> {
+    const today = todayCairo(now);
+    if (today.getUTCDate() !== 1 || !(await this.clearerMonthlyOn())) return 0;
+    const start = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1),
+    );
+    return this.prisma.$transaction(
+      (tx) => monthlyClearerSummaries(tx, start),
+      {
+        timeout: 60_000,
+      },
+    );
+  }
+
+  async clearerMonthlyOn(): Promise<boolean> {
+    const row = await this.prisma.setting.findUnique({
+      where: { key: CLEARER_MONTHLY_KEY },
+    });
+    return row?.value !== false;
+  }
+
+  async setClearerMonthly(actor: AuthUser, on: boolean) {
+    const before = await this.clearerMonthlyOn();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.setting.upsert({
+        where: { key: CLEARER_MONTHLY_KEY },
+        update: { value: on },
+        create: { key: CLEARER_MONTHLY_KEY, value: on },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'setting',
+          entityId: CLEARER_MONTHLY_KEY,
+          before: { on: before },
+          after: { on },
+        },
+        tx,
+      );
+    });
+    return { on };
   }
 
   // ---- sending ----

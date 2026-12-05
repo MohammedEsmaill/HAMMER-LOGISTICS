@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { ErrorBox } from '@/components/ui/ErrorBox';
-import { Badge, PageHeader } from '@/components/ui/misc';
+import { Badge, PageHeader, Switch } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/Pagination';
 import { SelectField } from '@/components/ui/SelectField';
 import { Spinner } from '@/components/ui/Spinner';
@@ -193,6 +193,24 @@ export default function NotificationsPage() {
           ) : (
             <p className="text-sm text-muted">اربط الرقم أولًا لتتمكن من اختيار المجموعة.</p>
           )}
+        </section>
+
+        <section className="card space-y-2 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold">الملخص الشهري للمستخلصين</h3>
+              <p className="text-sm text-muted">يوم 1 من كل شهر الساعة 9 الصبح: كل مستخلص بيوصله ملخص الشهر اللي فات على رقمه (المعتمد بس).</p>
+            </div>
+            <Switch
+              label="الملخص الشهري للمستخلصين"
+              checked={s?.clearerMonthly !== false}
+              onChange={(on) =>
+                notificationsApi
+                  .setClearerMonthly(on)
+                  .then(() => queryClient.invalidateQueries({ queryKey: notificationKeys.status }), toastError)
+              }
+            />
+          </div>
         </section>
       </div>
 

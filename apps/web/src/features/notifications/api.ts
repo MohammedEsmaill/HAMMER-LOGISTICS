@@ -9,6 +9,8 @@ export interface WhatsappStatus {
   qr: string | null;
   account: { id: string; name?: string } | null;
   group: { jid: string; name: string } | null;
+  /** each clearer's monthly summary on his WhatsApp (day 1) */
+  clearerMonthly?: boolean;
 }
 
 export interface WhatsappGroup {
@@ -39,6 +41,7 @@ export const notificationsApi = {
   link: () => api.post<{ state: WhatsappState }>('/notifications/whatsapp/link'),
   logout: () => api.post<{ state: WhatsappState }>('/notifications/whatsapp/logout'),
   setGroup: (group: { jid: string; name: string }) => api.patch('/notifications/whatsapp/group', group),
+  setClearerMonthly: (on: boolean) => api.patch('/notifications/whatsapp/clearer-monthly', { on }),
   test: () => api.post<{ queued: boolean }>('/notifications/test'),
   retry: () => api.post<{ count: number }>('/notifications/retry'),
 };
