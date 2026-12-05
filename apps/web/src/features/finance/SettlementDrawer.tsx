@@ -12,7 +12,7 @@ import { useAction } from '@/lib/mutations';
 import { financeKeys, money } from './api';
 import { useShipmentExpenseTypes } from './custody-api';
 import { ApprovalTrail } from './MovementDrawers';
-import { settlementApi, sideOf, useSettlementForm, type SettlementForm } from './settlement-api';
+import { settlementApi, creditOf, useSettlementForm, type SettlementForm } from './settlement-api';
 
 type Cash = {
   key: number;
@@ -279,11 +279,11 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             />
             {(
               <div className="text-sm sm:col-span-3">
-                رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {sideOf(balanceBefore)} ← بعد التصفية{' '}
+                رصيد المستخلص: <b dir="ltr">{money(Math.abs(balanceBefore), 'EGP')}</b> {creditOf(balanceBefore)} ← بعد التصفية{' '}
                 <b dir="ltr" className="text-gold">
                   {money(Math.abs(balanceBefore + difference), 'EGP')}
                 </b>{' '}
-                {sideOf(balanceBefore + difference)}
+                {creditOf(balanceBefore + difference)}
               </div>
             )}
           </section>

@@ -155,3 +155,4 @@ export const settlementApi = {
 
 /** + owed to him («له»), − he owes («عليه»). */
 export const sideOf = (v: string | number) => (Number(v) >= 0 ? 'له' : 'عليه');
+export const creditOf = (v: string | number) => (Number(v) >= 0 ? 'دائن' : 'مدين');

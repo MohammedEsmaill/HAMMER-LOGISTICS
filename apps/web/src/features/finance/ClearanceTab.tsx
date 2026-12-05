@@ -11,7 +11,7 @@ import { CardPaymentDrawer } from './CardDrawers';
 import { CustodyDrawer, IssueCustodyDrawer, type PickedShipment } from './CustodyDrawers';
 import { DocumentDrawers } from './DocumentDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
-import { sideOf, useSettlementForm } from './settlement-api';
+import { creditOf, useSettlementForm } from './settlement-api';
 
 const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'إيداع دولاري' };
 
@@ -172,7 +172,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           {saved ? (
             <Fig label="الفرق" value={money(Math.abs(Number(saved.difference)), 'EGP')} side={Number(saved.difference) >= 0 ? 'دائن' : 'مدين'} tone={Number(saved.difference) >= 0 ? 'text-success' : 'text-gold'} />
           ) : (
-            <Fig label="رصيد المستخلص" value={money(Math.abs(Number(form.position.balance)), 'EGP')} side={sideOf(form.position.balance)} />
+            <Fig label="رصيد المستخلص" value={money(Math.abs(Number(form.position.balance)), 'EGP')} side={creditOf(form.position.balance)} />
           )}
         </div>
         {maySettle && (
