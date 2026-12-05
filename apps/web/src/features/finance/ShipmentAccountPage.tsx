@@ -524,11 +524,11 @@ export default function ShipmentAccountPage() {
 
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'data', label: 'بيانات الشحنة' },
-    { key: 'clearance', label: 'مصاريف التخليص' },
-    { key: 'statement', label: 'كشف العميل' },
-    { key: 'transport', label: 'النقل' },
-    { key: 'invoices', label: 'فواتير العميل', count: invoices || undefined },
     { key: 'documents', label: 'المستندات', count: shipment?.documents.length || undefined },
+    { key: 'clearance', label: 'مصاريف التخليص' },
+    { key: 'transport', label: 'النقل' },
+    { key: 'statement', label: 'كشف العميل' },
+    { key: 'invoices', label: 'فواتير العميل', count: invoices || undefined },
   ];
 
   return (
