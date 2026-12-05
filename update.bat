@@ -46,7 +46,8 @@ if not defined PREV goto failed_early
 echo [2/6] Latest code...
 git pull || goto rollback
 
-call :cleandist || goto rollback
+rem best effort: a folder Windows will not let go of is built over
+call :cleandist
 
 echo [3/6] API: packages, database changes, build...
 pushd apps\api
@@ -86,12 +87,12 @@ exit /b 0
 
 rem The old builds go first: the watchdog (it would start the web app again on the old build
 rem mid-update) and any leftover HAMMER node process are stopped, and a folder Windows still
-rem holds a moment (antivirus, indexing) is tried again before giving up.
+rem holds a moment (antivirus, indexing) is tried again, then built over.
 :cleandist
 powershell -NoProfile -Command ^
   "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'dist[\\/]main\.js|apps[\\/]web[\\/]node_modules[\\/]vite') -or ($_.Name -match '^(powershell|pwsh)\.exe$' -and $_.CommandLine -match 'watchdog\.ps1') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue };" ^
   "foreach ($d in 'apps\api\dist','apps\web\dist') { for ($i = 0; $i -lt 10 -and (Test-Path $d); $i++) { Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue; if (Test-Path $d) { Start-Sleep 2 } } };" ^
-  "if ((Test-Path 'apps\api\dist') -or (Test-Path 'apps\web\dist')) { Write-Host 'Could not delete the old dist folders: close any window open inside them, then run update.bat again.'; exit 1 }"
+  "if ((Test-Path 'apps\api\dist') -or (Test-Path 'apps\web\dist')) { Write-Host 'Some old build files are still held by Windows: building over them.' }"
 exit /b %errorlevel%
 
 rem Starts the API hidden, waits up to 2 minutes for it to answer, then stops it.

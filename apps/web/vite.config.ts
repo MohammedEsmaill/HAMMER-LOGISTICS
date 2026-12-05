@@ -28,6 +28,10 @@ export default defineConfig({
     allowedHosts: TUNNEL_HOSTS,
   },
   build: {
+    // the old build is not wiped first: on Windows a file still held a moment (the antivirus,
+    // a preview left running) made the wipe fail with ENOTEMPTY and the whole update with it.
+    // The files are hashed, so the new ones sit beside the old; update.bat clears dist before.
+    emptyOutDir: false,
     // three.js alone is ~900 kB raw (~245 kB gzip) and loads lazily behind the loader
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
