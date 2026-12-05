@@ -128,6 +128,8 @@ export interface ShipmentAccountView {
     approvalStatus: ApprovalStatus;
     clearer: { fullName: string };
   } | null;
+  /** false: the shipment's data and costs only (the general auditor, the treasury manager) */
+  billing?: boolean;
   totals: { currency: Currency; actual: string; statement: string; billed: string; collected: string; outstanding: string }[];
 }
 

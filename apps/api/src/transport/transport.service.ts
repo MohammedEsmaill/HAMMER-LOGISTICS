@@ -22,6 +22,7 @@ import { assertDayEditable, openDate } from '../finance/days';
 import { claimDocument } from '../finance/document-version';
 import { LedgerService } from '../finance/ledger.service';
 import { businessDate, decimal } from '../finance/money';
+import { assertReceiptsFree, receiptKey } from '../finance/receipts';
 import { DOCUMENT_INCLUDE } from '../finance/transfers.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayEdit, shipmentScope } from '../shipments/access-scope';
@@ -359,6 +360,11 @@ export class TransportService {
     let itemsTotal = claim.itemsTotal;
     let tipsTotal = claim.tipsTotal;
     if (dto.items !== undefined) {
+      await assertReceiptsFree(
+        tx,
+        dto.items.map((l) => l.receiptNo),
+        { transportClaimId: claim.id },
+      );
       await tx.transportClaimItem.deleteMany({ where: { claimId: claim.id } });
       itemsTotal = ZERO;
       tipsTotal = ZERO;
@@ -386,7 +392,7 @@ export class TransportService {
             quantity: line.quantity,
             unitPrice,
             amount,
-            receiptNo: line.receiptNo ? line.receiptNo.toUpperCase() : null,
+            receiptNo: line.receiptNo ? receiptKey(line.receiptNo) : null,
             notBillable: item.notBillable,
           },
         });

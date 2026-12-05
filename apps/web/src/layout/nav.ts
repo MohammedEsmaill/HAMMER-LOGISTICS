@@ -132,7 +132,8 @@ export const NAV: NavItem[] = [
     label: 'حسابات الشحنات',
     icon: Calculator,
     group: 'finance',
-    any: ['finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage'],
+    // the general auditor and the treasury manager: the data and the costs, without the client's side
+    any: ['finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage', 'finance.review', 'finance.custody.manage'],
   },
   {
     to: '/client-ledgers',

@@ -235,7 +235,7 @@ export const router = createBrowserRouter([
       {
         path: 'shipment-accounts/:id',
         element: (
-          <RequirePermission any={[...ACCOUNT_VIEW]}>
+          <RequirePermission any={[...ACCOUNT_VIEW, 'finance.custody.manage']}>
             <ShipmentAccountPage />
           </RequirePermission>
         ),

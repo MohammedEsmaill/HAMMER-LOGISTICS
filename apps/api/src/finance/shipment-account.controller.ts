@@ -9,7 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import type { AuthUser } from '../auth/auth-user';
+import { can, type AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
   RequireAnyPermission,
@@ -30,14 +30,20 @@ import {
 import { ShipmentAccountService } from './shipment-account.service';
 import { ShipmentProfitService } from './shipment-profit.service';
 
-const READ = [
+/** The client's side of a shipment: its statement, invoices and collections. */
+const BILLING = [
   'finance.shipment-account.view',
   'finance.statement.manage',
   'finance.collections.manage',
-  'finance.review',
   'finance.manager_approve',
   'finance.approve',
 ] as const;
+/**
+ * The general auditor and the treasury manager open the accounts too, for the shipment's
+ * data and its costs (clearance, transport) only.
+ */
+const READ = [...BILLING, 'finance.review', 'finance.custody.manage'] as const;
+const seesBilling = (user: AuthUser) => BILLING.some((p) => can(user, p));
 
 @Controller('finance/shipment-accounts')
 export class ShipmentAccountsController {
@@ -54,8 +60,33 @@ export class ShipmentAccountsController {
 
   @Get(':shipmentId')
   @RequireAnyPermission(...READ)
-  get(@Param('shipmentId', ParseIntPipe) shipmentId: number) {
-    return this.accounts.get(shipmentId);
+  async get(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    const view = await this.accounts.get(shipmentId);
+    if (seesBilling(actor)) return { ...view, billing: true };
+    // the costs without the client's side: no statement lines, invoices or collections
+    return {
+      ...view,
+      billing: false,
+      draft: Object.fromEntries(
+        Object.entries(view.draft).map(([c, d]) => [
+          c,
+          { ...d, lines: [], total: '0' },
+        ]),
+      ),
+      clearanceQuote: { base: '0', extra: '0', containers: 0, amount: '0' },
+      invoices: [],
+      collections: [],
+      totals: view.totals.map((t) => ({
+        ...t,
+        statement: '0',
+        billed: '0',
+        collected: '0',
+        outstanding: '0',
+      })),
+    };
   }
 
   /** The shipment's revenue, cost and net profit (the CEO and the managers who hold the permission). */
@@ -156,7 +187,11 @@ export class CollectionsController {
   }
 
   @Patch(':id')
-  @RequireAnyPermission('finance.collections.manage', 'finance.bank.record', 'finance.approved.edit')
+  @RequireAnyPermission(
+    'finance.collections.manage',
+    'finance.bank.record',
+    'finance.approved.edit',
+  )
   update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

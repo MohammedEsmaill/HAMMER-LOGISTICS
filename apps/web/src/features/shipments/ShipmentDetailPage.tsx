@@ -115,7 +115,7 @@ export default function ShipmentDetailPage() {
         >
           {shipment.stageLabel}
         </span>
-        {canAny('finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage') && (
+        {canAny('finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage', 'finance.review', 'finance.custody.manage') && (
           <Link to={`/shipment-accounts/${shipment.id}`} className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-sm hover:border-gold/60 hover:text-gold">
             <Calculator className="size-4" /> حساب الشحنة
           </Link>

@@ -107,7 +107,8 @@ function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Tri
  * it waited, counted from the factory's unloading hours; for the accounts, the transport
  * suppliers' invoices and the price suggested for the TRUCKING invoice.
  */
-export function TransportTab({ shipment }: { shipment: Shipment }) {
+/** `billing` false: the costs only, without the client's price, statement or profit. */
+export function TransportTab({ shipment, billing = true }: { shipment: Shipment; billing?: boolean }) {
   const { canAny } = useAuth();
   const { data, isLoading, error } = useShipmentTransport(shipment.id);
   const mine = useMayEdit(shipment);
@@ -152,11 +153,11 @@ export function TransportTab({ shipment }: { shipment: Shipment }) {
       </div>
 
       {f && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label={f.invoice ? `فاتورة النقل ${f.invoice.invoiceNo}` : 'سعر العميل (مقترح +15%)'} value={money(f.invoice?.subtotal ?? f.suggested, 'EGP')} tone="text-gold" />
+        <div className={`grid gap-3 sm:grid-cols-2 ${billing ? 'lg:grid-cols-4' : ''}`}>
+          {billing && <Stat label={f.invoice ? `فاتورة النقل ${f.invoice.invoiceNo}` : 'سعر العميل (مقترح +15%)'} value={money(f.invoice?.subtotal ?? f.suggested, 'EGP')} tone="text-gold" />}
           <Stat label="النولون (من غير الضريبة)" value={money(cost, 'EGP')} />
-          <Stat label="بياتات وإيصالات على كشف العميل" value={money(onStatement, 'EGP')} tone={onStatement ? 'text-warning' : undefined} />
-          <Stat label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />
+          {billing && <Stat label="بياتات وإيصالات على كشف العميل" value={money(onStatement, 'EGP')} tone={onStatement ? 'text-warning' : undefined} />}
+          {billing && <Stat label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />}
         </div>
       )}
 

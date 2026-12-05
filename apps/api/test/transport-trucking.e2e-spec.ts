@@ -523,6 +523,34 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       { k: 'VAT_INPUT', d: '1941.70' },
     ]);
 
+    // a receipt number is used once in the whole system
+    const again = await ctx
+      .api(accountant)
+      .post('/api/finance/transport-claims', {
+        ...body,
+        invoiceNo: 'ST-7584',
+        taxInvoiceNo: '7584',
+        items: [{ ...body.items[0], receiptNo: ' W-9 ' }],
+        total: 17121,
+      })
+      .expect(400);
+    expect(JSON.stringify(again.body)).toContain('W-9');
+
+    // the treasury manager sees the costs, not the client's side
+    const costs = (
+      await ctx
+        .api(treasury)
+        .get(`/api/finance/shipment-accounts/${second}`)
+        .expect(200)
+    ).body;
+    expect(costs).toMatchObject({
+      billing: false,
+      invoices: [],
+      collections: [],
+    });
+    expect(costs.draft.EGP.lines).toEqual([]);
+    expect(costs.trucking.cost).toBe('13869.3');
+
     // a factory without VAT: its HT invoice carries none
     await ctx
       .api(ctx.ceoToken)
