@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Component, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 
 export type SceneMode = 'loader' | 'calm';
@@ -129,7 +129,38 @@ function CoreLight({ mode }: { mode: SceneMode }) {
   return <pointLight ref={light} position={[0, 0.5, 0]} color="#f1b94a" distance={14} />;
 }
 
+/** WebGL off (hardware acceleration disabled, a sandboxed or remote desktop): no scene. */
+function webglAvailable() {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** The scene is decoration: if it fails, the page goes on without it. */
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 export default function GoldScene({ mode = 'calm' }: { mode?: SceneMode }) {
+  const supported = useMemo(webglAvailable, []);
+  if (!supported) return null;
+  return (
+    <SceneBoundary>
+      <Scene mode={mode} />
+    </SceneBoundary>
+  );
+}
+
+function Scene({ mode }: { mode: SceneMode }) {
   const reduced =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
