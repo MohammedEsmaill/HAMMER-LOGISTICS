@@ -59,6 +59,7 @@ const FIXED: GlAccount[] = [
   g('17', 'الأصول الثابتة', 'ASSET', '1'),
   a('FIXED_ASSETS', '171', 'الأصول الثابتة بالتكلفة', 'ASSET', '17'),
   a('ACC_DEPRECIATION', '172', 'مجمّع الإهلاك (بالسالب)', 'ASSET', '17'),
+  a('VAT_INPUT', '18', 'ضريبة القيمة المضافة على المشتريات', 'ASSET', '1'),
 
   g('2', 'الالتزامات', 'LIABILITY', null),
   a('CLEARER_PAYABLE', '21', 'أتعاب مستخلصين مستحقة', 'LIABILITY', '2'),

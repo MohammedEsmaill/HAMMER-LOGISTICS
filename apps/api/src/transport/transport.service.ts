@@ -34,9 +34,12 @@ import {
   TripDto,
   UpdateClaimDto,
   UpdateTransportPaymentDto,
+  ReceiptItemDto,
 } from './dto';
 import { truckingDraft } from './trucking';
 
+/** a tax invoice's total over its net: 1 + 14% */
+const FREIGHT_VAT_DIVISOR = new Prisma.Decimal('1.14');
 const ZERO = new Prisma.Decimal(0);
 /** On the same day: the opening balance, then the invoices, then the payments. */
 const ORDER = { OPENING: 0, CLAIM: 1, PAYMENT: 2 } as const;
@@ -54,6 +57,10 @@ export const TRANSPORT_FINANCE: Permission[] = [
 
 const CLAIM_INCLUDE = {
   supplier: { select: { id: true, name: true } },
+  items: {
+    orderBy: { lineNo: 'asc' },
+    include: { item: { select: { id: true, name: true } } },
+  },
   shipment: {
     select: {
       id: true,
@@ -119,7 +126,7 @@ export class TransportService {
     const [claims, invoice] = await Promise.all([
       this.prisma.transportClaim.findMany({
         where: { shipmentId },
-        include: { supplier: { select: { id: true, name: true } } },
+        include: { ...CLAIM_INCLUDE, ...DOCUMENT_INCLUDE },
         orderBy: { id: 'asc' },
       }),
       this.prisma.invoice.findFirst({
@@ -274,13 +281,14 @@ export class TransportService {
             createdById: actor.id,
           },
         });
+        const after = await this.writeParts(tx, claim, dto);
         await this.audit.log(
           {
             userId: actor.id,
             action: 'CREATE',
             entity: 'transport_claim',
             entityId: claim.id,
-            after: claim,
+            after,
           },
           tx,
         );
@@ -315,6 +323,7 @@ export class TransportService {
             ...(resetApproval ? APPROVAL_RESET : {}),
           },
         });
+        await this.writeParts(tx, after, dto);
         await this.audit.log(
           {
             userId: actor.id,
@@ -329,6 +338,179 @@ export class TransportService {
       })
       .catch(duplicateInvoice);
     return this.getClaim(id);
+  }
+
+  /**
+   * The invoice's parts: the freight's VAT when its tax invoice includes 14%, the بياتات
+   * count, and the receipts (a list sent replaces the old). The parts must add up to the
+   * invoice's total when it is sent, and to more than nothing.
+   */
+  private async writeParts(
+    tx: Tx,
+    claim: Prisma.TransportClaimGetPayload<object>,
+    dto: CreateClaimDto | UpdateClaimDto,
+  ) {
+    const included = dto.freightVatIncluded ?? claim.freightVatIncluded;
+    const freightVat = included
+      ? claim.amount.minus(
+          claim.amount.dividedBy(FREIGHT_VAT_DIVISOR).toDecimalPlaces(2),
+        )
+      : ZERO;
+    let itemsTotal = claim.itemsTotal;
+    let tipsTotal = claim.tipsTotal;
+    if (dto.items !== undefined) {
+      await tx.transportClaimItem.deleteMany({ where: { claimId: claim.id } });
+      itemsTotal = ZERO;
+      tipsTotal = ZERO;
+      for (const [i, line] of dto.items.entries()) {
+        const item = line.itemId
+          ? await tx.transportReceiptItem.findUnique({
+              where: { id: line.itemId },
+            })
+          : line.name
+            ? await tx.transportReceiptItem.upsert({
+                where: { name: line.name.replace(/\s+/g, ' ').trim() },
+                update: {},
+                create: { name: line.name.replace(/\s+/g, ' ').trim() },
+              })
+            : null;
+        if (!item)
+          throw new BadRequestException(`الإيصال ${i + 1}: اختار البند`);
+        const unitPrice = decimal(line.unitPrice);
+        const amount = unitPrice.times(line.quantity).toDecimalPlaces(2);
+        await tx.transportClaimItem.create({
+          data: {
+            claimId: claim.id,
+            lineNo: i + 1,
+            itemId: item.id,
+            quantity: line.quantity,
+            unitPrice,
+            amount,
+            receiptNo: line.receiptNo ? line.receiptNo.toUpperCase() : null,
+            notBillable: item.notBillable,
+          },
+        });
+        itemsTotal = itemsTotal.plus(amount);
+        if (item.notBillable) tipsTotal = tipsTotal.plus(amount);
+      }
+    }
+    const all = claim.amount.plus(claim.demurrage).plus(itemsTotal);
+    if (!all.greaterThan(0))
+      throw new BadRequestException(
+        'الفاتورة فاضية: اكتب النولون أو البياتات أو الإيصالات',
+      );
+    if (dto.total !== undefined && !all.equals(decimal(dto.total)))
+      throw new BadRequestException(
+        `الباقي من إجمالي الفاتورة ${decimal(dto.total).minus(all).toFixed(2)}: لازم يوصل صفر`,
+      );
+    return tx.transportClaim.update({
+      where: { id: claim.id },
+      data: {
+        freightVatIncluded: included,
+        freightVat,
+        taxInvoiceNo:
+          dto.taxInvoiceNo === undefined ? undefined : dto.taxInvoiceNo || null,
+        demurrageCount:
+          dto.demurrageCount === undefined ? undefined : dto.demurrageCount,
+        itemsTotal,
+        tipsTotal,
+      },
+      include: { items: true },
+    });
+  }
+
+  /** The client's price for a claim's بياتات (the STATEMENT), while the account is open. */
+  async setDemurrageBilled(actor: AuthUser, id: number, amount: number | null) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.transportClaim.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('فاتورة مورد النقل غير موجودة');
+      const account = await tx.shipmentAccount.findUnique({
+        where: { shipmentId: before.shipmentId },
+      });
+      if (account && account.status !== 'OPEN')
+        throw new BadRequestException('حساب الشحنة اتقفل: افتحه الأول');
+      await tx.transportClaim.update({
+        where: { id },
+        data: { demurrageBilled: amount === null ? null : decimal(amount) },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'transport_claim',
+          entityId: id,
+          before: { demurrageBilled: before.demurrageBilled },
+          after: { demurrageBilled: amount },
+        },
+        tx,
+      );
+    });
+  }
+
+  // ───── the receipt names ─────
+
+  receiptItems() {
+    return this.prisma.transportReceiptItem.findMany({
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+    });
+  }
+
+  async saveReceiptItem(
+    actor: AuthUser,
+    id: number | null,
+    dto: ReceiptItemDto,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const name = dto.name.replace(/\s+/g, ' ').trim();
+      const clash = await tx.transportReceiptItem.findUnique({
+        where: { name },
+      });
+      if (clash && clash.id !== id)
+        throw new BadRequestException(`«${name}» موجود قبل كده`);
+      const data = {
+        name,
+        notBillable: dto.notBillable,
+        isActive: dto.isActive,
+      };
+      const after = id
+        ? await tx.transportReceiptItem.update({ where: { id }, data })
+        : await tx.transportReceiptItem.create({
+            data: { ...data, notBillable: !!dto.notBillable },
+          });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: id ? 'UPDATE' : 'CREATE',
+          entity: 'transport_receipt_item',
+          entityId: after.id,
+          after,
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+
+  /** Deleted when no invoice used it; otherwise only taken off the list. */
+  async removeReceiptItem(actor: AuthUser, id: number) {
+    const used = await this.prisma.transportClaimItem.count({
+      where: { itemId: id },
+    });
+    if (used) {
+      await this.prisma.transportReceiptItem.update({
+        where: { id },
+        data: { isActive: false },
+      });
+    } else {
+      await this.prisma.transportReceiptItem.delete({ where: { id } });
+    }
+    await this.audit.log({
+      userId: actor.id,
+      action: 'DELETE',
+      entity: 'transport_receipt_item',
+      entityId: id,
+    });
+    return { deleted: !used };
   }
 
   // ───── paying the suppliers ─────
@@ -483,7 +665,7 @@ export class TransportService {
       this.prisma.transportClaim.groupBy({
         by: ['supplierId'],
         where: { approvalStatus: { not: 'REJECTED' } },
-        _sum: { amount: true, demurrage: true },
+        _sum: { amount: true, demurrage: true, itemsTotal: true },
       }),
       this.prisma.transportPayment.groupBy({
         by: ['supplierId'],
@@ -494,7 +676,9 @@ export class TransportService {
     return suppliers.map((s) => {
       const c = claims.find((x) => x.supplierId === s.id);
       const p = payments.find((x) => x.supplierId === s.id);
-      const billed = (c?._sum.amount ?? ZERO).plus(c?._sum.demurrage ?? ZERO);
+      const billed = (c?._sum.amount ?? ZERO)
+        .plus(c?._sum.demurrage ?? ZERO)
+        .plus(c?._sum.itemsTotal ?? ZERO);
       const paid = p?._sum.amount ?? ZERO;
       return {
         id: s.id,
@@ -561,11 +745,17 @@ export class TransportService {
         description: [
           `فاتورة ${c.invoiceNo}`,
           `${c.shipment.containers.length || c.shipment.containersCount || 0} حاوية`,
-          c.demurrage.greaterThan(0) ? `بياتة ${c.demurrage.toFixed(2)}` : null,
+          c.amount.greaterThan(0) ? `نولون ${c.amount.toFixed(2)}` : null,
+          c.demurrage.greaterThan(0)
+            ? `بياتات ${c.demurrage.toFixed(2)}`
+            : null,
+          c.itemsTotal.greaterThan(0)
+            ? `إيصالات ${c.itemsTotal.toFixed(2)}`
+            : null,
         ]
           .filter(Boolean)
           .join(' · '),
-        owed: c.amount.plus(c.demurrage),
+        owed: c.amount.plus(c.demurrage).plus(c.itemsTotal),
         paid: ZERO,
         approvalStatus: c.approvalStatus,
       })),

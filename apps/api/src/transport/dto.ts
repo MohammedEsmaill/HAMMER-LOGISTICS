@@ -1,8 +1,12 @@
 import { ApprovalStatus, BankPaymentMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
   IsDate,
   IsNumber,
+  ValidateNested,
   IsEnum,
   IsInt,
   IsOptional,
@@ -34,6 +38,35 @@ export class TripDto {
   notes?: string | null;
 }
 
+/** A receipt on a transport supplier's invoice: a name from the list (or a new one). */
+export class ClaimItemDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  itemId?: number;
+
+  /** a new name: added to the list */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(60)
+  name?: string;
+
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+
+  @Money()
+  unitPrice!: number;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(30)
+  receiptNo?: string;
+}
+
 /** The transport supplier's invoice for a shipment. */
 export class CreateClaimDto {
   @IsInt()
@@ -58,7 +91,8 @@ export class CreateClaimDto {
   @NotFuture('تاريخ الفاتورة')
   invoiceDate?: Date;
 
-  @PositiveMoney()
+  /** النولون as on the invoice */
+  @Money()
   amount!: number;
 
   @IsOptional()
@@ -70,6 +104,36 @@ export class CreateClaimDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  /** the freight is a tax invoice including 14% */
+  @IsOptional()
+  @IsBoolean()
+  freightVatIncluded?: boolean;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(40)
+  taxInvoiceNo?: string | null;
+
+  /** how many بياتات */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  demurrageCount?: number | null;
+
+  /** the receipts on the invoice (a new list replaces the old) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(80)
+  @ValidateNested({ each: true })
+  @Type(() => ClaimItemDto)
+  items?: ClaimItemDto[];
+
+  /** the invoice's total (قيمة التسوية): the parts must add up to it */
+  @IsOptional()
+  @Money()
+  total?: number;
 }
 
 export class UpdateClaimDto {
@@ -96,7 +160,7 @@ export class UpdateClaimDto {
   invoiceDate?: Date;
 
   @IsOptional()
-  @PositiveMoney()
+  @Money()
   amount?: number;
 
   @IsOptional()
@@ -108,6 +172,60 @@ export class UpdateClaimDto {
   @IsString()
   @MaxLength(500)
   notes?: string | null;
+
+  /** the freight is a tax invoice including 14% */
+  @IsOptional()
+  @IsBoolean()
+  freightVatIncluded?: boolean;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(40)
+  taxInvoiceNo?: string | null;
+
+  /** how many بياتات */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  demurrageCount?: number | null;
+
+  /** the receipts on the invoice (a new list replaces the old) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(80)
+  @ValidateNested({ each: true })
+  @Type(() => ClaimItemDto)
+  items?: ClaimItemDto[];
+
+  /** the invoice's total (قيمة التسوية): the parts must add up to it */
+  @IsOptional()
+  @Money()
+  total?: number;
+}
+
+/** البياتات as billed to the client (null: as the supplier billed them). */
+export class DemurrageBilledDto {
+  @IsOptional()
+  @Money()
+  amount?: number | null;
+}
+
+/** A receipt name for the transport suppliers' invoices. */
+export class ReceiptItemDto {
+  @Trim()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(60)
+  name!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  notBillable?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
 }
 
 /** Money paid to a transport supplier. */

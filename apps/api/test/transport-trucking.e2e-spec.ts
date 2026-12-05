@@ -264,12 +264,14 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     expect(lines).toEqual([
       { account_key: 'BANK_CHARGES', debit: '10.00', credit: '0' },
       { account_key: `MA:${bank}`, debit: '0', credit: '3010.00' },
-      { account_key: 'TRANSPORT_COST', debit: '4200.00', credit: '0' },
+      // the بياتات are the client's to pay back (the STATEMENT)
+      { account_key: 'REIMBURSABLE', debit: '200.00', credit: '0' },
+      { account_key: 'TRANSPORT_COST', debit: '4000.00', credit: '0' },
       { account_key: 'TRANSPORT_PAYABLE', debit: '3000.00', credit: '4200.00' },
     ]);
   });
 
-  it('issues the HT invoice with the others: the price + 15%, the demurrage nights, VAT 14% less W.H.T', async () => {
+  it('issues the HT invoice with the others: the price + 15%, VAT 14% less W.H.T (the بياتات on the STATEMENT)', async () => {
     const before = await ctx
       .api(clientAccountant)
       .get(`/api/finance/shipment-accounts/${shipmentId}`)
@@ -294,21 +296,24 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     );
     expect(ht).toMatchObject({
       invoiceNo: 'HT0001',
-      subtotal: '4900',
+      subtotal: '4600',
       vatRate: '14',
-      vatAmount: '686',
+      vatAmount: '644',
       wht: '49',
-      total: '5537',
+      total: '5195',
     });
     expect(
       ht.lines.map((l: { description: string; total: string }) => [
         l.description,
         l.total,
       ]),
-    ).toEqual([
-      ['TRUCKING', '4600'],
-      ['DEMURRAGE (1 NIGHT)', '300'],
-    ]);
+    ).toEqual([['TRUCKING', '4600']]);
+    const statement = res.body.invoices.find(
+      (i: { type: string }) => i.type === 'STATEMENT',
+    );
+    expect(
+      statement.lines.map((l: { description: string }) => l.description),
+    ).toContain('DEMURRAGE');
     // in the VAT and the books once the accounts manager approves it
     expect(ht.approvalStatus).toBe('PENDING');
     await ctx.prisma.invoice.updateMany({
@@ -329,8 +334,8 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     >`
       SELECT "account_key", "credit"::text FROM "gl_lines_v" WHERE "source_type" = 'INVOICE' AND "ref" = 'HT0001' AND "credit" > 0 ORDER BY "account_key"`;
     expect(gl).toEqual([
-      { account_key: 'TRUCKING_REVENUE', credit: '4900.00' },
-      { account_key: 'VAT_PAYABLE', credit: '686.00' },
+      { account_key: 'TRUCKING_REVENUE', credit: '4600.00' },
+      { account_key: 'VAT_PAYABLE', credit: '644.00' },
     ]);
 
     const profit = await ctx
@@ -341,9 +346,9 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       (c: { currency: string }) => c.currency === 'EGP',
     );
     expect(egp).toMatchObject({
-      revenue: { trucking: '4900.00' },
-      cost: { transport: '4200.00' },
-      truckingProfit: '700.00',
+      revenue: { trucking: '4600.00' },
+      cost: { transport: '4000.00' },
+      truckingProfit: '600.00',
     });
   });
 
@@ -406,5 +411,149 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
         openingBalance: 1,
       })
       .expect(403);
+  });
+
+  it("the supplier's invoice as the office reads it: freight with its 14%, بياتات, receipts (إكراميات off the client), adding up to its total", async () => {
+    const second = (
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({
+            referenceNumber: '8400000000000000002',
+            mblNumber: 'TR84MBL2',
+            containers: [
+              { containerNo: 'MKLU8400036', type: 'HQ40', weight: 1000 },
+            ],
+          }),
+        )
+        .expect(201)
+    ).body.id as number;
+    const items = (
+      await ctx
+        .api(accountant)
+        .get('/api/finance/transport-receipt-items')
+        .expect(200)
+    ).body as { id: number; name: string; notBillable: boolean }[];
+    const named = (n: string) => items.find((i) => i.name === n)!;
+    expect(named('إكراميات').notBillable).toBe(true);
+    const body = {
+      shipmentId: second,
+      supplierId,
+      invoiceNo: 'ST-7583',
+      amount: 15811,
+      freightVatIncluded: true,
+      taxInvoiceNo: '7583',
+      demurrage: 1000,
+      demurrageCount: 2,
+      items: [
+        {
+          itemId: named('ساحة انتظار').id,
+          quantity: 2,
+          unitPrice: 155,
+          receiptNo: 'w-9',
+        },
+        { itemId: named('توكيل').id, quantity: 1, unitPrice: 500 },
+        { itemId: named('إكراميات').id, quantity: 1, unitPrice: 200 },
+      ],
+    };
+    // the parts must add up to the invoice's total
+    const short = await ctx
+      .api(accountant)
+      .post('/api/finance/transport-claims', { ...body, total: 18000 })
+      .expect(400);
+    expect(JSON.stringify(short.body)).toContain('الباقي');
+    const claim = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/transport-claims', { ...body, total: 17821 })
+        .expect(201)
+    ).body;
+    expect(claim).toMatchObject({
+      freightVat: '1941.7',
+      itemsTotal: '1010',
+      tipsTotal: '200',
+    });
+    expect(claim.items).toHaveLength(3);
+
+    const view = (
+      await ctx
+        .api(clientAccountant)
+        .get(`/api/finance/shipment-accounts/${second}`)
+        .expect(200)
+    ).body;
+    // the freight without its VAT, + 15%
+    expect(view.trucking.cost).toBe('13869.3');
+    const lines = view.draft.EGP.lines.map(
+      (l: { source: string; description: string; amount: string }) => [
+        l.source,
+        l.description,
+        l.amount,
+      ],
+    );
+    expect(lines).toEqual([
+      ['T_DEMURRAGE', 'DEMURRAGE (2)', '1000'],
+      ['T_ITEM', 'PAYMENT RECEIPT NO-W-9', '310'],
+      ['T_ITEM', 'توكيل', '500'],
+    ]);
+    // the client's accountant changes the بياتات price, not the receipts'
+    await ctx
+      .api(clientAccountant)
+      .patch(`/api/finance/transport-claims/${claim.id}/demurrage-billed`, {
+        amount: 1200,
+      })
+      .expect(200);
+    expect(
+      (
+        await ctx
+          .api(clientAccountant)
+          .get(`/api/finance/shipment-accounts/${second}`)
+          .expect(200)
+      ).body.draft.EGP.total,
+    ).toBe('2010');
+    const gl = await ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
+      SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"
+       WHERE "source_type" = 'TRANSPORT_CLAIM' AND "source_id" = ${claim.id as number}
+       GROUP BY "account_key" ORDER BY "account_key"`;
+    expect(gl).toEqual([
+      { k: 'CLEARANCE_TIPS', d: '200.00' },
+      { k: 'REIMBURSABLE', d: '1810.00' },
+      { k: 'TRANSPORT_COST', d: '13869.30' },
+      { k: 'TRANSPORT_PAYABLE', d: '-17821.00' },
+      { k: 'VAT_INPUT', d: '1941.70' },
+    ]);
+
+    // a factory without VAT: its HT invoice carries none
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, {
+        invoicesWithVat: false,
+      })
+      .expect(200);
+    const fresh = (
+      await ctx
+        .api(clientAccountant)
+        .get(`/api/finance/shipment-accounts/${second}`)
+        .expect(200)
+    ).body;
+    const done = await ctx
+      .api(clientAccountant)
+      .post(`/api/finance/shipment-accounts/${second}/finish`, {
+        noSettlement: true,
+        version: fresh.account.version,
+        confirmNoCertificate: true,
+        confirmEarlyStage: true,
+      })
+      .expect(201);
+    const ht = done.body.invoices.find(
+      (i: { type: string }) => i.type === 'TRUCKING',
+    );
+    expect(ht).toMatchObject({ vatRate: '0', vatAmount: '0' });
+    await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/factories/${fx.ids.factoryA}`, {
+        invoicesWithVat: true,
+      })
+      .expect(200);
   });
 });

@@ -100,6 +100,11 @@ export class CreateFactoryDto {
   @IsOptional()
   @Money()
   quoteExportExtraContainer?: number;
+
+  /** its TRUCKING and CLEARANCE invoices carry VAT (on by default) */
+  @IsOptional()
+  @IsBoolean()
+  invoicesWithVat?: boolean;
 }
 
 export class UpdateFactoryDto {
@@ -179,6 +184,11 @@ export class UpdateFactoryDto {
   @IsOptional()
   @Money()
   quoteExportExtraContainer?: number;
+
+  /** its TRUCKING and CLEARANCE invoices carry VAT (on by default) */
+  @IsOptional()
+  @IsBoolean()
+  invoicesWithVat?: boolean;
 }
 
 export class CreateClientDto {

@@ -26,43 +26,49 @@ export class ShipmentProfitService {
 
   async get(shipmentId: number) {
     const acc = await this.accounts.get(shipmentId);
-    const [custodies, settlement, cards, trucking, copies] = await Promise.all([
-      this.prisma.custody.findMany({
-        // a rejected custody was reversed: no money left the box
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
-        select: {
-          custodyNo: true,
-          status: true,
-          currency: true,
-          amount: true,
-          spentAmount: true,
-          bankCharges: true,
-          settlementId: true,
-        },
-        orderBy: { id: 'asc' },
-      }),
-      // the clearer's settlement: his cash receipts (the client's to pay back) and his fee (ours)
-      this.prisma.clearerSettlement.findUnique({
-        where: { shipmentId },
-        select: { status: true, fee: true, cashTotal: true },
-      }),
-      // the receipts paid with the visa card, with its commission (EGP)
-      this.prisma.cardPayment.findMany({
-        where: {
-          shipmentId,
-          voidedAt: null,
-          approvalStatus: { not: 'REJECTED' },
-        },
-        select: { amount: true, commission: true },
-      }),
-      // what the transport suppliers billed, and the price before the invoice
-      truckingDraft(this.prisma, shipmentId),
-      // نسخة السماح: the copy (billed) and its tip (ours), paid by the clearer
-      this.prisma.permitCopy.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
-        select: { amount: true, tip: true },
-      }),
-    ]);
+    const [custodies, settlement, cards, trucking, copies, claims] =
+      await Promise.all([
+        this.prisma.custody.findMany({
+          // a rejected custody was reversed: no money left the box
+          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          select: {
+            custodyNo: true,
+            status: true,
+            currency: true,
+            amount: true,
+            spentAmount: true,
+            bankCharges: true,
+            settlementId: true,
+          },
+          orderBy: { id: 'asc' },
+        }),
+        // the clearer's settlement: his cash receipts (the client's to pay back) and his fee (ours)
+        this.prisma.clearerSettlement.findUnique({
+          where: { shipmentId },
+          select: { status: true, fee: true, cashTotal: true },
+        }),
+        // the receipts paid with the visa card, with its commission (EGP)
+        this.prisma.cardPayment.findMany({
+          where: {
+            shipmentId,
+            voidedAt: null,
+            approvalStatus: { not: 'REJECTED' },
+          },
+          select: { amount: true, commission: true },
+        }),
+        // what the transport suppliers billed, and the price before the invoice
+        truckingDraft(this.prisma, shipmentId),
+        // نسخة السماح: the copy (billed) and its tip (ours), paid by the clearer
+        this.prisma.permitCopy.findMany({
+          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          select: { amount: true, tip: true },
+        }),
+        // the transport suppliers' بياتات and receipts: spent, billed on the statement
+        this.prisma.transportClaim.findMany({
+          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          select: { demurrage: true, itemsTotal: true },
+        }),
+      ]);
 
     const final = acc.account.status === 'FINISHED';
     const live = acc.invoices.filter((i) => !i.voidedAt);
@@ -89,21 +95,19 @@ export class ShipmentProfitService {
       const truckingRevenue = truckingInvoices.length
         ? sum(truckingInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
         : currency === 'EGP'
-          ? trucking.suggested.plus(trucking.demurrage)
+          ? trucking.suggested
           : ZERO;
-      const transportCost =
-        currency === 'EGP'
-          ? trucking.cost.plus(trucking.supplierDemurrage)
-          : ZERO;
+      // the freight without its VAT; the بياتات and receipts are billed on the statement
+      const transportCost = currency === 'EGP' ? trucking.cost : ZERO;
 
       const mine = custodies.filter((c) => c.currency === currency);
       const settled = mine.filter((c) => c.status === 'SETTLED');
       const open = mine.filter((c) => c.status === 'OPEN');
       const card =
         currency === 'EGP'
-          ? sum(cards.map((c) => c.amount.plus(c.commission))).plus(
-              sum(copies.map((c) => c.amount.plus(c.tip))),
-            )
+          ? sum(cards.map((c) => c.amount.plus(c.commission)))
+              .plus(sum(copies.map((c) => c.amount.plus(c.tip))))
+              .plus(sum(claims.map((c) => c.demurrage.plus(c.itemsTotal))))
           : ZERO;
       const saved =
         currency === 'EGP' && settlement?.status === 'SAVED'

@@ -57,7 +57,16 @@ export function defaultLine(
 
 export interface DraftLine {
   /** CARD: a receipt paid with the visa card; CARD_FEE: its commission; PERMIT: نسخة السماح */
-  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT';
+  source:
+    | 'ITEM'
+    | 'EXTRA'
+    | 'CARD'
+    | 'CARD_FEE'
+    | 'PERMIT'
+    /** a transport supplier's بياتات (the client's accountant may change the price) */
+    | 'T_DEMURRAGE'
+    /** a receipt on a transport supplier's invoice (its price as paid) */
+    | 'T_ITEM';
   id: number;
   description: string;
   defaultDescription?: string;
@@ -96,6 +105,7 @@ const SHIPMENT_HEADER = {
       address: true,
       quoteFinalBase: true,
       quoteTemporaryBase: true,
+      invoicesWithVat: true,
       quoteImportExtraContainer: true,
       quoteExportBase: true,
       quoteExportExtraContainer: true,
@@ -518,7 +528,7 @@ export class ShipmentAccountService {
    * the extra lines. The lines not billed to the client (إكراميات, a copy's tip) are left out.
    */
   async draft(db: Tx | PrismaService, shipmentId: number) {
-    const [items, extras, cards, copies, tips] = await Promise.all([
+    const [items, extras, cards, copies, tips, claims] = await Promise.all([
       // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
       db.custodyItem
         .findMany({
@@ -575,14 +585,62 @@ export class ShipmentAccountService {
         },
         select: { amount: true, custody: { select: { currency: true } } },
       }),
+      // the transport suppliers' بياتات and receipts
+      db.transportClaim.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        include: {
+          items: {
+            orderBy: { lineNo: 'asc' },
+            include: { item: { select: { name: true } } },
+          },
+        },
+        orderBy: { id: 'asc' },
+      }),
     ]);
+    const claimLines = (currency: Currency): DraftLine[] =>
+      currency !== 'EGP'
+        ? []
+        : claims.flatMap((c) => [
+            ...(c.demurrage.gt(0)
+              ? [
+                  {
+                    source: 'T_DEMURRAGE' as const,
+                    id: c.id,
+                    description: c.demurrageCount
+                      ? `DEMURRAGE (${c.demurrageCount})`
+                      : 'DEMURRAGE',
+                    amount: c.demurrageBilled ?? c.demurrage,
+                    actualAmount: c.demurrage,
+                    excluded: false,
+                    overridden: c.demurrageBilled !== null,
+                    expenseType: 'بياتات',
+                  },
+                ]
+              : []),
+            ...c.items
+              .filter((i) => !i.notBillable)
+              .map((i) => ({
+                source: 'T_ITEM' as const,
+                id: i.id,
+                description: i.receiptNo
+                  ? RECEIPT_LINE.PAYMENT_RECEIPT(i.receiptNo)
+                  : i.item.name,
+                amount: i.amount,
+                actualAmount: i.amount,
+                excluded: false,
+                overridden: false,
+                expenseType: `نقل · ${i.item.name}`,
+              })),
+          ]);
     const tipsIn = (currency: Currency) =>
       tips
         .filter((t) => (t.custody?.currency ?? 'EGP') === currency)
         .reduce((s, t) => s.plus(t.amount), ZERO)
         .plus(
           currency === 'EGP'
-            ? copies.reduce((s, c) => s.plus(c.tip), ZERO)
+            ? copies
+                .reduce((s, c) => s.plus(c.tip), ZERO)
+                .plus(claims.reduce((s, c) => s.plus(c.tipsTotal), ZERO))
             : ZERO,
         );
     // نسخة السماح: the copy only (its tip is ours), in EGP
@@ -666,6 +724,7 @@ export class ShipmentAccountService {
           }),
         ...cardLines(currency),
         ...copyLines(currency),
+        ...claimLines(currency),
         ...extras
           .filter((e) => e.currency === currency)
           .map((e) => ({
@@ -687,6 +746,12 @@ export class ShipmentAccountService {
           .reduce((t, i) => t.plus(i.amount), ZERO)
           .plus(cardLines(currency).reduce((t, l) => t.plus(l.amount), ZERO))
           .plus(copyLines(currency).reduce((t, l) => t.plus(l.amount), ZERO))
+          .plus(
+            claimLines(currency).reduce(
+              (t, l) => t.plus(l.actualAmount ?? l.amount),
+              ZERO,
+            ),
+          )
           .plus(tipsIn(currency)),
         /** إكراميات and copy tips: spent, not billed */
         tips: tipsIn(currency),
@@ -938,8 +1003,10 @@ export class ShipmentAccountService {
         total: l.quantity.times(l.unitPrice).toDecimalPlaces(2),
       }));
       const subtotal = clearanceLines.reduce((t, l) => t.plus(l.total), ZERO);
+      // the factory's invoices with VAT or without
+      const clearanceVat = shipment.factory.invoicesWithVat ? VAT_RATE : ZERO;
       const vatAmount = subtotal
-        .times(VAT_RATE)
+        .times(clearanceVat)
         .dividedBy(100)
         .toDecimalPlaces(2);
       const { invoiceNo, cycle } = await this.clearanceNo(tx, shipmentId);
@@ -951,7 +1018,7 @@ export class ShipmentAccountService {
           invoiceNo,
           cycle,
           subtotal,
-          vatRate: VAT_RATE,
+          vatRate: clearanceVat,
           vatAmount,
           wht: ZERO,
           total: subtotal.plus(vatAmount),
@@ -1160,15 +1227,7 @@ export class ShipmentAccountService {
             },
           ]
         : []),
-      ...(draft.nights > 0 && draft.rate.greaterThan(0)
-        ? [
-            {
-              description: `DEMURRAGE (${draft.nights} ${draft.nights === 1 ? 'NIGHT' : 'NIGHTS'})`,
-              quantity: new Prisma.Decimal(draft.nights),
-              unitPrice: draft.rate,
-            },
-          ]
-        : []),
+      // البياتات are on the STATEMENT now, from the supplier's invoice (Dec 2026)
     ].map((l, i) => ({
       ...l,
       lineNo: i + 1,
@@ -1180,8 +1239,11 @@ export class ShipmentAccountService {
       return;
     }
     const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
+    const truckingVat = shipment.factory.invoicesWithVat
+      ? TRUCKING_VAT_RATE
+      : ZERO;
     const vatAmount = subtotal
-      .times(TRUCKING_VAT_RATE)
+      .times(truckingVat)
       .dividedBy(100)
       .toDecimalPlaces(2);
     const wht = decimal(dto.truckingWht ?? 0);
@@ -1202,7 +1264,7 @@ export class ShipmentAccountService {
         invoiceNo,
         cycle,
         subtotal,
-        vatRate: TRUCKING_VAT_RATE,
+        vatRate: truckingVat,
         vatAmount,
         wht,
         total: subtotal.plus(vatAmount).minus(wht),

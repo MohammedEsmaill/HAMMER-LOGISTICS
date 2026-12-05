@@ -707,6 +707,34 @@ async function main() {
     });
   }
 
+  // the receipt names on the transport suppliers' invoices (their prices change each time)
+  if ((await prisma.transportReceiptItem.count()) === 0) {
+    const names = [
+      'توكيل',
+      'ميزان',
+      'إشعاع',
+      'محافظة',
+      'نفق',
+      'كارتة طريق',
+      'علم وزن',
+      'ساحة انتظار',
+      'غسيل',
+      'هيئة',
+      'جيش',
+      'زيادة وزن',
+      'نباطشية',
+      'تعتيق',
+      'لا مانع',
+    ];
+    await prisma.transportReceiptItem.createMany({
+      data: [
+        ...names.map((name) => ({ name })),
+        { name: 'إكراميات', notBillable: true },
+      ],
+      skipDuplicates: true,
+    });
+  }
+
   // إكراميات: out of the custody, not billed to the client
   if (
     (await prisma.expenseType.count({ where: { notBillable: true } })) === 0

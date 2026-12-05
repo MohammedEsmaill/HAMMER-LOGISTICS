@@ -1,9 +1,11 @@
+import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
+import { IconButton } from '@/components/ui/misc';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
@@ -14,15 +16,20 @@ import { useShipmentSearch } from '../finance/custody-api';
 import { accountOptions, useEditable } from '../finance/finance-helpers';
 import { ApprovalTrail } from '../finance/MovementDrawers';
 import { useLookup } from '../lookups/api';
-import { transportApi, transportKeys, type TransportClaim, type TransportPayment } from './api';
+import { transportApi, transportKeys, useReceiptItems, type TransportClaim, type TransportPayment } from './api';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validOptional = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
 const digits = (v: string) => v.replace(/[^\d.]/g, '');
 
+type Line = { key: number; itemId: number | ''; quantity: string; unitPrice: string; receiptNo: string };
+let lineSeq = 1;
+
 /**
- * «فاتورة مورد النقل» (مطالبة): the supplier's invoice number, its trucking price and its
- * demurrage, with the invoice attached. Owed to the supplier; reviewed then approved.
+ * «فاتورة مورد النقل», as the office reads it (like the clearer's settlement): النولون (its
+ * 14% apart when the supplier's tax invoice includes it), البياتات, and the receipts; the
+ * invoice's total comes down with each part until nothing is left. Owed to the supplier;
+ * the accountant records, the general auditor reviews, the accounts manager approves.
  */
 export function ClaimDrawer({
   claim,
@@ -39,40 +46,50 @@ export function ClaimDrawer({
   const { can } = useAuth();
   const editable = useEditable(claim, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
   const { data: suppliers = [] } = useLookup('transport-suppliers');
+  const { data: receiptItems = [] } = useReceiptItems(open);
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const [supplierId, setSupplierId] = useState<number | ''>('');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [date, setDate] = useState(today());
+  const [total, setTotal] = useState('');
   const [amount, setAmount] = useState('');
+  const [vatIncluded, setVatIncluded] = useState(false);
+  const [taxInvoiceNo, setTaxInvoiceNo] = useState('');
   const [demurrage, setDemurrage] = useState('');
+  const [demurrageCount, setDemurrageCount] = useState('');
+  const [lines, setLines] = useState<Line[]>([]);
   const [notes, setNotes] = useState('');
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const total = (Number(amount) || 0) + (Number(demurrage) || 0);
 
+  const n = (v: string) => Number(v) || 0;
+  const lineAmount = (l: Line) => Math.round(n(l.quantity) * n(l.unitPrice) * 100) / 100;
+  const itemsTotal = lines.reduce((t, l) => t + lineAmount(l), 0);
+  const parts = n(amount) + n(demurrage) + itemsTotal;
+  const remaining = Math.round((n(total) - parts) * 100) / 100;
+  const net = vatIncluded ? Math.round((n(amount) / 1.14) * 100) / 100 : n(amount);
+  const options = receiptItems.filter((i) => i.isActive || lines.some((l) => l.itemId === i.id));
+  const isTip = (l: Line) => receiptItems.some((i) => i.id === l.itemId && i.notBillable);
+
+  const body = () => ({
+    supplierId: supplierId ? Number(supplierId) : undefined,
+    invoiceNo: invoiceNo.trim(),
+    invoiceDate: date,
+    amount: n(amount),
+    freightVatIncluded: vatIncluded,
+    taxInvoiceNo: taxInvoiceNo.trim() || null,
+    demurrage: n(demurrage),
+    demurrageCount: demurrageCount ? Number(demurrageCount) : null,
+    items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined })),
+    total: n(total),
+  });
   const save = useAction(
     () =>
       claim
-        ? transportApi.updateClaim(claim.id, {
-            version: claim.version,
-            supplierId: supplierId ? Number(supplierId) : undefined,
-            invoiceNo: invoiceNo.trim(),
-            invoiceDate: date,
-            amount: Number(amount),
-            demurrage: Number(demurrage) || 0,
-            notes: notes.trim() || null,
-          })
-        : transportApi.createClaim({
-            shipmentId: Number(shipmentId),
-            supplierId: supplierId ? Number(supplierId) : undefined,
-            invoiceNo: invoiceNo.trim(),
-            invoiceDate: date,
-            amount: Number(amount),
-            demurrage: Number(demurrage) || 0,
-            notes: notes.trim() || undefined,
-          }),
+        ? transportApi.updateClaim(claim.id, { version: claim.version, ...body(), notes: notes.trim() || null })
+        : transportApi.createClaim({ shipmentId: Number(shipmentId), ...body(), notes: notes.trim() || undefined }),
     { success: claim ? 'اتحفظت فاتورة المورد' : 'اتسجلت فاتورة المورد', invalidate: [financeKeys.all, transportKeys.all, ['shipment-accounts']] },
   );
 
@@ -86,11 +103,20 @@ export function ClaimDrawer({
     setSupplierId(claim?.supplier.id ?? shipment?.supplierId ?? '');
     setInvoiceNo(claim?.invoiceNo ?? '');
     setDate(claim?.invoiceDate.slice(0, 10) ?? today());
-    setAmount(claim?.amount ?? '');
+    setAmount(claim && Number(claim.amount) ? claim.amount : '');
+    setVatIncluded(claim?.freightVatIncluded ?? false);
+    setTaxInvoiceNo(claim?.taxInvoiceNo ?? '');
     setDemurrage(claim && Number(claim.demurrage) ? claim.demurrage : '');
+    setDemurrageCount(claim?.demurrageCount ? String(claim.demurrageCount) : '');
+    setLines(
+      (claim?.items ?? []).map((i) => ({ key: lineSeq++, itemId: i.item.id, quantity: String(i.quantity), unitPrice: i.unitPrice, receiptNo: i.receiptNo ?? '' })),
+    );
+    setTotal(claim ? String(Number(claim.amount) + Number(claim.demurrage) + Number(claim.itemsTotal)) : '');
     setNotes(claim?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, claim]);
+
+  const setLine = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,9 +124,13 @@ export function ClaimDrawer({
     if (!claim && !shipmentId) p.shipment = 'اختار الشحنة';
     if (!supplierId) p.supplier = 'اختار مورد النقل';
     if (!invoiceNo.trim()) p.invoiceNo = 'اكتب رقم فاتورة المورد';
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
+    if (!validAmount(total)) p.total = 'اكتب إجمالي فاتورة المورد';
+    if (!validOptional(amount)) p.amount = 'اكتب مبلغ صحيح';
     if (!validOptional(demurrage)) p.demurrage = 'اكتب مبلغ صحيح';
     if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    for (const [i, l] of lines.entries())
+      if (!l.itemId || !(Number(l.quantity) >= 1) || !validOptional(l.unitPrice) || !l.unitPrice) p.lines = `الإيصال ${i + 1}: اختار البند واكتب الكمية والسعر`;
+    if (!p.total && Math.abs(remaining) > 0.004) p.remaining = `الباقي من إجمالي الفاتورة ${money(remaining, 'EGP')}: لازم يوصل صفر`;
     if (files.some((f) => f.name.trim().length < 2)) p.files = 'اكتب اسم كل مرفق';
     setProblems(p);
     if (Object.keys(p).length) return;
@@ -114,17 +144,25 @@ export function ClaimDrawer({
   };
 
   const fileNo = claim?.shipment?.fileNo ?? shipment?.fileNo;
+  const step = (no: number, title: string, badge: string) => (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <span className="grid size-6 place-items-center rounded-full border border-gold text-xs font-bold text-gold">{no}</span>
+      <b>{title}</b>
+      <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">{badge}</span>
+    </div>
+  );
   return (
     <Drawer
       open={open}
       onClose={onClose}
+      width="max-w-3xl"
       title={claim ? `فاتورة مورد النقل ${claim.invoiceNo}` : 'فاتورة مورد النقل'}
       subtitle={fileNo ? `ملف ${fileNo}` : undefined}
       footer={
         editable && (
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm text-muted">
-              مستحق للمورد: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+              مستحق للمورد: <b className="text-ink" dir="ltr">{money(parts, 'EGP')}</b>
             </div>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
@@ -151,21 +189,89 @@ export function ClaimDrawer({
               error={problems.shipment}
             />
           )}
-          <SelectField
-            label="مورد النقل"
-            options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
-            value={supplierId}
-            error={problems.supplier}
-            onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SelectField
+              label="مورد النقل"
+              options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+              value={supplierId}
+              error={problems.supplier}
+              onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
+            />
             <TextField label="رقم فاتورة المورد" dir="ltr" value={invoiceNo} error={problems.invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
             <TextField label="تاريخ الفاتورة" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
-            <TextField label="سعر النقل" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(digits(e.target.value))} />
-            <TextField label="بياتة المورد" dir="ltr" inputMode="decimal" placeholder="0" value={demurrage} error={problems.demurrage} onChange={(e) => setDemurrage(digits(e.target.value))} />
           </div>
+
+          <div className="grid items-end gap-3 rounded-xl border border-line p-3 sm:grid-cols-[2fr_1fr]">
+            <TextField label="إجمالي فاتورة المورد" dir="ltr" inputMode="decimal" value={total} error={problems.total} onChange={(e) => setTotal(digits(e.target.value))} />
+            <div>
+              <div className="text-xs text-muted">الباقي</div>
+              <b dir="ltr" className={`text-xl ${total.trim() === '' ? 'text-muted' : Math.abs(remaining) <= 0.004 ? 'text-success' : 'text-danger'}`}>
+                {money(remaining, 'EGP')}
+              </b>
+            </div>
+          </div>
+
+          <section className="rounded-xl border border-gold/40 bg-gold/5 p-3">
+            {step(1, 'النولون', 'فاتورة TRUCKING')}
+            <div className="grid items-end gap-3 sm:grid-cols-3">
+              <TextField label="النولون" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(digits(e.target.value))} />
+              <TextField label="رقم الفاتورة الضريبية" dir="ltr" value={taxInvoiceNo} onChange={(e) => setTaxInvoiceNo(e.target.value)} />
+              <label className="flex h-12 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 text-sm">
+                <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={vatIncluded} onChange={(e) => setVatIncluded(e.target.checked)} />
+                شامل ضريبة 14%
+              </label>
+            </div>
+            {vatIncluded && n(amount) > 0 && (
+              <p className="mt-2 text-xs text-muted">
+                من غير الضريبة <b dir="ltr">{money(net, 'EGP')}</b> + ضريبة <b dir="ltr">{money(n(amount) - net, 'EGP')}</b>
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-line p-3">
+            {step(2, 'البياتات', 'فاتورة STATEMENT · من غير ضريبة · من غير رقم إيصال')}
+            <div className="grid gap-3 sm:grid-cols-3">
+              <TextField label="عدد البياتات" dir="ltr" inputMode="numeric" value={demurrageCount} onChange={(e) => setDemurrageCount(e.target.value.replace(/\D/g, ''))} />
+              <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={demurrage} error={problems.demurrage} onChange={(e) => setDemurrage(digits(e.target.value))} />
+            </div>
+          </section>
+
+          <section className="space-y-2 rounded-xl border border-line p-3">
+            {step(3, 'بنود التصفية', 'فاتورة STATEMENT · بسعرها')}
+            {lines.map((l) => (
+              <div key={l.key} className="grid items-end gap-2 sm:grid-cols-[1.4fr_0.6fr_0.9fr_0.9fr_auto]">
+                <SelectField
+                  label={isTip(l) ? 'البند · مش على العميل' : 'البند'}
+                  options={options.map((i) => ({ value: i.id, label: i.name }))}
+                  value={l.itemId}
+                  onChange={(e) => setLine(l.key, { itemId: e.target.value ? Number(e.target.value) : '' })}
+                />
+                <TextField label="الكمية" dir="ltr" inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/\D/g, '') })} />
+                <TextField label="السعر" dir="ltr" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: digits(e.target.value) })} />
+                <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'من غير رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
+                <IconButton label="شيل الإيصال" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                  <Trash2 className="size-4" />
+                </IconButton>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="flex items-center gap-1 text-sm text-gold hover:underline"
+              onClick={() => setLines((ls) => [...ls, { key: lineSeq++, itemId: '', quantity: '1', unitPrice: '', receiptNo: '' }])}
+            >
+              <Plus className="size-4" /> إيصال
+            </button>
+            {lines.length > 0 && (
+              <p className="text-xs text-muted">
+                إجمالي البنود <b dir="ltr">{money(itemsTotal, 'EGP')}</b>
+              </p>
+            )}
+            {problems.lines && <p className="text-sm text-danger">{problems.lines}</p>}
+          </section>
+
           <TextField label="ملاحظات" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
+        {problems.remaining && <p className="text-sm text-danger">{problems.remaining}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}
         {claim ? <Attachments type="TRANSPORT_CLAIM" id={claim.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}

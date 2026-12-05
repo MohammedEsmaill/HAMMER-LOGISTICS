@@ -23,6 +23,8 @@ import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import {
   CreateClaimDto,
   CreateTransportPaymentDto,
+  DemurrageBilledDto,
+  ReceiptItemDto,
   SupplierOpeningDto,
   TransportDocsQueryDto,
   TripDto,
@@ -120,6 +122,49 @@ export class TransportFinanceController {
   ) {
     assertSuppliers(actor);
     return this.lookups.remove(actor, 'transport-suppliers', id);
+  }
+
+  /** The receipt names on the suppliers' invoices: who records reads, the fixed lists' managers edit. */
+  @Get('transport-receipt-items')
+  @RequireAnyPermission(...TRANSPORT_FINANCE, 'lookups.manage')
+  receiptItems() {
+    return this.transport.receiptItems();
+  }
+
+  @Post('transport-receipt-items')
+  @RequireAnyPermission('lookups.manage')
+  addReceiptItem(@CurrentUser() actor: AuthUser, @Body() dto: ReceiptItemDto) {
+    return this.transport.saveReceiptItem(actor, null, dto);
+  }
+
+  @Patch('transport-receipt-items/:id')
+  @RequireAnyPermission('lookups.manage')
+  updateReceiptItem(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReceiptItemDto,
+  ) {
+    return this.transport.saveReceiptItem(actor, id, dto);
+  }
+
+  @Delete('transport-receipt-items/:id')
+  @RequireAnyPermission('lookups.manage')
+  removeReceiptItem(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.transport.removeReceiptItem(actor, id);
+  }
+
+  /** The client's price for the بياتات on the STATEMENT (the client's accountant). */
+  @Patch('transport-claims/:id/demurrage-billed')
+  @RequireAnyPermission('finance.statement.manage')
+  setDemurrageBilled(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DemurrageBilledDto,
+  ) {
+    return this.transport.setDemurrageBilled(actor, id, dto.amount ?? null);
   }
 
   @Get('transport-claims')

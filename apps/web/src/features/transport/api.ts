@@ -24,7 +24,30 @@ export interface TransportClaim extends Approval {
   notes: string | null;
   supplier: { id: number; name: string };
   shipment?: { id: number; fileNo: string; certificateNo: string | null; client: { id: number; name: string } };
+  freightVatIncluded: boolean;
+  freightVat: string;
+  taxInvoiceNo: string | null;
+  demurrageCount: number | null;
+  demurrageBilled: string | null;
+  itemsTotal: string;
+  tipsTotal: string;
+  items: { id: number; quantity: number; unitPrice: string; amount: string; receiptNo: string | null; notBillable: boolean; item: { id: number; name: string } }[];
 }
+
+/** A receipt name on the transport suppliers' invoices (its price changes each time). */
+export interface ReceiptItem {
+  id: number;
+  name: string;
+  notBillable: boolean;
+  isActive: boolean;
+}
+
+export const useReceiptItems = (enabled = true) =>
+  useQuery({
+    queryKey: ['transport', 'receipt-items'],
+    queryFn: () => api.get<ReceiptItem[]>('/finance/transport-receipt-items'),
+    enabled,
+  });
 
 export interface TransportPayment extends Approval {
   id: number;
@@ -114,6 +137,12 @@ export interface ClaimInput {
   amount: number;
   demurrage?: number;
   notes?: string;
+  freightVatIncluded?: boolean;
+  taxInvoiceNo?: string | null;
+  demurrageCount?: number | null;
+  items?: { itemId?: number; name?: string; quantity: number; unitPrice: number; receiptNo?: string }[];
+  /** the invoice's total: the parts must add up to it */
+  total?: number;
 }
 
 export interface TransportPaymentInput {
@@ -137,6 +166,10 @@ export const transportApi = {
   createClaim: (input: ClaimInput) => api.post<TransportClaim>('/finance/transport-claims', input),
   updateClaim: (id: number, input: Partial<Omit<ClaimInput, 'shipmentId' | 'notes'>> & { version: number; notes?: string | null }) =>
     api.patch<TransportClaim>(`/finance/transport-claims/${id}`, input),
+  setDemurrageBilled: (id: number, amount: number | null) => api.patch(`/finance/transport-claims/${id}/demurrage-billed`, { amount }),
+  saveReceiptItem: (id: number | null, input: { name: string; notBillable?: boolean; isActive?: boolean }) =>
+    id ? api.patch<ReceiptItem>(`/finance/transport-receipt-items/${id}`, input) : api.post<ReceiptItem>('/finance/transport-receipt-items', input),
+  removeReceiptItem: (id: number) => api.delete(`/finance/transport-receipt-items/${id}`),
   createPayment: (input: TransportPaymentInput) => api.post<TransportPayment>('/finance/transport-payments', input),
   updatePayment: (
     id: number,

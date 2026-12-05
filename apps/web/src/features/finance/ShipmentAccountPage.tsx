@@ -24,6 +24,7 @@ import { InspectionsTab } from '../shipments/InspectionsTab';
 import { DocumentsTab } from '../shipments/DocumentsTab';
 import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
 import { TransportTab } from '../transport/TransportTab';
+import { transportApi } from '../transport/api';
 
 type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'documents';
 
@@ -58,6 +59,20 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
     await apply(fn);
     setBusy(false);
   };
+  // the transport supplier's بياتات: the client's accountant sets their price
+  const queryClient = useQueryClient();
+  const transportDemurrage = line.source === 'T_DEMURRAGE';
+  const billDemurrage = async (value: number | null) => {
+    setBusy(true);
+    try {
+      await transportApi.setDemurrageBilled(line.id, value);
+      await queryClient.invalidateQueries({ queryKey: accountKeys.one(shipmentId) });
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <tr className={`border-t border-line ${line.excluded ? 'opacity-45' : ''}`}>
@@ -75,6 +90,8 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
           <Badge tone="gold">إضافي</Badge>
         ) : line.source === 'PERMIT' ? (
           <Badge tone="muted">نسخة سماح</Badge>
+        ) : line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM' ? (
+          <Badge tone="muted">نقل</Badge>
         ) : (
           <Badge tone="info">فيزا</Badge>
         )}
@@ -98,6 +115,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
             {line.expenseType} · {line.custodyNo}
           </div>
         )}
+        {(line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM') && <div className="text-xs text-muted">{line.expenseType}</div>}
         {(line.source === 'CARD' || line.source === 'CARD_FEE') && (
           <button type="button" onClick={() => onOpenCard(line.id)} className="text-xs text-muted hover:text-gold hover:underline">
             {line.expenseType} · إيصال فيزا VC-{line.id} (فتح)
@@ -105,7 +123,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
         )}
       </td>
       <td className="w-32 px-2 py-2">
-        {editable && !line.excluded && line.source === 'ITEM' ? (
+        {editable && !line.excluded && (line.source === 'ITEM' || transportDemurrage) ? (
           <input
             type="number"
             step="0.01"
@@ -123,6 +141,23 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
         {line.actualAmount !== undefined && Number(line.actualAmount) !== Number(line.amount) ? money(line.actualAmount) : ''}
       </td>
       <td className="w-0 px-2 py-2 whitespace-nowrap">
+        {editable && changed && transportDemurrage && (
+          <Button
+            className="h-8 px-3 text-xs"
+            loading={busy}
+            onClick={() => {
+              if (!(Number(amount) >= 0) || amount === '') return toastError(new Error('اكتب مبلغ صحيح'));
+              void billDemurrage(Number(amount));
+            }}
+          >
+            حفظ
+          </Button>
+        )}
+        {editable && transportDemurrage && line.overridden && !changed && (
+          <IconButton label="رجّع زي فاتورة المورد" onClick={() => void billDemurrage(null)}>
+            <RotateCcw className="size-4" />
+          </IconButton>
+        )}
         {editable && changed && line.source === 'ITEM' && (
           <Button
             className="h-8 px-3 text-xs"

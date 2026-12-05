@@ -38,7 +38,7 @@ export async function truckingDraft(
       trips: true,
       transportClaims: {
         where: { approvalStatus: { not: 'REJECTED' } },
-        select: { amount: true, demurrage: true },
+        select: { amount: true, demurrage: true, freightVat: true },
       },
     },
   });
@@ -73,8 +73,9 @@ export async function truckingDraft(
   const nights = trips
     .filter((t) => t.leftAt)
     .reduce((n, t) => n + t.nights, 0);
+  // the freight without its VAT: what the trucking costs us
   const cost = shipment.transportClaims.reduce(
-    (t, c) => t.plus(c.amount),
+    (t, c) => t.plus(c.amount).minus(c.freightVat),
     ZERO,
   );
   const supplierDemurrage = shipment.transportClaims.reduce(

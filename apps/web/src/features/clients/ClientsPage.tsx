@@ -56,6 +56,8 @@ const factorySchema = z.object({
   quoteImportExtraContainer: optionalQuote,
   quoteExportBase: optionalQuote,
   quoteExportExtraContainer: optionalQuote,
+  /** its TRUCKING and CLEARANCE invoices with VAT */
+  invoicesWithVat: z.boolean().default(true),
   zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
   unloadingFrom: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 08:00')),
   unloadingTo: emptyNull(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'الميعاد زي 18:00')),
@@ -67,6 +69,7 @@ const EMPTY_FACTORY = {
   commercialRegister: '',
   address: '',
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
+  invoicesWithVat: true,
   zone: '',
   unloadingFrom: '',
   unloadingTo: '',
@@ -363,6 +366,13 @@ function FactoryDrawer({
         <TextField label="العنوان" error={formState.errors.address?.message} {...register('address')} />
         <TransportFields field={(k) => register(k)} error={(k) => (formState.errors as Record<string, { message?: string }>)[k]?.message} />
         <QuoteFields field={(k) => register(k)} error={(k) => formState.errors[k]?.message} />
+        <label className="flex items-start gap-3 rounded-xl border border-line p-3">
+          <input type="checkbox" className="mt-1 size-4 accent-[var(--gold)]" {...register('invoicesWithVat')} />
+          <span>
+            <b>فواتير المصنع ده بالضريبة</b>
+            <span className="block text-xs text-muted">فاتورة النقل TRUCKING وفاتورة التخليص CLEARANCE. من غير ✓ يطلعوا من غير ضريبة. فاتورة STATEMENT دايماً من غير ضريبة.</span>
+          </span>
+        </label>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>

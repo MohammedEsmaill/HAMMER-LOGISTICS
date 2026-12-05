@@ -16,6 +16,8 @@ export interface Factory extends Partial<Record<QuoteKey, string>> {
   /** the area it is in: the trucking route's end */
   zone?: { id: number; name: string } | null;
   zoneId?: number | null;
+  /** its TRUCKING and CLEARANCE invoices carry VAT */
+  invoicesWithVat?: boolean;
   /** مواعيد التعتيق, "08:00" to "18:00" */
   unloadingFrom?: string | null;
   unloadingTo?: string | null;

@@ -64,7 +64,7 @@ export interface PrintHeader {
 
 export interface DraftLine {
   /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
-  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT';
+  source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT' | 'T_DEMURRAGE' | 'T_ITEM';
   id: number;
   description: string;
   defaultDescription?: string;

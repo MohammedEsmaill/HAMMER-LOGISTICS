@@ -1,5 +1,6 @@
 import { ExpenseItemsTab } from './ExpenseItemsTab';
 import { ShipmentItemsTab } from './ShipmentItemsTab';
+import { TransportItemsTab } from './TransportItemsTab';
 import { ShipmentPapersTab } from './ShipmentPapersTab';
 import { TransportRulesTab } from './TransportRulesTab';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -38,7 +39,7 @@ import {
   type TransportKind,
 } from './api';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'shipment-papers' | 'transport-rules';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -58,6 +59,7 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'settlement-items', label: 'بنود التصفية' },
   { key: 'expense-items', label: 'بنود المصروفات' },
   { key: 'shipment-items', label: 'بنود الشحنة' },
+  { key: 'transport-items', label: 'بنود النقل' },
 ];
 
 const SINGULAR: Record<LookupTab, string> = {
@@ -236,7 +238,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-items';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'shipment-papers' || tab === 'transport-rules';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules';
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -384,6 +386,8 @@ export default function LookupsPage() {
         <ExpenseItemsTab />
       ) : tab === 'shipment-items' ? (
         <ShipmentItemsTab />
+      ) : tab === 'transport-items' ? (
+        <TransportItemsTab />
       ) : tab === 'shipment-papers' ? (
         <ShipmentPapersTab />
       ) : tab === 'transport-rules' ? (

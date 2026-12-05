@@ -124,8 +124,11 @@ export function TransportTab({ shipment }: { shipment: Shipment }) {
     );
   if (error || !data) return <ErrorBox error={error} />;
   const f = data.finance;
-  const price = f ? Number(f.invoice?.subtotal ?? Number(f.suggested) + Number(f.demurrage)) : 0;
-  const cost = f ? Number(f.cost) + Number(f.supplierDemurrage) : 0;
+  const price = f ? Number(f.invoice?.subtotal ?? f.suggested) : 0;
+  // the freight without its VAT
+  const cost = f ? Number(f.cost) : 0;
+  // the بياتات and receipts go on the client's STATEMENT (إكراميات not)
+  const onStatement = f ? f.claims.filter((c) => c.approvalStatus !== 'REJECTED').reduce((t, c) => t + Number(c.demurrageBilled ?? c.demurrage) + Number(c.itemsTotal) - Number(c.tipsTotal), 0) : 0;
 
   return (
     <div className="space-y-5">
@@ -151,13 +154,8 @@ export function TransportTab({ shipment }: { shipment: Shipment }) {
       {f && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label={f.invoice ? `فاتورة النقل ${f.invoice.invoiceNo}` : 'سعر العميل (مقترح +15%)'} value={money(f.invoice?.subtotal ?? f.suggested, 'EGP')} tone="text-gold" />
-          <Stat label="فواتير موردين النقل" value={money(cost, 'EGP')} hint={Number(f.supplierDemurrage) ? `منها بياتة ${money(f.supplierDemurrage)}` : undefined} />
-          <Stat
-            label="بياتة على العميل"
-            value={money(f.demurrage, 'EGP')}
-            tone={Number(f.demurrage) ? 'text-warning' : undefined}
-            hint={`${data.nights} ${data.nights === 1 ? 'ليلة' : 'ليالي'} × ${money(f.rate)}`}
-          />
+          <Stat label="النولون (من غير الضريبة)" value={money(cost, 'EGP')} />
+          <Stat label="بياتات وإيصالات على كشف العميل" value={money(onStatement, 'EGP')} tone={onStatement ? 'text-warning' : undefined} />
           <Stat label="ربح النقل" value={money(price - cost, 'EGP')} tone={price - cost >= 0 ? 'text-success' : 'text-danger'} />
         </div>
       )}
@@ -195,8 +193,9 @@ export function TransportTab({ shipment }: { shipment: Shipment }) {
                     <span className="text-muted"> · {c.invoiceDate.slice(0, 10)}</span>
                   </span>
                   <span className="flex items-center gap-3">
-                    <span dir="ltr">{money(c.amount)}</span>
-                    {Number(c.demurrage) > 0 && <span className="text-sm text-warning">بياتة {money(c.demurrage)}</span>}
+                    {Number(c.amount) > 0 && <span className="text-sm">نولون <b dir="ltr">{money(c.amount)}</b>{c.freightVatIncluded && <span className="text-muted"> شامل ضريبة</span>}</span>}
+                    {Number(c.demurrage) > 0 && <span className="text-sm text-warning">بياتات {money(c.demurrage)}</span>}
+                    {Number(c.itemsTotal) > 0 && <span className="text-sm text-muted">إيصالات {money(c.itemsTotal)}</span>}
                     <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>
                   </span>
                 </button>

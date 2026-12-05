@@ -584,6 +584,8 @@ model Factory {
   quoteImportExtraContainer Decimal   @map("quote_import_extra_container") @db.Decimal(14, 2)
   quoteExportBase           Decimal   @map("quote_export_base") @db.Decimal(14, 2)
   quoteExportExtraContainer Decimal   @map("quote_export_extra_container") @db.Decimal(14, 2)
+  /// its invoices (TRUCKING, CLEARANCE) carry VAT; off: issued without it
+  invoicesWithVat           Boolean   @default(true) @map("invoices_with_vat")
   createdAt                 DateTime  @default(now()) @map("created_at")
   updatedAt                 DateTime  @updatedAt @map("updated_at")
   deletedAt                 DateTime? @map("deleted_at")
@@ -2438,11 +2440,25 @@ model TransportClaim {
   /// the supplier's own invoice number
   invoiceNo   String   @map("invoice_no")
   invoiceDate DateTime @map("invoice_date") @db.Date
-  /// the trucking price on it
+  /// النولون as on the supplier's invoice (with its 14% when freightVatIncluded)
   amount      Decimal  @db.Decimal(14, 2)
-  /// the supplier's demurrage (بياتة) on it
+  /// the supplier's demurrage (بياتات) on it: the client's STATEMENT, no VAT
   demurrage   Decimal  @default(0) @db.Decimal(14, 2)
   notes       String?
+
+  /// the freight is a tax invoice that includes 14%: its net is the cost, the VAT is input tax
+  freightVatIncluded Boolean              @default(false) @map("freight_vat_included")
+  freightVat         Decimal              @default(0) @map("freight_vat") @db.Decimal(14, 2)
+  /// the supplier's tax invoice number for the freight
+  taxInvoiceNo       String?              @map("tax_invoice_no")
+  /// how many بياتات
+  demurrageCount     Int?                 @map("demurrage_count")
+  /// the بياتات as billed to the client (the client's accountant may change it); null: as paid
+  demurrageBilled    Decimal?             @map("demurrage_billed") @db.Decimal(14, 2)
+  /// the receipts on the invoice (billable and not), and the tips among them
+  itemsTotal         Decimal              @default(0) @map("items_total") @db.Decimal(14, 2)
+  tipsTotal          Decimal              @default(0) @map("tips_total") @db.Decimal(14, 2)
+  items              TransportClaimItem[]
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -2554,4 +2570,39 @@ model PermitCopy {
   @@index([shipmentId])
   @@index([clearerId])
   @@map("permit_copies")
+}
+
+/// The names of the receipts on a transport supplier's invoice (ميزان، نفق، كارتة…): the price
+/// changes each time. One marked not billable (إكراميات) stays off the client's statement.
+model TransportReceiptItem {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  notBillable Boolean  @default(false) @map("not_billable")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  lines TransportClaimItem[]
+
+  @@map("transport_receipt_items")
+}
+
+/// A receipt on a transport supplier's invoice: quantity × price, its number when it has one.
+model TransportClaimItem {
+  id          Int     @id @default(autoincrement())
+  claimId     Int     @map("claim_id")
+  lineNo      Int     @map("line_no")
+  itemId      Int     @map("item_id")
+  quantity    Int     @default(1)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
+  amount      Decimal @db.Decimal(14, 2)
+  receiptNo   String? @map("receipt_no")
+  /// as the item was when entered (إكراميات): off the client's statement
+  notBillable Boolean @default(false) @map("not_billable")
+
+  claim TransportClaim       @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  item  TransportReceiptItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([claimId, lineNo])
+  @@index([itemId])
+  @@map("transport_claim_items")
 }
