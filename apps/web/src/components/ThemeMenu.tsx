@@ -1,16 +1,18 @@
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, type ThemeMode } from '@/lib/use-theme';
 
-const OPTIONS: { mode: ThemeMode; label: string; Icon: typeof Sun }[] = [
-  { mode: 'system', label: 'الافتراضي', Icon: Monitor },
+const OPTIONS: { mode: Exclude<ThemeMode, 'system'>; label: string; Icon: typeof Sun }[] = [
   { mode: 'light', label: 'فاتح', Icon: Sun },
   { mode: 'dark', label: 'داكن', Icon: Moon },
 ];
 
-/** The look: like the device (the default), light or dark; remembered in a cookie. */
+/**
+ * The look: light or dark, remembered in a cookie. Until one is picked the system opens
+ * like the device; the menu then marks what is showing.
+ */
 export function ThemeMenu({ className = '' }: { className?: string }) {
-  const { mode, setMode } = useTheme();
+  const { theme: mode, setMode } = useTheme();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const current = OPTIONS.find((o) => o.mode === mode) ?? OPTIONS[0];
