@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import {
   assertContactFree,
   contactSearch,
@@ -82,7 +83,16 @@ export class ClearersService {
       ...(query.search
         ? {
             OR: [
-              { fullName: { contains: query.search, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await idsLike(
+                    this.prisma,
+                    'clearers',
+                    ['full_name'],
+                    query.search,
+                  ),
+                },
+              },
               // national IDs and phones are encrypted: a whole number is found by its hash
               ...(contactSearch(query.search)
                 ? [contactSearch(query.search)!]

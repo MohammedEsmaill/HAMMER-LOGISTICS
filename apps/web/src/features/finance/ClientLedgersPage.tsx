@@ -11,6 +11,7 @@ import { useListState } from '@/lib/use-list-state';
 import { money, type Currency } from './api';
 import { ReportButton } from '@/components/report/ReportButton';
 import { filterWords, sumOf, type TableReport } from '@/components/report/table-report';
+import { matchesText } from '@/lib/search';
 
 const FILTER_LABELS: Record<Filter, string> = { all: 'الكل', owes: 'عليهم مستحقات', credit: 'لهم رصيد', settled: 'مسددين' };
 
@@ -45,7 +46,7 @@ export default function ClientLedgersPage() {
   const setSearch = (s: string) => setFilters({ search: s });
   const setFilter = (f: Filter) => setFilters({ filter: f });
   const rows = data
-    ?.filter((b) => matches(b, filter) && (!search || b.client.name.toLowerCase().includes(search.toLowerCase())))
+    ?.filter((b) => matches(b, filter) && matchesText(b.client.name, search))
     .sort((a, b) => owed(b, 'EGP') - owed(a, 'EGP') || owed(b, 'USD') - owed(a, 'USD'));
   const paged = usePageOf(rows, `${filter}|${search}`);
   const count = (f: Filter) => data?.filter((b) => matches(b, f)).length;

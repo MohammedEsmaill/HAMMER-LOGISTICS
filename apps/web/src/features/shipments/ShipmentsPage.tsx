@@ -119,7 +119,7 @@ export default function ShipmentsPage() {
           <SearchInput
             value={q.search}
             onChange={(search) => set({ search })}
-            placeholder="رقم الملف، البوليصة، الرقم التعريفي، رقم 46، الحاوية أو العميل"
+            placeholder="رقم الملف، البوليصة، الرقم التعريفي، رقم 46، الحاوية، المركب، العميل، المستخلص، الموظف أو البضاعة"
           />
         }
         active={[q.kind, q.stage, q.declarantId].filter(Boolean).length}

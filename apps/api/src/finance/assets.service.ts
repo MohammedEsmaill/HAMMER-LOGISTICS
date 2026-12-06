@@ -1,10 +1,20 @@
-import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { idsLike } from '../common/arabic-search';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AssetTransaction, FixedAsset, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, isTopManager } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
-import { assertMayRecordOn, bankPayment, postBankCharges } from './bank-payment';
+import {
+  assertMayRecordOn,
+  bankPayment,
+  postBankCharges,
+} from './bank-payment';
 import { assertDayEditable, openDate } from './days';
 import { claimDocument } from './document-version';
 import {
@@ -31,19 +41,42 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
  * month end from the month acquired, the last share taking the rounding, none after
  * the asset left. Figures at the given day.
  */
-export function depreciation(a: Pick<FixedAsset, 'cost' | 'usefulLifeMonths' | 'acquiredOn' | 'disposedOn'>, at: Date) {
+export function depreciation(
+  a: Pick<
+    FixedAsset,
+    'cost' | 'usefulLifeMonths' | 'acquiredOn' | 'disposedOn'
+  >,
+  at: Date,
+) {
   const cost = new Prisma.Decimal(a.cost);
   const share = cost.div(a.usefulLifeMonths).toDecimalPlaces(2);
   const last = cost.minus(share.times(a.usefulLifeMonths - 1));
   const until = a.disposedOn && a.disposedOn < at ? a.disposedOn : at;
   let months = 0;
   for (let n = 1; n <= a.usefulLifeMonths; n++) {
-    const end = new Date(Date.UTC(a.acquiredOn.getUTCFullYear(), a.acquiredOn.getUTCMonth() + n, 0));
+    const end = new Date(
+      Date.UTC(
+        a.acquiredOn.getUTCFullYear(),
+        a.acquiredOn.getUTCMonth() + n,
+        0,
+      ),
+    );
     if (end > until) break;
     months = n;
   }
-  const accumulated = months === 0 ? ZERO : months === a.usefulLifeMonths ? cost : share.times(months);
-  const lastEnd = new Date(Date.UTC(a.acquiredOn.getUTCFullYear(), a.acquiredOn.getUTCMonth() + a.usefulLifeMonths, 0));
+  const accumulated =
+    months === 0
+      ? ZERO
+      : months === a.usefulLifeMonths
+        ? cost
+        : share.times(months);
+  const lastEnd = new Date(
+    Date.UTC(
+      a.acquiredOn.getUTCFullYear(),
+      a.acquiredOn.getUTCMonth() + a.usefulLifeMonths,
+      0,
+    ),
+  );
   return {
     monthly: share.toFixed(2),
     lastShare: last.toFixed(2),
@@ -62,7 +95,9 @@ const INCLUDE = {
 } as const;
 
 const TX_INCLUDE = {
-  asset: { select: { id: true, assetNo: true, name: true, category: true, cost: true } },
+  asset: {
+    select: { id: true, assetNo: true, name: true, category: true, cost: true },
+  },
   account: { select: { id: true, name: true, type: true, currency: true } },
   createdBy: { select: { id: true, email: true } },
   reviewedBy: { select: { id: true, email: true } },
@@ -93,21 +128,47 @@ export class AssetsService {
       ...(q.search
         ? {
             OR: [
-              { assetNo: { contains: q.search, mode: 'insensitive' } },
-              { name: { contains: q.search, mode: 'insensitive' } },
-              { model: { contains: q.search, mode: 'insensitive' } },
-              { serialNo: { contains: q.search, mode: 'insensitive' } },
-              { custodian: { fullName: { contains: q.search, mode: 'insensitive' } } },
+              { assetNo: { contains: q.search.trim(), mode: 'insensitive' } },
+              { serialNo: { contains: q.search.trim(), mode: 'insensitive' } },
+              // the name, model and place, the Arabic letter forms loose
+              {
+                id: {
+                  in: await idsLike(
+                    this.prisma,
+                    'fixed_assets',
+                    ['name', 'model', 'location'],
+                    q.search,
+                  ),
+                },
+              },
+              {
+                custodianEmployeeId: {
+                  in: await idsLike(
+                    this.prisma,
+                    'employees',
+                    ['full_name'],
+                    q.search,
+                  ),
+                },
+              },
             ],
           }
         : {}),
     };
     const today = todayCairo();
-    const all = await this.prisma.fixedAsset.findMany({ where, include: INCLUDE, orderBy: { id: 'desc' } });
-    const rows = all.map((a) => ({ ...a, depreciation: depreciation(a, today) }));
+    const all = await this.prisma.fixedAsset.findMany({
+      where,
+      include: INCLUDE,
+      orderBy: { id: 'desc' },
+    });
+    const rows = all.map((a) => ({
+      ...a,
+      depreciation: depreciation(a, today),
+    }));
     // the totals cover every asset the filters match, the page shows some
     const active = rows.filter((r) => r.status === 'ACTIVE');
-    const sum = (f: (r: (typeof rows)[number]) => Prisma.Decimal.Value) => active.reduce((s, r) => s.plus(f(r)), ZERO).toFixed(2);
+    const sum = (f: (r: (typeof rows)[number]) => Prisma.Decimal.Value) =>
+      active.reduce((s, r) => s.plus(f(r)), ZERO).toFixed(2);
     const start = (q.page - 1) * q.pageSize;
     return {
       items: rows.slice(start, start + q.pageSize),
@@ -126,14 +187,20 @@ export class AssetsService {
   async get(id: number) {
     const a = await this.prisma.fixedAsset.findUnique({
       where: { id },
-      include: { ...INCLUDE, transactions: { include: TX_INCLUDE, orderBy: { id: 'asc' } } },
+      include: {
+        ...INCLUDE,
+        transactions: { include: TX_INCLUDE, orderBy: { id: 'asc' } },
+      },
     });
     if (!a) throw new NotFoundException('الأصل غير موجود');
     return { ...a, depreciation: depreciation(a, todayCairo()) };
   }
 
   async getTx(id: number) {
-    const t = await this.prisma.assetTransaction.findUnique({ where: { id }, include: TX_INCLUDE });
+    const t = await this.prisma.assetTransaction.findUnique({
+      where: { id },
+      include: TX_INCLUDE,
+    });
     if (!t) throw new NotFoundException('الحركة غير موجودة');
     return t;
   }
@@ -142,7 +209,8 @@ export class AssetsService {
   async registerExisting(actor: AuthUser, dto: ExistingAssetDto) {
     const id = await this.prisma.$transaction(async (tx) => {
       const cost = this.assetCost(dto.cost);
-      if (dto.acquiredOn > todayCairo()) throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
+      if (dto.acquiredOn > todayCairo())
+        throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
       const asset = await tx.fixedAsset.create({
         data: {
           ...(await this.infoData(tx, dto)),
@@ -153,7 +221,16 @@ export class AssetsService {
           createdById: actor.id,
         },
       });
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'fixed_asset', entityId: asset.id, after: asset }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'fixed_asset',
+          entityId: asset.id,
+          after: asset,
+        },
+        tx,
+      );
       return asset.id;
     });
     return this.get(id);
@@ -165,7 +242,11 @@ export class AssetsService {
       const cost = this.assetCost(dto.cost);
       const account = await egpPayingAccount(tx, dto.accountId);
       assertMayRecordOn(actor, account, 'assets.transact');
-      const bank = bankPayment(account, { paymentMethod: dto.paymentMethod, bankCharges: dto.bankCharges, reference: dto.reference });
+      const bank = bankPayment(account, {
+        paymentMethod: dto.paymentMethod,
+        bankCharges: dto.bankCharges,
+        reference: dto.reference,
+      });
       const date = await openDate(tx, dto.purchaseDate, 'تاريخ الشراء');
       const asset = await tx.fixedAsset.create({
         data: {
@@ -192,8 +273,26 @@ export class AssetsService {
         },
       });
       await this.post(tx, t, actor.id);
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'fixed_asset', entityId: asset.id, after: asset }, tx);
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'asset_transaction', entityId: t.id, after: t }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'fixed_asset',
+          entityId: asset.id,
+          after: asset,
+        },
+        tx,
+      );
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'asset_transaction',
+          entityId: t.id,
+          after: t,
+        },
+        tx,
+      );
       return asset.id;
     });
     return this.get(id);
@@ -205,28 +304,57 @@ export class AssetsService {
    */
   async update(actor: AuthUser, id: number, dto: UpdateAssetDto) {
     await this.prisma.$transaction(async (tx) => {
-      const count = await tx.fixedAsset.updateMany({ where: { id, version: dto.version }, data: { version: { increment: 1 } } });
+      const count = await tx.fixedAsset.updateMany({
+        where: { id, version: dto.version },
+        data: { version: { increment: 1 } },
+      });
       if (count.count !== 1) {
-        if (!(await tx.fixedAsset.findUnique({ where: { id } }))) throw new NotFoundException('الأصل غير موجود');
+        if (!(await tx.fixedAsset.findUnique({ where: { id } })))
+          throw new NotFoundException('الأصل غير موجود');
         throw new BadRequestException('الأصل اتعدّل من حد تاني، حدّث الصفحة');
       }
       const before = await tx.fixedAsset.findUniqueOrThrow({ where: { id } });
-      if (before.status !== 'ACTIVE') throw new BadRequestException('الأصل خرج (اتباع أو اتكهن)، ومبقاش بيتعدّل');
-      if ((dto.cost !== undefined || dto.acquiredOn !== undefined) && before.acquisition !== 'EXISTING')
-        throw new BadRequestException('تكلفة وتاريخ الجهاز اللي اتشرى من السيستم بيتعدّلوا من حركة الشراء');
-      if (dto.acquiredOn && dto.acquiredOn > todayCairo()) throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
+      if (before.status !== 'ACTIVE')
+        throw new BadRequestException(
+          'الأصل خرج (اتباع أو اتكهن)، ومبقاش بيتعدّل',
+        );
+      if (
+        (dto.cost !== undefined || dto.acquiredOn !== undefined) &&
+        before.acquisition !== 'EXISTING'
+      )
+        throw new BadRequestException(
+          'تكلفة وتاريخ الجهاز اللي اتشرى من السيستم بيتعدّلوا من حركة الشراء',
+        );
+      if (dto.acquiredOn && dto.acquiredOn > todayCairo())
+        throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
       // its depreciation runs through the months since it entered the books: once one of
       // them is closed, its cost, date and life are the CEO's to change
-      const figures = dto.cost !== undefined || dto.acquiredOn !== undefined || dto.usefulLifeMonths !== undefined;
+      const figures =
+        dto.cost !== undefined ||
+        dto.acquiredOn !== undefined ||
+        dto.usefulLifeMonths !== undefined;
       if (figures && !isTopManager(actor)) {
-        const since = before.acquisition === 'EXISTING' ? before.createdAt : before.acquiredOn;
+        const since =
+          before.acquisition === 'EXISTING'
+            ? before.createdAt
+            : before.acquiredOn;
         const closed = await tx.fiscalMonth.findFirst({
-          where: { status: 'CLOSED', month: { gte: new Date(Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), 1)) } },
+          where: {
+            status: 'CLOSED',
+            month: {
+              gte: new Date(
+                Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), 1),
+              ),
+            },
+          },
         });
         if (closed)
-          throw new BadRequestException('في شهر مقفول من وقت ما الجهاز دخل الدفاتر: التكلفة والتاريخ والعمر بيعدّلهم المدير التنفيذي أو المدير العام بس');
+          throw new BadRequestException(
+            'في شهر مقفول من وقت ما الجهاز دخل الدفاتر: التكلفة والتاريخ والعمر بيعدّلهم المدير التنفيذي أو المدير العام بس',
+          );
       }
-      if (dto.custodianEmployeeId) await this.assertEmployee(tx, dto.custodianEmployeeId);
+      if (dto.custodianEmployeeId)
+        await this.assertEmployee(tx, dto.custodianEmployeeId);
       const after = await tx.fixedAsset.update({
         where: { id },
         data: {
@@ -242,7 +370,17 @@ export class AssetsService {
           notes: dto.notes,
         },
       });
-      await this.audit.log({ userId: actor.id, action: 'UPDATE', entity: 'fixed_asset', entityId: id, before, after }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'fixed_asset',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
     });
     return this.get(id);
   }
@@ -252,22 +390,39 @@ export class AssetsService {
     await this.prisma.$transaction(async (tx) => {
       const asset = await tx.fixedAsset.findUnique({ where: { id } });
       if (!asset) throw new NotFoundException('الأصل غير موجود');
-      if (asset.status !== 'ACTIVE') throw new BadRequestException('الأصل خرج قبل كده');
-      const date = await openDate(tx, dto.date, dto.kind === 'SALE' ? 'تاريخ البيع' : 'تاريخ التكهين');
-      if (date < asset.acquiredOn) throw new BadRequestException('التاريخ قبل تاريخ شراء الجهاز');
-      let money: { accountId: number | null; amount: Prisma.Decimal; bank: ReturnType<typeof bankPayment> | null } = {
+      if (asset.status !== 'ACTIVE')
+        throw new BadRequestException('الأصل خرج قبل كده');
+      const date = await openDate(
+        tx,
+        dto.date,
+        dto.kind === 'SALE' ? 'تاريخ البيع' : 'تاريخ التكهين',
+      );
+      if (date < asset.acquiredOn)
+        throw new BadRequestException('التاريخ قبل تاريخ شراء الجهاز');
+      let money: {
+        accountId: number | null;
+        amount: Prisma.Decimal;
+        bank: ReturnType<typeof bankPayment> | null;
+      } = {
         accountId: null,
         amount: ZERO,
         bank: null,
       };
       if (dto.kind === 'SALE') {
-        if (!dto.amount || !dto.accountId) throw new BadRequestException('اكتب سعر البيع واختار الخزنة أو الحساب اللي هيدخلها');
+        if (!dto.amount || !dto.accountId)
+          throw new BadRequestException(
+            'اكتب سعر البيع واختار الخزنة أو الحساب اللي هيدخلها',
+          );
         const account = await egpPayingAccount(tx, dto.accountId);
         assertMayRecordOn(actor, account, 'assets.transact');
         money = {
           accountId: account.id,
           amount: decimal(dto.amount),
-          bank: bankPayment(account, { paymentMethod: dto.paymentMethod, bankCharges: 0, reference: dto.reference }),
+          bank: bankPayment(account, {
+            paymentMethod: dto.paymentMethod,
+            bankCharges: 0,
+            reference: dto.reference,
+          }),
         };
       } else if (dto.amount || dto.accountId) {
         throw new BadRequestException('التكهين مفيهوش فلوس');
@@ -288,11 +443,34 @@ export class AssetsService {
       });
       const after = await tx.fixedAsset.update({
         where: { id },
-        data: { status: dto.kind === 'SALE' ? 'SOLD' : 'SCRAPPED', disposedOn: date, version: { increment: 1 } },
+        data: {
+          status: dto.kind === 'SALE' ? 'SOLD' : 'SCRAPPED',
+          disposedOn: date,
+          version: { increment: 1 },
+        },
       });
       await this.post(tx, t, actor.id);
-      await this.audit.log({ userId: actor.id, action: dto.kind, entity: 'fixed_asset', entityId: id, before: asset, after }, tx);
-      await this.audit.log({ userId: actor.id, action: 'CREATE', entity: 'asset_transaction', entityId: t.id, after: t }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: dto.kind,
+          entity: 'fixed_asset',
+          entityId: id,
+          before: asset,
+          after,
+        },
+        tx,
+      );
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'asset_transaction',
+          entityId: t.id,
+          after: t,
+        },
+        tx,
+      );
     });
     return this.get(id);
   }
@@ -301,27 +479,53 @@ export class AssetsService {
   async updateTx(actor: AuthUser, id: number, dto: UpdateAssetTxDto) {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'ASSET', id, dto.version);
-      const before = await tx.assetTransaction.findUniqueOrThrow({ where: { id }, include: { asset: true } });
+      const before = await tx.assetTransaction.findUniqueOrThrow({
+        where: { id },
+        include: { asset: true },
+      });
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.txDate);
-      if (before.kind === 'SCRAP' && dto.amount !== undefined) throw new BadRequestException('التكهين مفيهوش فلوس');
+      if (before.kind === 'SCRAP' && dto.amount !== undefined)
+        throw new BadRequestException('التكهين مفيهوش فلوس');
       const amount =
-        dto.amount === undefined ? before.amount : before.kind === 'PURCHASE' ? this.assetCost(dto.amount) : decimal(dto.amount);
-      const date = dto.date !== undefined ? await openDate(tx, dto.date, 'التاريخ', actor) : before.txDate;
-      if (before.kind !== 'PURCHASE' && date < before.asset.acquiredOn) throw new BadRequestException('التاريخ قبل تاريخ شراء الجهاز');
-      const account = before.accountId ? await tx.moneyAccount.findUniqueOrThrow({ where: { id: before.accountId } }) : null;
+        dto.amount === undefined
+          ? before.amount
+          : before.kind === 'PURCHASE'
+            ? this.assetCost(dto.amount)
+            : decimal(dto.amount);
+      const date =
+        dto.date !== undefined
+          ? await openDate(tx, dto.date, 'التاريخ', actor)
+          : before.txDate;
+      if (before.kind !== 'PURCHASE' && date < before.asset.acquiredOn)
+        throw new BadRequestException('التاريخ قبل تاريخ شراء الجهاز');
+      const account = before.accountId
+        ? await tx.moneyAccount.findUniqueOrThrow({
+            where: { id: before.accountId },
+          })
+        : null;
       const bank = account
         ? bankPayment(account, {
-            paymentMethod: dto.paymentMethod !== undefined ? dto.paymentMethod : before.paymentMethod,
-            bankCharges: before.kind === 'PURCHASE' ? (dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges) : 0,
-            reference: dto.reference !== undefined ? dto.reference : before.reference,
+            paymentMethod:
+              dto.paymentMethod !== undefined
+                ? dto.paymentMethod
+                : before.paymentMethod,
+            bankCharges:
+              before.kind === 'PURCHASE'
+                ? dto.bankCharges !== undefined
+                  ? dto.bankCharges
+                  : before.bankCharges
+                : 0,
+            reference:
+              dto.reference !== undefined ? dto.reference : before.reference,
           })
         : null;
       const moneyChanged =
         !amount.equals(before.amount) ||
         date.getTime() !== before.txDate.getTime() ||
         (bank !== null && !bank.bankCharges.equals(before.bankCharges));
-      if (moneyChanged && account) await this.ledger.reverseDocument(tx, 'ASSET', id, actor.id);
+      if (moneyChanged && account)
+        await this.ledger.reverseDocument(tx, 'ASSET', id, actor.id);
       const after = await tx.assetTransaction.update({
         where: { id },
         data: {
@@ -343,7 +547,17 @@ export class AssetsService {
             : { disposedOn: date, version: { increment: 1 } },
       });
       if (moneyChanged && account) await this.post(tx, after, actor.id);
-      await this.audit.log({ userId: actor.id, action: 'UPDATE', entity: 'asset_transaction', entityId: id, before, after }, tx);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'asset_transaction',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
     });
     return this.getTx(id);
   }
@@ -353,12 +567,15 @@ export class AssetsService {
   private assetCost(value: number) {
     const cost = decimal(value);
     if (cost.lessThan(MIN_ASSET_COST))
-      throw new BadRequestException(`أقل من ${MIN_ASSET_COST.toLocaleString('en-US')} ج بيتسجل مصروف عادي مش أصل ثابت`);
+      throw new BadRequestException(
+        `أقل من ${MIN_ASSET_COST.toLocaleString('en-US')} ج بيتسجل مصروف عادي مش أصل ثابت`,
+      );
     return cost;
   }
 
   private async infoData(tx: Tx, dto: ExistingAssetDto | PurchaseAssetDto) {
-    if (dto.custodianEmployeeId) await this.assertEmployee(tx, dto.custodianEmployeeId);
+    if (dto.custodianEmployeeId)
+      await this.assertEmployee(tx, dto.custodianEmployeeId);
     return {
       category: dto.category,
       name: dto.name,
@@ -378,24 +595,47 @@ export class AssetsService {
 
   /** Asset numbers FA26-0001 …; the counter starts again each (Cairo) year. */
   private async nextAssetNo(tx: Tx): Promise<string> {
-    const yy = new Intl.DateTimeFormat('en', { year: '2-digit', timeZone: 'Africa/Cairo' }).format(new Date());
+    const yy = new Intl.DateTimeFormat('en', {
+      year: '2-digit',
+      timeZone: 'Africa/Cairo',
+    }).format(new Date());
     const [{ value }] = await tx.$queryRaw<{ value: number }[]>`
       INSERT INTO "sequences" ("key", "value") VALUES (${`asset_no:${yy}`}, 1)
       ON CONFLICT ("key") DO UPDATE SET "value" = "sequences"."value" + 1
       RETURNING "value"`;
-    if (value > 9999) throw new InternalServerErrorException('وصلنا لآخر رقم أصل متاح للسنة دي');
+    if (value > 9999)
+      throw new InternalServerErrorException(
+        'وصلنا لآخر رقم أصل متاح للسنة دي',
+      );
     return `FA${yy}-${String(value).padStart(4, '0')}`;
   }
 
   /** The money: a purchase out (with the bank's charges), a sale in, a scrapping nothing. */
   private async post(tx: Tx, t: AssetTransaction, actorId: number) {
     if (t.kind === 'SCRAP' || !t.accountId) return;
-    const line = { accountId: t.accountId, date: t.txDate, source: 'ASSET' as const, documentId: t.id, actorId };
+    const line = {
+      accountId: t.accountId,
+      date: t.txDate,
+      source: 'ASSET' as const,
+      documentId: t.id,
+      actorId,
+    };
     if (t.kind === 'PURCHASE') {
-      await this.ledger.post(tx, { ...line, direction: 'OUT', amount: t.amount });
-      await postBankCharges(this.ledger, tx, { ...line, charges: t.bankCharges });
+      await this.ledger.post(tx, {
+        ...line,
+        direction: 'OUT',
+        amount: t.amount,
+      });
+      await postBankCharges(this.ledger, tx, {
+        ...line,
+        charges: t.bankCharges,
+      });
     } else {
-      await this.ledger.post(tx, { ...line, direction: 'IN', amount: t.amount });
+      await this.ledger.post(tx, {
+        ...line,
+        direction: 'IN',
+        amount: t.amount,
+      });
     }
   }
 }

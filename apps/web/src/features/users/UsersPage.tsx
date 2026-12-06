@@ -34,6 +34,7 @@ import {
   type User,
   type UserChanges,
 } from './api';
+import { matchesText } from '@/lib/search';
 
 const createSchema = z.object({
   accountType: z.enum(['EMPLOYEE', 'CLEARER']),
@@ -353,9 +354,9 @@ export default function UsersPage() {
   const isCeo = useIsCeo();
   const guarded = (u: User) =>
     !isCeo && (u.role.isSystem || u.role.name === HEAD_MANAGER_ROLE || u.extraRoles.some((r) => r.role.name === HEAD_MANAGER_ROLE));
-  const q = search.toLowerCase();
+  const q = search.trim();
   const rows = users?.filter(
-    (u) => !q || u.email.includes(q) || ownerName(u).toLowerCase().includes(q) || u.role.name.toLowerCase().includes(q),
+    (u) => !q || matchesText(u.email, q) || matchesText(ownerName(u), q) || matchesText(u.role.name, q),
   );
   const paged = usePageOf(rows, q);
   const report = (): TableReport => ({

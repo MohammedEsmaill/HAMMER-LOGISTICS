@@ -204,7 +204,7 @@ export default function FixedAssetsPage() {
         <Stat label="صافي القيمة" value={t ? money(t.netBookValue, 'EGP') : '—'} tone="text-gold" />
       </div>
       <FilterBar
-        search={<SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="الاسم أو الـ Serial أو الموظف أو رقم الأصل" />}
+        search={<SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined, ...(search && q.status === 'ACTIVE' ? { status: '' as AssetStatus | '' } : {}) })} placeholder="الاسم أو الموديل أو الـ Serial أو المكان أو الموظف أو رقم الأصل" />}
         active={[q.category, q.status].filter(Boolean).length}
       >
         <div className="w-40">

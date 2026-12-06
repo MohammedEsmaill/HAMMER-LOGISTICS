@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import {
   phaseWhere,
   settlementOpen,
@@ -169,18 +170,39 @@ export class ShipmentAccountService {
       });
     if (q.search) {
       const term = q.search.trim();
+      const code = term.toUpperCase().replace(/[\s-]/g, '');
       and.push({
         OR: [
+          { fileNo: { contains: term.toUpperCase() } },
+          { certificateNo: { contains: term, mode: 'insensitive' } },
+          { mblNumber: { contains: term, mode: 'insensitive' } },
+          { hblNumber: { contains: term, mode: 'insensitive' } },
+          {
+            billNumbers: {
+              some: { number: { contains: code, mode: 'insensitive' } },
+            },
+          },
+          {
+            containers: {
+              some: { containerNo: { contains: code, mode: 'insensitive' } },
+            },
+          },
+          // the client and the clearer, the Arabic letter forms loose
+          {
+            clientId: {
+              in: await idsLike(this.prisma, 'clients', ['name'], term),
+            },
+          },
+          {
+            clearerId: {
+              in: await idsLike(this.prisma, 'clearers', ['full_name'], term),
+            },
+          },
           {
             invoices: {
               some: { taxSerial: { contains: term, mode: 'insensitive' } },
             },
           },
-          { fileNo: { contains: term.toUpperCase() } },
-          { certificateNo: { contains: term } },
-          { mblNumber: { contains: term, mode: 'insensitive' } },
-          { hblNumber: { contains: term, mode: 'insensitive' } },
-          { client: { name: { contains: term, mode: 'insensitive' } } },
         ],
       });
     }

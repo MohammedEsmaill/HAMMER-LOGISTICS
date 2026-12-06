@@ -180,7 +180,7 @@ export default function AuditLogPage() {
         <TextField label="إلى" type="date" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
         {!logins && (
           <div className="sm:col-span-2 lg:col-span-5">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند" />
+            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند أو اللي عمل التعديل" />
           </div>
         )}
       </div>

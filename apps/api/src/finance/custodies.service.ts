@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
   ForbiddenException,
@@ -153,7 +154,9 @@ export class CustodiesService {
     private readonly settlements: ClearerSettlementsService,
   ) {}
 
-  list(q: CustodiesQueryDto) {
+  async list(q: CustodiesQueryDto) {
+    const term = q.search?.trim().toUpperCase().replace(/\s+/g, '');
+    const amount = q.search ? Number(q.search.replace(/,/g, '')) : NaN;
     const where: Prisma.CustodyWhereInput = {
       shipmentId: q.shipmentId,
       status: q.status,
@@ -164,8 +167,32 @@ export class CustodiesService {
       ...(q.search
         ? {
             OR: [
-              { custodyNo: { contains: q.search.toUpperCase() } },
-              { shipment: { fileNo: { contains: q.search.toUpperCase() } } },
+              { custodyNo: { contains: term } },
+              { shipment: { fileNo: { contains: term } } },
+              // who holds it: the clearer or the employee, the Arabic letter forms loose
+              {
+                clearerId: {
+                  in: await idsLike(
+                    this.prisma,
+                    'clearers',
+                    ['full_name'],
+                    q.search,
+                  ),
+                },
+              },
+              {
+                agentEmployeeId: {
+                  in: await idsLike(
+                    this.prisma,
+                    'employees',
+                    ['full_name'],
+                    q.search,
+                  ),
+                },
+              },
+              ...(Number.isFinite(amount) && amount > 0
+                ? [{ amount: new Prisma.Decimal(amount) }]
+                : []),
             ],
           }
         : {}),

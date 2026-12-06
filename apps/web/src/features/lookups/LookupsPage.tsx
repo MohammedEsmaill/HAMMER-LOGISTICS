@@ -38,6 +38,7 @@ import {
   type SimpleLookup,
   type TransportKind,
 } from './api';
+import { matchesText } from '@/lib/search';
 
 type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules';
 /** The tabs that list lookup rows (not the countries or the price lists). */
@@ -272,10 +273,10 @@ export default function LookupsPage() {
   );
 
   const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search;
     return (data as (Row | Country)[] | undefined)?.filter((r) => {
       const text = 'nameAr' in r ? `${r.nameAr} ${r.nameEn} ${r.code}` : `${r.name} ${'code' in r ? (r.code ?? '') : ''}`;
-      if (q && !text.toLowerCase().includes(q)) return false;
+      if (!matchesText(text, q)) return false;
       if (meta.kinded && kind && 'kind' in r && r.kind !== kind) return false;
       if (tab === 'ports' && egyptian && (r as Port).isEgyptian !== (egyptian === 'yes')) return false;
       return true;

@@ -302,6 +302,8 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     expect(await find('بنك تجربة 86')).toContain(ref);
     // تمويل للتجربه (ه for ة) still finds تمويل للتجربة
     expect(await find('تمويل للتجربه')).toContain(ref);
+    // the operation type as the journal shows it
+    expect(await find('معامله اخرى')).toContain(ref);
     expect(doc.id).toBeTruthy();
   });
 

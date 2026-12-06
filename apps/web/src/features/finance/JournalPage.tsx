@@ -182,8 +182,9 @@ export default function JournalPage() {
   );
   const q: JournalQuery = { ...list, types: list.types ? (list.types.split(',') as JournalType[]) : [] };
   const day = today();
-  // today's journal: only what happened today
-  const { data, isLoading, error } = useJournal({ ...q, from: day, to: day, pageSize });
+  // today's journal: only what happened today; a search looks in every day
+  const searching = !!q.search;
+  const { data, isLoading, error } = useJournal({ ...q, from: searching ? undefined : day, to: searching ? undefined : day, pageSize });
   const { data: accounts = [] } = useAccounts();
   const { data: authors = [] } = useJournalAuthors();
   const [open, setOpen] = useState<OpenDocument | null>(null);
@@ -240,8 +241,14 @@ export default function JournalPage() {
         <>
       <div className="card mb-4 flex flex-wrap items-center gap-3 p-4">
         <CalendarDays className="size-5 text-gold" />
-        <span className="text-lg font-bold">يومية {dayTitle(day)}</span>
-        <Badge tone="success">مفتوحة</Badge>
+        {searching ? (
+          <span className="text-lg font-bold">نتائج البحث عن «{q.search}» في كل الأيام</span>
+        ) : (
+          <>
+            <span className="text-lg font-bold">يومية {dayTitle(day)}</span>
+            <Badge tone="success">مفتوحة</Badge>
+          </>
+        )}
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2">

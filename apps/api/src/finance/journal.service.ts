@@ -58,11 +58,35 @@ interface RawRow {
 export const JOURNAL_EXPORT_LIMIT = 20_000;
 
 /** Arabic spellings that should match each other: أ إ آ ٱ → ا, ى → ي, ة → ه. */
-const norm = (expr: Prisma.Sql) => Prisma.sql`translate(${expr}, 'أإآٱىة', 'اااايه')`;
+const norm = (expr: Prisma.Sql) =>
+  Prisma.sql`translate(${expr}, 'أإآٱىة', 'اااايه')`;
+
+/** The operation types as the journal shows them, for the search («عهدة», «تحويل» …). */
+const TYPE_LABELS: Record<string, string> = {
+  TRANSFER: 'تحويل',
+  OTHER: 'معاملة أخرى',
+  EXPENSE: 'مصروف عمومي',
+  CUSTODY: 'عهدة',
+  FEE_PAYMENT: 'سداد للمستخلص',
+  COLLECTION: 'تحصيل من عميل',
+  PARTY: 'حساب داخلي',
+  ASSET: 'أصل ثابت',
+  CARD: 'إيصال فيزا',
+  TRANSPORT: 'صرف لمورد النقل',
+  SALARY: 'مرتب',
+  ADVANCE: 'سلفة',
+};
+const typeLabel = Prisma.sql`CASE j."type" ${Prisma.join(
+  Object.entries(TYPE_LABELS).map(
+    ([type, label]) => Prisma.sql`WHEN ${type} THEN ${label}`,
+  ),
+  ' ',
+)} ELSE '' END`;
 
 /**
- * What the journal's search box looks in: the reference, the description, the party,
- * the file number, the cash box / bank on either side, who recorded it, and the amount.
+ * What the journal's search box looks in: the reference, the operation type, the
+ * description, the party, the file number, the cash box / bank on either side, who
+ * recorded it, and the amount.
  * Arabic letter forms are matched loosely (أحمد = احمد, رمضانه = رمضانة).
  */
 export function journalSearch(text: string): Prisma.Sql {
@@ -70,9 +94,12 @@ export function journalSearch(text: string): Prisma.Sql {
   const like = norm(Prisma.sql`${`%${clean}%`}::text`);
   const amount = Number(text.replace(/,/g, ''));
   const byAmount =
-    Number.isFinite(amount) && /\d/.test(text) ? Prisma.sql` OR j."amount" = ${amount}` : Prisma.empty;
+    Number.isFinite(amount) && /\d/.test(text)
+      ? Prisma.sql` OR j."amount" = ${amount}`
+      : Prisma.empty;
   return Prisma.sql`(
     ${norm(Prisma.sql`j."ref"`)} ILIKE ${like}
+    OR ${norm(typeLabel)} ILIKE ${like}
     OR ${norm(Prisma.sql`coalesce(j."description", '')`)} ILIKE ${like}
     OR ${norm(Prisma.sql`coalesce(j."counterparty", '')`)} ILIKE ${like}
     OR coalesce(j."file_no", '') ILIKE ${like}

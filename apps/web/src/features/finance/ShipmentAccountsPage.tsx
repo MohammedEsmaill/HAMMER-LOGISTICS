@@ -123,7 +123,7 @@ export default function ShipmentAccountsPage() {
   return (
     <>
       <PageHeader title="حسابات الشحنات" actions={<ReportButton build={report} />} />
-      <FilterBar search={<SearchInput value={q.search} onChange={(search) => set({ search })} placeholder="رقم العملية أو الشهادة أو البوليصة أو سيريال الضرايب" />} active={active}>
+      <FilterBar search={<SearchInput value={q.search} onChange={(search) => set({ search, ...(search && q.phase === 'OPERATING' ? { phase: '' } : {}) })} placeholder="رقم العملية أو الشهادة أو البوليصة أو الحاوية أو العميل أو المستخلص أو سيريال الضرايب" />} active={active}>
         <div className="w-52">
           <SelectField
             label="الحالة"

@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import { isScanOnly } from '../shipments/access-scope';
 import {
   BadRequestException,
@@ -108,8 +109,18 @@ export class ClientsService {
       ...(query.search
         ? {
             OR: [
-              { name: { contains: query.search, mode: 'insensitive' } },
-              { mobile: { contains: query.search } },
+              // the name with the Arabic letter forms loose (شركه = شركة)
+              {
+                id: {
+                  in: await idsLike(
+                    this.prisma,
+                    'clients',
+                    ['name'],
+                    query.search,
+                  ),
+                },
+              },
+              { mobile: { contains: query.search.replace(/[\s-]/g, '') } },
               { email: { contains: query.search, mode: 'insensitive' } },
             ],
           }

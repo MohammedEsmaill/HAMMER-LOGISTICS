@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import { transportSupplierOf } from './transport-supplier';
 import {
   BadRequestException,
@@ -91,7 +92,7 @@ export class ShipmentsService {
     actor: AuthUser,
     query: ShipmentsQueryDto,
   ): Promise<Page<unknown>> {
-    const where = this.listWhere(actor, query);
+    const where = await this.listWhere(actor, query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.shipment.findMany({
         where,
@@ -111,11 +112,15 @@ export class ShipmentsService {
   }
 
   /** The list's filters and the user's scope, shared by the list and its report. */
-  private listWhere(
+  private async listWhere(
     actor: AuthUser,
     query: ShipmentsQueryDto,
-  ): Prisma.ShipmentWhereInput {
-    const search = query.search?.toUpperCase();
+  ): Promise<Prisma.ShipmentWhereInput> {
+    const search = query.search?.trim().toUpperCase();
+    // a container or a bill is typed with spaces or dashes too: MKLU 402244-7
+    const code = search?.replace(/[\s-]/g, '');
+    const named = (table: string) =>
+      idsLike(this.prisma, table, ['full_name'], query.search ?? '');
     return {
       AND: [
         shipmentScope(actor),
@@ -130,14 +135,39 @@ export class ShipmentsService {
           ? {
               OR: [
                 { fileNo: { contains: search } },
-                { referenceNumber: { contains: search } },
+                { referenceNumber: { contains: code } },
                 { certificateNo: { contains: search, mode: 'insensitive' } },
-                { hblNumber: { contains: search } },
-                { mblNumber: { contains: search } },
-                { containers: { some: { containerNo: { contains: search } } } },
+                { hblNumber: { contains: search, mode: 'insensitive' } },
+                { mblNumber: { contains: search, mode: 'insensitive' } },
                 {
-                  client: {
-                    name: { contains: query.search, mode: 'insensitive' },
+                  billNumbers: {
+                    some: { number: { contains: code, mode: 'insensitive' } },
+                  },
+                },
+                { vesselName: { contains: search, mode: 'insensitive' } },
+                {
+                  containers: {
+                    some: {
+                      containerNo: { contains: code, mode: 'insensitive' },
+                    },
+                  },
+                },
+                // the names, the Arabic letter forms loose (احمد = أحمد)
+                {
+                  clientId: {
+                    in: await idsLike(this.prisma, 'clients', ['name'], search),
+                  },
+                },
+                { clearerId: { in: await named('clearers') } },
+                { operationEmployeeId: { in: await named('employees') } },
+                {
+                  id: {
+                    in: await idsLike(
+                      this.prisma,
+                      'shipments',
+                      ['commodity'],
+                      search,
+                    ),
                   },
                 },
               ],
@@ -152,7 +182,7 @@ export class ShipmentsService {
    * report, printed or as Excel. Refused past REPORT_MAX rows: narrow the filters.
    */
   async report(actor: AuthUser, query: ShipmentsQueryDto) {
-    const where = this.listWhere(actor, query);
+    const where = await this.listWhere(actor, query);
     const total = await this.prisma.shipment.count({ where });
     if (total > REPORT_MAX) {
       throw new BadRequestException(

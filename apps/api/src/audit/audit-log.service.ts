@@ -1,3 +1,4 @@
+import { foldArabic } from '../common/arabic-search';
 import {
   ForbiddenException,
   Injectable,
@@ -46,7 +47,12 @@ export const SECTIONS: Record<string, string[]> = {
 
 /** Salaries and advances: only the CEO, HR, the treasury manager and the accounts manager. */
 const PAY_ENTITIES = ['salary_payment', 'employee_advance'];
-const PAY_ROLES = new Set(['HR', 'TREASURY_MANAGER', 'ACCOUNTS_MANAGER', 'HEAD_MANAGER']);
+const PAY_ROLES = new Set([
+  'HR',
+  'TREASURY_MANAGER',
+  'ACCOUNTS_MANAGER',
+  'HEAD_MANAGER',
+]);
 const PAY_FIELDS = new Set(['basicSalary', 'salary', 'netSalary']);
 const KEEP_YEARS = 2;
 const USER = {
@@ -159,12 +165,29 @@ export class AuditLogService implements OnModuleInit, OnModuleDestroy {
     if (!can(actor, 'audit.view')) throw new ForbiddenException();
     let where = this.where(actor, q);
     if (q.search) {
-      // a number, a name or a file number anywhere in the record
+      // a number, a name or a file number anywhere in the record, or who made the change;
+      // the Arabic letter forms loose; within the period first, so older matches are not cut off
+      const term = q.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+      const like = `%${foldArabic(term)}%`;
+      const fold = (e: Prisma.Sql) =>
+        Prisma.sql`translate(${e}, 'أإآٱىة', 'اااايه')`;
+      const since = q.from
+        ? Prisma.sql`AND l."created_at" >= ${q.from}`
+        : Prisma.empty;
+      const until = q.to
+        ? Prisma.sql`AND l."created_at" < ${new Date(q.to.getTime() + 86_400_000)}`
+        : Prisma.empty;
       const ids = await this.prisma.$queryRaw<{ id: bigint }[]>`
-        SELECT "id" FROM "audit_logs"
-         WHERE "entity_id" = ${q.search}
-            OR "after"::text ILIKE ${`%${q.search}%`} OR "before"::text ILIKE ${`%${q.search}%`}
-         ORDER BY "id" DESC LIMIT 5000`;
+        SELECT l."id" FROM "audit_logs" l
+          LEFT JOIN "users" u ON u."id" = l."user_id"
+          LEFT JOIN "employees" ue ON ue."id" = u."employee_id"
+          LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
+         WHERE (l."entity_id" = ${q.search.trim()}
+            OR ${fold(Prisma.sql`l."after"::text`)} ILIKE ${like}
+            OR ${fold(Prisma.sql`l."before"::text`)} ILIKE ${like}
+            OR ${fold(Prisma.sql`coalesce(ue."full_name", uc."full_name", u."email", '')`)} ILIKE ${like})
+           ${since} ${until}
+         ORDER BY l."id" DESC LIMIT 5000`;
       where = { AND: [where, { id: { in: ids.map((r) => r.id) } }] };
     }
     const [rows, total] = await Promise.all([

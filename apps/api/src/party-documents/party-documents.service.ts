@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import { partyFolder } from '../storage/folders';
 import {
   BadRequestException,
@@ -140,11 +141,27 @@ export class PartyDocumentsService {
           search
             ? {
                 OR: [
-                  { name: { contains: search, mode: 'insensitive' } },
+                  {
+                    id: {
+                      in: await idsLike(
+                        this.prisma,
+                        'clients',
+                        ['name'],
+                        search,
+                      ),
+                    },
+                  },
                   {
                     factories: {
                       some: {
-                        name: { contains: search, mode: 'insensitive' },
+                        id: {
+                          in: await idsLike(
+                            this.prisma,
+                            'factories',
+                            ['name'],
+                            search,
+                          ),
+                        },
                         deletedAt: null,
                       },
                     },
@@ -279,15 +296,27 @@ export class PartyDocumentsService {
     return { factoryId: factoryIds.length > 1 ? input.factoryId! : null };
   }
 
-  private async store(file: UploadedFile | undefined, clientId: number, factoryId: number | null) {
+  private async store(
+    file: UploadedFile | undefined,
+    clientId: number,
+    factoryId: number | null,
+  ) {
     if (!file || file.size === 0)
       throw new BadRequestException('اختار ملف المستند');
     if (file.size > MAX_PARTY_DOCUMENT_BYTES)
       throw new BadRequestException('حجم الملف أكبر من 10 ميجا');
     const kind = fileKind(file);
     const [client, factory] = await Promise.all([
-      this.prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { name: true } }),
-      factoryId ? this.prisma.factory.findUnique({ where: { id: factoryId }, select: { name: true } }) : null,
+      this.prisma.client.findUniqueOrThrow({
+        where: { id: clientId },
+        select: { name: true },
+      }),
+      factoryId
+        ? this.prisma.factory.findUnique({
+            where: { id: factoryId },
+            select: { name: true },
+          })
+        : null,
     ]);
     const stored = await this.storage.upload(file.buffer, {
       folder: partyFolder(client, factory),
@@ -373,7 +402,9 @@ export class PartyDocumentsService {
       ...input,
       clientId: before.clientId,
     });
-    const replaced = file ? await this.store(file, before.clientId, factoryId) : null;
+    const replaced = file
+      ? await this.store(file, before.clientId, factoryId)
+      : null;
     try {
       const doc = await this.prisma.$transaction(async (tx) => {
         const after = await tx.partyDocument.update({

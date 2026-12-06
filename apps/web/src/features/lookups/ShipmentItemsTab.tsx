@@ -7,6 +7,7 @@ import { Badge, Switch } from '@/components/ui/misc';
 import { api } from '@/lib/api-client';
 import { toastError } from '@/lib/mutations';
 import { custodyKeys, useShipmentExpenseTypes } from '../finance/custody-api';
+import { matchesText } from '@/lib/search';
 
 /**
  * The shipment items (the receipts' names). An item marked «مش بيتحمّل على العميل»
@@ -34,7 +35,7 @@ export function ShipmentItemsTab() {
   };
 
   const shown = items
-    .filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter((i) => matchesText(i.name, search))
     .sort((a, b) => Number(b.notBillable) - Number(a.notBillable) || a.name.localeCompare(b.name, 'ar'));
 
   return (

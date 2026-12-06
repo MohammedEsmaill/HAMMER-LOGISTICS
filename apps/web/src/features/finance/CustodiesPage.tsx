@@ -165,7 +165,7 @@ export default function CustodiesPage() {
       />
       <FilterBar
         search={
-          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="رقم العهدة أو رقم الملف" />
+          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="رقم العهدة أو رقم الملف أو اسم المستلم أو المبلغ" />
         }
         active={[q.status, q.holderType].filter(Boolean).length}
       >

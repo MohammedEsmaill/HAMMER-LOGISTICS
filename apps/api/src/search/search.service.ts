@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser, can } from '../auth/auth-user';
@@ -72,7 +73,7 @@ export class SearchService {
           {
             OR: [
               { fileNo: { contains: up } },
-              { referenceNumber: { contains: q } },
+              { referenceNumber: { contains: upper } },
               // the certificate (form 46) number from the Nafeza tab
               { certificateNo: { contains: q, mode: 'insensitive' } },
               { mblNumber: { contains: up, mode: 'insensitive' } },
@@ -82,9 +83,20 @@ export class SearchService {
                   some: { number: { contains: up, mode: 'insensitive' } },
                 },
               },
-              { containers: { some: { containerNo: { contains: upper } } } },
+              {
+                containers: {
+                  some: {
+                    containerNo: { contains: upper, mode: 'insensitive' },
+                  },
+                },
+              },
               { vesselName: { contains: q, mode: 'insensitive' } },
-              { client: { name: { contains: q, mode: 'insensitive' } } },
+              // the client, the Arabic letter forms loose (شركه = شركة)
+              {
+                clientId: {
+                  in: await idsLike(this.prisma, 'clients', ['name'], q),
+                },
+              },
             ],
           },
         ],
@@ -144,7 +156,7 @@ export class SearchService {
 
   private async custodies(q: string): Promise<SearchHit[]> {
     const rows = await this.prisma.custody.findMany({
-      where: { custodyNo: { contains: q.toUpperCase() } },
+      where: { custodyNo: { contains: q.toUpperCase().replace(/\s+/g, '') } },
       select: {
         custodyNo: true,
         amount: true,
@@ -164,7 +176,10 @@ export class SearchService {
 
   private async clients(q: string): Promise<SearchHit[]> {
     const rows = await this.prisma.client.findMany({
-      where: { deletedAt: null, name: { contains: q, mode: 'insensitive' } },
+      where: {
+        deletedAt: null,
+        id: { in: await idsLike(this.prisma, 'clients', ['name'], q) },
+      },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
       take: TAKE,

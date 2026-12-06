@@ -1,4 +1,8 @@
-import { assertContactFree, contactSearch } from '../common/crypto/contact-unique';
+import { idsLike } from '../common/arabic-search';
+import {
+  assertContactFree,
+  contactSearch,
+} from '../common/crypto/contact-unique';
 import { openContact, sealContact } from '../common/crypto/personal-data';
 import {
   ConflictException,
@@ -60,10 +64,21 @@ export class EmployeesService {
       ...(query.search
         ? {
             OR: [
-              { fullName: { contains: query.search, mode: 'insensitive' } },
-              { code: { contains: query.search } },
+              {
+                id: {
+                  in: await idsLike(
+                    this.prisma,
+                    'employees',
+                    ['full_name'],
+                    query.search,
+                  ),
+                },
+              },
+              { code: { contains: query.search.trim(), mode: 'insensitive' } },
               // national IDs and phones are encrypted: a whole number is found by its hash
-              ...(contactSearch(query.search) ? [contactSearch(query.search)!] : []),
+              ...(contactSearch(query.search)
+                ? [contactSearch(query.search)!]
+                : []),
             ],
           }
         : {}),
@@ -77,7 +92,12 @@ export class EmployeesService {
       }),
       this.prisma.employee.count({ where }),
     ]);
-    return { items: items.map(openContact), total, page: query.page, pageSize: query.pageSize };
+    return {
+      items: items.map(openContact),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   /** Active employees for dropdowns (e.g. a client's operation employee). */
@@ -101,13 +121,22 @@ export class EmployeesService {
   async create(actor: AuthUser, dto: CreateEmployeeDto) {
     this.assertSalaryAccess(actor, dto.basicSalary);
     return this.prisma.$transaction(async (tx) => {
-      if (await tx.employee.findFirst({ where: { code: dto.code, deletedAt: null }, select: { id: true } })) {
+      if (
+        await tx.employee.findFirst({
+          where: { code: dto.code, deletedAt: null },
+          select: { id: true },
+        })
+      ) {
         throw new ConflictException('كود الموظف (رقم البصمة) متسجل لموظف تاني');
       }
       await assertContactFree(tx, dto);
       const employee = openContact(
         await tx.employee.create({
-          data: { ...dto, ...sealContact(dto), basicSalary: toDecimal(dto.basicSalary ?? 0) },
+          data: {
+            ...dto,
+            ...sealContact(dto),
+            basicSalary: toDecimal(dto.basicSalary ?? 0),
+          },
           select: this.select(actor),
         }),
       );
@@ -133,20 +162,22 @@ export class EmployeesService {
 
     return this.prisma.$transaction(async (tx) => {
       await assertContactFree(tx, dto, { employeeId: id });
-      const employee = openContact(await tx.employee.update({
-        where: { id },
-        data: {
-          ...dto,
-          ...sealContact(dto),
-          basicSalary: toDecimal(dto.basicSalary),
-          leaveDate: leaving
-            ? (dto.leaveDate ?? new Date())
-            : returning
-              ? null
-              : dto.leaveDate,
-        },
-        select: this.select(actor),
-      }));
+      const employee = openContact(
+        await tx.employee.update({
+          where: { id },
+          data: {
+            ...dto,
+            ...sealContact(dto),
+            basicSalary: toDecimal(dto.basicSalary),
+            leaveDate: leaving
+              ? (dto.leaveDate ?? new Date())
+              : returning
+                ? null
+                : dto.leaveDate,
+          },
+          select: this.select(actor),
+        }),
+      );
       if (leaving) await this.closeAccounts(tx, id);
       // a reviewer who leaves or moves out of operation stops reviewing
       if (leaving || employee.department !== 'OPERATION') {
