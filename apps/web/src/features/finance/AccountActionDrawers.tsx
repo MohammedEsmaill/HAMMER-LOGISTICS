@@ -45,7 +45,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const suggestedTrucking = Number(t.suggested) > 0 ? String(Number(t.suggested)) : '';
   const [trucking, setTrucking] = useState(trucked);
   const [truckingAmount, setTruckingAmount] = useState(suggestedTrucking);
-  const [wht, setWht] = useState('');
   const noCertificate = !view.shipment.certificateNo;
   const save = useAction(
     () =>
@@ -60,7 +59,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         confirmEarlyStage: confirmStage,
         noSettlement: needsSettlement && noSettlement ? true : undefined,
         truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
-        truckingWht: trucking && wht ? Number(wht) : undefined,
       }),
     { success: 'تم إغلاق حساب الشحنة وإصدار الفواتير', invalidate: [financeKeys.all] },
   );
@@ -79,7 +77,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setProblem('');
     setTrucking(trucked);
     setTruckingAmount(suggestedTrucking);
-    setWht('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
@@ -92,8 +89,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     if (draftOnly) return setProblem('هناك تصفية من المستخلص بانتظار المراجعة: احفظها أولاً');
     if (needsSettlement && !noSettlement) return setProblem('لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية»');
     if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('أدخل مبلغ التخليص (CLEARANCE)');
-    if (trucking && (!ok(truckingAmount || '0') || (wht && !ok(wht)))) return setProblem('أدخل مبلغ النقل والـ W.H.T بشكل صحيح');
-    if (trucking && Number(wht || 0) > truckingSub + truckingVat) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
+    if (trucking && !ok(truckingAmount || '0')) return setProblem('أدخل مبلغ النقل بشكل صحيح');
     if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('أكمل بيانات سطور الفاتورة');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة لا يمكن أن يكون في المستقبل');
     if (noCertificate && !confirm) return setProblem('أكّد رغبتك في المتابعة بدون رقم شهادة');
@@ -200,7 +196,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               <TextField label="سعر النقل (TRUCKING)" type="number" min="0" step="0.01" dir="ltr" value={truckingAmount} onChange={(e) => setTruckingAmount(e.target.value)} />
-              <TextField label="W.H.T (اختياري)" type="number" min="0" step="0.01" dir="ltr" value={wht} onChange={(e) => setWht(e.target.value)} />
             </div>
             {t.claims > 0 && (
               <p className="text-xs text-muted">
@@ -217,16 +212,10 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
                 <span className="text-muted">{view.withVat ? 'VAT 14%' : 'VAT (بدون ضريبة)'}</span>
                 <span dir="ltr">{money(truckingVat)}</span>
               </div>
-              {Number(wht) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted">W.H.T</span>
-                  <span dir="ltr">-{money(wht)}</span>
-                </div>
-              )}
               <div className="flex justify-between font-bold">
                 <span>الإجمالي</span>
                 <span dir="ltr" className="text-gold">
-                  {money(truckingSub + truckingVat - Number(wht || 0), 'EGP')}
+                  {money(truckingSub + truckingVat, 'EGP')}
                 </span>
               </div>
             </div>
