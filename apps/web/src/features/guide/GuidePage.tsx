@@ -38,7 +38,7 @@ export function GuideBody({ guide }: { guide: RoleGuide }) {
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="text-xs text-muted">شغلك</div>
+          <div className="text-xs text-muted">عملك</div>
           <div className="font-semibold">{guide.job}</div>
         </div>
         {guide.next && (
@@ -59,7 +59,7 @@ export function GuideBody({ guide }: { guide: RoleGuide }) {
       </div>
       {guide.messages?.length ? (
         <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-          <h3 className="border-b border-line px-4 py-3 font-semibold">رسائل ممكن تقابلك</h3>
+          <h3 className="border-b border-line px-4 py-3 font-semibold">رسائل قد تظهر لك</h3>
           {guide.messages.map(([msg, what]) => (
             <div key={msg} className="grid gap-1 border-t border-line px-4 py-3 first-of-type:border-0 sm:grid-cols-2 sm:gap-4">
               <span className="text-warning">«{msg}»</span>
@@ -78,7 +78,7 @@ export default function GuidePage() {
   const [params, setParams] = useSearchParams();
   const picked = guides.find((g) => g.key === params.get('role')) ?? guides[0];
   const [, force] = useState(0);
-  if (!picked) return <EmptyState text="مفيش دليل لدورك لسه." />;
+  if (!picked) return <EmptyState text="لا يوجد دليل لدورك بعد." />;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">

@@ -30,7 +30,7 @@ const STATE: Record<WhatsappState, { label: string; tone: 'success' | 'gold' | '
 
 const KIND: Record<NotificationRow['kind'], string> = {
   NEW_SHIPMENT: 'شحنة جديدة',
-  ETA_TOMORROW: 'وصول متوقع غدًا',
+  ETA_TOMORROW: 'وصول متوقع غداً',
   STUCK: 'شحنات متأخرة',
   TEST: 'رسالة تجريبية',
 };

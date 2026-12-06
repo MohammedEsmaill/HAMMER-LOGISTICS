@@ -13,7 +13,7 @@ export default function GuidePrintPage() {
   useEffect(() => {
     if (guide) document.title = `دليل الاستخدام · ${guide.label}`;
   }, [guide]);
-  if (!guide) return <NotFoundPage message="الدليل ده مش لدورك." />;
+  if (!guide) return <NotFoundPage message="هذا الدليل ليس لدورك." />;
   return (
     <div className="min-h-screen bg-surface-2" dir="rtl">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 print:hidden">
@@ -66,7 +66,7 @@ export default function GuidePrintPage() {
         ))}
         {guide.messages?.length ? (
           <section className="mt-6 break-inside-avoid">
-            <h2 className="mb-2 text-[14px] font-bold">رسائل ممكن تقابلك</h2>
+            <h2 className="mb-2 text-[14px] font-bold">رسائل قد تظهر لك</h2>
             {guide.messages.map(([m, w]) => (
               <p key={m} className="border-t py-1" style={{ borderColor: '#e2d6b4' }}>
                 <b>«{m}»</b> — {w}
