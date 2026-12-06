@@ -88,7 +88,7 @@ export const NAV: NavItem[] = [
   },
   {
     to: '/transport-suppliers',
-    label: 'موردين النقل',
+    label: 'موردو النقل',
     icon: Truck,
     group: 'finance',
     any: ['finance.custody.manage', 'finance.bank.record', 'finance.journal.view', 'finance.review', 'finance.approve'],
@@ -164,9 +164,9 @@ export const NAV: NavItem[] = [
     any: ['finance.journal.view'],
   },
   { to: '/clients', label: 'العملاء والمصانع', icon: Building2, group: 'admin', any: ['clients.view'] },
-  { to: '/employees', label: 'الموظفين', icon: Users, group: 'admin', any: ['employees.manage'] },
-  { to: '/clearers', label: 'المستخلصين', icon: HardHat, group: 'admin', any: ['clearers.manage'] },
-  { to: '/users', label: 'المستخدمين', icon: UserCog, group: 'admin', any: ['users.manage'] },
+  { to: '/employees', label: 'الموظفون', icon: Users, group: 'admin', any: ['employees.manage'] },
+  { to: '/clearers', label: 'المستخلصون', icon: HardHat, group: 'admin', any: ['clearers.manage'] },
+  { to: '/users', label: 'المستخدمون', icon: UserCog, group: 'admin', any: ['users.manage'] },
   { to: '/roles', label: 'الأدوار والصلاحيات', icon: ShieldCheck, group: 'admin', any: ['roles.manage'] },
   {
     to: '/lookups',

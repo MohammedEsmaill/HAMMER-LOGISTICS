@@ -22,9 +22,9 @@ const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN']
 
 /** Whose step each status waits for, in words. */
 const STEP: Record<string, string> = {
-  PENDING: 'مستنية المراجعة',
-  REVIEWED: 'مستنية الاعتماد',
-  MANAGER_APPROVED: 'مستنية الاعتماد',
+  PENDING: 'بانتظار المراجعة',
+  REVIEWED: 'بانتظار الاعتماد',
+  MANAGER_APPROVED: 'بانتظار الاعتماد',
 };
 
 function ago(iso: string) {
@@ -99,7 +99,7 @@ export function Bell() {
     if (fresh.length) {
       const first = fresh[0];
       toast(first.title, {
-        description: fresh.length > 1 ? `و${fresh.length - 1} تنبيه تاني` : first.body,
+        description: fresh.length > 1 ? `و${fresh.length - 1} تنبيه آخر` : first.body,
         action: { label: 'فتح', onClick: () => navigate(first.link) },
       });
     }

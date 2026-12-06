@@ -199,7 +199,7 @@ export default function NotificationsPage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold">الملخص الشهري للمستخلصين</h3>
-              <p className="text-sm text-muted">يوم 1 من كل شهر الساعة 9 الصبح: كل مستخلص بيوصله ملخص الشهر اللي فات على رقمه (المعتمد بس).</p>
+              <p className="text-sm text-muted">في اليوم الأول من كل شهر الساعة 9 صباحاً: يصل كل مستخلص ملخص الشهر السابق على رقمه (المعتمد فقط).</p>
             </div>
             <Switch
               label="الملخص الشهري للمستخلصين"

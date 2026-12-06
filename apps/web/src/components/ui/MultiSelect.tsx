@@ -39,7 +39,7 @@ export function MultiSelect<T extends string>({ label, options, value, onChange,
       ? 'الكل'
       : value.length === 1
         ? options.find((o) => o.value === value[0])?.label
-        : `${value.length} مختارين`;
+        : `${value.length} محددة`;
 
   return (
     <div ref={root} className={`relative ${className}`}>

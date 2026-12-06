@@ -12,7 +12,7 @@ export function HelpButton() {
   if (pathname.startsWith('/guide')) return null;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="focus-ring rounded-xl p-2.5 text-muted hover:text-gold" aria-label="شرح الشاشة دي" title="شرح الشاشة دي">
+      <button type="button" onClick={() => setOpen(true)} className="focus-ring rounded-xl p-2.5 text-muted hover:text-gold" aria-label="شرح هذه الشاشة" title="شرح هذه الشاشة">
         <CircleHelp className="size-5" />
       </button>
       <Drawer
@@ -32,7 +32,7 @@ export function HelpButton() {
             ))}
           </ul>
         ) : (
-          <p className="text-muted">مفيش شرح للشاشة دي لسه. افتح الدليل الكامل.</p>
+          <p className="text-muted">لا يوجد شرح لهذه الشاشة بعد. افتح الدليل الكامل.</p>
         )}
       </Drawer>
     </>

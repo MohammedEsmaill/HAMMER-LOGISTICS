@@ -49,8 +49,8 @@ export async function tableExcelBlob(report: TableReport, company: CompanySettin
     report.title,
     report.filters.length ? report.filters.join('  ·  ') : 'بدون فلاتر',
     [
-      `طلّعه: ${generatedBy}  ·  ${new Date().toLocaleString(AR)}`,
-      ...(report.truncated ? ['التقرير كبير، واتعرض أول 5,000 سطر بس. ضيّق الفلاتر علشان تشوف الباقي.'] : []),
+      `أصدره: ${generatedBy}  ·  ${new Date().toLocaleString(AR)}`,
+      ...(report.truncated ? ['التقرير كبير، وعُرض أول 5,000 سطر فقط. ضيّق الفلاتر لعرض الباقي.'] : []),
     ],
     logo,
   );

@@ -81,7 +81,7 @@ export function ReportButton({
     setBusy('pdf');
     try {
       const id = stash(await build!());
-      if (!id) throw new Error('مفيش مساحة في المتصفح للتقرير');
+      if (!id) throw new Error('لا توجد مساحة كافية في المتصفح للتقرير');
       if (tab) tab.location.href = `/print/table/${id}`;
       else window.location.href = `/print/table/${id}`;
     } catch (e) {

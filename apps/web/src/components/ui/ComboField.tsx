@@ -37,10 +37,10 @@ export function ComboField({
   onChange,
   onBlur,
   error,
-  placeholder = 'اختار...',
+  placeholder = 'اختر...',
   disabled,
   className = '',
-  empty = 'مفيش نتايج',
+  empty = 'لا توجد نتائج',
   onQueryChange,
 }: ComboFieldProps) {
   const id = useId();
@@ -153,7 +153,7 @@ export function ComboField({
                 value={query}
                 aria-label={`بحث في ${label}`}
                 aria-controls={`${id}-list`}
-                placeholder="اكتب للبحث..."
+                placeholder="اكتب كلمة البحث..."
                 className="h-11 w-full bg-transparent outline-none placeholder:text-muted/60"
                 onChange={(e) => {
                   setQuery(e.target.value);

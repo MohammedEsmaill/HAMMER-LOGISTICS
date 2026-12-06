@@ -20,6 +20,6 @@ export async function openFile(url: string) {
     setTimeout(() => URL.revokeObjectURL(link), 60_000);
   } catch {
     tab?.close();
-    toast.error('الملف مش متاح دلوقتي، جرّب تاني');
+    toast.error('الملف غير متاح حالياً، حاول مرة أخرى');
   }
 }

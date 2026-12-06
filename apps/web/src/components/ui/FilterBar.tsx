@@ -76,7 +76,7 @@ export function FilterBar({
               {/* every filter takes the full width of the sheet */}
               <div className="flex flex-col gap-4 [&>*]:!w-full">{children}</div>
               <Button className="mt-6 w-full" onClick={() => setOpen(false)}>
-                عرض النتايج
+                عرض النتائج
               </Button>
             </motion.div>
           </>

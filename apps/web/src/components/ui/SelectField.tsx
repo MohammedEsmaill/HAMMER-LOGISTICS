@@ -17,7 +17,7 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField(
-  { label, options, error, placeholder = 'اختار...', className = '', ...props },
+  { label, options, error, placeholder = 'اختر...', className = '', ...props },
   ref,
 ) {
   const id = useId();

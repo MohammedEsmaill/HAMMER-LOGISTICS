@@ -6,10 +6,10 @@ export const loginSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .min(1, 'اكتب الإيميل')
+    .min(1, 'أدخل الإيميل')
     .email('الإيميل غير صحيح')
-    .refine((v) => v.endsWith('@hammerline.com'), 'الإيميل لازم ينتهي بـ @hammerline.com'),
-  password: z.string().min(1, 'اكتب كلمة السر').max(128, 'كلمة السر طويلة جدًا'),
+    .refine((v) => v.endsWith('@hammerline.com'), 'يجب أن ينتهي الإيميل بـ @hammerline.com'),
+  password: z.string().min(1, 'أدخل كلمة السر').max(128, 'كلمة السر طويلة جدًا'),
 });
 
 export type LoginForm = z.infer<typeof loginSchema>;

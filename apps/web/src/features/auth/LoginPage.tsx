@@ -15,7 +15,7 @@ const GoldScene = lazy(() => import('@/components/three/GoldScene'));
 
 const STEPS = [
   { title: 'تسجيل الشحنات', text: 'وارد بحري وجوي ومناطق حرة، وصادر' },
-  { title: 'متابعة المراحل', text: 'من التبليغ لحد الصرف، خطوة بخطوة' },
+  { title: 'متابعة المراحل', text: 'من التبليغ حتى الصرف، خطوة بخطوة' },
   { title: 'النافذة والمستندات', text: 'كل بيانات الجمارك وملفات الشحنة في مكان واحد' },
 ];
 
@@ -64,7 +64,7 @@ export function LoginPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2, duration: 0.7 }}
             >
-              كل شحنة، <span className="gold-text">من الميناء لباب العميل</span>
+              كل شحنة، <span className="gold-text">من الميناء إلى باب العميل</span>
             </motion.h2>
             <ul className="space-y-3">
               {STEPS.map((step, i) => (
@@ -99,7 +99,7 @@ export function LoginPage() {
         >
           <img src="/logo-mark.png" alt="" className="mb-6 w-16 lg:hidden" />
           <h1 className="text-3xl font-bold">تسجيل الدخول</h1>
-          <p className="mt-2 text-muted">ادخل بإيميل الشركة وكلمة السر.</p>
+          <p className="mt-2 text-muted">سجّل الدخول بإيميل الشركة وكلمة السر.</p>
 
           <form onSubmit={onSubmit} noValidate className="mt-8 space-y-5">
             <TextField

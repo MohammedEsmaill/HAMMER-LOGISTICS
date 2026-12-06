@@ -81,7 +81,7 @@ export class DashboardService {
           : 'شحناتي تحت التشغيل',
         value: count,
         hint: followUp.length
-          ? { text: `${followUp.length} محتاجة متابعة`, tone: 'warning' }
+          ? { text: `${followUp.length} تحتاج متابعة`, tone: 'warning' }
           : undefined,
         link: '/shipments',
       });
@@ -98,7 +98,7 @@ export class DashboardService {
         label: 'قيد الانتظار',
         value: queue.total,
         hint: queue.today
-          ? { text: `+${queue.today} النهارده`, tone: 'gold' }
+          ? { text: `+${queue.today} اليوم`, tone: 'gold' }
           : undefined,
         link: '/approvals',
       });
@@ -273,7 +273,7 @@ export class DashboardService {
       const expired = docs.filter((d) => d.expiryDate < today).length;
       kpis.push({
         key: 'documents',
-        label: 'مستندات قربت تنتهي',
+        label: 'مستندات قاربت على الانتهاء',
         value: docs.length,
         hint: expired
           ? { text: `${expired} منتهية`, tone: 'danger' }
@@ -354,16 +354,16 @@ export class DashboardService {
           ? {
               text:
                 arriving === 0
-                  ? 'ETA النهارده'
+                  ? 'ETA اليوم'
                   : arriving === 1
-                    ? 'ETA بكرة'
-                    : 'ETA بعد بكرة',
+                    ? 'ETA غداً'
+                    : 'ETA بعد غد',
               tone: 'info' as Tone,
               rank: arriving,
             }
           : stuckDays >= STUCK_DAYS
             ? {
-                text: `واقفة ${stuckDays} أيام`,
+                text: `متوقفة منذ ${stuckDays} أيام`,
                 tone: 'warning' as Tone,
                 rank: 10 - stuckDays,
               }

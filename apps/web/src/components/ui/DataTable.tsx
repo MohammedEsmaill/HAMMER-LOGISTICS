@@ -33,7 +33,7 @@ export function DataTable<T>({
   rowKey,
   loading,
   error,
-  empty = 'مفيش بيانات لسه',
+  empty = 'لا توجد بيانات بعد',
   onRowClick,
   minWidth,
 }: DataTableProps<T>) {

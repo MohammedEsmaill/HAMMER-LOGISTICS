@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOutLocally();
         if (leaving.current) return;
         toast.error('انتهت الجلسة', {
-          description: 'سجّل الدخول تاني. ممكن يكون حسابك اتفتح من جهاز تاني.',
+          description: 'سجّل الدخول مرة أخرى. ربما تم تسجيل الدخول بحسابك من جهاز آخر.',
         });
       }),
     [signOutLocally],

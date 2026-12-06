@@ -9,10 +9,10 @@ export function ForbiddenPage() {
       </span>
       <h2 className="text-xl font-bold">ليس لديك صلاحية</h2>
       <p className="text-muted">
-        الصفحة دي مش ضمن صلاحيات دورك. لو محتاجها، كلم الـ CEO يضيفها لدورك.
+        هذه الصفحة ليست ضمن صلاحيات دورك. إذا كنت تحتاجها، تواصل مع المدير التنفيذي لإضافتها إلى دورك.
       </p>
       <Link to="/" className="mt-2 font-semibold text-gold hover:underline">
-        الرجوع للرئيسية
+        العودة إلى الرئيسية
       </Link>
     </div>
   );

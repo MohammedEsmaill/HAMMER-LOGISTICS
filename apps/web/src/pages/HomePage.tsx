@@ -72,7 +72,7 @@ const today = () =>
 
 const ago = (iso: string) => {
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
-  return min < 1 ? 'دلوقتي' : min === 1 ? 'من دقيقة' : `من ${min} دقايق`;
+  return min < 1 ? 'الآن' : min === 1 ? 'منذ دقيقة' : `منذ ${min} دقائق`;
 };
 
 function Panel({ title, action, children, className = '' }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -156,7 +156,7 @@ function ApprovalQueue({ items, onOpen }: { items: NonNullable<Dashboard['approv
         </Button>
       }
     >
-      {items.length === 0 && <Empty text="مفيش حاجة قيد الانتظار" />}
+      {items.length === 0 && <Empty text="لا يوجد شيء قيد الانتظار" />}
       {items.map((i) => (
         <Row key={keyOf(i)}>
           <input
@@ -177,7 +177,7 @@ function ApprovalQueue({ items, onOpen }: { items: NonNullable<Dashboard['approv
       ))}
       {bulk.data && bulk.data.failed > 0 && (
         <p className="px-4 py-2 text-xs text-danger">
-          اتعتمد {bulk.data.done}، وفيه {bulk.data.failed} معرفتش: {bulk.data.results.find((r) => !r.ok)?.error}
+          تم اعتماد {bulk.data.done}، وتعذّر اعتماد {bulk.data.failed}: {bulk.data.results.find((r) => !r.ok)?.error}
         </p>
       )}
     </Panel>
@@ -188,7 +188,7 @@ function Treasury({ days }: { days: NonNullable<Dashboard['treasury']> }) {
   const net = days.map((d) => Number(d.in) - Number(d.out));
   const max = Math.max(1, ...net.map(Math.abs));
   return (
-    <Panel title="حركة الخزنة آخر 14 يوم (جنيه)" className="@5xl:col-span-2">
+    <Panel title="حركة الخزنة في آخر 14 يوماً (جنيه)" className="@5xl:col-span-2">
       <div className="grid h-40 grid-cols-14 items-center gap-1.5 px-4 py-3" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
         {days.map((d, i) => {
           const h = (Math.abs(net[i]) / max) * 50;
@@ -203,7 +203,7 @@ function Treasury({ days }: { days: NonNullable<Dashboard['treasury']> }) {
           );
         })}
       </div>
-      <p className="px-4 pb-3 text-xs text-muted">الصافي لكل يوم (وارد ناقص منصرف)، من غير التحويلات بين حساباتنا. آخر عمود النهارده.</p>
+      <p className="px-4 pb-3 text-xs text-muted">صافي كل يوم (الوارد مطروحاً منه المنصرف)، دون التحويلات بين حساباتنا. العمود الأخير هو اليوم.</p>
     </Panel>
   );
 }
@@ -249,8 +249,8 @@ export default function HomePage() {
         <div className="@container">
         <div className="grid gap-4 @5xl:grid-cols-3">
           {data.followUp && (
-            <Panel title="محتاجة متابعة" className="@5xl:col-span-2" action={<Link to="/shipments" className="text-xs text-gold">كل الشحنات</Link>}>
-              {data.followUp.length === 0 && <Empty text="مفيش شحنات محتاجة متابعة دلوقتي" />}
+            <Panel title="تحتاج متابعة" className="@5xl:col-span-2" action={<Link to="/shipments" className="text-xs text-gold">كل الشحنات</Link>}>
+              {data.followUp.length === 0 && <Empty text="لا توجد شحنات تحتاج متابعة حالياً" />}
               {data.followUp.map((s) => (
                 <Row key={s.id}>
                   <Link to={`/shipments/${s.id}`} className="w-28 font-bold hover:text-gold" dir="ltr" style={{ textAlign: 'right' }}>
@@ -269,8 +269,8 @@ export default function HomePage() {
           {data.approvals && <ApprovalQueue items={data.approvals} onOpen={setOpen} />}
 
           {data.custodiesToSettle && (
-            <Panel title="عهد محتاجة تصفية" action={<Link to="/custodies" className="text-xs text-gold">العهد</Link>}>
-              {data.custodiesToSettle.length === 0 && <Empty text="كل العهد اتصفّت" />}
+            <Panel title="عهد تحتاج تصفية" action={<Link to="/custodies" className="text-xs text-gold">العهد</Link>}>
+              {data.custodiesToSettle.length === 0 && <Empty text="تمت تصفية جميع العهد" />}
               {data.custodiesToSettle.map((c) => (
                 <Row key={c.id} onClick={() => setOpen({ type: 'CUSTODY', id: c.id })}>
                   <b dir="ltr" className="w-24" style={{ textAlign: 'right' }}>
@@ -279,7 +279,7 @@ export default function HomePage() {
                   <span className="min-w-0 flex-1 truncate">
                     {c.holder} · <span className="text-muted" dir="ltr">{c.fileNo}</span>
                   </span>
-                  <Badge tone={c.days >= 5 ? 'danger' : 'muted'}>{c.days === 0 ? 'النهارده' : `${c.days} يوم`}</Badge>
+                  <Badge tone={c.days >= 5 ? 'danger' : 'muted'}>{c.days === 0 ? 'اليوم' : `${c.days} يوم`}</Badge>
                   <b dir="ltr">{money(c.amount, c.currency)}</b>
                 </Row>
               ))}
@@ -288,7 +288,7 @@ export default function HomePage() {
 
           {data.readyToFinish && (
             <Panel title="حسابات جاهزة للإنهاء" action={<Link to="/shipment-accounts" className="text-xs text-gold">حسابات الشحنات</Link>}>
-              {data.readyToFinish.length === 0 && <Empty text="مفيش حسابات جاهزة" />}
+              {data.readyToFinish.length === 0 && <Empty text="لا توجد حسابات جاهزة" />}
               {data.readyToFinish.map((s) => (
                 <Row key={s.id}>
                   <Link to={`/shipment-accounts/${s.id}`} className="w-28 font-bold hover:text-gold" dir="ltr" style={{ textAlign: 'right' }}>
@@ -303,7 +303,7 @@ export default function HomePage() {
 
           {data.receivables && (
             <Panel title="أكبر مديونيات العملاء" action={<Link to="/client-ledgers" className="text-xs text-gold">حسابات العملاء</Link>}>
-              {data.receivables.length === 0 && <Empty text="مفيش مديونيات" />}
+              {data.receivables.length === 0 && <Empty text="لا توجد مديونيات" />}
               {data.receivables.map((r) => (
                 <Row key={r.client.id}>
                   <Link to={`/client-ledgers/${r.client.id}`} className="min-w-0 flex-1 truncate hover:text-gold">
@@ -337,21 +337,21 @@ export default function HomePage() {
           )}
 
           {data.expiringDocuments && (
-            <Panel title="مستندات قربت تنتهي" action={<Link to="/documents" className="text-xs text-gold">مركز المستندات</Link>}>
+            <Panel title="مستندات قاربت على الانتهاء" action={<Link to="/documents" className="text-xs text-gold">مركز المستندات</Link>}>
               {data.expiringDocuments.length === 0 && <Empty text="كل المستندات سارية" />}
               {data.expiringDocuments.map((d) => (
                 <Row key={d.id}>
                   <span className="min-w-0 flex-1 truncate">
                     {d.type} · <span className="text-muted">{d.factory ?? d.client.name}</span>
                   </span>
-                  <Badge tone={d.days < 0 ? 'danger' : d.days <= 7 ? 'warning' : 'muted'}>{d.days < 0 ? `منتهي من ${-d.days} يوم` : d.days === 0 ? 'بينتهي النهارده' : `باقي ${d.days} يوم`}</Badge>
+                  <Badge tone={d.days < 0 ? 'danger' : d.days <= 7 ? 'warning' : 'muted'}>{d.days < 0 ? `منتهٍ منذ ${-d.days} يوم` : d.days === 0 ? 'ينتهي اليوم' : `متبقٍ ${d.days} يوم`}</Badge>
                 </Row>
               ))}
             </Panel>
           )}
 
           {data.ownLedger && (
-            <Panel title="كشف حسابي" className="@5xl:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كله</Link>}>
+            <Panel title="كشف حسابي" className="@5xl:col-span-2" action={<Link to="/ledgers" className="text-xs text-gold">الكشف كاملاً</Link>}>
               <div className="grid gap-3 px-4 pb-3 sm:grid-cols-2">
                 <div className="rounded-xl bg-surface-2 p-3">
                   <div className="text-xs text-muted">إجمالي العهد المفتوحة ({data.ownLedger.position.openCount})</div>

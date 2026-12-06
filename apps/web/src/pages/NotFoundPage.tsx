@@ -14,10 +14,10 @@ export default function NotFoundPage({ message }: { message?: string }) {
         >
           404
         </motion.div>
-        <p className="mt-3 text-lg font-semibold">{message ? 'مش موجودة' : 'الصفحة دي مش موجودة'}</p>
-        <p className="text-muted">{message ?? 'ممكن الرابط اتغير أو اتكتب غلط.'}</p>
+        <p className="mt-3 text-lg font-semibold">{message ? 'غير موجودة' : 'الصفحة غير موجودة'}</p>
+        <p className="text-muted">{message ?? 'ربما تغيّر الرابط أو كُتب بشكل خاطئ.'}</p>
         <Link to="/" className="mt-5 inline-block font-semibold text-gold hover:underline">
-          الرجوع للرئيسية
+          العودة إلى الرئيسية
         </Link>
       </div>
     </div>

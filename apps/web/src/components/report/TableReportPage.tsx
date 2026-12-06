@@ -41,7 +41,7 @@ function Section({ s, n }: { s: ReportSection; n: number }) {
       )}
       {!s.rows.length ? (
         <p className="text-[12px]" style={{ color: '#555' }}>
-          {s.empty ?? 'مفيش بيانات.'}
+          {s.empty ?? 'لا توجد بيانات.'}
         </p>
       ) : (
         <table className={`w-full border-collapse ${small ? 'text-[9.5px]' : 'text-[11px]'}`} style={{ tableLayout: 'fixed' }}>
@@ -107,7 +107,7 @@ export default function TableReportPage() {
     };
   }, [report, at]);
 
-  if (!report) return <div className="p-6 text-muted">التقرير مش موجود. ارجع للصفحة واطلبه تاني.</div>;
+  if (!report) return <div className="p-6 text-muted">التقرير غير موجود. ارجع إلى الصفحة واطلبه مرة أخرى.</div>;
   if (!company) {
     return (
       <div className="grid min-h-screen place-items-center text-gold">
@@ -166,14 +166,14 @@ export default function TableReportPage() {
             </div>
             <div className="shrink-0 rounded-lg px-3 py-2 text-[11px]" style={{ background: GOLD_SOFT }}>
               <div>
-                طلّعه: <b>{generatedBy}</b>
+                أصدره: <b>{generatedBy}</b>
               </div>
               <div>في: {new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(at)}</div>
             </div>
           </div>
           {report.truncated && (
             <div className="mt-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: '#b45309', color: '#b45309' }}>
-              التقرير كبير، واتعرض أول 5,000 سطر بس. ضيّق الفلاتر علشان تشوف الباقي.
+              التقرير كبير، وعُرض أول 5,000 سطر فقط. ضيّق الفلاتر لعرض الباقي.
             </div>
           )}
 

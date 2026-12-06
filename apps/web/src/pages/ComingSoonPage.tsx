@@ -13,7 +13,7 @@ export default function ComingSoonPage({ title }: { title: string }) {
         <Hammer className="size-8" />
       </motion.span>
       <h2 className="text-xl font-bold">{title}</h2>
-      <p className="text-muted">الشاشة دي بتتبني في الخطوة الجاية.</p>
+      <p className="text-muted">هذه الشاشة قيد الإنشاء وستتوفر في المرحلة القادمة.</p>
     </div>
   );
 }
