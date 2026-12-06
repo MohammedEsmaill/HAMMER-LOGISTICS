@@ -6,6 +6,7 @@ import {
   IsBoolean,
   IsDate,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -34,6 +35,20 @@ export class StatementOverrideDto {
   @IsOptional()
   @PositiveMoney()
   amount?: number | null;
+}
+
+/** A line other than a settlement item taken off the client's account, or put back. */
+export class StatementExclusionDto {
+  @IsIn(['CARD', 'CARD_FEE', 'PERMIT', 'T_ITEM', 'T_DEMURRAGE'])
+  source!: 'CARD' | 'CARD_FEE' | 'PERMIT' | 'T_ITEM' | 'T_DEMURRAGE';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @IsBoolean()
+  excluded!: boolean;
 }
 
 export class ExtraLineDto {

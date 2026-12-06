@@ -37,6 +37,11 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     );
     accountant = clientAccountant.token;
     accountantUserId = clientAccountant.userId;
+    // the client accountant works on the clients named on them
+    await ctx.prisma.client.updateMany({
+      where: { id: { in: [fx.ids.clientA, fx.ids.clientB] } },
+      data: { accountantEmployeeId: clientAccountant.employeeId },
+    });
     settler = (await ctx.userWithRole('935', 'ACCOUNTANT', 'ACCOUNTS')).token;
     relations = (
       await ctx.userWithRole('933', 'FINANCIAL_RELATIONS', 'ACCOUNTS')

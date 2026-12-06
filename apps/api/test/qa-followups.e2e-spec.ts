@@ -20,9 +20,17 @@ describe('After the full test: names, the party, the early-stage warning, agent 
       .token;
     auditor = (await ctx.userWithRole('8507', 'GENERAL_AUDITOR', 'ACCOUNTS'))
       .token;
-    clientAccountant = (
-      await ctx.userWithRole('8508', 'CLIENT_ACCOUNTANT', 'ACCOUNTS')
-    ).token;
+    const clientAcc = await ctx.userWithRole(
+      '8508',
+      'CLIENT_ACCOUNTANT',
+      'ACCOUNTS',
+    );
+    clientAccountant = clientAcc.token;
+    // the client accountant works on the clients named on them
+    await ctx.prisma.client.updateMany({
+      where: { id: { in: [fx.ids.clientA, fx.ids.clientB] } },
+      data: { accountantEmployeeId: clientAcc.employeeId },
+    });
     const ship = async (n: string) =>
       (
         await ctx

@@ -23,13 +23,14 @@ import {
   ShipmentAccount,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, can } from '../auth/auth-user';
+import { AuthUser, can, ownsClient } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import {
   AccountsQueryDto,
   ExtraLineDto,
   FinishDto,
   ReopenDto,
+  StatementExclusionDto,
   StatementOverrideDto,
 } from './dto/shipment-account.dto';
 import { businessDate, decimal } from './money';
@@ -145,11 +146,81 @@ export class ShipmentAccountService {
 
   // ───── reading ─────
 
-  async list(q: AccountsQueryDto) {
+  /**
+   * The client accountant works on their own clients' shipments only: the shipment behind
+   * a shipment, a statement line, an extra line, an invoice, a transport claim or a
+   * collection, checked against them (anyone else passes).
+   */
+  async assertOwn(
+    actor: AuthUser,
+    of:
+      | { shipmentId: number }
+      | { itemId: number }
+      | { extraLineId: number }
+      | { invoiceId: number }
+      | { claimId: number }
+      | { collectionId: number },
+  ) {
+    if (actor.clientIds === null) return;
+    const db = this.prisma;
+    const shipment = { select: { clientId: true } } as const;
+    const clientId =
+      'shipmentId' in of
+        ? (
+            await db.shipment.findUnique({
+              where: { id: of.shipmentId },
+              ...shipment,
+            })
+          )?.clientId
+        : 'itemId' in of
+          ? await db.custodyItem
+              .findUnique({
+                where: { id: of.itemId },
+                select: {
+                  custody: { select: { shipment } },
+                  settlement: { select: { shipment } },
+                },
+              })
+              .then((i) => (i?.custody ?? i?.settlement)?.shipment.clientId)
+          : 'extraLineId' in of
+            ? (
+                await db.statementExtraLine.findUnique({
+                  where: { id: of.extraLineId },
+                  select: { shipment },
+                })
+              )?.shipment.clientId
+            : 'invoiceId' in of
+              ? (
+                  await db.invoice.findUnique({
+                    where: { id: of.invoiceId },
+                    select: { shipment },
+                  })
+                )?.shipment.clientId
+              : 'claimId' in of
+                ? (
+                    await db.transportClaim.findUnique({
+                      where: { id: of.claimId },
+                      select: { shipment },
+                    })
+                  )?.shipment.clientId
+                : (
+                    await db.collection.findUnique({
+                      where: { id: of.collectionId },
+                      select: { clientId: true },
+                    })
+                  )?.clientId;
+    // not found: the endpoint itself says so
+    if (clientId !== undefined && !ownsClient(actor, clientId))
+      throw new ForbiddenException('هذا الحساب لعميل ليس من عملائك');
+  }
+
+  async list(q: AccountsQueryDto, clientIds: number[] | null = null) {
     const openAccount: Prisma.ShipmentWhereInput = {
       OR: [{ account: null }, { account: { status: 'OPEN' } }],
     };
     const and: Prisma.ShipmentWhereInput[] = [];
+    // the client accountant: their own clients only
+    if (clientIds) and.push({ clientId: { in: clientIds } });
     if (q.status === 'OPEN') and.push(openAccount);
     if (q.phase === 'OPERATING') and.push(openAccount, phaseWhere(false));
     if (q.phase === 'RELEASED') and.push(openAccount, phaseWhere(true));
@@ -605,75 +676,83 @@ export class ShipmentAccountService {
    * the extra lines. The lines not billed to the client (إكراميات, a copy's tip) are left out.
    */
   async draft(db: Tx | PrismaService, shipmentId: number) {
-    const [items, extras, cards, copies, tips, claims] = await Promise.all([
-      // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
-      db.custodyItem
-        .findMany({
+    const [items, extras, cards, copies, tips, claims, exclusions] =
+      await Promise.all([
+        // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
+        db.custodyItem
+          .findMany({
+            where: {
+              notBillable: false,
+              OR: [
+                { custody: { shipmentId, status: 'SETTLED' } },
+                { settlement: { shipmentId, status: 'SAVED' } },
+              ],
+            },
+            include: {
+              statementOverride: true,
+              expenseType: { select: { name: true } },
+              custody: { select: { custodyNo: true, currency: true } },
+              settlement: { select: { settlementNo: true } },
+            },
+            orderBy: [
+              { settlementId: 'asc' },
+              { custodyId: 'asc' },
+              { lineNo: 'asc' },
+            ],
+          })
+          .then((rows) =>
+            rows.map((i) => ({
+              ...i,
+              // a settlement is in EGP
+              custody: i.custody ?? {
+                custodyNo: i.settlement!.settlementNo,
+                currency: 'EGP' as Currency,
+              },
+            })),
+          ),
+        db.statementExtraLine.findMany({
+          where: { shipmentId },
+          orderBy: { id: 'asc' },
+        }),
+        db.cardPayment.findMany({
+          where: { shipmentId, voidedAt: null },
+          include: { expenseType: { select: { name: true } } },
+          orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
+        }),
+        db.permitCopy.findMany({
+          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
+        }),
+        // not on the statement, but spent all the same
+        db.custodyItem.findMany({
           where: {
-            notBillable: false,
+            notBillable: true,
             OR: [
               { custody: { shipmentId, status: 'SETTLED' } },
               { settlement: { shipmentId, status: 'SAVED' } },
             ],
           },
+          select: { amount: true, custody: { select: { currency: true } } },
+        }),
+        // the transport suppliers' بياتات and receipts
+        db.transportClaim.findMany({
+          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
           include: {
-            statementOverride: true,
-            expenseType: { select: { name: true } },
-            custody: { select: { custodyNo: true, currency: true } },
-            settlement: { select: { settlementNo: true } },
-          },
-          orderBy: [
-            { settlementId: 'asc' },
-            { custodyId: 'asc' },
-            { lineNo: 'asc' },
-          ],
-        })
-        .then((rows) =>
-          rows.map((i) => ({
-            ...i,
-            // a settlement is in EGP
-            custody: i.custody ?? {
-              custodyNo: i.settlement!.settlementNo,
-              currency: 'EGP' as Currency,
+            items: {
+              orderBy: { lineNo: 'asc' },
+              include: { item: { select: { name: true } } },
             },
-          })),
-        ),
-      db.statementExtraLine.findMany({
-        where: { shipmentId },
-        orderBy: { id: 'asc' },
-      }),
-      db.cardPayment.findMany({
-        where: { shipmentId, voidedAt: null },
-        include: { expenseType: { select: { name: true } } },
-        orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
-      }),
-      db.permitCopy.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
-        orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
-      }),
-      // not on the statement, but spent all the same
-      db.custodyItem.findMany({
-        where: {
-          notBillable: true,
-          OR: [
-            { custody: { shipmentId, status: 'SETTLED' } },
-            { settlement: { shipmentId, status: 'SAVED' } },
-          ],
-        },
-        select: { amount: true, custody: { select: { currency: true } } },
-      }),
-      // the transport suppliers' بياتات and receipts
-      db.transportClaim.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
-        include: {
-          items: {
-            orderBy: { lineNo: 'asc' },
-            include: { item: { select: { name: true } } },
           },
-        },
-        orderBy: { id: 'asc' },
-      }),
-    ]);
+          orderBy: { id: 'asc' },
+        }),
+        // the lines the client accountant took off the client's account
+        db.statementExclusion.findMany({
+          where: { shipmentId },
+          select: { source: true, refId: true },
+        }),
+      ]);
+    const off = new Set(exclusions.map((e) => `${e.source}:${e.refId}`));
+    const isOff = (source: string, id: number) => off.has(`${source}:${id}`);
     const claimLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
         ? []
@@ -688,7 +767,7 @@ export class ShipmentAccountService {
                       : 'DEMURRAGE',
                     amount: c.demurrageBilled ?? c.demurrage,
                     actualAmount: c.demurrage,
-                    excluded: false,
+                    excluded: isOff('T_DEMURRAGE', c.id),
                     overridden: c.demurrageBilled !== null,
                     expenseType: 'بياتات',
                   },
@@ -704,7 +783,7 @@ export class ShipmentAccountService {
                   : i.item.name,
                 amount: i.amount,
                 actualAmount: i.amount,
-                excluded: false,
+                excluded: isOff('T_ITEM', i.id),
                 overridden: false,
                 expenseType: `نقل · ${i.item.name}`,
               })),
@@ -732,7 +811,7 @@ export class ShipmentAccountService {
               : 'TEMPORARY ADMISSION COPY',
             amount: c.amount,
             actualAmount: c.amount,
-            excluded: false,
+            excluded: isOff('PERMIT', c.id),
             overridden: false,
             expenseType: 'نسخة سماح',
           }));
@@ -749,7 +828,7 @@ export class ShipmentAccountService {
                 : c.expenseType.name.toUpperCase(),
               amount: c.amount,
               actualAmount: c.amount,
-              excluded: false,
+              excluded: isOff('CARD', c.id),
               overridden: false,
               expenseType: c.expenseType.name,
             },
@@ -761,7 +840,7 @@ export class ShipmentAccountService {
                     description: 'VISA COMMISSION',
                     amount: c.commission,
                     actualAmount: c.commission,
-                    excluded: false,
+                    excluded: isOff('CARD_FEE', c.id),
                     overridden: false,
                     expenseType: `عمولة فيزا · ${c.expenseType.name}`,
                   },
@@ -890,6 +969,61 @@ export class ShipmentAccountService {
         tx,
       );
       return item.custody.shipmentId;
+    });
+    return this.get(shipmentId);
+  }
+
+  /**
+   * A visa receipt or its commission, a permit copy, a transport receipt or بياتات taken
+   * off the client's account (or put back) by the client accountant, while it is open.
+   */
+  async setExclusion(
+    actor: AuthUser,
+    shipmentId: number,
+    dto: StatementExclusionDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, shipmentId);
+      // the line must be one of this shipment's
+      const ref = { id: dto.id, shipmentId };
+      const found =
+        dto.source === 'CARD' || dto.source === 'CARD_FEE'
+          ? await tx.cardPayment.findFirst({
+              where: { ...ref, voidedAt: null },
+            })
+          : dto.source === 'PERMIT'
+            ? await tx.permitCopy.findFirst({ where: ref })
+            : dto.source === 'T_DEMURRAGE'
+              ? await tx.transportClaim.findFirst({ where: ref })
+              : await tx.transportClaimItem.findFirst({
+                  where: { id: dto.id, claim: { shipmentId } },
+                });
+      if (!found) throw new NotFoundException('البند غير موجود على هذه الشحنة');
+      const key = { source_refId: { source: dto.source, refId: dto.id } };
+      const before = await tx.statementExclusion.findUnique({ where: key });
+      if (dto.excluded && !before)
+        await tx.statementExclusion.create({
+          data: {
+            shipmentId,
+            source: dto.source,
+            refId: dto.id,
+            createdById: actor.id,
+          },
+        });
+      if (!dto.excluded && before)
+        await tx.statementExclusion.delete({ where: key });
+      if (dto.excluded !== !!before)
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'UPDATE',
+            entity: 'statement_exclusion',
+            entityId: dto.id,
+            before: { source: dto.source, excluded: !!before },
+            after: { source: dto.source, excluded: dto.excluded },
+          },
+          tx,
+        );
     });
     return this.get(shipmentId);
   }

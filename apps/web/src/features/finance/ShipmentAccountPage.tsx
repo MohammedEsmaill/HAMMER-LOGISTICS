@@ -14,7 +14,7 @@ import { formatDate } from '@/lib/format';
 import { toastError, useAction } from '@/lib/mutations';
 import { Drawer } from '@/components/ui/Drawer';
 import { FormTabs } from '../shipments/FormTabs';
-import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type Invoice, type ShipmentAccountView } from './account-api';
+import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type ExcludableSource, type Invoice, type ShipmentAccountView } from './account-api';
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { ClearanceTab } from './ClearanceTab';
@@ -78,23 +78,34 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
   return (
     <tr className={`border-t border-line ${line.excluded ? 'opacity-45' : ''}`}>
       <td className="px-2 py-2">
-        {line.source === 'ITEM' ? (
-          <input
-            type="checkbox"
-            aria-label="يظهر للعميل"
-            checked={!line.excluded}
-            disabled={!editable || busy}
-            onChange={(e) => run(() => accountApi.override(line.id, { excluded: !e.target.checked }))}
-            className="size-4 accent-[var(--gold)]"
-          />
-        ) : line.source === 'EXTRA' ? (
+        {line.source === 'EXTRA' ? (
           <Badge tone="gold">إضافي</Badge>
-        ) : line.source === 'PERMIT' ? (
-          <Badge tone="muted">نسخة سماح</Badge>
-        ) : line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM' ? (
-          <Badge tone="muted">نقل</Badge>
         ) : (
-          <Badge tone="info">فيزا</Badge>
+          // every line goes on the client's account unless the client accountant takes it off
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              aria-label="على العميل"
+              title="على العميل"
+              checked={!line.excluded}
+              disabled={!editable || busy}
+              onChange={(e) =>
+                run(() =>
+                  line.source === 'ITEM'
+                    ? accountApi.override(line.id, { excluded: !e.target.checked })
+                    : accountApi.exclude(shipmentId, { source: line.source as ExcludableSource, id: line.id, excluded: !e.target.checked }),
+                )
+              }
+              className="size-4 accent-[var(--gold)]"
+            />
+            {line.source === 'PERMIT' ? (
+              <Badge tone="muted">نسخة سماح</Badge>
+            ) : line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM' ? (
+              <Badge tone="muted">نقل</Badge>
+            ) : line.source === 'CARD' || line.source === 'CARD_FEE' ? (
+              <Badge tone="info">فيزا</Badge>
+            ) : null}
+          </div>
         )}
       </td>
       <td className="px-2 py-2">
@@ -302,7 +313,7 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                 <table className="w-full text-sm">
                   <thead className="bg-surface-2 text-muted">
                     <tr>
-                      <th className="w-10 px-2 py-2" />
+                      <th className="w-28 px-2 py-2 text-start font-medium">على العميل</th>
                       <th className="px-2 py-2 text-start font-medium">السطر في الكشف</th>
                       <th className="px-2 py-2 text-start font-medium">المبلغ للعميل</th>
                       <th className="px-2 py-2 text-start font-medium">الفعلي</th>

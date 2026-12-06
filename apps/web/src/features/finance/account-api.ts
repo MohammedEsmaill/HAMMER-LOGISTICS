@@ -100,6 +100,9 @@ export const ACCOUNT_STATUS: Record<AccountStatus, { label: string; tone: 'gold'
   FINISHED: { label: 'منتهي', tone: 'success' },
 };
 
+/** The statement lines the client accountant may take off besides the settlement items. */
+export type ExcludableSource = 'CARD' | 'CARD_FEE' | 'PERMIT' | 'T_ITEM' | 'T_DEMURRAGE';
+
 export interface ShipmentAccountView {
   shipment: PrintHeader & { mode: string; customsRegime: 'FINAL' | 'TEMPORARY' | null };
   account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null; noSettlement?: boolean };
@@ -317,6 +320,9 @@ export const useClientLedger = (id: number | null, period: LedgerPeriod = {}) =>
 
 export const accountApi = {
   setTaxSerial: (invoiceId: number, serial: string | null) => api.patch<Invoice>(`/finance/invoices/${invoiceId}/tax-serial`, { serial }),
+  /** A visa receipt, a permit copy or a transport line taken off the client's account (or put back). */
+  exclude: (shipmentId: number, input: { source: ExcludableSource; id: number; excluded: boolean }) =>
+    api.patch<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/lines`, input),
   override: (itemId: number, input: { excluded?: boolean; description?: string | null; amount?: number | null }) =>
     api.patch<ShipmentAccountView>(`/finance/shipment-accounts/items/${itemId}`, input),
   addExtra: (shipmentId: number, input: { currency: Currency; description: string; amount: number }) =>

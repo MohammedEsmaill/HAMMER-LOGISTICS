@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, can } from '../auth/auth-user';
+import { AuthUser, can, ownsClient } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
 import { defaultClearerFee, feeContainers } from './clearer-fees.service';
@@ -104,6 +104,9 @@ export class ClearerSettlementsService {
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     this.assertMayRead(actor, shipment.clearerId);
+    // the client accountant: their own clients only
+    if (!ownsClient(actor, shipment.client.id))
+      throw new ForbiddenException('هذا الحساب لعميل ليس من عملائك');
     const [
       settlement,
       custodies,
@@ -458,7 +461,9 @@ export class ClearerSettlementsService {
     if (
       !can(actor, 'finance.custody.settle') &&
       !can(actor, 'finance.approved.edit') &&
-      !can(actor, 'finance.journal.view')
+      !can(actor, 'finance.journal.view') &&
+      // the client accountant reads it (their own clients: checked by the caller)
+      !can(actor, 'finance.statement.manage')
     )
       throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
   }

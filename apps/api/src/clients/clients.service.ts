@@ -568,14 +568,13 @@ export class ClientsService {
         id: employeeId,
         deletedAt: null,
         status: 'ACTIVE',
-        department: 'ACCOUNTS',
       },
       select: { id: true },
     });
+    // any employee at work, whatever the department or the role: being named gives them
+    // this client's account
     if (!employee) {
-      throw new BadRequestException(
-        'يجب أن يكون المحاسب من الموظفين العاملين في قسم الحسابات',
-      );
+      throw new BadRequestException('يجب أن يكون المحاسب من الموظفين العاملين');
     }
   }
 

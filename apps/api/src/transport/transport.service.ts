@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, can } from '../auth/auth-user';
+import { AuthUser, can, ownsClient } from '../auth/auth-user';
 import { Permission } from '../auth/permissions';
 import {
   APPROVAL_RESET,
@@ -476,6 +476,13 @@ export class TransportService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.transportClaim.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('فاتورة مورد النقل غير موجودة');
+      // the client accountant: their own clients only
+      const { clientId } = await tx.shipment.findUniqueOrThrow({
+        where: { id: before.shipmentId },
+        select: { clientId: true },
+      });
+      if (!ownsClient(actor, clientId))
+        throw new ForbiddenException('هذا الحساب لعميل ليس من عملائك');
       const account = await tx.shipmentAccount.findUnique({
         where: { shipmentId: before.shipmentId },
       });

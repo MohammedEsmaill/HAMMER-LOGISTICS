@@ -19,6 +19,8 @@ const READ = [
   'finance.review',
   'finance.approve',
   'finance.ledger.own',
+  // the client accountant sees the receipts to choose what goes on the client (read only)
+  'finance.statement.manage',
 ] as const;
 
 @Controller('finance/settlements')

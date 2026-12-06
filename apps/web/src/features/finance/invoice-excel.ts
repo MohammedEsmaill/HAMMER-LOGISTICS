@@ -55,6 +55,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   const left: [string, string][] = clearance
     ? [
         ['Invoice Number:', invoice.invoiceNo],
+        // the serial the client accountant uploads it with to the tax portal
+        ...(invoice.taxSerial ? ([['E-Invoice Serial:', invoice.taxSerial]] as [string, string][]) : []),
         ['Invoice Date:', printDate(invoice.invoiceDate)],
         ['Value Date:', printDate(invoice.valueDate)],
       ]

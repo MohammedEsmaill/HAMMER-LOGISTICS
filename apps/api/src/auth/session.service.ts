@@ -2,13 +2,27 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService, Tx } from '../prisma/prisma.service';
-import { AuthUser } from './auth-user';
+import {
+  ALL_CLIENTS,
+  AuthUser,
+  CLIENT_ACCOUNTANT_GRANT,
+  CLIENT_ACCOUNTANT_ROLE,
+} from './auth-user';
+import { Permission } from './permissions';
 import { ALL_PERMISSIONS, isPermission } from './permissions';
 
 export const USER_WITH_OWNER = {
   role: true,
   extraRoles: { select: { role: true } },
-  employee: { select: { fullName: true, status: true, deletedAt: true } },
+  employee: {
+    select: {
+      fullName: true,
+      status: true,
+      deletedAt: true,
+      // the clients they are the accountant of
+      accountantClients: { where: { deletedAt: null }, select: { id: true } },
+    },
+  },
   clearer: { select: { fullName: true, isActive: true, deletedAt: true } },
 } satisfies Prisma.UserInclude;
 
@@ -84,9 +98,20 @@ export class SessionService {
     // the main role and any extra roles: their permissions add up
     const roles = [user.role, ...user.extraRoles.map((r) => r.role)];
     const isSystem = roles.some((r) => r.isSystem);
-    const permissions = isSystem
+    const held = isSystem
       ? ALL_PERMISSIONS
       : [...new Set(roles.flatMap((r) => r.permissions))].filter(isPermission);
+    // named as a client's accountant: that client's account, whatever the role; the
+    // client accountants (the role, or by name) see their own clients only
+    const own = user.employee?.accountantClients.map((c) => c.id) ?? [];
+    const granted = own.length > 0 && !held.includes('finance.statement.manage');
+    const permissions: Permission[] = granted
+      ? [...new Set([...held, ...CLIENT_ACCOUNTANT_GRANT])]
+      : held;
+    const scoped =
+      !isSystem &&
+      (granted || roles.some((r) => r.name === CLIENT_ACCOUNTANT_ROLE)) &&
+      !ALL_CLIENTS.some((p) => held.includes(p));
     return {
       id: user.id,
       email: user.email,
@@ -100,6 +125,7 @@ export class SessionService {
       },
       roles: roles.map((r) => r.name),
       permissions: new Set(permissions),
+      clientIds: scoped ? own : null,
     };
   }
 }

@@ -13,6 +13,35 @@ export interface AuthUser {
   /** The names of all the user's roles, the main one first. */
   roles: string[];
   permissions: ReadonlySet<Permission>;
+  /**
+   * The clients whose shipment accounts, statements, invoices and ledger this user works on
+   * as their accountant; null: every client. Set for the client accountant (the role, or an
+   * employee of any role named as a client's accountant), who sees their own clients only.
+   */
+  clientIds: number[] | null;
+}
+
+/** The role of the client accountants: their own clients only. */
+export const CLIENT_ACCOUNTANT_ROLE = 'CLIENT_ACCOUNTANT';
+
+/** What the employee named as a client's accountant may do on that client's shipments. */
+export const CLIENT_ACCOUNTANT_GRANT = [
+  'finance.shipment-account.view',
+  'finance.statement.manage',
+  'finance.client-ledger.view',
+] as const satisfies readonly Permission[];
+
+/** Whoever holds one of these sees every client's account (managers, collections). */
+export const ALL_CLIENTS = [
+  'finance.approve',
+  'finance.manager_approve',
+  'finance.review',
+  'finance.collections.manage',
+] as const satisfies readonly Permission[];
+
+/** May this user work on this client's account (the statement, the invoices, the ledger)? */
+export function ownsClient(user: AuthUser, clientId: number): boolean {
+  return user.clientIds === null || user.clientIds.includes(clientId);
 }
 
 /** The CEO or the head manager: the CEO's own actions outside approving and roles. */

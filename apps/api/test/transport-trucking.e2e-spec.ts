@@ -28,9 +28,17 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       .token;
     accountant = (await ctx.userWithRole('8406', 'ACCOUNTANT', 'ACCOUNTS'))
       .token;
-    clientAccountant = (
-      await ctx.userWithRole('8407', 'CLIENT_ACCOUNTANT', 'ACCOUNTS')
-    ).token;
+    const clientAcc = await ctx.userWithRole(
+      '8407',
+      'CLIENT_ACCOUNTANT',
+      'ACCOUNTS',
+    );
+    clientAccountant = clientAcc.token;
+    // the client accountant works on the clients named on them
+    await ctx.prisma.client.updateMany({
+      where: { id: { in: [fx.ids.clientA, fx.ids.clientB] } },
+      data: { accountantEmployeeId: clientAcc.employeeId },
+    });
     bank = (
       await ctx
         .api(ctx.ceoToken)
@@ -555,6 +563,45 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
           .expect(200)
       ).body.draft.EGP.total,
     ).toBe('2010');
+    // the client accountant takes a transport receipt off the client's account, and puts it back
+    const receipt = view.draft.EGP.lines.find(
+      (l: { source: string; description: string }) =>
+        l.source === 'T_ITEM' && l.description === 'توكيل',
+    );
+    const off = (
+      await ctx
+        .api(clientAccountant)
+        .patch(`/api/finance/shipment-accounts/${second}/lines`, {
+          source: 'T_ITEM',
+          id: receipt.id,
+          excluded: true,
+        })
+        .expect(200)
+    ).body;
+    expect(off.draft.EGP.total).toBe('1510');
+    expect(
+      off.draft.EGP.lines.find(
+        (l: { source: string; id: number }) =>
+          l.source === 'T_ITEM' && l.id === receipt.id,
+      ).excluded,
+    ).toBe(true);
+    // a line of another shipment, or another kind, is refused
+    await ctx
+      .api(clientAccountant)
+      .patch(`/api/finance/shipment-accounts/${second}/lines`, {
+        source: 'CARD',
+        id: receipt.id,
+        excluded: true,
+      })
+      .expect(404);
+    await ctx
+      .api(clientAccountant)
+      .patch(`/api/finance/shipment-accounts/${second}/lines`, {
+        source: 'T_ITEM',
+        id: receipt.id,
+        excluded: false,
+      })
+      .expect(200);
     // in the books once approved
     const books = () => ctx.prisma.$queryRaw<{ k: string; d: string }[]>`
       SELECT "account_key" AS k, (sum("debit") - sum("credit"))::text AS d FROM "gl_lines_v"

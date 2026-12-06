@@ -495,12 +495,13 @@ model User {
   assetTxApproved           AssetTransaction[]     @relation("AssetTxApprovedBy")
   assetTxRejected           AssetTransaction[]     @relation("AssetTxRejectedBy")
 
-  settlementsSubmitted ClearerSettlement[] @relation("SettlementSubmittedBy")
-  settlementsCreated   ClearerSettlement[] @relation("SettlementCreatedBy")
-  settlementsReviewed  ClearerSettlement[] @relation("SettlementReviewedBy")
-  settlementsManaged   ClearerSettlement[] @relation("SettlementManagerBy")
-  settlementsApproved  ClearerSettlement[] @relation("SettlementApprovedBy")
-  settlementsRejected  ClearerSettlement[] @relation("SettlementRejectedBy")
+  settlementsSubmitted ClearerSettlement[]  @relation("SettlementSubmittedBy")
+  settlementsCreated   ClearerSettlement[]  @relation("SettlementCreatedBy")
+  settlementsReviewed  ClearerSettlement[]  @relation("SettlementReviewedBy")
+  settlementsManaged   ClearerSettlement[]  @relation("SettlementManagerBy")
+  settlementsApproved  ClearerSettlement[]  @relation("SettlementApprovedBy")
+  settlementsRejected  ClearerSettlement[]  @relation("SettlementRejectedBy")
+  statementExclusions  StatementExclusion[] @relation("StatementExclusionBy")
 
   @@map("users")
 }
@@ -796,6 +797,8 @@ model Shipment {
   transportSupplier   TransportSupplier? @relation(fields: [transportSupplierId], references: [id], onDelete: Restrict)
 
   clearerSettlement ClearerSettlement?
+
+  statementExclusions StatementExclusion[]
 
   @@index([clientId])
   @@index([operationEmployeeId])
@@ -1611,6 +1614,27 @@ model StatementOverride {
   updatedBy   User        @relation("OverrideBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("statement_overrides")
+}
+
+/// A line of the client statement other than a settlement item (a visa receipt or its
+/// commission, a permit copy, a transport receipt or بياتات) taken off the client's
+/// account by the client accountant: there while taken off, gone once put back.
+model StatementExclusion {
+  id          Int      @id @default(autoincrement())
+  shipmentId  Int      @map("shipment_id")
+  /// CARD | CARD_FEE | PERMIT | T_ITEM | T_DEMURRAGE
+  source      String
+  /// the card payment, permit copy, transport receipt item or transport claim
+  refId       Int      @map("ref_id")
+  createdById Int      @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  shipment  Shipment @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  createdBy User     @relation("StatementExclusionBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([source, refId])
+  @@index([shipmentId])
+  @@map("statement_exclusions")
 }
 
 /// A client statement line that is not a custody item.

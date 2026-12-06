@@ -451,18 +451,23 @@ describe('Employees, clearers, clients (e2e)', () => {
         .expect(400);
     });
 
-    it('sets the client accountant from the accounts department only', async () => {
+    it('sets the client accountant: any employee at work, whatever the department', async () => {
       const acc = await ctx.prisma.employee.findFirstOrThrow({
         where: { code: '204' },
       });
       const notAcc = await ctx.prisma.employee.findFirstOrThrow({
         where: { code: '202' },
       });
-      const bad = await ctx
+      // another department is fine: being named gives them the client's account
+      await ctx
         .api(relations)
         .patch(`/api/clients/${clientId}`, { accountantEmployeeId: notAcc.id })
+        .expect(200);
+      const bad = await ctx
+        .api(relations)
+        .patch(`/api/clients/${clientId}`, { accountantEmployeeId: 999999 })
         .expect(400);
-      expect(bad.body.message).toContain('قسم الحسابات');
+      expect(bad.body.message).toContain('الموظفين العاملين');
       const res = await ctx
         .api(relations)
         .patch(`/api/clients/${clientId}`, { accountantEmployeeId: acc.id })

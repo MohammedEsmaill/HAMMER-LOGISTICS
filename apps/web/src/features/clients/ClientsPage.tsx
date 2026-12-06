@@ -134,7 +134,8 @@ function ClientFormDrawer({
 }) {
   const { data: operations = [] } = useEmployeeOptions('OPERATION');
   const opsOptions = operations.map((e) => ({ value: e.id, label: e.fullName }));
-  const { data: accountants = [] } = useEmployeeOptions('ACCOUNTS');
+  // any employee may be a client's accountant: being named gives them the client's account
+  const { data: accountants = [] } = useEmployeeOptions();
   const { register, handleSubmit, control, reset, formState } = useForm<ClientForm, unknown, ClientOut>({
     resolver: zodResolver(clientSchema),
   });
