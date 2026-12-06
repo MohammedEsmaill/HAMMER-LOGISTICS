@@ -115,9 +115,9 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
     const [l1, l2] = left[i] ?? ['', ''];
     const [r1, r2] = right[i] ?? ['', ''];
     put(1, l1, { bold: true, align: 'left', border: false });
-    put(2, l2, { span: 2, align: 'left', border: false });
+    put(2, l2, { span: 2, border: false });
     put(4, r1, { bold: true, align: 'left', border: false });
-    put(5, r2, { span: 2, align: 'left', border: false });
+    put(5, r2, { span: 2, border: false });
   }
   for (let r = first; r < row; r++)
     for (let c = 1; c <= 6; c++)
@@ -171,7 +171,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
       ['Note:', ''],
     ];
     for (const [label, value] of totals) {
-      put(4, label, { bold: true, align: 'left' });
+      put(4, label, { bold: true });
       put(5, value, { span: 2, money: true });
       row++;
     }
@@ -189,10 +189,10 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
       put(6, Number(l.total), { bold: true, money: true });
       row++;
     }
-    put(4, 'SubTotal', { bold: true, align: 'left' });
+    put(4, 'SubTotal', { bold: true });
     put(5, Number(invoice.total), { span: 2, money: true });
     row++;
-    put(4, 'Total In words:', { bold: true, align: 'left' });
+    put(4, 'Total In words:', { bold: true });
     put(5, amountInWords(invoice.total, invoice.currency), { span: 2 });
     row++;
   }
