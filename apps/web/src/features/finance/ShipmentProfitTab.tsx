@@ -83,7 +83,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
   if (isLoading || !data) return <div className="h-60 rounded-2xl shimmer" />;
 
   const shown = data.currencies.filter((c) => !c.empty);
-  if (!shown.length) return <EmptyState compact text="لسه مفيش إيراد ولا تكلفة على الشحنة دي." />;
+  if (!shown.length) return <EmptyState compact text="لا يوجد إيراد ولا تكلفة على هذه الشحنة بعد." />;
   const p = shown.find((c) => c.currency === picked) ?? shown[0];
   const cur = p.currency;
   const minus = (v: string) => (Number(v) ? `− ${money(v)}` : money(v));
@@ -97,8 +97,8 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
           <Badge tone="success">نهائي · من الفواتير</Badge>
         ) : (
           <>
-            <Badge tone="gold">تقديري · الحساب لسه مفتوح</Badge>
-            <span className="text-sm text-muted">بيبقى نهائي بعد «إنهاء الحساب» وإصدار الفواتير</span>
+            <Badge tone="gold">تقديري · الحساب ما زال مفتوحاً</Badge>
+            <span className="text-sm text-muted">يصبح نهائياً بعد «إنهاء الحساب» وإصدار الفواتير</span>
           </>
         )}
         {shown.length > 1 && (
@@ -118,7 +118,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <Kpi label="الإيراد" value={money(p.revenue.total, cur)} hint="كشف الحساب + التخليص + النقل (من غير الضريبة)" />
+        <Kpi label="الإيراد" value={money(p.revenue.total, cur)} hint="كشف الحساب + التخليص + النقل (بدون الضريبة)" />
         <Kpi label="التكلفة" value={money(p.cost.total, cur)} tone="text-danger" hint="المصروف الفعلي + المصاريف البنكية + أتعاب المستخلص + النقل" />
         <Kpi
           label="صافي الربح"
@@ -142,7 +142,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
               <Group title="المصاريف (كشف حساب العميل)" />
               <Line label="كشف حساب العميل" value={money(p.revenue.statement)} />
               <Line label="المصروف الفعلي من العهد" sub={p.custodies.join('، ') || undefined} value={minus(p.cost.spent)} tone="text-danger" />
-              {Number(p.cost.tips ?? 0) > 0 && <Line label="منه إكراميات (مش على العميل)" value={money(p.cost.tips!)} />}
+              {Number(p.cost.tips ?? 0) > 0 && <Line label="منه إكراميات (لا تُحمَّل على العميل)" value={money(p.cost.tips!)} />}
               {Number(p.cost.bankCharges) > 0 && <Line label="مصاريف بنكية" value={minus(p.cost.bankCharges)} tone="text-danger" />}
               <Line label="ربح المصاريف" value={money(p.expenseProfit)} tone={signed(p.expenseProfit)} bold />
 
@@ -181,7 +181,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
                   <div className="gold-fill h-full rounded-full" style={{ width: `${paidShare}%` }} />
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted">اتحصّل</span>
+                  <span className="text-muted">المُحصَّل</span>
                   <b dir="ltr">{money(p.collected, cur)}</b>
                 </div>
                 <div className="flex justify-between">
@@ -190,10 +190,10 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
                     {money(p.outstanding, cur)}
                   </b>
                 </div>
-                <p className="text-xs text-muted">الربح بيتحقق فعلاً لما العميل يدفع كل اللي عليه.</p>
+                <p className="text-xs text-muted">يتحقق الربح فعلياً عندما يسدد العميل كل ما عليه.</p>
               </>
             ) : (
-              <p className="text-muted">لسه مفيش فواتير اتصدرت للعميل.</p>
+              <p className="text-muted">لم تصدر فواتير للعميل بعد.</p>
             )}
           </section>
           {data.notes.length > 0 && (

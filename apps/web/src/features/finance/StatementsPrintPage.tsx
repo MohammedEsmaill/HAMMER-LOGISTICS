@@ -169,7 +169,7 @@ function BalanceBody({ period }: { period: GlPeriod }) {
         <span>الالتزامات + حقوق الملكية</span>
         <span dir="ltr">{amount(data.totalLiabilitiesAndEquity)}</span>
       </div>
-      {!data.balanced && <div className="mt-2 font-bold" style={{ color: RED }}>تنبيه: الميزانية مش متزنة</div>}
+      {!data.balanced && <div className="mt-2 font-bold" style={{ color: RED }}>تنبيه: الميزانية غير متزنة</div>}
     </>
   );
 }

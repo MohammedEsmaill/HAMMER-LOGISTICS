@@ -82,7 +82,7 @@ const salaryReport = async (month: string, status: ApprovalStatus | ''): Promise
             '',
           ],
         ],
-        empty: 'مفيش مرتبات اتصرفت للشهر ده',
+        empty: 'لم تُصرف مرتبات لهذا الشهر',
       },
     ],
   };
@@ -103,12 +103,12 @@ const advancesReport = async (balances: AdvanceBalance[]): Promise<TableReport> 
           { header: 'الكود', width: 8 },
           { header: 'الموظف', width: 26 },
           { header: 'إجمالي السلف', kind: 'money' },
-          { header: 'اتخصم', kind: 'money' },
+          { header: 'المخصوم', kind: 'money' },
           { header: 'الرصيد عليه', kind: 'money' },
         ],
         rows: balances.map((b) => [b.employee.code, b.employee.fullName, b.advances, b.deducted, b.balance]),
         totals: [['', 'الإجمالي', sumOf(balances, (b) => b.advances), sumOf(balances, (b) => b.deducted), sumOf(balances, (b) => b.balance)]],
-        empty: 'مفيش سلف',
+        empty: 'لا توجد سلف',
       },
       {
         title: 'السلف',
@@ -121,7 +121,7 @@ const advancesReport = async (balances: AdvanceBalance[]): Promise<TableReport> 
           { header: 'الحالة', width: 13 },
         ],
         rows: items.map((a) => [a.id, a.advanceDate, a.employee.fullName, a.amount, a.account.name, STATUS[a.approvalStatus].label]),
-        empty: 'مفيش سلف',
+        empty: 'لا توجد سلف',
       },
     ],
   };
@@ -174,7 +174,7 @@ function SalariesTab({ onOpen }: { onOpen: (id: number) => void }) {
         )}
         <ReportButton build={() => salaryReport(month, status)} />
       </div>
-      <DataTable columns={columns} rows={data?.items} rowKey={(s) => s.id} loading={isLoading} error={error} empty="مفيش مرتبات اتصرفت للشهر ده" onRowClick={(s) => onOpen(s.id)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(s) => s.id} loading={isLoading} error={error} empty="لم تُصرف مرتبات لهذا الشهر" onRowClick={(s) => onOpen(s.id)} />
       <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0} onChange={(p) => setList({ page: p })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
     </div>
   );
@@ -188,7 +188,7 @@ function AdvancesTab({ onStatement, onOpen }: { onStatement: (employeeId: number
   const balanceColumns: Column<AdvanceBalance>[] = [
     { header: 'الموظف', cell: (b) => <span className="font-semibold">{b.employee.fullName}</span> },
     { header: 'إجمالي السلف', cell: (b) => <span dir="ltr">{money(b.advances)}</span> },
-    { header: 'اتخصم', cell: (b) => <span dir="ltr" className="text-success">{money(b.deducted)}</span> },
+    { header: 'المخصوم', cell: (b) => <span dir="ltr" className="text-success">{money(b.deducted)}</span> },
     { header: 'الرصيد عليه', cell: (b) => <b dir="ltr" className={Number(b.balance) > 0 ? 'text-warning' : 'text-muted'}>{money(b.balance, 'EGP')}</b> },
   ];
   const advanceColumns: Column<Advance>[] = [
@@ -212,13 +212,13 @@ function AdvancesTab({ onStatement, onOpen }: { onStatement: (employeeId: number
           rowKey={(b) => b.employee.id}
           loading={isLoading}
           error={error}
-          empty="مفيش سلف"
+          empty="لا توجد سلف"
           onRowClick={(b) => onStatement(b.employee.id)}
         />
       </section>
       <section className="space-y-2">
         <h3 className="font-semibold text-gold">آخر السلف</h3>
-        <DataTable columns={advanceColumns} rows={advances.data?.items} rowKey={(a) => a.id} loading={advances.isLoading} error={advances.error} empty="مفيش سلف" onRowClick={(a) => onOpen(a.id)} />
+        <DataTable columns={advanceColumns} rows={advances.data?.items} rowKey={(a) => a.id} loading={advances.isLoading} error={advances.error} empty="لا توجد سلف" onRowClick={(a) => onOpen(a.id)} />
         <Pagination page={page} pageSize={pageSize} total={advances.data?.total ?? 0} onChange={(p) => setList({ page: p })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
       </section>
     </div>

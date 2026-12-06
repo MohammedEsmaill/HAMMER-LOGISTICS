@@ -83,7 +83,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
         ? officeApi.updateSalary(salary.id, { ...body, version: salary.version })
         : officeApi.createSalary({ ...body, employeeId: Number(employeeId), salaryMonth: month, notes: body.notes ?? undefined });
     },
-    { success: salary ? 'اتحفظ المرتب' : 'اتصرف المرتب', invalidate: [financeKeys.all] },
+    { success: salary ? 'تم حفظ المرتب' : 'تم صرف المرتب', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -114,19 +114,19 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!salary && !employeeId) p.employee = 'اختار الموظف';
-    if (!salary && month > currentMonth()) p.month = 'الشهر لسه مجاش';
-    if (preview?.alreadyPaid) p.month = 'مرتب الشهر ده اتصرف قبل كده';
+    if (!salary && !employeeId) p.employee = 'اختر الموظف';
+    if (!salary && month > currentMonth()) p.month = 'لم يحن هذا الشهر بعد';
+    if (preview?.alreadyPaid) p.month = 'صُرف مرتب هذا الشهر من قبل';
     adjustments.forEach((a, i) => {
-      if (!validAmount(a.amount)) p[`amount${i}`] = 'اكتب مبلغ صحيح';
-      if (a.reason.trim().length < 3) p[`reason${i}`] = 'اكتب السبب';
+      if (!validAmount(a.amount)) p[`amount${i}`] = 'أدخل مبلغاً صحيحاً';
+      if (a.reason.trim().length < 3) p[`reason${i}`] = 'أدخل السبب';
     });
     if (advanceDeduction !== '' && (Number(advanceDeduction) < 0 || Number.isNaN(Number(advanceDeduction)))) p.advance = 'مبلغ غير صحيح';
     if (advanceBalance !== undefined && Number(advanceDeduction || 0) > Number(advanceBalance)) p.advance = `أكبر من رصيد السلف (${money(advanceBalance)})`;
     if (totals.net < 0) p.net = 'الخصومات أكبر من المرتب';
-    if (!accountId) p.account = 'اختار الخزنة أو الحساب';
+    if (!accountId) p.account = 'اختر الخزنة أو الحساب';
     if (egp.find((a) => a.id === accountId)?.type === 'BANK' && !REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
-    if (!paymentDate || paymentDate > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!paymentDate || paymentDate > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -157,7 +157,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
           )}
           {preview?.alreadyPaid && (
             <p className="flex items-center gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-              <AlertTriangle className="size-4" /> مرتب الشهر ده اتصرف يوم {formatDate(preview.alreadyPaid.paymentDate)} بصافي {money(preview.alreadyPaid.net)} ج
+              <AlertTriangle className="size-4" /> صُرف مرتب هذا الشهر يوم {formatDate(preview.alreadyPaid.paymentDate)} بصافي {money(preview.alreadyPaid.net)} ج
             </p>
           )}
 
@@ -193,7 +193,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
                 </Button>
               )}
             </div>
-            {adjustments.length === 0 && <EmptyState compact text="مفيش زيادات ولا خصومات." />}
+            {adjustments.length === 0 && <EmptyState compact text="لا توجد زيادات ولا خصومات." />}
             {adjustments.map((a, i) => (
               <div key={i} className="grid items-start gap-2 rounded-xl border border-line p-3 sm:grid-cols-[8rem_8rem_1fr_auto]">
                 <SelectField
@@ -206,7 +206,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
                 <TextField label="السبب" value={a.reason} maxLength={300} onChange={(e) => setAdj(i, { reason: e.target.value })} error={problems[`reason${i}`]} />
                 {editable && (
                   <div className="sm:mt-8">
-                    <IconButton label="شيل البند" tone="danger" onClick={() => setAdjustments((l) => l.filter((_, j) => j !== i))}>
+                    <IconButton label="حذف البند" tone="danger" onClick={() => setAdjustments((l) => l.filter((_, j) => j !== i))}>
                       <Trash2 className="size-4" />
                     </IconButton>
                   </div>
@@ -301,7 +301,7 @@ export function AdvanceDrawer({
       advance
         ? officeApi.updateAdvance(advance.id, { version: advance.version, amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId, reference), advanceDate, notes: notes.trim() || null })
         : officeApi.createAdvance({ employeeId: Number(employeeId), amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId, reference), advanceDate, notes: notes.trim() || undefined }),
-    { success: advance ? 'اتحفظت السلفة' : 'اتصرفت السلفة', invalidate: [financeKeys.all] },
+    { success: advance ? 'تم حفظ السلفة' : 'تم صرف السلفة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -320,11 +320,11 @@ export function AdvanceDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!advance && !employeeId) p.employee = 'اختار الموظف';
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح (رقمين عشريين بالكتير)';
-    if (!accountId) p.account = 'اختار الخزنة أو الحساب';
+    if (!advance && !employeeId) p.employee = 'اختر الموظف';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً (رقمان عشريان كحد أقصى)';
+    if (!accountId) p.account = 'اختر الخزنة أو الحساب';
     if (egp.find((a) => a.id === accountId)?.type === 'BANK' && !REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
-    if (!advanceDate || advanceDate > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!advanceDate || advanceDate > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -380,7 +380,7 @@ export function StatementDrawer({ employeeId, onClose, onNewAdvance }: { employe
           <div className="grid gap-3 sm:grid-cols-3">
             {[
               ['إجمالي السلف', data.totals.advances, ''],
-              ['اتخصم من المرتبات', data.totals.deducted, 'text-success'],
+              ['المخصوم من المرتبات', data.totals.deducted, 'text-success'],
               ['الرصيد عليه', data.totals.balance, 'text-warning'],
             ].map(([label, value, tone]) => (
               <div key={label} className="rounded-xl bg-surface-2 p-3">
@@ -411,7 +411,7 @@ export function StatementDrawer({ employeeId, onClose, onNewAdvance }: { employe
                 {data.lines.length === 0 && (
                   <tr>
                     <td colSpan={5}>
-                      <EmptyState compact text="مفيش سلف" />
+                      <EmptyState compact text="لا توجد سلف" />
                     </td>
                   </tr>
                 )}

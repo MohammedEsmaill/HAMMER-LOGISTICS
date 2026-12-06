@@ -5,7 +5,7 @@ import type { Approval, ApprovalStatus, Currency } from './api';
 
 export type PaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID';
 export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: 'muted' | 'gold' | 'success' }> = {
-  UNPAID: { label: 'مش مدفوعة', tone: 'muted' },
+  UNPAID: { label: 'غير مدفوعة', tone: 'muted' },
   PARTIAL: { label: 'مدفوعة جزئيًا', tone: 'gold' },
   PAID: { label: 'متسددة', tone: 'success' },
 };
@@ -138,11 +138,11 @@ export interface ShipmentAccountView {
 /** تصفية العهدة on a shipment: not opened yet, open, closed, or not needed. */
 export type SettlementState = 'NOT_YET' | 'OPEN' | 'DRAFT' | 'CLOSED' | 'NONE_NEEDED';
 export const SETTLEMENT_STATE: Record<SettlementState, { label: string; tone: 'muted' | 'gold' | 'success' | 'danger' }> = {
-  NOT_YET: { label: 'لسه ما اتفتحتش', tone: 'muted' },
+  NOT_YET: { label: 'لم تُفتح بعد', tone: 'muted' },
   OPEN: { label: 'مفتوحة', tone: 'gold' },
   DRAFT: { label: 'مفتوحة', tone: 'gold' },
-  CLOSED: { label: 'مقفولة', tone: 'success' },
-  NONE_NEEDED: { label: 'من غير تصفية', tone: 'muted' },
+  CLOSED: { label: 'مغلقة', tone: 'success' },
+  NONE_NEEDED: { label: 'بدون تصفية', tone: 'muted' },
 };
 
 export interface AccountRow {

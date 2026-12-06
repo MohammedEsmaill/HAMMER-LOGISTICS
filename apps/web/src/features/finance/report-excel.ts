@@ -398,7 +398,7 @@ export async function downloadReportExcel(report: Report, company: CompanySettin
   const meta = [
     ...(filters.length ? [filters.join('  ·  ')] : []),
     `طلّعه: ${generatedBy}  ·  ${new Date(report.generatedAt).toLocaleString(AR)}`,
-    ...(report.truncated ? ['التقرير كبير، واتعرض أول 20,000 سطر بس.'] : []),
+    ...(report.truncated ? ['التقرير كبير، وعُرض أول 20,000 سطر فقط.'] : []),
   ];
   const head: Head = (ws, span) => {
     ws.views = [{ rightToLeft: true }];

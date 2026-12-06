@@ -11,9 +11,9 @@ export const PARTY_KINDS: Record<PartyKind, string> = {
 };
 
 export const PARTY_MOVEMENT_KINDS: Record<PartyMovementKind, { label: string; hint: string }> = {
-  FUNDING: { label: 'تغذية', hint: 'فلوس جاية من الجهة لخزنة أو بنك عندنا' },
-  PAYMENT: { label: 'صرف', hint: 'فلوس طالعة منّا للجهة' },
-  SHARED_DEBT: { label: 'سداد مديونيات مشتركة', hint: 'مديونية اتدفعت عن الجهة، مش مصروف على الشركة' },
+  FUNDING: { label: 'تغذية', hint: 'أموال واردة من الجهة إلى خزنة أو بنك لدينا' },
+  PAYMENT: { label: 'صرف', hint: 'أموال مدفوعة منّا للجهة' },
+  SHARED_DEBT: { label: 'سداد مديونيات مشتركة', hint: 'مديونية دُفعت عن الجهة، وليست مصروفاً على الشركة' },
 };
 
 /** Positive: the party owes us (مدين). Negative: we owe the party (دائن). */
@@ -132,6 +132,6 @@ export const partiesApi = {
 export function balanceSide(balance: string | number): { label: string; tone: 'danger' | 'success' | 'muted' } {
   const n = Number(balance);
   if (n > 0) return { label: 'مدين (عليه)', tone: 'danger' };
-  if (n < 0) return { label: 'دائن (ليه)', tone: 'success' };
+  if (n < 0) return { label: 'دائن (له)', tone: 'success' };
   return { label: 'متصفّي', tone: 'muted' };
 }

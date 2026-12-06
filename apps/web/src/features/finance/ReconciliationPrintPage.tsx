@@ -23,9 +23,9 @@ export const reconPeriod = (r: Reconciliation) =>
 
 /** The figures: our balance, what is outstanding, what the bank should hold, the difference. */
 const summary = (r: Reconciliation): [string, string][] => [
-  ['رصيد السيستم', r.systemBalance],
-  ['(-) إيداعات لسه ما ظهرتش في البنك', r.outstandingIn],
-  ['(+) شيكات ومدفوعات لسه ما اتصرفتش', r.outstandingOut],
+  ['رصيد النظام', r.systemBalance],
+  ['(-) إيداعات لم تظهر في البنك بعد', r.outstandingIn],
+  ['(+) شيكات ومدفوعات لم تُصرف بعد', r.outstandingOut],
   ['المفروض يكون في البنك', String(Number(r.systemBalance) - Number(r.outstandingIn) + Number(r.outstandingOut))],
   ['رصيد كشف البنك', r.statementBalance],
   ['الفرق', r.difference],
@@ -51,7 +51,7 @@ async function downloadExcel(r: Reconciliation, company: CompanySettings) {
   const lines = r.lines ?? [];
   for (const [heading, list] of [
     ['حركات ظاهرة في البنك', lines.filter((l) => l.cleared)],
-    ['حركات معلّقة (لسه ما ظهرتش في البنك)', lines.filter((l) => !l.cleared)],
+    ['حركات معلّقة (لم تظهر في البنك بعد)', lines.filter((l) => !l.cleared)],
   ] as const) {
     sheet.heading(`${heading} (${list.length})`);
     sheet.table(
@@ -66,7 +66,7 @@ async function downloadExcel(r: Reconciliation, company: CompanySettings) {
     );
   }
   if (r.bankLines?.length) {
-    sheet.heading(`في كشف البنك ومش في الدفاتر (${r.bankLines.length})`);
+    sheet.heading(`في كشف البنك وغير موجودة في الدفاتر (${r.bankLines.length})`);
     sheet.table(
       [
         { header: 'التاريخ', width: 12 },
@@ -181,7 +181,7 @@ export default function ReconciliationPrintPage() {
         <div className="mx-auto w-fit shadow-2xl print:shadow-none">
           <Letterhead company={company} title="تسوية البنك" period={reconPeriod(r)} printedBy={user?.name ?? ''}>
             <div className="mt-3 rounded-lg px-3 py-2 text-[12px] font-bold" style={{ background: ok ? '#e8f6ec' : '#fdecec', color: ok ? '#15803d' : '#b42318' }}>
-              {ok ? 'متطابقة' : `فيها فرق ${amount(Math.abs(Number(r.difference)))}`} · اتعملت بواسطة {r.createdBy} في {day(r.createdAt)}
+              {ok ? 'متطابقة' : `بها فرق ${amount(Math.abs(Number(r.difference)))}`} · بواسطة {r.createdBy} في {day(r.createdAt)}
               {r.note && <div className="mt-0.5 font-normal" style={{ color: INK }}>ملاحظة: {r.note}</div>}
             </div>
             <table className="mt-3 w-full border-collapse">
@@ -194,11 +194,11 @@ export default function ReconciliationPrintPage() {
                 ))}
               </tbody>
             </table>
-            <LinesTable title="حركات معلّقة (لسه ما ظهرتش في البنك)" lines={lines.filter((l) => !l.cleared)} />
+            <LinesTable title="حركات معلّقة (لم تظهر في البنك بعد)" lines={lines.filter((l) => !l.cleared)} />
             <LinesTable title="حركات ظاهرة في البنك" lines={lines.filter((l) => l.cleared)} />
             {!!r.bankLines?.length && (
               <>
-                <div className="mt-5 text-[13px] font-extrabold">في كشف البنك ومش في الدفاتر ({r.bankLines.length})</div>
+                <div className="mt-5 text-[13px] font-extrabold">في كشف البنك وغير موجودة في الدفاتر ({r.bankLines.length})</div>
                 <table className="mt-1.5 w-full border-collapse">
                   <tbody>
                     {r.bankLines.map((b, i) => (

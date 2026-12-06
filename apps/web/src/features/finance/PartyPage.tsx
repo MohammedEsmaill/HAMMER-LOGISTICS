@@ -77,7 +77,7 @@ export default function PartyPage() {
             { header: 'التاريخ', kind: 'date' as const },
             { header: 'البيان', width: 40 },
             { header: 'منه (دائن)', kind: 'money' as const },
-            { header: 'ليه (مدين)', kind: 'money' as const },
+            { header: 'له (مدين)', kind: 'money' as const },
             { header: 'الرصيد', kind: 'money' as const },
             { header: 'الحالة', width: 13 },
           ],
@@ -89,7 +89,7 @@ export default function PartyPage() {
             l.balance,
             STATUS[l.approvalStatus].label,
           ]),
-          empty: 'مفيش حركات في الفترة دي',
+          empty: 'لا توجد حركات في هذه الفترة',
         };
       }),
     };
@@ -113,7 +113,7 @@ export default function PartyPage() {
       cell: (l) => (l.direction === 'IN' ? <span className="text-success" dir="ltr">{money(l.amount, l.currency)}</span> : null),
     },
     {
-      header: 'ليه (مدين)',
+      header: 'له (مدين)',
       cell: (l) => (l.direction === 'OUT' ? <span className="text-danger" dir="ltr">{money(l.amount, l.currency)}</span> : null),
     },
     {
@@ -158,7 +158,7 @@ export default function PartyPage() {
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         <BalanceTile title={from ? `الرصيد قبل ${formatDate(from)}` : 'رصيد أول المدة'} balances={data.opening} />
-        <BalanceTile title={to ? `الرصيد في ${formatDate(to)}` : 'الرصيد دلوقتي'} balances={data.closing} />
+        <BalanceTile title={to ? `الرصيد في ${formatDate(to)}` : 'الرصيد حالياً'} balances={data.closing} />
       </div>
 
       <FilterBar active={[from, to, currency].filter(Boolean).length}>
@@ -188,7 +188,7 @@ export default function PartyPage() {
         columns={columns}
         rows={lines}
         rowKey={(l) => l.id}
-        empty="مفيش حركات في الفترة دي"
+        empty="لا توجد حركات في هذه الفترة"
         onRowClick={(l) => setOpen({ type: 'PARTY', id: l.id })}
       />
 

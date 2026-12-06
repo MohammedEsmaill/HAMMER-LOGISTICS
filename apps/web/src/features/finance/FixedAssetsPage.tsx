@@ -99,7 +99,7 @@ export default function FixedAssetsPage() {
             { header: 'الكود', width: 11 },
             { header: 'الجهاز', width: 22 },
             { header: 'النوع', width: 10 },
-            { header: 'مع مين', width: 18 },
+            { header: 'العهدة لدى', width: 18 },
             { header: 'تاريخ الشراء', kind: 'date' },
             { header: 'التكلفة', kind: 'money' },
             { header: 'الإهلاك المتراكم', kind: 'money' },
@@ -118,7 +118,7 @@ export default function FixedAssetsPage() {
             ASSET_STATUS[a.status].label,
           ]),
           totals: [['', 'الإجمالي', '', '', '', all.totals.cost, all.totals.accumulated, all.totals.netBookValue, '']],
-          empty: 'مفيش أجهزة',
+          empty: 'لا توجد أجهزة',
         },
       ],
     };
@@ -152,7 +152,7 @@ export default function FixedAssetsPage() {
       ),
     },
     {
-      header: 'مع مين',
+      header: 'العهدة لدى',
       cell: (a) => (
         <div>
           {a.custodian?.fullName ?? <span className="text-muted">—</span>}
@@ -198,7 +198,7 @@ export default function FixedAssetsPage() {
         }
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="أجهزة شغّالة" value={String(t?.count ?? '—')} hint="بالفلاتر الحالية" />
+        <Stat label="أجهزة نشطة" value={String(t?.count ?? '—')} hint="بالفلاتر الحالية" />
         <Stat label="التكلفة" value={t ? money(t.cost, 'EGP') : '—'} />
         <Stat label="الإهلاك المتراكم" value={t ? money(t.accumulated, 'EGP') : '—'} tone="text-warning" />
         <Stat label="صافي القيمة" value={t ? money(t.netBookValue, 'EGP') : '—'} tone="text-gold" />
@@ -226,12 +226,12 @@ export default function FixedAssetsPage() {
           />
         </div>
       </FilterBar>
-      <DataTable columns={columns} rows={data?.items} rowKey={(a) => a.id} loading={isLoading} error={error} empty="مفيش أجهزة" onRowClick={(a) => setOpenId(a.id)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(a) => a.id} loading={isLoading} error={error} empty="لا توجد أجهزة" onRowClick={(a) => setOpenId(a.id)} />
       <div className="mt-4">
         <Pagination page={q.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => set({ page })} onPageSizeChange={(n) => (setPageSize(n), set({ page: 1 }))} />
       </div>
       <p className="mt-3 text-xs text-muted">
-        الإهلاك بالقسط الثابت، بيتحسب لوحده كل آخر شهر وبيظهر في قائمة الدخل والميزانية. الأجهزة الأقل من 2,000 ج بتتسجل مصروف عادي.
+        الإهلاك بطريقة القسط الثابت، يُحتسب تلقائياً في نهاية كل شهر ويظهر في قائمة الدخل والميزانية. الأجهزة الأقل من 2,000 ج تُسجَّل مصروفاً عادياً.
       </p>
       <NewAssetDrawer
         mode={adding}

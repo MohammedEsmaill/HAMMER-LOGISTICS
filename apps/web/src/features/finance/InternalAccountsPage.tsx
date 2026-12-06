@@ -56,7 +56,7 @@ function PartyCard({ party, index, onOpen, onEdit, onBanks, figures }: { party: 
         )}
       </div>
       {!figures ? null : balances.length === 0 ? (
-        <div className="text-sm text-muted">مفيش رصيد، الحساب متصفّي</div>
+        <div className="text-sm text-muted">لا يوجد رصيد، الحساب مُصفّى</div>
       ) : (
         <div className="space-y-1.5">
           {balances.map((b) => {
@@ -117,7 +117,7 @@ export default function InternalAccountsPage() {
             { header: 'الرصيد بالدولار (+ مدين / − دائن)', kind: 'money' as const, width: 20 },
             { header: 'الحالة', width: 9 },
           ],
-          rows: g.list.map((p) => [p.name, p._count.movements, bal(p, 'EGP'), bal(p, 'USD'), p.isActive ? 'شغالة' : 'موقوفة']),
+          rows: g.list.map((p) => [p.name, p._count.movements, bal(p, 'EGP'), bal(p, 'USD'), p.isActive ? 'نشطة' : 'موقوفة']),
         })),
     };
   };
@@ -150,12 +150,12 @@ export default function InternalAccountsPage() {
         }
       />
       <p className={`mb-4 text-sm text-muted ${figures ? '' : 'hidden'}`}>
-        حساب الشركات الشقيقة والملاك، منفصل عن حسابات اللوجيستيك. <b>مدين</b> يعني الجهة عليها فلوس لينا، و<b>دائن</b> يعني ليها فلوس عندنا.
+        حساب الشركات الشقيقة والملاك، منفصل عن حسابات اللوجيستيك. <b>مدين</b> يعني أن على الجهة أموالاً لنا، و<b>دائن</b> يعني أن لها أموالاً لدينا.
       </p>
       {error ? <ErrorBox error={error} /> : null}
       {isLoading && <div className="h-40 rounded-2xl shimmer" />}
       {!isLoading && parties.length === 0 && (
-        <div className="card p-8 text-center text-muted">{manage ? 'لسه مفيش جهات. ابدأ بـ «جهة جديدة».' : 'لسه مفيش جهات.'}</div>
+        <div className="card p-8 text-center text-muted">{manage ? 'لا توجد جهات بعد. ابدأ بـ «جهة جديدة».' : 'لا توجد جهات بعد.'}</div>
       )}
 
       <div className="space-y-6">

@@ -87,7 +87,7 @@ function CloseDrawer({ month, onClose }: { month: string | null; onClose: () => 
         <div className="space-y-5">
           {data.blockers.length > 0 ? (
             <section className="space-y-2">
-              <h3 className="font-bold text-danger">لازم يتحلّوا الأول</h3>
+              <h3 className="font-bold text-danger">يجب حلها أولاً</h3>
               <Issues items={data.blockers} tone="danger" />
             </section>
           ) : (
@@ -95,12 +95,12 @@ function CloseDrawer({ month, onClose }: { month: string | null; onClose: () => 
           )}
           {data.warnings.length > 0 && (
             <section className="space-y-2">
-              <h3 className="font-bold text-warning">للعلم (مش بيمنع القفل)</h3>
+              <h3 className="font-bold text-warning">للعلم (لا يمنع القفل)</h3>
               <Issues items={data.warnings} tone="warning" />
             </section>
           )}
           <section>
-            <h3 className="mb-2 font-bold">أرقام الشهر اللي هتتحفظ</h3>
+            <h3 className="mb-2 font-bold">أرقام الشهر التي ستُحفظ</h3>
             <table className="w-full text-sm">
               <thead className="bg-surface-2 text-muted">
                 <tr>
@@ -125,7 +125,7 @@ function CloseDrawer({ month, onClose }: { month: string | null; onClose: () => 
             </table>
           </section>
           <p className="text-xs text-muted">
-            بعد القفل محدش يقدر يسجّل أو يعدّل حاجة تاريخها في الشهر ده غير المدير التنفيذي، وأي تعديل منه بيظهر في فحص الدفاتر. ربح الشهر بيظهر في الميزانية «أرباح
+            بعد القفل لا يمكن لأحد غير المدير التنفيذي تسجيل أو تعديل أي شيء بتاريخ في هذا الشهر، ويظهر أي تعديل منه في فحص الدفاتر. يظهر ربح الشهر في الميزانية «أرباح
             مرحّلة».
           </p>
         </div>
@@ -171,8 +171,8 @@ function ReopenDrawer({ month, onClose }: { month: FiscalMonth | null; onClose: 
       }
     >
       <div className="space-y-3">
-        <TextField label="سبب الفتح" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: تصحيح فاتورة اتسجلت غلط" />
-        <p className="text-xs text-muted">الفتح بيتسجل في سجل العمليات باسمك والسبب. لما الشهر يتقفل تاني أرقامه بتتحفظ من جديد.</p>
+        <TextField label="سبب الفتح" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: تصحيح فاتورة سُجّلت بشكل خاطئ" />
+        <p className="text-xs text-muted">يُسجَّل الفتح في سجل العمليات باسمك والسبب. عند قفل الشهر مرة أخرى تُحفظ أرقامه من جديد.</p>
       </div>
     </Drawer>
   );
@@ -212,9 +212,9 @@ export function MonthsTab() {
                 <td className="px-3 py-2.5 font-bold">{monthName(m.month)}</td>
                 <td className="px-3 py-2.5">
                   <div className="flex flex-wrap justify-center gap-1">
-                    {m.status === 'CLOSED' ? <Badge tone="gold">مقفول</Badge> : m.status === 'CURRENT' ? <Badge tone="info">الشهر الحالي</Badge> : <Badge>مفتوح</Badge>}
-                    {m.changedSinceClose.length > 0 && <Badge tone="warning">اتعدّل بعد القفل</Badge>}
-                    {m.status === 'OPEN' && m.reopenedAt && <Badge tone="danger">اتفتح تاني</Badge>}
+                    {m.status === 'CLOSED' ? <Badge tone="gold">مقفل</Badge> : m.status === 'CURRENT' ? <Badge tone="info">الشهر الحالي</Badge> : <Badge>مفتوح</Badge>}
+                    {m.changedSinceClose.length > 0 && <Badge tone="warning">عُدّل بعد القفل</Badge>}
+                    {m.status === 'OPEN' && m.reopenedAt && <Badge tone="danger">أُعيد فتحه</Badge>}
                   </div>
                   {m.status === 'OPEN' && m.reopenReason && <div className="mt-1 text-xs text-muted">السبب: {m.reopenReason}</div>}
                 </td>
@@ -252,8 +252,8 @@ export function MonthsTab() {
         </table>
       </div>
       <p className="text-xs text-muted">
-        الشهور بتتقفل بالترتيب من الأقدم، بعد ما الشهر يخلص، ومن غير معاملات مستنية اعتماد. العهد المفتوحة والبنوك اللي مش متسوّية تنبيه بس. الفتح للمدير التنفيذي بس،
-        من آخر شهر مقفول.
+        تُقفل الشهور بالترتيب من الأقدم، بعد انتهاء الشهر، وبدون معاملات بانتظار الاعتماد. العهد المفتوحة والبنوك غير المُسوّاة تنبيه فقط. الفتح للمدير التنفيذي فقط،
+        من آخر شهر مقفل.
       </p>
       <CloseDrawer month={closing} onClose={() => setClosing(null)} />
       <ReopenDrawer month={reopening} onClose={() => setReopening(null)} />

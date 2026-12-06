@@ -35,7 +35,7 @@ export default function ReportPrintPage() {
     };
   }, [report]);
 
-  if (!valid) return <div className="p-6 text-muted">رابط التقرير ناقص. ارجع لصفحة التقارير واختار الفترة.</div>;
+  if (!valid) return <div className="p-6 text-muted">رابط التقرير ناقص. ارجع إلى صفحة التقارير واختر الفترة.</div>;
   if (error) return <div className="p-6"><ErrorBox error={error} /></div>;
   if (!report || !company) {
     return (

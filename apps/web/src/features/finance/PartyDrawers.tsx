@@ -25,7 +25,7 @@ import {
 } from './parties-api';
 
 const partySchema = z.object({
-  name: z.string().trim().min(2, 'اكتب اسم الجهة').max(100),
+  name: z.string().trim().min(2, 'أدخل اسم الجهة').max(100),
   kind: z.enum(['SISTER_COMPANY', 'OWNER']),
   notes: z.string().trim().max(500).optional(),
 });
@@ -40,7 +40,7 @@ export function PartyDrawer({ party, open, onClose }: { party: Party | null; ope
       party
         ? partiesApi.update(party.id, { name: f.name, notes: f.notes || null, isActive: active })
         : partiesApi.create({ name: f.name, kind: f.kind, notes: f.notes || undefined }),
-    { success: party ? 'اتحفظت الجهة' : 'اتضافت الجهة', invalidate: [financeKeys.all] },
+    { success: party ? 'تم حفظ الجهة' : 'تمت إضافة الجهة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export function PartyDrawer({ party, open, onClose }: { party: Party | null; ope
         <SelectField
           label="النوع"
           disabled={!!party}
-          title={party ? 'النوع مبيتغيرش' : undefined}
+          title={party ? 'لا يمكن تغيير النوع' : undefined}
           options={Object.entries(PARTY_KINDS).map(([value, label]) => ({ value, label }))}
           {...register('kind')}
         />
@@ -81,10 +81,10 @@ export function PartyDrawer({ party, open, onClose }: { party: Party | null; ope
         {party && (
           <div className="flex items-center justify-between rounded-xl border border-line p-3">
             <div>
-              <div className="font-semibold">الجهة شغالة</div>
+              <div className="font-semibold">الجهة نشطة</div>
               <div className="text-xs text-muted">الموقوفة مبتظهرش في تسجيل حركة جديدة</div>
             </div>
-            <Switch checked={active} onChange={setActive} label="الجهة شغالة" />
+            <Switch checked={active} onChange={setActive} label="الجهة نشطة" />
           </div>
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
@@ -93,19 +93,19 @@ export function PartyDrawer({ party, open, onClose }: { party: Party | null; ope
   );
 }
 
-const amount = z.coerce.number({ message: 'اكتب المبلغ' }).positive('المبلغ لازم يكون أكبر من صفر').max(999_999_999_999);
+const amount = z.coerce.number({ message: 'أدخل المبلغ' }).positive('يجب أن يكون المبلغ أكبر من صفر').max(999_999_999_999);
 const movementSchema = z
   .object({
-    partyId: z.coerce.number().min(1, 'اختار الجهة'),
+    partyId: z.coerce.number().min(1, 'اختر الجهة'),
     kind: z.enum(['FUNDING', 'PAYMENT', 'SHARED_DEBT']),
-    accountId: z.coerce.number().min(1, 'اختار الخزنة أو الحساب'),
+    accountId: z.coerce.number().min(1, 'اختر الخزنة أو الحساب'),
     amount,
-    movementDate: z.string().min(1, 'اختار التاريخ').refine((d) => d <= today(), 'التاريخ مينفعش يكون بعد النهاردة'),
+    movementDate: z.string().min(1, 'اختر التاريخ').refine((d) => d <= today(), 'لا يمكن أن يكون التاريخ بعد اليوم'),
     payee: z.string().trim().max(150).optional(),
     reference: z.string().trim().max(50).optional(),
     notes: z.string().trim().max(500).optional(),
   })
-  .refine((f) => f.kind !== 'SHARED_DEBT' || (f.payee ?? '').length >= 2, { path: ['payee'], message: 'اكتب اتدفع لمين' });
+  .refine((f) => f.kind !== 'SHARED_DEBT' || (f.payee ?? '').length >= 2, { path: ['payee'], message: 'أدخل الجهة المدفوع لها' });
 type MovementIn = z.input<typeof movementSchema>;
 type MovementOut = z.output<typeof movementSchema>;
 
@@ -160,7 +160,7 @@ export function PartyMovementDrawer({
             notes: f.notes || undefined,
             ...(bankOut ? bankPaymentBody(pay) : {}),
           }),
-    { success: movement ? 'اتحفظت الحركة' : 'اتسجلت الحركة', invalidate: [financeKeys.all] },
+    { success: movement ? 'تم حفظ الحركة' : 'تم تسجيل الحركة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -227,13 +227,13 @@ export function PartyMovementDrawer({
           />
           {kind && <p className="-mt-2 text-xs text-muted">{PARTY_MOVEMENT_KINDS[kind].hint}</p>}
           <SelectField
-            label={kind === 'FUNDING' ? 'دخلت على' : 'اتصرفت من'}
+            label={kind === 'FUNDING' ? 'أُضيفت إلى' : 'صُرفت من'}
             options={accountOptions(accountChoices, movement?.account.id)}
             error={e.accountId?.message}
             {...register('accountId')}
           />
           <TextField label={`المبلغ${account ? ` (${account.currency})` : ''}`} type="number" step="0.01" min="0.01" dir="ltr" error={e.amount?.message} {...register('amount')} />
-          {kind === 'SHARED_DEBT' && <TextField label="اتدفع لمين" error={e.payee?.message} {...register('payee')} />}
+          {kind === 'SHARED_DEBT' && <TextField label="المدفوع له" error={e.payee?.message} {...register('payee')} />}
           {bankOut ? (
             <BankPaymentFields value={pay} onChange={setPay} errors={payErrors} currency={account?.currency} />
           ) : (

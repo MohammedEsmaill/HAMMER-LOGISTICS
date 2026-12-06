@@ -243,7 +243,7 @@ export default function ClientLedgerPage() {
             <ReportButton
               pdfHref={`/print/client-ledgers/${id}?${query}`}
               excel={async () => {
-                if (!company) throw new Error('بيانات الشركة لسه بتحمّل');
+                if (!company) throw new Error('بيانات الشركة قيد التحميل');
                 await downloadClientStatementExcel(data, a, company);
               }}
             />

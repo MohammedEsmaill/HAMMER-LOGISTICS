@@ -19,8 +19,8 @@ import { accountsParams, SETTLEMENT_STATE, useShipmentAccounts, type AccountRow 
 /** Where a shipment is, from its operation to its finished account. */
 export const PHASES: Record<string, string> = {
   OPERATING: 'تحت التشغيل',
-  RELEASED: 'اتفرجت ومستنية الفواتير',
-  ISSUED: 'الفواتير طالعة',
+  RELEASED: 'أُفرج عنها وبانتظار الفواتير',
+  ISSUED: 'صدرت الفواتير',
   FINISHED: 'منتهية',
 };
 
@@ -54,10 +54,10 @@ export default function ShipmentAccountsPage() {
         ['النوع', q.kind && SHIPMENT_TYPES[q.kind as ShipmentKind]?.label],
         ['العميل', q.clientId && clients.find((c) => c.id === Number(q.clientId))?.name],
         ['المستخلص', q.clearerId && clearers.find((c) => c.id === Number(q.clearerId))?.fullName],
-        ['التصفية', q.settlement && (q.settlement === 'CLOSED' ? 'مقفولة' : 'مش مقفولة')],
-        ['سيريال الضرايب', q.taxSerial && 'فواتير بالضريبة من غير سيريال'],
+        ['التصفية', q.settlement && (q.settlement === 'CLOSED' ? 'مغلقة' : 'غير مغلقة')],
+        ['سيريال الضرايب', q.taxSerial && 'فواتير بالضريبة بدون سيريال'],
         ['من', q.from && formatDate(q.from)],
-        ['لـ', q.to && formatDate(q.to)],
+        ['إلى', q.to && formatDate(q.to)],
         ['بحث', q.search && `«${q.search}»`],
       ]),
       summary: [{ label: 'عدد الشحنات', value: String(items.length) }],
@@ -86,7 +86,7 @@ export default function ShipmentAccountsPage() {
             r.clearer?.fullName ?? '',
             SETTLEMENT_STATE[r.settlement].label,
           ]),
-          empty: 'مفيش شحنات',
+          empty: 'لا توجد شحنات',
         },
       ],
     };
@@ -165,8 +165,8 @@ export default function ShipmentAccountsPage() {
             label="تصفية العهدة"
             placeholder="الكل"
             options={[
-              { value: 'NOT_CLOSED', label: 'مش مقفولة' },
-              { value: 'CLOSED', label: 'مقفولة' },
+              { value: 'NOT_CLOSED', label: 'غير مغلقة' },
+              { value: 'CLOSED', label: 'مغلقة' },
             ]}
             value={q.settlement}
             onChange={(e) => set({ settlement: e.target.value })}
@@ -176,7 +176,7 @@ export default function ShipmentAccountsPage() {
           <SelectField
             label="سيريال الضرايب"
             placeholder="الكل"
-            options={[{ value: 'MISSING', label: 'فواتير بالضريبة من غير سيريال' }]}
+            options={[{ value: 'MISSING', label: 'فواتير بالضريبة بدون سيريال' }]}
             value={q.taxSerial}
             onChange={(e) => set({ taxSerial: e.target.value })}
           />
@@ -185,10 +185,10 @@ export default function ShipmentAccountsPage() {
           <TextField label="من" type="date" value={q.from} onChange={(e) => set({ from: e.target.value })} />
         </div>
         <div className="w-40">
-          <TextField label="لـ" type="date" value={q.to} onChange={(e) => set({ to: e.target.value })} />
+          <TextField label="إلى" type="date" value={q.to} onChange={(e) => set({ to: e.target.value })} />
         </div>
       </FilterBar>
-      <DataTable columns={columns} rows={data?.items} rowKey={(r) => r.id} loading={isLoading} error={error} empty="مفيش شحنات بالفلاتر دي" onRowClick={(r) => navigate(`/shipment-accounts/${r.id}`)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(r) => r.id} loading={isLoading} error={error} empty="لا توجد شحنات مطابقة لهذه الفلاتر" onRowClick={(r) => navigate(`/shipment-accounts/${r.id}`)} />
       <div className="mt-4">
         <Pagination page={q.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => set({ page })} onPageSizeChange={(n) => (setPageSize(n), set({ page: 1 }))} />
       </div>

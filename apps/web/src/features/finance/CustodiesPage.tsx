@@ -132,7 +132,7 @@ export default function CustodiesPage() {
         ) : c.status === 'OPEN' ? (
           <Badge tone="gold">مفتوحة</Badge>
         ) : c.holderType === 'CLEARER' ? (
-          <span className="text-sm text-muted">أُغلقت مع تصفية العهدة</span>
+          <span className="text-sm text-muted">تمت تصفية العهدة</span>
         ) : (
           <div className="text-sm">
             <span dir="ltr">{money(c.spentAmount)}</span>

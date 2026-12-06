@@ -50,7 +50,7 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectField
           label="النوع"
-          placeholder="اختار النوع"
+          placeholder="اختر النوع"
           options={Object.entries(ASSET_CATEGORIES).map(([value, label]) => ({ value, label }))}
           value={info.category}
           error={problems.category}
@@ -60,7 +60,7 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
         <TextField label="الموديل (اختياري)" value={info.model} onChange={(e) => set({ ...info, model: e.target.value })} />
         <TextField label="الرقم التسلسلي Serial (اختياري)" dir="ltr" value={info.serialNo} onChange={(e) => set({ ...info, serialNo: e.target.value })} />
         <SelectField
-          label="مع مين (اختياري)"
+          label="العهدة لدى (اختياري)"
           placeholder="محدش"
           options={employees.map((e) => ({ value: e.id, label: `${e.fullName} · ${e.code}` }))}
           value={info.custodianEmployeeId}
@@ -82,10 +82,10 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
 
 const infoProblems = (info: Info) => {
   const p: Record<string, string> = {};
-  if (!info.category) p.category = 'اختار النوع';
-  if (info.name.trim().length < 2) p.name = 'اكتب اسم الجهاز';
+  if (!info.category) p.category = 'اختر النوع';
+  if (info.name.trim().length < 2) p.name = 'أدخل اسم الجهاز';
   const y = Number(info.lifeYears);
-  if (!y || y > 50) p.life = 'من سنة لـ 50 سنة';
+  if (!y || y > 50) p.life = 'من سنة إلى 50 سنة';
   return p;
 };
 
@@ -143,18 +143,18 @@ export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 
             purchaseDate: date,
           })
         : assetsApi.existing({ ...infoBody(info), cost: Number(cost), acquiredOn: date }),
-    { success: mode === 'purchase' ? 'اتسجل شراء الجهاز' : 'اتسجل الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
+    { success: mode === 'purchase' ? 'تم تسجيل شراء الجهاز' : 'تم تسجيل الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
   );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p = infoProblems(info);
-    if (!validAmount(cost)) p.cost = 'اكتب مبلغ صحيح';
-    else if (Number(cost) < MIN_ASSET_COST) p.cost = `أقل من ${money(MIN_ASSET_COST)} ج بيتسجل مصروف عادي مش أصل ثابت`;
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!validAmount(cost)) p.cost = 'أدخل مبلغاً صحيحاً';
+    else if (Number(cost) < MIN_ASSET_COST) p.cost = `أقل من ${money(MIN_ASSET_COST)} ج يُسجَّل مصروفاً عادياً وليس أصلاً ثابتاً`;
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     if (mode === 'purchase') {
-      if (!account) p.account = 'اختار الخزنة أو الحساب';
-      else if (Number(cost) + Number(pay.bankCharges || 0) > Number(account.balance)) p.account = `رصيد ${account.name} ${money(account.balance)} بس`;
+      if (!account) p.account = 'اختر الخزنة أو الحساب';
+      else if (Number(cost) + Number(pay.bankCharges || 0) > Number(account.balance)) p.account = `رصيد ${account.name} ${money(account.balance)} فقط`;
       if (bank) Object.assign(p, bankPaymentProblems(pay));
     }
     setProblems(p);
@@ -167,7 +167,7 @@ export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 
       onClose={onClose}
       width="max-w-2xl"
       title={mode === 'purchase' ? 'شراء جهاز' : 'تسجيل جهاز موجود'}
-      subtitle={mode === 'existing' ? 'جهاز الشركة كانت شارياه قبل السيستم: بتاريخ وتكلفة شرائه الأصليين، ومفيش فلوس بتطلع' : 'الفلوس بتطلع من الخزنة أو البنك، وتدخل دورة الاعتماد'}
+      subtitle={mode === 'existing' ? 'جهاز اشترته الشركة قبل النظام: بتاريخ شرائه وتكلفته الأصليين، ولا تُصرف أموال' : 'تُصرف الأموال من الخزنة أو البنك، وتدخل دورة الاعتماد'}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -196,8 +196,8 @@ export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 
         {mode === 'purchase' && (
           <>
             <SelectField
-              label="اتدفع من"
-              placeholder="اختار الخزنة أو الحساب"
+              label="دُفع من"
+              placeholder="اختر الخزنة أو الحساب"
               options={accountOptions(egp)}
               value={accountId}
               error={problems.account}
@@ -211,8 +211,8 @@ export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 
           </>
         )}
         <p className="text-xs text-muted">
-          الإهلاك بيتحسب لوحده كل آخر شهر بالقسط الثابت (التكلفة ÷ عدد الشهور). العمر الافتراضي {DEFAULT_LIFE_MONTHS / 12} سنين.
-          {mode === 'existing' && ' الجهاز الموجود بيدخل الدفاتر النهارده بقيمته بعد الإهلاك اللي اتراكم عليه لحد النهارده.'}
+          يُحتسب الإهلاك تلقائياً في نهاية كل شهر بطريقة القسط الثابت (التكلفة ÷ عدد الشهور). العمر الافتراضي {DEFAULT_LIFE_MONTHS / 12} سنين.
+          {mode === 'existing' && ' يدخل الجهاز الموجود الدفاتر اليوم بقيمته بعد الإهلاك المتراكم عليه حتى اليوم.'}
         </p>
       </form>
     </Drawer>
@@ -298,7 +298,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
         custodianEmployeeId: info.custodianEmployeeId || null,
         ...(a!.acquisition === 'EXISTING' ? { cost: Number(cost), acquiredOn } : {}),
       }),
-    { success: 'اتحفظت بيانات الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
+    { success: 'تم حفظ بيانات الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
   );
   const dispose = useAction(
     () =>
@@ -315,7 +315,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
         date,
         notes: notes.trim(),
       }),
-    { success: kind === 'SALE' ? 'اتسجل بيع الجهاز' : 'اتسجل تكهين الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
+    { success: kind === 'SALE' ? 'تم تسجيل بيع الجهاز' : 'تم تسجيل تكهين الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
   );
 
   if (!a)
@@ -332,7 +332,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
     const p = infoProblems(info);
     if (a.acquisition === 'EXISTING') {
       if (!validAmount(cost) || Number(cost) < MIN_ASSET_COST) p.cost = `من ${money(MIN_ASSET_COST)} ج وطالع`;
-      if (!acquiredOn || acquiredOn > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+      if (!acquiredOn || acquiredOn > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     }
     setProblems(p);
     if (Object.keys(p).length === 0) edit.mutateAsync(undefined).then(() => setMode('view'), () => undefined);
@@ -341,16 +341,16 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
     e.preventDefault();
     const p: Record<string, string> = {};
     if (kind === 'SALE') {
-      if (!validAmount(price)) p.price = 'اكتب سعر البيع';
-      if (!account) p.account = 'اختار الخزنة أو الحساب';
+      if (!validAmount(price)) p.price = 'أدخل سعر البيع';
+      if (!account) p.account = 'اختر الخزنة أو الحساب';
       if (account?.type === 'BANK') {
         const b = bankPaymentProblems({ ...pay, bankCharges: '' });
         if (b.paymentMethod) p.paymentMethod = b.paymentMethod;
         if (b.reference) p.reference = b.reference;
       }
     }
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
-    if (notes.trim().length < 3) p.notes = 'اكتب السبب أو التفاصيل';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    if (notes.trim().length < 3) p.notes = 'أدخل السبب أو التفاصيل';
     setProblems(p);
     if (Object.keys(p).length === 0) dispose.mutateAsync(undefined).then(() => setMode('view'), () => undefined);
   };
@@ -389,7 +389,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={ASSET_STATUS[a.status].tone}>{ASSET_STATUS[a.status].label}</Badge>
-            {a.acquisition === 'EXISTING' && <Badge>كان موجود قبل السيستم</Badge>}
+            {a.acquisition === 'EXISTING' && <Badge>كان موجوداً قبل النظام</Badge>}
             <div className="flex-1" />
             {active && can('assets.manage') && (
               <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={startEdit}>
@@ -403,12 +403,12 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="التكلفة" value={money(a.cost, 'EGP')} hint={`اتشرى ${formatDate(a.acquiredOn)}`} />
+            <Stat label="التكلفة" value={money(a.cost, 'EGP')} hint={`اشتُري في ${formatDate(a.acquiredOn)}`} />
             <Stat label="الإهلاك المتراكم" value={money(d.accumulated, 'EGP')} hint={`${d.monthsDone} من ${a.usefulLifeMonths} شهر`} tone="text-warning" />
-            <Stat label={active ? 'صافي القيمة' : 'صافي القيمة وقت الخروج'} value={money(d.netBookValue, 'EGP')} hint={active ? `بيخلص إهلاكه ${formatDate(d.fullyDepreciatedOn)}` : `خرج ${formatDate(a.disposedOn)}`} tone="text-gold" />
+            <Stat label={active ? 'صافي القيمة' : 'صافي القيمة وقت الخروج'} value={money(d.netBookValue, 'EGP')} hint={active ? `ينتهي إهلاكه ${formatDate(d.fullyDepreciatedOn)}` : `خرج ${formatDate(a.disposedOn)}`} tone="text-gold" />
           </div>
           <div className="grid gap-x-6 gap-y-2 rounded-xl border border-line p-4 text-sm sm:grid-cols-2">
-            <Row label="مع مين" value={a.custodian ? `${a.custodian.fullName} · ${a.custodian.code}` : '—'} />
+            <Row label="العهدة لدى" value={a.custodian ? `${a.custodian.fullName} · ${a.custodian.code}` : '—'} />
             <Row label="المكان" value={a.location ?? '—'} />
             <Row label="العمر الإنتاجي" value={years(a.usefulLifeMonths)} />
             <Row label="الإهلاك الشهري" value={money(d.monthly, 'EGP')} />
@@ -452,7 +452,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
               <TextField label="تاريخ الشراء" type="date" value={acquiredOn} max={today()} error={problems.date} onChange={(e) => setAcquiredOn(e.target.value)} />
             </div>
           ) : (
-            <p className="text-xs text-muted">سعر وتاريخ الشراء بيتعدّلوا من حركة الشراء نفسها (قبل اعتمادها).</p>
+            <p className="text-xs text-muted">يُعدَّل سعر الشراء وتاريخه من حركة الشراء نفسها (قبل اعتمادها).</p>
           )}
         </form>
       )}
@@ -469,7 +469,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
                 onClick={() => setKind(k)}
                 className={`focus-ring rounded-xl border px-3 py-2.5 text-sm font-semibold ${kind === k ? 'border-gold bg-gold/12 text-gold' : 'border-line text-muted hover:border-gold/40'}`}
               >
-                {k === 'SALE' ? 'بيع' : 'تكهين (عطلان / اتشال)'}
+                {k === 'SALE' ? 'بيع' : 'تكهين (معطّل / مُزال)'}
               </button>
             ))}
           </div>
@@ -480,8 +480,8 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
                 <TextField label="المشتري (اختياري)" value={buyer} onChange={(e) => setBuyer(e.target.value)} />
               </div>
               <SelectField
-                label="الفلوس دخلت"
-                placeholder="اختار الخزنة أو الحساب"
+                label="الأموال أُودعت"
+                placeholder="اختر الخزنة أو الحساب"
                 options={accountOptions(egp)}
                 value={accountId}
                 error={problems.account}
@@ -493,7 +493,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
           <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
           <TextField label={kind === 'SALE' ? 'تفاصيل' : 'سبب التكهين'} value={notes} error={problems.notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm">
-            صافي قيمة الجهاز النهارده {money(d.netBookValue, 'EGP')}
+            صافي قيمة الجهاز اليوم {money(d.netBookValue, 'EGP')}
             {(kind === 'SCRAP' || validAmount(price)) && (
               <div className={gain >= 0 ? 'text-success' : 'text-danger'}>
                 {gain >= 0 ? `مكسب ${money(gain, 'EGP')}` : `خسارة ${money(-gain, 'EGP')}`} في قائمة الدخل
@@ -535,7 +535,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
         date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتعدّلت الحركة', invalidate: [assetKeys.all, financeKeys.all] },
+    { success: 'تم تعديل الحركة', invalidate: [assetKeys.all, financeKeys.all] },
   );
   const start = () => {
     if (!tx) return;
@@ -560,7 +560,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
           <div className="grid gap-x-6 gap-y-2 rounded-xl border border-line p-4 text-sm">
             <Row label="التاريخ" value={formatDate(tx.txDate)} />
             {tx.kind !== 'SCRAP' && <Row label={tx.kind === 'PURCHASE' ? 'سعر الشراء' : 'سعر البيع'} value={money(tx.amount, 'EGP')} />}
-            {tx.account && <Row label={tx.kind === 'PURCHASE' ? 'اتدفع من' : 'دخل في'} value={tx.account.name} />}
+            {tx.account && <Row label={tx.kind === 'PURCHASE' ? 'دُفع من' : 'أُودع في'} value={tx.account.name} />}
             {Number(tx.bankCharges) > 0 && <Row label="مصاريف بنكية" value={money(tx.bankCharges, 'EGP')} />}
             {tx.reference && <Row label="المرجع" value={tx.reference} />}
             {tx.party && <Row label={tx.kind === 'PURCHASE' ? 'المورّد' : 'المشتري'} value={tx.party} />}
@@ -589,7 +589,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
                   رجوع
                 </Button>
               </div>
-              <p className="text-xs text-muted">التعديل قبل الاعتماد بيرجّع الحركة للاعتماد من الأول، وتكلفة الجهاز بتتبع سعر الشراء.</p>
+              <p className="text-xs text-muted">التعديل قبل الاعتماد يعيد الحركة إلى الاعتماد من البداية، وتتبع تكلفة الجهاز سعر الشراء.</p>
             </div>
           ) : (
             mayEdit && (

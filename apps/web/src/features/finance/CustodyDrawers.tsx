@@ -721,7 +721,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 p-3 text-sm">
             <span>
               {custody.prior ? 'عهدة سابقة (من قبل النظام) · ' : ''}
-              {settled ? 'أُغلقت مع تصفية العهدة.' : 'تُغلق جميع عهد المستخلص مع تصفية العهدة.'}
+              {settled ? 'تمت تصفية العهدة.' : 'تُغلق جميع عهد المستخلص مع تصفية العهدة.'}
             </span>
             {(can('finance.custody.settle') || can('finance.approved.edit')) && (
               <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSettling(custody.shipment.id)}>

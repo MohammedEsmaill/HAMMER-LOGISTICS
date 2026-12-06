@@ -129,7 +129,7 @@ export default function ReportsPage() {
           {period === 'day' && <TextField label="اليوم" type="date" className="w-48" value={value} onChange={(e) => setValue(e.target.value)} />}
           {period === 'month' && <TextField label="الشهر" type="month" className="w-48" value={value} onChange={(e) => setValue(e.target.value)} />}
           {period === 'year' && (
-            <SelectField label="السنة" className="w-40" placeholder="اختار السنة" options={YEARS.map((y) => ({ value: y, label: y }))} value={value} onChange={(e) => setValue(e.target.value)} />
+            <SelectField label="السنة" className="w-40" placeholder="اختر السنة" options={YEARS.map((y) => ({ value: y, label: y }))} value={value} onChange={(e) => setValue(e.target.value)} />
           )}
           {period === 'range' && (
             <>
@@ -203,7 +203,7 @@ export default function ReportsPage() {
               </Button>
             </>
           )}
-          {!range && period === 'range' && <span className="text-sm text-muted">اختار تاريخ البداية والنهاية</span>}
+          {!range && period === 'range' && <span className="text-sm text-muted">اختر تاريخ البداية والنهاية</span>}
         </div>
       </section>
 

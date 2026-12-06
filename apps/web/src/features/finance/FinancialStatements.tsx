@@ -30,7 +30,7 @@ function Block({ title, section, totalLabel }: { title: string; section: Stateme
           {section.lines.length === 0 && (
             <tr className="border-t border-line">
               <td colSpan={3} className="px-4 py-4 text-center text-muted">
-                مفيش أرصدة
+                لا توجد أرصدة
               </td>
             </tr>
           )}
@@ -88,8 +88,8 @@ export function IncomeStatementView({ period }: { period: GlPeriod }) {
         <Block title="المصروفات" section={data.expenses} totalLabel="إجمالي المصروفات" />
       </div>
       <p className="text-xs text-muted">
-        الإيرادات: إيراد التخليص من غير الضريبة، وفرق مصاريف الشحنات (الزيادة اللي على العميل فوق المصروف الفعلي). المصاريف المدفوعة لحساب العملاء مش مصروف
-        علينا، فمش داخلة هنا.
+        الإيرادات: إيراد التخليص بدون الضريبة، وفرق مصاريف الشحنات (الزيادة المحمّلة على العميل فوق المصروف الفعلي). المصاريف المدفوعة لحساب العملاء ليست مصروفاً
+        علينا، لذا لا تدخل هنا.
       </p>
     </div>
   );
@@ -105,7 +105,7 @@ export function BalanceSheetView({ period }: { period: GlPeriod }) {
       <Banner ok={data.balanced}>
         {data.balanced
           ? `الميزانية متزنة: الأصول = الالتزامات + حقوق الملكية = ${money(data.assets.total, period.currency)}`
-          : `الميزانية مش متزنة: الأصول ${money(data.assets.total)} والالتزامات وحقوق الملكية ${money(data.totalLiabilitiesAndEquity)}`}
+          : `الميزانية غير متزنة: الأصول ${money(data.assets.total)} والالتزامات وحقوق الملكية ${money(data.totalLiabilitiesAndEquity)}`}
       </Banner>
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <Block title="الأصول" section={data.assets} totalLabel="إجمالي الأصول" />
@@ -119,7 +119,7 @@ export function BalanceSheetView({ period }: { period: GlPeriod }) {
         </div>
       </div>
       <p className="text-xs text-muted">
-        الميزانية في التاريخ المختار في خانة «إلى» (لو فاضية: لحد النهاردة). لحد ما نعمل قفل الشهور، صافي الأرباح من أول التشغيل بيظهر سطر واحد في حقوق الملكية.
+        الميزانية في التاريخ المحدد في خانة «إلى» (إذا كانت فارغة: حتى اليوم). صافي الأرباح منذ بداية التشغيل يظهر في سطر واحد ضمن حقوق الملكية، باستثناء الشهور المقفلة.
         الرقم الأحمر رصيد عكس طبيعة الحساب.
       </p>
     </div>
@@ -163,7 +163,7 @@ export function VatView({ period }: { period: GlPeriod }) {
             {data.rates.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-3 py-6 text-center text-muted">
-                  مفيش فواتير في الفترة دي
+                  لا توجد فواتير في هذه الفترة
                 </td>
               </tr>
             )}
@@ -211,7 +211,7 @@ export function VatView({ period }: { period: GlPeriod }) {
         </div>
       )}
       <p className="text-xs text-muted">
-        ضريبة المبيعات على فواتير التخليص (وبعدين فواتير النقل) اللي اتصدرت في الفترة، والملغية مش داخلة. ضريبة المشتريات مش متسجلة في السيستم، فالرقم ده هو
+        ضريبة المبيعات على فواتير التخليص والنقل الصادرة في الفترة، دون الملغاة. ضريبة المشتريات غير مسجلة هنا، لذا هذا الرقم هو
         الضريبة المستحقة قبل خصمها.
       </p>
     </div>

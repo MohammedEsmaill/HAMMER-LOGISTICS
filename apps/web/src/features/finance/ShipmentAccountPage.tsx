@@ -147,7 +147,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
             className="h-8 px-3 text-xs"
             loading={busy}
             onClick={() => {
-              if (!(Number(amount) >= 0) || amount === '') return toastError(new Error('اكتب مبلغ صحيح'));
+              if (!(Number(amount) >= 0) || amount === '') return toastError(new Error('أدخل مبلغاً صحيحاً'));
               void billDemurrage(Number(amount));
             }}
           >
@@ -155,7 +155,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
           </Button>
         )}
         {editable && transportDemurrage && line.overridden && !changed && (
-          <IconButton label="رجّع زي فاتورة المورد" onClick={() => void billDemurrage(null)}>
+          <IconButton label="الإعادة كما في فاتورة المورد" onClick={() => void billDemurrage(null)}>
             <RotateCcw className="size-4" />
           </IconButton>
         )}
@@ -164,7 +164,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
             className="h-8 px-3 text-xs"
             loading={busy}
             onClick={() => {
-              if (!(Number(amount) > 0)) return toastError(new Error('المبلغ لازم يكون أكبر من صفر'));
+              if (!(Number(amount) > 0)) return toastError(new Error('يجب أن يكون المبلغ أكبر من صفر'));
               void run(() => accountApi.override(line.id, { description: description.trim(), amount: Number(amount) }));
             }}
           >
@@ -172,12 +172,12 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
           </Button>
         )}
         {editable && line.source === 'ITEM' && line.overridden && !line.excluded && !changed && (
-          <IconButton label="رجّع زي المصروف" onClick={() => run(() => accountApi.override(line.id, { description: null, amount: null }))}>
+          <IconButton label="الإعادة كما في المصروف" onClick={() => run(() => accountApi.override(line.id, { description: null, amount: null }))}>
             <RotateCcw className="size-4" />
           </IconButton>
         )}
         {editable && line.source === 'EXTRA' && (
-          <IconButton label="شيل البند" tone="danger" onClick={() => run(() => accountApi.removeExtra(line.id))}>
+          <IconButton label="حذف البند" tone="danger" onClick={() => run(() => accountApi.removeExtra(line.id))}>
             <Trash2 className="size-4" />
           </IconButton>
         )}
@@ -281,8 +281,8 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
         <p className="flex items-center gap-2 rounded-xl bg-surface-2 p-3 text-sm text-muted">
           <Lock className="size-4" />
           {view.account.status === 'ISSUED'
-            ? 'الكشف مقفول: الفواتير اتصدرت ومستنية الاعتماد. لو اترفضت، الحساب بيرجع مفتوح للتعديل.'
-            : 'الكشف مقفول. الفواتير اتطلعت منه، وأي تعديل محتاج إعادة فتح الحساب.'}
+            ? 'الكشف مغلق: صدرت الفواتير وهي بانتظار الاعتماد. إذا رُفضت، يُعاد فتح الحساب للتعديل.'
+            : 'الكشف مغلق. صدرت منه الفواتير، وأي تعديل يتطلب إعادة فتح الحساب.'}
         </p>
       )}
       {(['EGP', 'USD'] as Currency[]).map((c) => {
@@ -324,7 +324,7 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                   <TextField label="المبلغ" type="number" step="0.01" min="0.01" dir="ltr" value={amt} onChange={(e) => setAmt(e.target.value)} />
                   <Button
                     onClick={async () => {
-                      if (desc.trim().length < 2 || !(Number(amt) > 0)) return toastError(new Error('اكتب الوصف والمبلغ'));
+                      if (desc.trim().length < 2 || !(Number(amt) > 0)) return toastError(new Error('أدخل الوصف والمبلغ'));
                       if (await apply(() => accountApi.addExtra(view.shipment.id, { currency: c, description: desc.trim(), amount: Number(amt) }))) {
                         setAdding(null);
                         setDesc('');
@@ -340,7 +340,7 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                 </div>
               ) : (
                 <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(c)}>
-                  بند مش من العهد ({CURRENCIES[c].label})
+                  بند ليس من العهد ({CURRENCIES[c].label})
                 </Button>
               ))}
           </section>
@@ -366,7 +366,7 @@ function TaxSerial({ invoice, onEdit }: { invoice: Invoice; onEdit: () => void }
     );
   return (
     <span className="inline-flex items-center gap-2 rounded-xl border border-warning/50 px-3 py-1.5 text-sm text-warning">
-      <AlertTriangle className="size-4" /> من غير سيريال
+      <AlertTriangle className="size-4" /> بدون سيريال
       {mayEdit && (
         <Button className="h-8 px-3 text-xs" onClick={onEdit}>
           إضافة
@@ -382,7 +382,7 @@ function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClos
     if (invoice) setSerial(invoice.taxSerial ?? '');
   }, [invoice]);
   const save = useAction(() => accountApi.setTaxSerial(invoice!.id, serial.trim() || null), {
-    success: 'اتحفظ السيريال',
+    success: 'تم حفظ السيريال',
     invalidate: [financeKeys.all],
   });
   return (
@@ -410,8 +410,8 @@ function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClos
           save.mutateAsync(undefined).then(onClose, () => undefined);
         }}
       >
-        <TextField label="السيريال اللي هترفع بيه الفاتورة على منظومة الضرايب" dir="ltr" autoFocus value={serial} onChange={(e) => setSerial(e.target.value)} />
-        <p className="text-xs text-muted">ميتكررش على فاتورتين. وينفع يتعدّل بعد الاعتماد كمان، من غير ما الفاتورة ترجع للمراجعة. فاضي = يتشال.</p>
+        <TextField label="السيريال الذي سترفع به الفاتورة على منظومة الضرائب" dir="ltr" autoFocus value={serial} onChange={(e) => setSerial(e.target.value)} />
+        <p className="text-xs text-muted">لا يتكرر على فاتورتين. ويمكن تعديله بعد الاعتماد أيضاً دون أن تعود الفاتورة للمراجعة. تركه فارغاً يحذفه.</p>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>
@@ -420,7 +420,7 @@ function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClos
 
 function InvoicesTab({ view }: { view: ShipmentAccountView }) {
   const [serialOf, setSerialOf] = useState<Invoice | null>(null);
-  if (!view.invoices.length) return <p className="py-6 text-center text-muted">الفواتير بتطلع لما الحساب يتنهي.</p>;
+  if (!view.invoices.length) return <p className="py-6 text-center text-muted">تصدر الفواتير عند إنهاء الحساب.</p>;
   return (
     <div className="space-y-2">
       {view.invoices.map((i) => (
@@ -433,7 +433,7 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
               </div>
               <div className="text-xs text-muted">
                 {formatDate(i.invoiceDate)}
-                {Number(i.vatRate) > 0 ? ` · بالضريبة ${Number(i.vatRate)}%` : ' · من غير ضريبة'}
+                {Number(i.vatRate) > 0 ? ` · بالضريبة ${Number(i.vatRate)}%` : ' · بدون ضريبة'}
                 {i.voidedAt && ` · اتلغت ${formatDate(i.voidedAt)}`}
               </div>
             </div>
@@ -462,7 +462,7 @@ function CollectionsTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (
                 <span dir="ltr">{money(t.billed, t.currency)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted">اتحصّل</span>
+                <span className="text-muted">المُحصَّل</span>
                 <span dir="ltr" className="text-success">
                   {money(t.collected, t.currency)}
                 </span>
@@ -493,7 +493,7 @@ function CollectionsTab({ view, onOpen }: { view: ShipmentAccountView; onOpen: (
           <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>
         </button>
       ))}
-      {view.collections.length === 0 && <EmptyState compact text="مفيش تحصيل لسه." />}
+      {view.collections.length === 0 && <EmptyState compact text="لا يوجد تحصيل بعد." />}
     </div>
   );
 }
@@ -504,7 +504,7 @@ function TransportAccountTab({ view, shipment, billing }: { view: ShipmentAccoun
   const sales = view.invoices.filter((i) => i.type === 'TRUCKING' && !i.voidedAt);
   const importSea = shipment.direction === 'IMPORT' && shipment.mode === 'SEA';
   if (importSea) return <TransportTab shipment={shipment} billing={billing} />;
-  if (!sales.length && !t.claims) return <EmptyState compact text="مفيش نقل على الشحنة دي." />;
+  if (!sales.length && !t.claims) return <EmptyState compact text="لا يوجد نقل على هذه الشحنة." />;
   return (
     <section className="space-y-2">
       <h3 className="font-bold text-gold">فواتير البيع</h3>
@@ -528,7 +528,7 @@ function Chip({ label, children, ltr }: { label: string; children: React.ReactNo
   return (
     <span className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 text-sm">
       <span className="text-xs text-muted">{label}</span>
-      {empty ? <span className="text-muted">لسه ما اتسجلتش</span> : <b dir={ltr ? 'ltr' : undefined}>{children}</b>}
+      {empty ? <span className="text-muted">لم تُسجَّل بعد</span> : <b dir={ltr ? 'ltr' : undefined}>{children}</b>}
     </span>
   );
 }

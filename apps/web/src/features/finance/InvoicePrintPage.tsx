@@ -63,7 +63,7 @@ export default function InvoicePrintPage() {
           <ArrowRight className="size-4" /> حساب الشحنة
         </Link>
         <div className="flex-1" />
-        {invoice.voidedAt && <span className="rounded-lg bg-danger/10 px-3 py-1.5 text-sm text-danger">الفاتورة دي ملغية</span>}
+        {invoice.voidedAt && <span className="rounded-lg bg-danger/10 px-3 py-1.5 text-sm text-danger">هذه الفاتورة ملغية</span>}
         {invoice.approvalStatus !== 'APPROVED' && !invoice.voidedAt && (
           <span className="rounded-lg bg-warning/10 px-3 py-1.5 text-sm text-warning">DRAFT: متتبعتش للعميل غير بعد الاعتماد</span>
         )}

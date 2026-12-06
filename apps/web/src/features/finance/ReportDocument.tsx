@@ -98,7 +98,7 @@ function TotalRow({ cells }: { cells: ReactNode[] }) {
 }
 
 function Kpis({ totals }: { totals: JournalTotals[] }) {
-  if (!totals.length) return <p className="text-sm">مفيش معاملات في الفترة دي.</p>;
+  if (!totals.length) return <p className="text-sm">لا توجد معاملات في هذه الفترة.</p>;
   return (
     <div className="grid grid-cols-2 gap-3">
       {totals.map((t) => (
@@ -278,7 +278,7 @@ function JournalBody({ report }: { report: JournalReport }) {
       <SectionTitle n={3}>التفاصيل</SectionTitle>
       <OperationsTable rows={report.rows} totals={report.summary.totals} />
       <p className="mt-2 text-[10px]" style={{ color: '#6b6b6b' }}>
-        المبالغ بين قوسين تحويلات بين حسابات المكتب، ومش داخلة في الوارد والمنصرف.
+        المبالغ بين قوسين تحويلات بين حسابات المكتب، ولا تدخل في الوارد والمنصرف.
       </p>
     </>
   );
@@ -333,7 +333,7 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
           />
         ))}
       </Table>
-      {report.summary.byItem.length === 0 && <p className="mt-2 text-sm">مفيش مصاريف في الفترة دي.</p>}
+      {report.summary.byItem.length === 0 && <p className="mt-2 text-sm">لا توجد مصاريف في هذه الفترة.</p>}
       <SectionTitle n={2}>التفاصيل</SectionTitle>
       <OperationsTable rows={report.rows} totals={report.summary.totals} />
     </>
@@ -372,7 +372,7 @@ function AccountsBody({ report }: { report: AccountsReport }) {
             </div>
             {a.lines.length === 0 ? (
               <p className="text-[11px]" style={{ color: '#6b6b6b' }}>
-                مفيش حركة في الفترة دي.
+                لا توجد حركة في هذه الفترة.
               </p>
             ) : (
               <Table
@@ -536,7 +536,7 @@ export function ReportDocument({
       {filters.length > 0 && <div className="mt-2 text-[11px]" style={{ color: '#555' }}>{filters.join(' · ')}</div>}
       {report.truncated && (
         <div className="mt-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: '#b45309', color: '#b45309' }}>
-          التقرير كبير، واتعرض أول 20,000 سطر بس. قسّم الفترة علشان تشوف الباقي.
+          التقرير كبير، وعُرض أول 20,000 سطر فقط. قسّم الفترة لعرض الباقي.
         </div>
       )}
 

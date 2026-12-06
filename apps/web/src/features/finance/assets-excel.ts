@@ -17,7 +17,7 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
     { header: 'النوع', width: 10 },
     { header: 'الموديل', width: 16 },
     { header: 'Serial', width: 16 },
-    { header: 'مع مين', width: 20 },
+    { header: 'العهدة لدى', width: 20 },
     { header: 'المكان', width: 16 },
     { header: 'تاريخ الشراء', width: 12, date: true },
     { header: 'العمر (شهر)', width: 10 },
@@ -31,7 +31,7 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
   sheet.letterhead(
     company,
     title,
-    `${t.count} جهاز شغّال · التكلفة ${Number(t.cost).toLocaleString('en-US')} · صافي القيمة ${Number(t.netBookValue).toLocaleString('en-US')}`,
+    `${t.count} جهاز نشط · التكلفة ${Number(t.cost).toLocaleString('en-US')} · صافي القيمة ${Number(t.netBookValue).toLocaleString('en-US')}`,
     [new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })],
     logo,
   );
@@ -52,7 +52,7 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
       Number(a.depreciation.netBookValue),
       ASSET_STATUS[a.status].label,
     ]),
-    [['', 'الإجمالي (الشغّال)', '', '', '', '', '', null, null, Number(t.cost), Number(t.accumulated), Number(t.netBookValue), '']],
+    [['', 'الإجمالي (النشط)', '', '', '', '', '', null, null, Number(t.cost), Number(t.accumulated), Number(t.netBookValue), '']],
   );
   const buffer = await wb.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));

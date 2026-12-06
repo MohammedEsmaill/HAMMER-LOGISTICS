@@ -14,8 +14,8 @@ export const ASSET_CATEGORIES: Record<AssetCategory, string> = {
 };
 
 export const ASSET_STATUS: Record<AssetStatus, { label: string; tone: 'success' | 'muted' | 'danger' }> = {
-  ACTIVE: { label: 'شغّال', tone: 'success' },
-  SOLD: { label: 'اتباع', tone: 'muted' },
+  ACTIVE: { label: 'نشط', tone: 'success' },
+  SOLD: { label: 'مُباع', tone: 'muted' },
   SCRAPPED: { label: 'اتكهن', tone: 'danger' },
 };
 

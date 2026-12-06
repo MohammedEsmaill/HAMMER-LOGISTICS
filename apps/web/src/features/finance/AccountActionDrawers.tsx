@@ -62,7 +62,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
         truckingWht: trucking && wht ? Number(wht) : undefined,
       }),
-    { success: 'اتقفل حساب الشحنة وطلعت الفواتير', invalidate: [financeKeys.all] },
+    { success: 'تم إغلاق حساب الشحنة وإصدار الفواتير', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -88,16 +88,16 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (view.openCustodies.length) return setProblem(`فيه عهد لسه ما اتصفتش: ${view.openCustodies.join('، ')}`);
-    if (draftOnly) return setProblem('فيه تصفية من المستخلص مستنية المراجعة: احفظها الأول');
-    if (needsSettlement && !noSettlement) return setProblem('الشحنة لسه متصفّتش: صفّيها الأول، أو علّم «من غير تصفية»');
-    if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('اكتب مبلغ التخليص (CLEARANCE)');
-    if (trucking && (!ok(truckingAmount || '0') || (wht && !ok(wht)))) return setProblem('اكتب مبلغ النقل والـ W.H.T صح');
+    if (view.openCustodies.length) return setProblem(`هناك عهد لم تُصفَّ بعد: ${view.openCustodies.join('، ')}`);
+    if (draftOnly) return setProblem('هناك تصفية من المستخلص بانتظار المراجعة: احفظها أولاً');
+    if (needsSettlement && !noSettlement) return setProblem('لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية»');
+    if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('أدخل مبلغ التخليص (CLEARANCE)');
+    if (trucking && (!ok(truckingAmount || '0') || (wht && !ok(wht)))) return setProblem('أدخل مبلغ النقل والـ W.H.T بشكل صحيح');
     if (trucking && Number(wht || 0) > truckingSub + truckingVat) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
-    if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('كمّل بيانات سطور الفاتورة');
-    if (invoiceDate > today()) return setProblem('تاريخ الفاتورة مينفعش يبقى في المستقبل');
-    if (noCertificate && !confirm) return setProblem('أكّد إنك عايز تكمل من غير رقم شهادة');
-    if (early && !confirmStage) return setProblem(`أكّد إنك عايز تصدر الفواتير والشحنة لسه ما وصلتش «${view.release.finalStage}»`);
+    if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('أكمل بيانات سطور الفاتورة');
+    if (invoiceDate > today()) return setProblem('تاريخ الفاتورة لا يمكن أن يكون في المستقبل');
+    if (noCertificate && !confirm) return setProblem('أكّد رغبتك في المتابعة بدون رقم شهادة');
+    if (early && !confirmStage) return setProblem(`أكّد رغبتك في إصدار الفواتير رغم أن الشحنة لم تصل بعد إلى «${view.release.finalStage}»`);
     setProblem('');
     save.mutateAsync(undefined).then(
       (v) => {
@@ -117,7 +117,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
       onClose={onClose}
       width="max-w-2xl"
       title={`إصدار فواتير ${view.shipment.fileNo}`}
-      subtitle="بعد الإصدار الفواتير بتروح للمراجع العام، وبعده مدير الحسابات بينهي الشحنة. التحصيل بيبدأ بعد الإنهاء."
+      subtitle="بعد الإصدار تنتقل الفواتير إلى المراجع العام، ثم يُنهي مدير الحسابات الشحنة. يبدأ التحصيل بعد الإنهاء."
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -162,7 +162,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
               <TextField label="الكمية" type="number" min="0.01" step="0.01" dir="ltr" value={l.quantity} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, quantity: e.target.value } : y)))} />
               <TextField label="السعر" type="number" min="0" step="0.01" dir="ltr" value={l.unitPrice} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, unitPrice: e.target.value } : y)))} />
               <div className="sm:mt-8">
-                <IconButton label="شيل السطر" tone="danger" onClick={() => setLines((x) => x.filter((_, j) => j !== i))}>
+                <IconButton label="حذف السطر" tone="danger" onClick={() => setLines((x) => x.filter((_, j) => j !== i))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </div>
@@ -194,7 +194,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
               <h3 className="font-semibold text-gold">فاتورة TRUCKING (HT)</h3>
               {!trucked && (
                 <button type="button" className="text-sm text-muted hover:text-danger" onClick={() => setTrucking(false)}>
-                  من غير فاتورة نقل
+                  بدون فاتورة نقل
                 </button>
               )}
             </div>
@@ -207,7 +207,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
                 المقترح: فواتير المورد {money(t.cost)} + 15% = {money(t.suggested, 'EGP')}
               </p>
             )}
-            {t.atFactory > 0 && <p className="text-xs text-warning">فيه {t.atFactory} حاوية لسه عند المصنع</p>}
+            {t.atFactory > 0 && <p className="text-xs text-warning">هناك {t.atFactory} حاوية ما زالت داخل المصنع</p>}
             <div className="space-y-1 rounded-xl border border-gold/30 bg-gold/5 p-3 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted">SubTotal</span>
@@ -246,7 +246,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             <input type="checkbox" checked={noSettlement} onChange={(e) => setNoSettlement(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
             <span>
               <AlertTriangle className="me-1 inline size-4" />
-              الشحنة متصفّتش. علّم «من غير تصفية» لو مفيش مصاريف مستخلص عليها.
+              لم تُصفَّ الشحنة. حدّد «بدون تصفية» إذا لم تكن عليها مصاريف مستخلص.
             </span>
           </label>
         )}
@@ -255,7 +255,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
             <span>
               <AlertTriangle className="me-1 inline size-4" />
-              رقم الشهادة مش متسجل في تاب النافذة، فالـ STATEMENT هياخد رقم الملف {view.shipment.fileNo}. أكّد إنك عايز تكمل.
+              رقم الشهادة غير مسجل في تاب النافذة، لذا سيأخذ الـ STATEMENT رقم الملف {view.shipment.fileNo}. أكّد رغبتك في المتابعة.
             </span>
           </label>
         )}
@@ -264,7 +264,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             <input type="checkbox" checked={confirmStage} onChange={(e) => setConfirmStage(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
             <span>
               <AlertTriangle className="me-1 inline size-4" />
-              الشحنة لسه في مرحلة «{view.release.stage}» وما وصلتش «{view.release.finalStage}». أكّد إنك عايز تصدر الفواتير.
+              الشحنة ما زالت في مرحلة «{view.release.stage}» ولم تصل إلى «{view.release.finalStage}». أكّد رغبتك في إصدار الفواتير.
             </span>
           </label>
         )}
@@ -280,7 +280,7 @@ export function ReopenDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
   const save = useAction(() => accountApi.reopen(view.shipment.id, { version: view.account.version, reason: reason.trim() }), {
-    success: 'اتفتح حساب الشحنة والفواتير اتلغت',
+    success: 'تم فتح حساب الشحنة وإلغاء الفواتير',
     invalidate: [financeKeys.all],
   });
   useEffect(() => {
@@ -304,7 +304,7 @@ export function ReopenDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             variant="danger"
             loading={save.isPending}
             onClick={() => {
-              if (reason.trim().length < 3) return setProblem('اكتب سبب إعادة الفتح');
+              if (reason.trim().length < 3) return setProblem('أدخل سبب إعادة الفتح');
               setProblem('');
               save.mutateAsync(undefined).then((v) => {
                 queryClient.setQueryData(accountKeys.one(view.shipment.id), v);
@@ -380,7 +380,7 @@ export function CollectionDrawer({
             reference: reference.trim() || undefined,
             notes: notes.trim() || undefined,
           }),
-    { success: collection ? 'اتحفظ التحصيل' : 'اتسجل التحصيل', invalidate: [financeKeys.all] },
+    { success: collection ? 'تم حفظ التحصيل' : 'تم تسجيل التحصيل', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -401,10 +401,10 @@ export function CollectionDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    if (!collection && !client && !clientId) return setProblem('اختار العميل');
-    if (!(n > 0) || !ok(amount)) return setProblem('اكتب مبلغ صحيح');
-    if (!collection && method === 'TRANSFER' && !bankId) return setProblem('اختار الحساب البنكي اللي استلم');
-    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    if (!collection && !client && !clientId) return setProblem('اختر العميل');
+    if (!(n > 0) || !ok(amount)) return setProblem('أدخل مبلغاً صحيحاً');
+    if (!collection && method === 'TRANSFER' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
+    if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -473,10 +473,10 @@ export function CollectionDrawer({
             </>
           )}
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) هتفضل مقدم على حساب العميل</p>}
+          {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) ستبقى دفعة مقدمة على حساب العميل</p>}
           <TextField label="التاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           <TextField label="المرجع (اختياري)" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <TextField label="ملاحظات (لو فيه خصم اكتبه هنا)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+          <TextField label="ملاحظات (إذا كان هناك خصم فاكتبه هنا)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}

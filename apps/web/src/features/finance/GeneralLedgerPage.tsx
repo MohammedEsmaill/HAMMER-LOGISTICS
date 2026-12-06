@@ -136,7 +136,7 @@ function TrialBalanceView({ period, onOpen }: { period: GlPeriod; onOpen: (a: Gl
         {balanced ? <CheckCircle2 className="size-5" /> : <TriangleAlert className="size-5" />}
         {balanced
           ? `الميزان متزن: إجمالي المدين = إجمالي الدائن = ${money(data.totals.debit, period.currency)}`
-          : `الميزان مش متزن: المدين ${money(data.totals.debit)} والدائن ${money(data.totals.credit)}`}
+          : `الميزان غير متزن: المدين ${money(data.totals.debit)} والدائن ${money(data.totals.credit)}`}
       </div>
 
       <div className="card overflow-x-auto">
@@ -176,7 +176,7 @@ function TrialBalanceView({ period, onOpen }: { period: GlPeriod; onOpen: (a: Gl
             {data.lines.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-muted">
-                  مفيش قيود في الفترة دي
+                  لا توجد قيود في هذه الفترة
                 </td>
               </tr>
             )}
@@ -195,7 +195,7 @@ function TrialBalanceView({ period, onOpen }: { period: GlPeriod; onOpen: (a: Gl
       </div>
       <p className="text-xs text-muted">
         الرصيد بطبيعة الحساب: الأصول والمصروفات رصيدها مدين، والالتزامات وحقوق الملكية والإيرادات رصيدها دائن. الرقم الأحمر رصيد عكس طبيعة الحساب. دفاتر الدولار
-        منفصلة عن دفاتر الجنيه ومفيش تحويل بينهم.
+        منفصلة عن دفاتر الجنيه ولا يوجد تحويل بينهما.
       </p>
     </div>
   );
@@ -295,7 +295,7 @@ function LedgerDrawer({ account, period, onClose }: { account: GlAccount | null;
               {data.lines.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-2 py-6 text-center text-muted">
-                    مفيش حركة على الحساب ده في الفترة
+                    لا توجد حركة على هذا الحساب في الفترة
                   </td>
                 </tr>
               )}

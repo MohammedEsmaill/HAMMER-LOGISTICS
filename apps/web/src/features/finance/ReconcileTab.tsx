@@ -111,10 +111,10 @@ function ReconList({ onOpen, onNew }: { onOpen: (id: number) => void; onNew: () 
               <div className="mt-1.5 flex items-center gap-2 text-xs">
                 {a.last ? (
                   <>
-                    آخر تسوية لحد {formatDate(a.last.to)} <StatusBadges status={a.last.status} />
+                    آخر تسوية حتى {formatDate(a.last.to)} <StatusBadges status={a.last.status} />
                   </>
                 ) : (
-                  <span className="text-warning">لسه ما اتسوّاش</span>
+                  <span className="text-warning">لم تتم تسويته بعد</span>
                 )}
               </div>
             </div>
@@ -137,7 +137,7 @@ function ReconList({ onOpen, onNew }: { onOpen: (id: number) => void; onNew: () 
                 <th className="px-3 py-2">رصيد كشف البنك</th>
                 <th className="px-3 py-2">الفرق</th>
                 <th className="px-3 py-2">الحالة</th>
-                <th className="px-3 py-2">اتعملت بواسطة</th>
+                <th className="px-3 py-2">بواسطة</th>
               </tr>
             </thead>
             <tbody>
@@ -161,7 +161,7 @@ function ReconList({ onOpen, onNew }: { onOpen: (id: number) => void; onNew: () 
               {data.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-muted">
-                    مفيش تسويات لسه
+                    لا توجد تسويات بعد
                   </td>
                 </tr>
               )}
@@ -170,7 +170,7 @@ function ReconList({ onOpen, onNew }: { onOpen: (id: number) => void; onNew: () 
         </div>
       )}
       <p className="text-xs text-muted">
-        التسوية اللي «فيها فرق» تقدر تفتحها وتكمّلها لما الفرق يتحل (آخر تسوية للحساب بس). اللي يسوّوا: المحاسب، مدير الخزنة، مدير الحسابات، والمدير التنفيذي.
+        يمكنك فتح التسوية التي «بها فرق» واستكمالها عند حل الفرق (آخر تسوية للحساب فقط). يقوم بالتسوية: المحاسب، ومدير الخزنة، ومدير الحسابات، والمدير التنفيذي.
       </p>
     </div>
   );
@@ -193,21 +193,21 @@ function MappingPanel({
   const headers = sheet.rows[mapping.headerRow].map((v, i) => String(v ?? '').trim() || `عمود ${i + 1}`);
   return (
     <div className="card space-y-3 border-gold/40 p-4">
-      <div className="font-bold">قراءة كشف البنك: اتأكد إن كل عمود في مكانه</div>
+      <div className="font-bold">قراءة كشف البنك: تأكد من أن كل عمود في مكانه</div>
       <div className="flex flex-wrap gap-3">
         {(Object.keys(COLUMN_ROLES) as ColumnRole[]).map((role) => (
           <SelectField
             key={role}
             label={COLUMN_ROLES[role]}
             className="w-44"
-            placeholder="مش موجود"
+            placeholder="غير موجود"
             options={headers.map((h, i) => ({ value: i, label: h }))}
             value={mapping.columns[role] ?? ''}
             onChange={(e) => onChange({ ...mapping, columns: { ...mapping.columns, [role]: e.target.value === '' ? undefined : Number(e.target.value) } })}
           />
         ))}
       </div>
-      <p className="text-xs text-muted">لو الكشف فيه عمود مبلغ واحد بالإشارة (سالب للسحب) اختاره في «المبلغ»، ولو عمودين اختار «مدين» و«دائن».</p>
+      <p className="text-xs text-muted">إذا كان في الكشف عمود مبلغ واحد بالإشارة (سالب للسحب) فاختره في «المبلغ»، وإذا كان عمودين فاختر «مدين» و«دائن».</p>
       <div className="flex gap-2">
         <Button icon={<Check className="size-4" />} onClick={onApply}>
           طابق مع الدفاتر
@@ -315,7 +315,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
     if (!sheet || !mapping) return;
     const all = statementLines(sheet, mapping);
     if (!all.length) {
-      toast.error('مش لاقي حركات في الكشف: اتأكد من عمود التاريخ والمبالغ');
+      toast.error('لم يتم العثور على حركات في الكشف: تأكد من عمود التاريخ والمبالغ');
       return;
     }
     const inPeriod = all.filter((b) => (!from || b.date >= from) && b.date <= to);
@@ -325,7 +325,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
     setBankLines(inPeriod);
     const bal = closingBalance(inPeriod.length ? inPeriod : all);
     if (bal !== null) setStatement(String(bal));
-    setMatchInfo(`اتطابق ${matched.size} من ${inPeriod.length} سطر في كشف البنك${rest.length ? `، و${rest.length} سطر مش لاقيينه في الدفاتر` : ''}`);
+    setMatchInfo(`تمت مطابقة ${matched.size} من ${inPeriod.length} سطر في كشف البنك${rest.length ? `، و${rest.length} سطر غير موجود في الدفاتر` : ''}`);
     setSheet(null);
   };
 
@@ -344,7 +344,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
         return i < 0 ? prev : [...prev.slice(0, i), ...prev.slice(i + 1)];
       });
       setQuick(null);
-      toast.success('اتسجلت الحركة واتعلّمت ظاهرة في البنك');
+      toast.success('تم تسجيل الحركة وتعليمها كظاهرة في البنك');
     } catch (e) {
       toastError(e);
     } finally {
@@ -363,7 +363,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
         bankLines: unmatched.length ? unmatched : undefined,
       };
       const res = isNew ? await reconApi.create({ ...body, accountId, from, to }) : await reconApi.update(id!, { ...body, version: saved!.version });
-      toast.success(res.status === 'MATCHED' ? 'اتحفظت التسوية: متطابقة' : 'اتحفظت التسوية: فيها فرق');
+      toast.success(res.status === 'MATCHED' ? 'تم حفظ التسوية: متطابقة' : 'تم حفظ التسوية: يوجد فرق');
       await queryClient.invalidateQueries({ queryKey: closeKeys.recon });
       onBack();
     } catch (e) {
@@ -374,11 +374,11 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
   };
 
   const remove = async () => {
-    if (!id || !window.confirm('تحذف التسوية دي؟ الحركات اللي اتعلّمت فيها هترجع معلّقة.')) return;
+    if (!id || !window.confirm('هل تريد حذف هذه التسوية؟ ستعود الحركات المعلّمة فيها معلّقة.')) return;
     setBusy(true);
     try {
       await reconApi.remove(id);
-      toast.success('اتحذفت التسوية');
+      toast.success('تم حذف التسوية');
       await queryClient.invalidateQueries({ queryKey: closeKeys.recon });
       onBack();
     } catch (e) {
@@ -402,14 +402,14 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
           <div className="font-bold">
             {ok
               ? figures.pending.length
-                ? `متطابقة: الفرق صفر، وفيه ${figures.pending.length} حركة معلّقة هتتنقل لتسوية الفترة الجاية`
-                : 'متطابقة: رصيد كشف البنك = رصيد السيستم، وكل الحركات ظاهرة في البنك'
-              : `فيها فرق ${money(Math.abs(figures.diff!))} ${sym}: كشف البنك ${figures.diff! < 0 ? 'أقل' : 'أكتر'} من المفروض`}
+                ? `متطابقة: الفرق صفر، وهناك ${figures.pending.length} حركة معلّقة ستنتقل إلى تسوية الفترة القادمة`
+                : 'متطابقة: رصيد كشف البنك = رصيد النظام، وكل الحركات ظاهرة في البنك'
+              : `بها فرق ${money(Math.abs(figures.diff!))} ${sym}: كشف البنك ${figures.diff! < 0 ? 'أقل' : 'أكثر'} من المتوقع`}
           </div>
           <div className="text-xs text-muted">
             {ok
               ? 'تقدر تحفظ التسوية، وتتسجل باسمك وتاريخها.'
-              : 'غالباً حركة في كشف البنك مش متسجلة عندنا (مصاريف بنكية، فوايد، رسوم تحويل) أو حركة اتعلّمت غلط. سجّلها من تحت، أو احفظ التسوية «فيها فرق» بملاحظة.'}
+              : 'غالباً هناك حركة في كشف البنك غير مسجلة لدينا (مصاريف بنكية، فوائد، رسوم تحويل) أو حركة عُلّمت بشكل خاطئ. سجّلها بالأسفل، أو احفظ التسوية «بها فرق» مع ملاحظة.'}
           </div>
         </div>
       </div>
@@ -424,7 +424,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
         {!isNew && saved && (
           <>
             <span className="text-sm text-muted">
-              · {saved.account.name} · اتعملت بواسطة {saved.createdBy} في {formatDate(saved.createdAt)}
+              · {saved.account.name} · بواسطة {saved.createdBy} في {formatDate(saved.createdAt)}
             </span>
             <StatusBadges status={saved.status} />
             <div className="flex-1" />
@@ -444,7 +444,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
         <SelectField
           label="الحساب البنكي"
           className="w-64"
-          placeholder="اختار الحساب"
+          placeholder="اختر الحساب"
           disabled={!isNew}
           options={accounts.filter((a) => a.isActive || a.id === accountId).map((a) => ({ value: a.id, label: `${a.name} · ${CURRENCIES[a.currency].label}` }))}
           value={accountId ?? ''}
@@ -489,7 +489,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
         <div className="flex-1" />
         {isNew && draft?.last && (
           <div className="text-xs text-muted">
-            آخر تسوية للحساب: لحد {formatDate(draft.last.to)} · {draft.last.status === 'MATCHED' ? 'متطابقة' : 'فيها فرق'}
+            آخر تسوية للحساب: حتى {formatDate(draft.last.to)} · {draft.last.status === 'MATCHED' ? 'متطابقة' : 'بها فرق'}
           </div>
         )}
       </div>
@@ -499,20 +499,20 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
 
       {draftError && <ErrorBox error={draftError} />}
       {!accountId ? (
-        <div className="card p-8 text-center text-muted">اختار الحساب البنكي عشان تبدأ</div>
+        <div className="card p-8 text-center text-muted">اختر الحساب البنكي للبدء</div>
       ) : (isNew && !draft) || isFetching ? (
         <Spinner className="mx-auto my-10 size-7 text-gold" />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Stat label="رصيد السيستم" value={money(system)} hint={`رصيد الحساب في ${formatDate(to)} عندنا`} />
-            <Stat label="إيداعات لسه ما ظهرتش في البنك" value={figures.pIn ? `- ${money(figures.pIn)}` : '0.00'} hint={`${figures.inCount} حركة`} tone="text-warning" />
-            <Stat label="شيكات / مدفوعات لسه ما اتصرفتش" value={figures.pOut ? `+ ${money(figures.pOut)}` : '0.00'} hint={`${figures.outCount} حركة`} tone="text-warning" />
-            <Stat label="المفروض يكون في البنك" value={money(figures.expected)} hint="رصيد السيستم بعد المعلّق" />
+            <Stat label="رصيد النظام" value={money(system)} hint={`رصيد الحساب في ${formatDate(to)} عندنا`} />
+            <Stat label="إيداعات لم تظهر في البنك بعد" value={figures.pIn ? `- ${money(figures.pIn)}` : '0.00'} hint={`${figures.inCount} حركة`} tone="text-warning" />
+            <Stat label="شيكات / مدفوعات لم تُصرف بعد" value={figures.pOut ? `+ ${money(figures.pOut)}` : '0.00'} hint={`${figures.outCount} حركة`} tone="text-warning" />
+            <Stat label="المفروض يكون في البنك" value={money(figures.expected)} hint="رصيد النظام بعد المعلّق" />
             <Stat
               label="الفرق مع كشف البنك"
               value={figures.diff === null ? '—' : money(figures.diff)}
-              hint={figures.diff === null ? 'اكتب رصيد الكشف' : ok ? 'مفيش فرق' : figures.diff < 0 ? 'البنك أقل من المفروض' : 'البنك أكتر من المفروض'}
+              hint={figures.diff === null ? 'أدخل رصيد الكشف' : ok ? 'لا يوجد فرق' : figures.diff < 0 ? 'البنك أقل من المتوقع' : 'البنك أكثر من المتوقع'}
               tone={figures.diff === null ? 'text-muted' : ok ? 'text-success' : 'text-danger'}
               ring={figures.diff === null ? '' : ok ? 'border-success/50' : 'border-danger/60'}
             />
@@ -522,7 +522,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
 
           {editable && (unmatched.length > 0 || (figures.diff !== null && !ok)) && (
             <div className="card space-y-3 border-dashed border-danger/50 p-4">
-              <div className="font-bold">حاجة في كشف البنك ومش عندنا؟ سجّلها من هنا</div>
+              <div className="font-bold">حركة في كشف البنك وغير مسجلة لدينا؟ سجّلها من هنا</div>
               {unmatched.length > 0 && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -575,8 +575,8 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                     إلغاء
                   </Button>
                   <p className="w-full text-xs text-muted">
-                    بتتسجل حركة على الحساب بالتاريخ ده وتدخل دورة الاعتماد زي أي حركة، وبتتعلّم ظاهرة في البنك. اليوم اللي يوميته اتقفلت مينفعش يتسجل عليه، فسجّلها
-                    بتاريخ النهاردة.
+                    تُسجَّل حركة على الحساب بهذا التاريخ وتدخل دورة الاعتماد مثل أي حركة، وتُعلَّم كظاهرة في البنك. لا يمكن التسجيل على يوم أُغلقت يوميته، لذا سجّلها
+                    بتاريخ اليوم.
                   </p>
                 </div>
               ) : (
@@ -600,7 +600,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                     علّم الكل
                   </Button>
                   <Button variant="ghost" onClick={() => setChecked(new Set())}>
-                    شيل العلامات
+                    إزالة العلامات
                   </Button>
                 </span>
               )}
@@ -641,7 +641,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                           <Badge tone="success">ظاهرة</Badge>
                         ) : (
                           <span className="inline-flex flex-wrap justify-center gap-1">
-                            <Badge tone="warning">{amt < 0 ? 'لسه ما اتصرفش' : 'إيداع في الطريق'}</Badge>
+                            <Badge tone="warning">{amt < 0 ? 'لم يُصرف بعد' : 'إيداع في الطريق'}</Badge>
                             {l.prior && <Badge>من فترة سابقة</Badge>}
                           </span>
                         )}
@@ -652,7 +652,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                 {lines.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-3 py-8 text-center text-muted">
-                      مفيش حركات معلّقة على الحساب لحد التاريخ ده
+                      لا توجد حركات معلّقة على الحساب حتى هذا التاريخ
                     </td>
                   </tr>
                 )}
@@ -661,13 +661,13 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
           </div>
 
           {bankLines && bankLines.length > 0 && !isNew && (
-            <div className="text-xs text-muted">الكشف المرفوع كان فيه {bankLines.length} سطر مش متطابق اتحفظوا مع التسوية.</div>
+            <div className="text-xs text-muted">كان في الكشف المرفوع {bankLines.length} سطر غير متطابق حُفظت مع التسوية.</div>
           )}
 
           {editable && (
             <div className="flex flex-wrap items-end gap-3">
               <TextField
-                label={ok || figures.diff === null ? 'ملاحظة (اختياري)' : 'ملاحظة (لازمة عشان تحفظ وفيه فرق)'}
+                label={ok || figures.diff === null ? 'ملاحظة (اختياري)' : 'ملاحظة (مطلوبة للحفظ مع وجود فرق)'}
                 className="min-w-72 flex-1"
                 value={note}
                 maxLength={1000}

@@ -60,7 +60,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         ? officeApi.updateExpense(expense.id, { ...body, notes: f.notes.trim() || null, version: expense.version })
         : officeApi.createExpense({ ...body, accountId: account?.id, notes: f.notes.trim() || undefined });
     },
-    { success: expense ? 'اتحفظ المصروف' : 'اتصرف المصروف', invalidate: [financeKeys.all] },
+    { success: expense ? 'تم حفظ المصروف' : 'تم صرف المصروف', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -85,14 +85,14 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (f.expenseType.trim().length < 2) p.expenseType = 'اكتب أو اختار نوع المصروف';
-    if (f.payee.trim().length < 2) p.payee = 'اكتب الجهة اللي اتدفعلها';
+    if (f.expenseType.trim().length < 2) p.expenseType = 'أدخل نوع المصروف أو اختره';
+    if (f.payee.trim().length < 2) p.payee = 'أدخل الجهة المدفوع لها';
     const n = Number(f.amount);
-    if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.amount = 'اكتب مبلغ صحيح (رقمين عشريين بالكتير)';
+    if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.amount = 'أدخل مبلغاً صحيحاً (رقمان عشريان كحد أقصى)';
     if (!/^[A-Za-z0-9/-]{1,30}$/.test(f.receiptNo.trim())) p.receiptNo = 'رقم الإيصال إجباري (حروف وأرقام)';
-    if (!f.expenseDate || f.expenseDate > today()) p.expenseDate = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
-    if (!account) p.accountId = 'اختار الخزنة أو الحساب البنكي';
-    if (!expense && account?.type === 'CASH' && n > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} بس`;
+    if (!f.expenseDate || f.expenseDate > today()) p.expenseDate = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    if (!account) p.accountId = 'اختر الخزنة أو الحساب البنكي';
+    if (!expense && account?.type === 'CASH' && n > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
     if (byBank) Object.assign(p, bankPaymentProblems(bank));
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -135,14 +135,14 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
             </datalist>
           </div>
           <SelectField
-            label="اتصرف من"
+            label="صُرف من"
             disabled={!!expense}
             options={accountOptions(expense?.account && account ? [account] : payable, expense?.account?.id)}
             value={f.accountId}
             onChange={set('accountId')}
             error={problems.accountId}
           />
-          <TextField label="الجهة اللي اتدفعلها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
+          <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
           <TextField label="رقم الإيصال" dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
           <TextField label="التاريخ" type="date" max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
@@ -176,7 +176,7 @@ function Report({ q }: { q: Omit<ExpensesQuery, 'page'> }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-2">
           <div className="text-sm text-muted">حسب البند</div>
-          {items.length === 0 && <EmptyState compact text="مفيش مصاريف" />}
+          {items.length === 0 && <EmptyState compact text="لا توجد مصاريف" />}
           {items.map((t, i) => (
             <div key={t.expenseType.id} className="space-y-1">
               <div className="flex justify-between text-sm">
@@ -284,7 +284,7 @@ export default function ExpensesPage() {
           ],
           rows: items.map((e) => [e.expenseDate, e.expenseType.name, e.payee, e.receiptNo, e.amount, STATUS[e.approvalStatus].label]),
           totals: [['', 'الإجمالي', '', '', items.reduce((t, e) => t + Number(e.amount), 0), '']],
-          empty: 'مفيش مصاريف بالفلتر ده',
+          empty: 'لا توجد مصاريف مطابقة لهذا الفلتر',
         },
       ],
     };
@@ -350,7 +350,7 @@ export default function ExpensesPage() {
           <Report q={filters} />
         </div>
       )}
-      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="مفيش مصاريف بالفلتر ده" onRowClick={(e) => setOpenId(e.id)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="لا توجد مصاريف مطابقة لهذا الفلتر" onRowClick={(e) => setOpenId(e.id)} />
       <div className="mt-4">
         <Pagination page={q.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => set({ page })} onPageSizeChange={(n) => (setPageSize(n), set({ page: 1 }))} />
       </div>
