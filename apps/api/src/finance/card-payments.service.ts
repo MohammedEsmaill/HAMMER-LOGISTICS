@@ -112,7 +112,7 @@ export class CardPaymentsService {
       this.prisma.cardPayment.findMany({
         where,
         include: INCLUDE,
-        orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+        orderBy: { id: 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),

@@ -285,7 +285,7 @@ export class ExpensesService {
             expenseType: TYPE,
             createdBy: { select: { id: true, email: true } },
           },
-          orderBy: [{ expenseDate: 'desc' }, { id: 'desc' }],
+          orderBy: { id: 'desc' },
           skip: (q.page - 1) * q.pageSize,
           take: q.pageSize,
         }),

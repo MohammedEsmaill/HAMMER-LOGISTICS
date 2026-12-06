@@ -422,7 +422,7 @@ export class ApprovalService {
           FROM "financial_operations_v" v JOIN "users" u ON u."id" = v."created_by"
           LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
           ${filter}
-         ORDER BY v."created_at" ${Prisma.raw(q.waiting ? 'ASC' : 'DESC')}
+         ORDER BY v."acted_at" DESC, v."created_at" DESC, v."id" DESC
          LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
       this.prisma.$queryRaw<{ total: bigint }[]>`
         SELECT count(*) AS "total" FROM "financial_operations_v" ${filter}`,
@@ -493,7 +493,7 @@ export class ApprovalService {
           FROM "financial_operations_v" v JOIN "users" u ON u."id" = v."created_by"
           LEFT JOIN "employees" ue ON ue."id" = u."employee_id" LEFT JOIN "clearers" uc ON uc."id" = u."clearer_id"
          WHERE ${filter}
-         ORDER BY v."created_at" ASC
+         ORDER BY v."acted_at" DESC, v."id" DESC
          LIMIT ${limit}`,
       this.prisma.$queryRaw<{ total: bigint; today: bigint }[]>`
         SELECT count(*) AS "total",

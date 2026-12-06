@@ -278,7 +278,7 @@ export class TransportService {
       this.prisma.transportClaim.findMany({
         where,
         include: CLAIM_INCLUDE,
-        orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }],
+        orderBy: { id: 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
@@ -576,7 +576,7 @@ export class TransportService {
       this.prisma.transportPayment.findMany({
         where,
         include: PAYMENT_INCLUDE,
-        orderBy: [{ paymentDate: 'desc' }, { id: 'desc' }],
+        orderBy: { id: 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
