@@ -178,7 +178,7 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
   private async guard<T>(what: string, fn: () => Promise<T>): Promise<T> {
     if (this.busy)
       throw new ConflictException(
-        `فيه عملية شغالة دلوقتي (${this.busy})، استنى لما تخلص`,
+        `توجد عملية جارية الآن (${this.busy})، انتظر حتى تنتهي`,
       );
     this.busy = what;
     try {
@@ -227,7 +227,7 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
         await this.prune(this.copyDir);
         await this.mirrorUploads(join(this.copyDir, 'uploads'));
       } catch (e) {
-        this.lastError = `اتعملت النسخة بس ماتنسختش للفولدر التاني: ${(e as Error).message}`;
+        this.lastError = `تم إنشاء النسخة لكن تعذّر نسخها إلى المجلد الآخر: ${(e as Error).message}`;
         this.logger.warn(this.lastError);
       }
     }
@@ -265,7 +265,7 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
       const head = Buffer.alloc(5);
       await fd.read(head, 0, 5, 0);
       if (head.toString() !== 'PGDMP')
-        throw new BadRequestException('الملف ده مش نسخة احتياطية من السيستم');
+        throw new BadRequestException('هذا الملف ليس نسخة احتياطية من النظام');
     } finally {
       await fd.close();
     }

@@ -127,7 +127,7 @@ export class PricesService {
         where: { id: { in: ids } },
       });
       if (found !== ids.length) {
-        throw new BadRequestException('فيه بند مش موجود في بنود التصفية');
+        throw new BadRequestException('يوجد بند غير موجود في بنود التصفية');
       }
       const before = await tx.factoryItemPrice.findMany({
         where: { factoryId, settlementItemId: { in: ids } },
@@ -230,7 +230,7 @@ export class PricesService {
           (await tx.settlementItem.findUnique({ where: { name } }))
         ) {
           throw new ConflictException(
-            `فيه بند أو نوع مصروف اسمه «${name}» بالفعل`,
+            `يوجد بالفعل بند أو نوع مصروف باسم «${name}»`,
           );
         }
         await tx.expenseType.update({

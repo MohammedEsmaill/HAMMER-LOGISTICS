@@ -55,19 +55,19 @@ export function bankPayment(
   if (account.type === 'CASH') {
     if (input.paymentMethod || charges.greaterThan(0) || input.reference) {
       throw new BadRequestException(
-        'طريقة الدفع والرقم المرجعي ومصاريف البنك للصرف من البنك بس',
+        'طريقة الدفع والرقم المرجعي ومصاريف البنك للصرف من البنك فقط',
       );
     }
     return { paymentMethod: null, bankCharges: ZERO, reference: null };
   }
   if (!input.paymentMethod) {
     throw new BadRequestException(
-      'اختار طريقة الدفع من البنك: تحويل بنكي ولا شيك',
+      'اختر طريقة الدفع من البنك: تحويل بنكي أو شيك',
     );
   }
   // a transfer carries the bank's charges; a cheque none
   if (input.paymentMethod === 'CHEQUE' && charges.greaterThan(0)) {
-    throw new BadRequestException('الشيك مالوش مصاريف بنكية، المصاريف على التحويل بس');
+    throw new BadRequestException('ليس للشيك مصاريف بنكية، المصاريف على التحويل فقط');
   }
   if (!input.reference) {
     throw new BadRequestException(
@@ -122,8 +122,8 @@ export function assertMayRecordOn(
   if (account.type === 'BANK' && can(actor, 'finance.bank.record')) return;
   throw new ForbiddenException(
     account.type === 'CASH'
-      ? 'الحركات النقدية بيسجّلها مدير الخزنة'
-      : 'ليس لديك صلاحية تسجيل الحركة دي',
+      ? 'يسجّل مدير الخزنة الحركات النقدية'
+      : 'ليس لديك صلاحية تسجيل هذه الحركة',
   );
 }
 
@@ -137,12 +137,12 @@ export function transferPayment(
 ): { paymentMethod: BankPaymentMethod | null; reference: string | null } {
   if (account.type === 'CASH') {
     if (input.paymentMethod || input.reference) {
-      throw new BadRequestException('طريقة الدفع والرقم المرجعي للصرف من البنك بس');
+      throw new BadRequestException('طريقة الدفع والرقم المرجعي للصرف من البنك فقط');
     }
     return { paymentMethod: null, reference: null };
   }
   if (input.paymentMethod && input.paymentMethod !== 'TRANSFER') {
-    throw new BadRequestException('الصرف من البنك هنا بالتحويل بس');
+    throw new BadRequestException('الصرف من البنك هنا بالتحويل فقط');
   }
   if (!input.reference) throw new BadRequestException('اكتب الرقم المرجعي للتحويل');
   return { paymentMethod: 'TRANSFER', reference: input.reference };

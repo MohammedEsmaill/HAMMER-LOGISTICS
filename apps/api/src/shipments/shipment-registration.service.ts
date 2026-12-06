@@ -28,7 +28,7 @@ export class ShipmentRegistrationService {
     if (isScanOnly(actor)) {
       const client = await this.prisma.client.findUnique({ where: { id: dto.clientId ?? 0 }, select: { scanRegisters: true } });
       if (!client?.scanRegisters) {
-        throw new ForbiddenException('الـ SCAN بيسجل شحنات العملاء المتعلّم عليهم بس (زي WAY OUT)');
+        throw new ForbiddenException('يسجّل الـ SCAN شحنات العملاء المحددين فقط (مثل WAY OUT)');
       }
     }
     const rules = this.validator.rulesFor(dto.direction, dto.mode);

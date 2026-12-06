@@ -34,7 +34,7 @@ export class CreateFactoryDto {
   name!: string;
 
   @Trim()
-  @Matches(TAX_NUMBER, { message: 'الرقم الضريبي لازم يكون 9 أرقام' })
+  @Matches(TAX_NUMBER, { message: 'يجب أن يكون الرقم الضريبي 9 أرقام' })
   taxNumber!: string;
 
   @Trim()
@@ -62,11 +62,15 @@ export class CreateFactoryDto {
 
   /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
   @IsOptional()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 08:00' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'أدخل الموعد بصيغة مثل 08:00',
+  })
   unloadingFrom?: string | null;
 
   @IsOptional()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 18:00' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'أدخل الموعد بصيغة مثل 18:00',
+  })
   unloadingTo?: string | null;
 
   @IsOptional()
@@ -117,7 +121,7 @@ export class UpdateFactoryDto {
 
   @IsOptional()
   @Trim()
-  @Matches(TAX_NUMBER, { message: 'الرقم الضريبي لازم يكون 9 أرقام' })
+  @Matches(TAX_NUMBER, { message: 'يجب أن يكون الرقم الضريبي 9 أرقام' })
   taxNumber?: string;
 
   @IsOptional()
@@ -147,11 +151,15 @@ export class UpdateFactoryDto {
 
   /** مواعيد التعتيق: from and to, "08:00" and "18:00" */
   @IsOptional()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 08:00' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'أدخل الموعد بصيغة مثل 08:00',
+  })
   unloadingFrom?: string | null;
 
   @IsOptional()
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'الميعاد زي 18:00' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
+    message: 'أدخل الموعد بصيغة مثل 18:00',
+  })
   unloadingTo?: string | null;
 
   @IsOptional()
@@ -242,14 +250,14 @@ export class CreateClientDto {
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+    { message: 'يجب أن يكون الرصيد السابق مبلغاً صحيحاً' },
   )
   openingEgp?: number;
 
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+    { message: 'يجب أن يكون الرصيد السابق مبلغاً صحيحاً' },
   )
   openingUsd?: number;
 
@@ -329,14 +337,14 @@ export class UpdateClientDto {
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+    { message: 'يجب أن يكون الرصيد السابق مبلغاً صحيحاً' },
   )
   openingEgp?: number;
 
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+    { message: 'يجب أن يكون الرصيد السابق مبلغاً صحيحاً' },
   )
   openingUsd?: number;
 

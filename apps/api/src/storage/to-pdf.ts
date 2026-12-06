@@ -19,7 +19,7 @@ const isPng = (b: Buffer) =>
 export async function toPdf(buffer: Buffer): Promise<Buffer> {
   if (isPdf(buffer)) return buffer;
   if (!isJpeg(buffer) && !isPng(buffer)) {
-    throw new BadRequestException('الملف لازم يكون PDF أو صورة (JPG / PNG)');
+    throw new BadRequestException('يجب أن يكون الملف PDF أو صورة (JPG / PNG)');
   }
   const doc = await PDFDocument.create();
   let image;
@@ -28,7 +28,7 @@ export async function toPdf(buffer: Buffer): Promise<Buffer> {
       ? await doc.embedJpg(buffer)
       : await doc.embedPng(buffer);
   } catch {
-    throw new BadRequestException('الصورة دي مش سليمة، صوّرها تاني');
+    throw new BadRequestException('هذه الصورة غير سليمة، صوّرها مرة أخرى');
   }
   // a wide photo goes on a landscape page
   const landscape = image.width > image.height;

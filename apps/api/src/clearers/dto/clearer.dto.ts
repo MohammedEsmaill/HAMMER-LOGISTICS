@@ -46,7 +46,7 @@ export class CreateClearerDto {
   phone!: string;
 
   @Trim()
-  @Matches(NATIONAL_ID, { message: 'الرقم القومي لازم يكون 14 رقم' })
+  @Matches(NATIONAL_ID, { message: 'يجب أن يكون الرقم القومي 14 رقماً' })
   nationalId!: string;
 
   /** جهة التخليص: Egyptian ports / airports the clearer works in. */
@@ -102,7 +102,7 @@ export class UpdateClearerDto {
 
   @IsOptional()
   @Trim()
-  @Matches(NATIONAL_ID, { message: 'الرقم القومي لازم يكون 14 رقم' })
+  @Matches(NATIONAL_ID, { message: 'يجب أن يكون الرقم القومي 14 رقماً' })
   nationalId?: string;
 
   /** جهة التخليص: Egyptian ports / airports the clearer works in. */

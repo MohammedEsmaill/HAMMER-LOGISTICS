@@ -80,11 +80,14 @@ export class OtherMovementsService {
     const fixed = FIXED_DIRECTION[dto.kind];
     if (fixed && dto.direction && dto.direction !== fixed) {
       throw new BadRequestException(
-        'التمويل دايمًا دخول، والمصاريف البنكية دايمًا خروج',
+        'التمويل دائمًا دخول، والمصاريف البنكية دائمًا خروج',
       );
     }
     const direction = fixed ?? dto.direction;
-    if (!direction) throw new BadRequestException('حدد التسوية دخول ولا خروج');
+    if (!direction)
+      throw new BadRequestException(
+        'حدّد ما إذا كانت التسوية دخولاً أم خروجاً',
+      );
 
     const id = await this.prisma.$transaction(async (tx) => {
       const account = await tx.moneyAccount.findUnique({
@@ -93,7 +96,7 @@ export class OtherMovementsService {
       if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
       assertMayRecordOn(actor, account, 'finance.movements.create');
       if (dto.kind === 'BANK_CHARGES' && account.type !== 'BANK') {
-        throw new BadRequestException('المصاريف البنكية على حساب بنكي بس');
+        throw new BadRequestException('المصاريف البنكية على حساب بنكي فقط');
       }
       const movement = await tx.otherMovement.create({
         data: {
@@ -142,7 +145,7 @@ export class OtherMovementsService {
       });
       if (count !== 1) {
         throw new ConflictException(
-          'الحركة اتعدلت بعد ما فتحتها، حدّث الصفحة وعدّل تاني',
+          'عُدّلت الحركة بعد أن فتحتها، حدّث الصفحة وعدّل مرة أخرى',
         );
       }
       const before = await tx.otherMovement.findUniqueOrThrow({

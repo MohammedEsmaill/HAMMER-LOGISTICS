@@ -200,7 +200,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
       .api(treasury)
       .post('/api/finance/custodies', { shipmentId, holderType: 'CLEARER', amount: 1000, confirmed: true })
       .expect(400);
-    expect(again.body.message).toContain('اتصفّت');
+    expect(again.body.message).toContain('تمت تصفية');
     const settled = await ctx.prisma.clearerSettlement.findUniqueOrThrow({ where: { shipmentId } });
     const twice = await ctx
       .api(accountant)
@@ -214,7 +214,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         ],
       })
       .expect(400);
-    expect(twice.body.message).toContain('مينفعش يتكرر');
+    expect(twice.body.message).toContain('لا يمكن تكرار');
 
     const employee = await ctx.prisma.employee.create({
       data: {
@@ -235,7 +235,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         items: [{ settlementItemId: item('أمن عام').id, receiptNo: '506' }],
       })
       .expect(400);
-    expect(refused.body.message).toContain('لعهدة المستخلص بس');
+    expect(refused.body.message).toContain('لعهدة المستخلص فقط');
   });
 
   it('the custody tells the screen how many containers (and what other custodies used)', async () => {

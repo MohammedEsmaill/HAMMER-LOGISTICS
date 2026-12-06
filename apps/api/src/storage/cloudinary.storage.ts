@@ -56,7 +56,7 @@ export class CloudinaryStorage implements FileStorage {
       stream.end(file);
     }).catch((error: unknown) => {
       this.logger.error(`Cloudinary upload failed: ${String(error)}`);
-      throw new ServiceUnavailableException('رفع الملف فشل، حاول تاني');
+      throw new ServiceUnavailableException('فشل رفع الملف، حاول مرة أخرى');
     });
     return { url: result.secure_url, publicId: result.public_id };
   }
@@ -104,7 +104,7 @@ export class CloudinaryStorage implements FileStorage {
   private assertConfigured() {
     if (!this.configured) {
       throw new ServiceUnavailableException(
-        'رفع الملفات مش متظبط على السيرفر (CLOUDINARY_URL)',
+        'رفع الملفات غير مُعدّ على الخادم (CLOUDINARY_URL)',
       );
     }
   }

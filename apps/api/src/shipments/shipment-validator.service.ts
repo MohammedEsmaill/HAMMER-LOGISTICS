@@ -52,7 +52,9 @@ export class ShipmentValidator {
     try {
       return SHIPMENT_TYPES[shipmentKind(direction, mode)];
     } catch {
-      throw new BadRequestException('نوع الشحنة ده مش موجود (صادر مناطق حرة)');
+      throw new BadRequestException(
+        'هذا النوع من الشحنات غير موجود (صادر مناطق حرة)',
+      );
     }
   }
 
@@ -102,14 +104,14 @@ export class ShipmentValidator {
 
     const errors: string[] = [];
     if (!client) errors.push('العميل غير موجود');
-    if (client && !factory) errors.push('المصنع ده مش من مصانع العميل');
+    if (client && !factory) errors.push('هذا المصنع ليس من مصانع العميل');
     if (!clearer) errors.push('المستخلص غير موجود أو موقوف');
     if (!country) errors.push('الدولة غير موجودة');
     if (rules.carrierKind && carrier?.kind !== rules.carrierKind) {
       errors.push(
         rules.carrierKind === 'SEA'
-          ? 'لازم تختار خط ملاحي'
-          : 'لازم تختار شركة طيران',
+          ? 'يجب اختيار خط ملاحي'
+          : 'يجب اختيار شركة طيران',
       );
     }
     if (rules.freeZone && !freeZone) {
@@ -123,7 +125,7 @@ export class ShipmentValidator {
           port.kind !== rule.kind ||
           port.isEgyptian !== rule.egyptian
         ) {
-          errors.push(`${name} لازم يكون ${rule.label}`);
+          errors.push(`يجب أن يكون ${name} ${rule.label}`);
         }
       };
       check(dto.loadingPortId, rules.route.loading, 'ميناء الشحن');
@@ -159,7 +161,7 @@ export class ShipmentValidator {
     });
     if (!employee) {
       throw new ConflictException(
-        'موظف الأوبريشن المسؤول عن العميل مش شغال، حدّث بيانات العميل الأول',
+        'موظف الأوبريشن المسؤول عن العميل لم يعد يعمل، حدّث بيانات العميل أولاً',
       );
     }
     return team;
@@ -184,7 +186,7 @@ export class ShipmentValidator {
       });
       if (existing) {
         throw new ConflictException(
-          `الرقم التعريفي متسجل على الملف ${existing.fileNo}`,
+          `الرقم التعريفي مسجّل على الملف ${existing.fileNo}`,
         );
       }
     }
@@ -201,7 +203,7 @@ export class ShipmentValidator {
       });
       if (existing) {
         throw new ConflictException(
-          `رقم البوليصة ${existing.number} متسجل على الملف ${existing.shipment.fileNo}`,
+          `رقم البوليصة ${existing.number} مسجّل على الملف ${existing.shipment.fileNo}`,
         );
       }
     }

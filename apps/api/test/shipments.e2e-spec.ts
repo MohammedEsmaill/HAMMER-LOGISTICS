@@ -272,7 +272,7 @@ describe('Shipment registration (e2e)', () => {
         .post('/api/shipments', seaImport({ loadingPortId: ids.alexandria }))
         .expect(400);
       expect(ports.body.message.join()).toContain(
-        'ميناء الشحن لازم يكون ميناء عالمي',
+        'يجب أن يكون ميناء الشحن ميناء عالمي',
       );
     });
 
@@ -309,7 +309,7 @@ describe('Shipment registration (e2e)', () => {
         .api(scan)
         .post('/api/shipments', { ...base, carrierId: ids.msc })
         .expect(400);
-      expect(refused.body.message.join()).toContain('مش مستخدم');
+      expect(refused.body.message.join()).toContain('غير مستخدم');
       const res = await ctx.api(scan).post('/api/shipments', base).expect(201);
       expect(res.body.freeZone.id).toBe(ids.freeZone);
       expect(res.body.containers).toHaveLength(0);

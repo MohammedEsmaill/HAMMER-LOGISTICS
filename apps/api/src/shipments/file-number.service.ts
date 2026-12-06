@@ -18,7 +18,7 @@ export class FileNumberService {
       RETURNING "value"`;
     if (value > MAX_PER_YEAR) {
       throw new InternalServerErrorException(
-        'وصلنا لآخر رقم ملف متاح للسنة دي (9999)',
+        'تم الوصول إلى آخر رقم ملف متاح لهذه السنة (9999)',
       );
     }
     return this.format(yy, value);

@@ -282,12 +282,12 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.inbox.forShipment(this.prisma, s.id, {
         kind: 'SHIPMENT_ETA',
         key: `ETA:${s.id}:${day(tomorrow)}`,
-        title: `وصول متوقع غدًا ${s.fileNo}`,
+        title: `وصول متوقع غداً ${s.fileNo}`,
         body: `${s.client.name}${s.vesselName ? ` · ${s.vesselName}` : ''} · ${dmy(tomorrow)}`,
       });
       const who = mention(s.operationEmployee);
       const text = [
-        '🚢 *وصول متوقع بكرة*',
+        '🚢 *وصول متوقع غداً*',
         ...header(s).filter((l) => !l.startsWith('مسؤول التشغيل')),
         `عدد الطرود: ${s.packagesCount}`,
         `تاريخ الوصول المتوقع: ${dmy(tomorrow)}`,
@@ -411,8 +411,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.inbox.forShipment(this.prisma, s.id, {
         kind: 'SHIPMENT_ETA_PASSED',
         key: `ETA_PASSED:${s.id}:${day(today)}`,
-        title: `${s.fileNo} عدّى ميعاد وصولها`,
-        body: `${s.client.name} · كان متوقع ${dmy(s.eta!)} (من ${count(late, 'يوم', 'يومين', 'أيام', 'يومًا')}) ولسه في التسجيل`,
+        title: `${s.fileNo} تجاوزت موعد وصولها`,
+        body: `${s.client.name} · كان متوقعاً ${dmy(s.eta!)} (منذ ${count(late, 'يوم', 'يومين', 'أيام', 'يومًا')}) وما زالت في التسجيل`,
       });
       const list = byEmployee.get(s.operationEmployeeId) ?? [];
       list.push(s);
@@ -429,8 +429,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         ].join('\n'),
       );
       const text = [
-        `🕓 *عدّى ميعاد وصولها ولسه في التسجيل*: ${list.length}`,
-        'لو وصلت حدّث المرحلة، ولو اتأخرت حدّث تاريخ الوصول المتوقع.',
+        `🕓 *تجاوزت موعد وصولها وما زالت في التسجيل*: ${list.length}`,
+        'إذا وصلت فحدّث المرحلة، وإذا تأخرت فحدّث تاريخ الوصول المتوقع.',
         '',
         ...blocks,
         '',
@@ -516,7 +516,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           {
             kind: 'FREE_DAYS_ENDING',
             key,
-            title: `بكرة آخر يوم سماح ${label} ${s.fileNo}`,
+            title: `غداً آخر يوم سماح ${label} ${s.fileNo}`,
             body: `${s.client.name}${refLine(s) ? ` · ${refLine(s)}` : ''} · آخر يوم ${dmy(last)}`,
             link: `/shipments/${s.id}`,
             shipmentId: s.id,
@@ -524,7 +524,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         );
         const who = mention(s.operationEmployee);
         const text = [
-          `⚠️ *بكرة آخر يوم سماح ${label}*`,
+          `⚠️ *غداً آخر يوم سماح ${label}*`,
           ...header(s).filter((l) => !l.startsWith('مسؤول التشغيل')),
           `${s.direction === 'IMPORT' ? 'تاريخ الوصول' : 'تاريخ تسليم الحاويات للميناء'}: ${dmy(start)}`,
           `أيام سماح ${label}: ${days} · آخر يوم: ${dmy(last)}`,
@@ -596,7 +596,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         kind: 'CUSTODY_OPEN',
         key: `CUSTODY_OPEN:${c.id}:${round}`,
         title: `عهدة ${c.custodyNo} مفتوحة من ${count(age, 'يوم', 'يومين', 'أيام', 'يومًا')}`,
-        body: `${holder ? `${holder} · ` : ''}ملف ${c.shipment.fileNo} · ${c.amount.toFixed(2)} ${c.currency === 'EGP' ? 'ج' : '$'} · محتاجة تصفية`,
+        body: `${holder ? `${holder} · ` : ''}ملف ${c.shipment.fileNo} · ${c.amount.toFixed(2)} ${c.currency === 'EGP' ? 'ج' : '$'} · تحتاج إلى تصفية`,
         link: `/custodies?search=${encodeURIComponent(c.custodyNo)}`,
         shipmentId: c.shipment.id,
       });
@@ -651,10 +651,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       const step = left <= 0 ? 0 : left <= 1 ? 1 : left <= 7 ? 7 : 30;
       const when =
         step === 0
-          ? 'ينتهي النهارده'
+          ? 'ينتهي اليوم'
           : step === 1
-            ? 'ينتهي بكرة'
-            : `ينتهي خلال ${left} يوم`;
+            ? 'ينتهي غداً'
+            : `ينتهي خلال ${count(left, 'يوم', 'يومين', 'أيام', 'يومًا')}`;
       const name = d.title || d.type.name;
       const owner = d.factory
         ? `${d.factory.name} — ${d.client.name}`

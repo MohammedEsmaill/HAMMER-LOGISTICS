@@ -12,7 +12,9 @@ export async function nextCustodyNo(tx: Tx, now = new Date()): Promise<string> {
     ON CONFLICT ("key") DO UPDATE SET "value" = "sequences"."value" + 1
     RETURNING "value"`;
   if (value > 9999) {
-    throw new InternalServerErrorException('وصلنا لآخر رقم عهدة متاح للسنة دي');
+    throw new InternalServerErrorException(
+      'تم الوصول إلى آخر رقم عهدة متاح لهذه السنة',
+    );
   }
   return `CU${yy}-${String(value).padStart(4, '0')}`;
 }

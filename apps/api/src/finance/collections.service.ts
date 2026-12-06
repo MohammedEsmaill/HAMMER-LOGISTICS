@@ -56,9 +56,9 @@ export class CollectionsService {
       // a payment on the client's account: it pays the oldest first (no shipment)
       if (dto.shipmentId)
         throw new BadRequestException(
-          'التحصيل بقى دفعات على حساب العميل، من غير شحنة: بيسدد الأقدم الأول',
+          'أصبح التحصيل دفعات على حساب العميل، بدون شحنة: تُسدَّد الأقدم أولاً',
         );
-      if (!dto.clientId) throw new BadRequestException('اختار العميل');
+      if (!dto.clientId) throw new BadRequestException('اختر العميل');
       const client = await tx.client.findUnique({
         where: { id: dto.clientId },
         select: { id: true },
@@ -174,24 +174,24 @@ export class CollectionsService {
   private async receivingAccount(tx: Tx, dto: CreateCollectionDto) {
     if (dto.method === 'CASH') {
       if (dto.bankAccountId)
-        throw new BadRequestException('التحصيل الكاش بيدخل الخزنة');
+        throw new BadRequestException('التحصيل النقدي يدخل الخزنة');
       const box = await tx.moneyAccount.findFirst({
         where: { type: 'CASH', currency: dto.currency },
       });
-      if (!box) throw new BadRequestException('الخزنة مش موجودة');
+      if (!box) throw new BadRequestException('الخزنة غير موجودة');
       return box;
     }
     if (!dto.bankAccountId)
-      throw new BadRequestException('اختار الحساب البنكي اللي استلم التحويل');
+      throw new BadRequestException('اختر الحساب البنكي الذي استلم التحويل');
     const bank = await tx.moneyAccount.findUnique({
       where: { id: dto.bankAccountId },
     });
     if (!bank || bank.type !== 'BANK')
-      throw new BadRequestException('التحويل بيدخل حساب بنكي');
+      throw new BadRequestException('التحويل يدخل حساباً بنكياً');
     if (!bank.isActive) throw new BadRequestException(`${bank.name} موقوف`);
     if (bank.currency !== dto.currency)
       throw new BadRequestException(
-        'الحساب البنكي لازم يبقى بنفس عملة الفاتورة',
+        'يجب أن يكون الحساب البنكي بعملة الفاتورة نفسها',
       );
     return bank;
   }

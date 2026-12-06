@@ -48,12 +48,12 @@ export async function openDate(
   const day = businessDate(value, label);
   if (!mayEditClosed(editor) && (await isMonthClosed(tx, day))) {
     throw new BadRequestException(
-      `شهر ${monthText(day)} اتقفل، ومينفعش يتسجل عليه معاملات غير من المدير التنفيذي. سجّلها بتاريخ في شهر مفتوح`,
+      `شهر ${monthText(day)} مغلق، ولا يمكن تسجيل معاملات عليه إلا من المدير التنفيذي. سجّلها بتاريخ في شهر مفتوح`,
     );
   }
   if (!(await isDayOpen(tx, day)) && !mayEditClosed(editor)) {
     throw new BadRequestException(
-      `يومية ${dayText(day)} اتقفلت، ومينفعش تتسجل عليها معاملات. سجّلها بتاريخ النهاردة، أو اطلب من المدير التنفيذي يفتح اليوم`,
+      `يومية ${dayText(day)} مغلقة، ولا يمكن تسجيل معاملات عليها. سجّلها بتاريخ اليوم، أو اطلب من المدير التنفيذي فتح اليوم`,
     );
   }
   return day;
@@ -69,12 +69,12 @@ export async function assertDayEditable(
   for (const day of days) {
     if (day && (await isMonthClosed(tx, day))) {
       throw new BadRequestException(
-        `المعاملة دي في شهر ${monthText(day)} اللي اتقفل، وتعديلها للمدير التنفيذي بس`,
+        `هذه المعاملة في شهر ${monthText(day)} المغلق، وتعديلها للمدير التنفيذي فقط`,
       );
     }
     if (day && !(await isDayOpen(tx, day))) {
       throw new BadRequestException(
-        `المعاملة دي على يومية ${dayText(day)} اللي اتقفلت، وتعديلها للمدير التنفيذي بس`,
+        `هذه المعاملة على يومية ${dayText(day)} المغلقة، وتعديلها للمدير التنفيذي فقط`,
       );
     }
   }

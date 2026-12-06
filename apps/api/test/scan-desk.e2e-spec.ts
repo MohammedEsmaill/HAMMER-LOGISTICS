@@ -38,7 +38,7 @@ describe('The scan desk (e2e)', () => {
     await ctx.api(fx.tokens.scan).get(`/api/shipments/${theirs}`).expect(200);
     const version = async (id: number) => (await ctx.api(ctx.ceoToken).get(`/api/shipments/${id}`).expect(200)).body.version;
     const res = await ctx.api(fx.tokens.scan).patch(`/api/shipments/${theirs}/operation`, { vesselName: 'X', version: await version(theirs) }).expect(403);
-    expect(res.body.message).toContain('للأوبريشن');
+    expect(res.body.message).toContain('الأوبريشن');
     await ctx.api(fx.tokens.scan).patch(`/api/shipments/${theirs}/customs`, { version: await version(theirs) }).expect(403);
     await ctx.api(fx.tokens.scan).patch(`/api/shipments/${mine}/operation`, { vesselName: 'MY VESSEL', version: await version(mine) }).expect(200);
   });

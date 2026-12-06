@@ -243,7 +243,7 @@ export class ClientsService {
       const opening = this.openingData(dto, stored);
       if (opening && !isTopManager(actor))
         throw new ForbiddenException(
-          'تعديل الرصيد السابق للعميل للمدير التنفيذي بس',
+          'تعديل الرصيد السابق للعميل من صلاحية المدير التنفيذي فقط',
         );
       if (
         dto.accountantEmployeeId &&
@@ -303,7 +303,7 @@ export class ClientsService {
         where: { clientId: id, ...activeShipmentWhere() },
       });
       if (active > 0) {
-        throw new ConflictException(`العميل عليه ${active} شحنة شغالة`);
+        throw new ConflictException(`العميل لديه ${active} شحنة جارية`);
       }
       const stamp = { deletedAt: new Date(), deletedById: actor.id };
       await tx.factory.updateMany({
@@ -380,7 +380,7 @@ export class ClientsService {
         where: { factoryId: id, ...activeShipmentWhere() },
       });
       if (active > 0) {
-        throw new ConflictException(`المصنع عليه ${active} شحنة شغالة`);
+        throw new ConflictException(`المصنع لديه ${active} شحنة جارية`);
       }
       await tx.factory.update({
         where: { id },
@@ -542,7 +542,7 @@ export class ClientsService {
       result.exportReviewerEmployeeId = null;
     if (result.importReviewerEmployeeId === result.importOperationEmployeeId) {
       throw new BadRequestException(
-        'مراجع الوارد لازم يكون موظف غير المسؤول الأساسي',
+        'يجب أن يكون مراجع الوارد موظفاً غير المسؤول الأساسي',
       );
     }
     if (
@@ -550,7 +550,7 @@ export class ClientsService {
       result.exportReviewerEmployeeId === result.exportOperationEmployeeId
     ) {
       throw new BadRequestException(
-        'مراجع الصادر لازم يكون موظف غير المسؤول الأساسي',
+        'يجب أن يكون مراجع الصادر موظفاً غير المسؤول الأساسي',
       );
     }
     for (const key of Object.keys(result) as (keyof ClientTeamIds)[]) {
@@ -574,7 +574,7 @@ export class ClientsService {
     });
     if (!employee) {
       throw new BadRequestException(
-        'المحاسب لازم يكون موظف شغال في قسم الحسابات',
+        'يجب أن يكون المحاسب من الموظفين العاملين في قسم الحسابات',
       );
     }
   }
@@ -591,7 +591,7 @@ export class ClientsService {
     });
     if (!employee) {
       throw new BadRequestException(
-        'موظف الأوبريشن والمراجع لازم يكونوا موظفين شغالين في قسم OPERATION',
+        'يجب أن يكون موظف الأوبريشن والمراجع من الموظفين العاملين في قسم OPERATION',
       );
     }
   }

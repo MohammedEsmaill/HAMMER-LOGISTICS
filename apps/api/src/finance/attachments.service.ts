@@ -70,9 +70,9 @@ export class AttachmentsService {
   ) {
     await this.document(type, id);
     if (!file || file.size === 0)
-      throw new BadRequestException('اختار ملف PDF أو صورة');
+      throw new BadRequestException('اختر ملف PDF أو صورة');
     if (file.size > MAX_ATTACHMENT_BYTES)
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجا');
+      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
     const pdf = await toPdf(file.buffer);
     const stored = await this.storage.upload(pdf, {
       folder: attachmentFolder(type, id),
@@ -133,7 +133,7 @@ export class AttachmentsService {
         (a.uploadedById === actor.id && doc.approval_status !== 'APPROVED');
     if (!mayDelete)
       throw new ForbiddenException(
-        'مسح المرفق لصاحبه قبل الاعتماد، أو للمعتمِد',
+        'حذف المرفق متاح لصاحبه قبل الاعتماد، أو للمعتمِد',
       );
     await this.prisma.$transaction(async (tx) => {
       await tx.financeAttachment.update({

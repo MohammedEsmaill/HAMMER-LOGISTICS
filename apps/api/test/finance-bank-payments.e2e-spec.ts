@@ -220,7 +220,7 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
           bankCharges: 3,
         })
         .expect(400);
-      expect(cheque.body.message).toContain('الشيك مالوش مصاريف');
+      expect(cheque.body.message).toContain('ليس للشيك مصاريف');
       await ctx
         .api(treasury)
         .post('/api/finance/transfers', {

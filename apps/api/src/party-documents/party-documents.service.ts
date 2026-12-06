@@ -89,7 +89,7 @@ function fileKind(file: UploadedFile): { ext: FileExt; mime: string } {
   ) {
     return { ext: 'png', mime: 'image/png' };
   }
-  throw new BadRequestException('الملف لازم يكون PDF أو صورة (JPG / PNG)');
+  throw new BadRequestException('يجب أن يكون الملف PDF أو صورة (JPG / PNG)');
 }
 
 const decodeFileName = (name: string) =>
@@ -272,25 +272,27 @@ export class PartyDocumentsService {
     const client = await this.findClient(actor, input.clientId);
     const factoryIds = client.factories.map((f) => f.id);
     if (input.factoryId && !factoryIds.includes(input.factoryId)) {
-      throw new BadRequestException('المصنع ده مش تبع العميل');
+      throw new BadRequestException('هذا المصنع لا يتبع العميل');
     }
     if (factoryIds.length > 1 && !input.factoryId) {
-      throw new BadRequestException('العميل عنده أكتر من مصنع: اختار المصنع');
+      throw new BadRequestException('العميل لديه أكثر من مصنع: اختر المصنع');
     }
     const type = await this.prisma.partyDocumentType.findUnique({
       where: { id: input.typeId },
     });
     if (!type) throw new BadRequestException('نوع المستند غير موجود');
     if (type.name === OTHER_TYPE && !input.title?.trim()) {
-      throw new BadRequestException('اكتب اسم المستند');
+      throw new BadRequestException('أدخل اسم المستند');
     }
     if (input.expiryDate < input.issueDate) {
       throw new BadRequestException(
-        'تاريخ الانتهاء لازم يكون بعد تاريخ الإصدار',
+        'يجب أن يكون تاريخ الانتهاء بعد تاريخ الإصدار',
       );
     }
     if (input.issueDate > todayCairo()) {
-      throw new BadRequestException('تاريخ الإصدار مينفعش يبقى في المستقبل');
+      throw new BadRequestException(
+        'لا يمكن أن يكون تاريخ الإصدار في المستقبل',
+      );
     }
     // with one factory, the paper is the client's
     return { factoryId: factoryIds.length > 1 ? input.factoryId! : null };
@@ -302,9 +304,9 @@ export class PartyDocumentsService {
     factoryId: number | null,
   ) {
     if (!file || file.size === 0)
-      throw new BadRequestException('اختار ملف المستند');
+      throw new BadRequestException('اختر ملف المستند');
     if (file.size > MAX_PARTY_DOCUMENT_BYTES)
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجا');
+      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
     const kind = fileKind(file);
     const [client, factory] = await Promise.all([
       this.prisma.client.findUniqueOrThrow({

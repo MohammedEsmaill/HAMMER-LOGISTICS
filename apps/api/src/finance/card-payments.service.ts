@@ -86,7 +86,7 @@ export class CardPaymentsService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.expenseType.findUnique({ where: { id } });
       if (!before?.cardItem)
-        throw new NotFoundException('البند مش في قايمة الفيزا');
+        throw new NotFoundException('البند غير موجود في قائمة الفيزا');
       await tx.expenseType.update({ where: { id }, data: { cardItem: false } });
       await this.audit.log(
         {
@@ -136,19 +136,19 @@ export class CardPaymentsService {
         where: { id: dto.accountId },
       });
       if (!card || card.type !== 'CARD')
-        throw new BadRequestException('اختار الفيزا اللي اتدفع منها');
+        throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
       if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
       const shipment = await this.openShipment(tx, dto.shipmentId);
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);
       if (card.holderClearerId && card.holderClearerId !== clearerId)
-        throw new BadRequestException(`${card.name} باسم مستخلص تاني`);
+        throw new BadRequestException(`${card.name} باسم مستخلص آخر`);
       await assertReceiptsFree(tx, [dto.reference]);
       const total = decimal(dto.amount).plus(decimal(dto.commission ?? 0));
       if (card.balance.lessThan(total))
         throw new BadRequestException(
-          `رصيد الكارت ${card.name} ${formatAmount(card.balance)} بس، والإيصال ${formatAmount(total)}: غذّيه الأول`,
+          `رصيد الكارت ${card.name} ${formatAmount(card.balance)} فقط، والإيصال ${formatAmount(total)}: اشحنه أولاً`,
         );
       const payment = await tx.cardPayment.create({
         data: {
@@ -186,7 +186,7 @@ export class CardPaymentsService {
       await claimDocument(tx, 'CARD', id, dto.version);
       const before = await tx.cardPayment.findUniqueOrThrow({ where: { id } });
       if (before.voidedAt)
-        throw new BadRequestException('إيصال الفيزا ده اتشال من التصفية');
+        throw new BadRequestException('تمت إزالة إيصال الفيزا هذا من التصفية');
       const { resetApproval } = assertCanEdit(actor, before);
       if (dto.reference !== undefined)
         await assertReceiptsFree(tx, [dto.reference], { cardPaymentIds: [id] });
@@ -258,7 +258,7 @@ export class CardPaymentsService {
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     if (shipment.account && shipment.account.status !== 'OPEN') {
       throw new BadRequestException(
-        'حساب الشحنة اتقفل (اتصدرت فواتيره): افتحه الأول علشان تسجّل عليه',
+        'حساب الشحنة مغلق (صدرت فواتيره): افتحه أولاً لتتمكن من التسجيل عليه',
       );
     }
     return shipment;
@@ -275,7 +275,7 @@ export class CardPaymentsService {
   private async assertItem(tx: Tx, id: number) {
     const item = await tx.expenseType.findUnique({ where: { id } });
     if (!item || item.scope !== 'SHIPMENT' || !item.cardItem)
-      throw new BadRequestException('البند ده مش من بنود الفيزا');
+      throw new BadRequestException('هذا البند ليس من بنود الفيزا');
   }
 
   /** One line out of the card: the amount and its commission. */

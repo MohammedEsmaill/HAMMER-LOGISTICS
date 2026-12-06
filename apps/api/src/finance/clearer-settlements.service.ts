@@ -40,7 +40,7 @@ async function nextSettlementNo(tx: Tx, now = new Date()): Promise<string> {
     RETURNING "value"`;
   if (value > 9999)
     throw new InternalServerErrorException(
-      'وصلنا لآخر رقم تصفية متاح للسنة دي',
+      'تم الوصول إلى آخر رقم تصفية متاح لهذه السنة',
     );
   return `ST${yy}-${String(value).padStart(4, '0')}`;
 }
@@ -52,7 +52,7 @@ async function assertAccountOpen(tx: Tx, shipmentId: number) {
   });
   if (account && account.status !== 'OPEN')
     throw new BadRequestException(
-      'حساب الشحنة اتقفل (اتصدرت فواتيره): افتحه الأول علشان تصفّي عليه',
+      'حساب الشحنة مغلق (صدرت فواتيره): افتحه أولاً لتتمكن من التصفية عليه',
     );
 }
 
@@ -240,7 +240,7 @@ export class ClearerSettlementsService {
         let resetApproval = true;
         if (existing) {
           if (dto.version === undefined)
-            throw new BadRequestException('الشحنة دي ليها تصفية، حدّث الصفحة');
+            throw new BadRequestException('لهذه الشحنة تصفية، حدّث الصفحة');
           await claimDocument(tx, 'SETTLEMENT', existing.id, dto.version);
         }
         if (editing) {
@@ -269,7 +269,9 @@ export class ClearerSettlementsService {
           : [];
         for (const c of cardLines)
           if (c.id && !ownCards.some((o) => o.id === c.id))
-            throw new BadRequestException('إيصال الفيزا ده مش من التصفية دي');
+            throw new BadRequestException(
+              'إيصال الفيزا هذا ليس من هذه التصفية',
+            );
         await assertReceiptsFree(
           tx,
           [
@@ -287,7 +289,7 @@ export class ClearerSettlementsService {
           cardLines.filter((c) => !c.receiptNo).length;
         if (missing && !dto.confirmNoReceipt)
           throw new BadRequestException(
-            `فيه ${missing} إيصال من غير رقم: أكّد إنك عايز تحفظ من غير رقم`,
+            `يوجد ${missing} إيصال بدون رقم: أكّد أنك تريد الحفظ بدون رقم`,
           );
 
         const custodies = await tx.custody.findMany({
@@ -484,7 +486,9 @@ export class ClearerSettlementsService {
       .map((l) => l.settlementItemId)
       .filter((id): id is number => !!id);
     if (new Set(ids).size !== ids.length)
-      throw new BadRequestException('البند الثابت مينفعش يتكرر في نفس التصفية');
+      throw new BadRequestException(
+        'لا يمكن تكرار البند الثابت في التصفية نفسها',
+      );
     const listed = ids.length
       ? await tx.settlementItem.findMany({ where: { id: { in: ids } } })
       : [];
@@ -503,7 +507,7 @@ export class ClearerSettlementsService {
         const fixed = listed.find((l) => l.id === line.settlementItemId);
         if (!fixed)
           throw new BadRequestException(
-            `البند ${i + 1} مش موجود في بنود التصفية`,
+            `البند ${i + 1} غير موجود في بنود التصفية`,
           );
         if (!fixed.isActive)
           throw new BadRequestException(`«${fixed.name}» موقوف`);
@@ -562,7 +566,7 @@ export class ClearerSettlementsService {
         where: { id: line.accountId },
       });
       if (!card || card.type !== 'CARD' || card.holderClearerId !== clearerId)
-        throw new BadRequestException('اختار كارت من كروت المستخلص');
+        throw new BadRequestException('اختر كارتاً من كروت المستخلص');
       if (!card.isActive) throw new BadRequestException(`${card.name} موقوف`);
       const amount = decimal(line.amount);
       const commission = decimal(line.commission ?? 0);
@@ -590,7 +594,7 @@ export class ClearerSettlementsService {
         const total = amount.plus(commission);
         if (fresh.balance.lessThan(total))
           throw new BadRequestException(
-            `رصيد الكارت ${card.name} ${formatAmount(fresh.balance)} بس، والإيصال ${formatAmount(total)}: غذّيه الأول`,
+            `رصيد الكارت ${card.name} ${formatAmount(fresh.balance)} فقط، والإيصال ${formatAmount(total)}: اشحنه أولاً`,
           );
       }
       const data = {

@@ -46,7 +46,7 @@ const ROLES: {
 }[] = [
   {
     name: 'HR',
-    description: 'الموظفين والمستخدمين والمستخلصين',
+    description: 'إدارة الموظفين والمستخدمين والمستخلصين',
     permissions: [
       'users.manage',
       'employees.manage',
@@ -58,7 +58,7 @@ const ROLES: {
   },
   {
     name: 'SCAN',
-    description: 'تسجيل الشحنات وتحديثها طول التشغيل',
+    description: 'تسجيل الشحنات وتحديثها طوال التشغيل',
     permissions: [
       'shipments.view.all',
       'shipments.create',
@@ -72,7 +72,7 @@ const ROLES: {
   },
   {
     name: 'OPERATION',
-    description: 'متابعة شحنات عملائه من التبليغ للصرف',
+    description: 'متابعة شحنات عملائه من التبليغ حتى الصرف',
     permissions: [
       'shipments.view.own',
       'shipments.create',
@@ -188,7 +188,7 @@ const ROLES: {
     // edits all the data and the lists that may change; no money at all
     name: 'MODERATOR',
     description:
-      'الموديريتور: تعديل كل البيانات والثوابت، من غير اليوميات والمعاملات وحسابات الشحنات',
+      'الموديريتور: تعديل كل البيانات والثوابت، باستثناء اليوميات والمعاملات وحسابات الشحنات',
     permissions: [
       'users.signatures',
       'users.manage',
@@ -237,7 +237,7 @@ const ROLES: {
   {
     name: TESTER_ROLE,
     description:
-      'تجربة السيستم: كل حاجة ماعدا البيانات الأساسية والإعدادات، وبيعدّل اللي سجّله بس',
+      'تجربة النظام: كل الصلاحيات ما عدا البيانات الأساسية والإعدادات، ويعدّل ما سجّله فقط',
     permissions: ALL_PERMISSIONS.filter((p) => !NOT_TESTER.has(p)),
   },
   {

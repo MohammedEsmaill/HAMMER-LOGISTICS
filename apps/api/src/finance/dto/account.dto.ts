@@ -31,7 +31,7 @@ export class CreateBankAccountDto {
 
   @Trim()
   @Matches(/^[A-Za-z0-9-]{4,34}$/, {
-    message: 'رقم الحساب من 4 لـ 34 حرف أو رقم (ممكن IBAN)',
+    message: 'رقم الحساب من 4 إلى 34 حرفاً أو رقماً (يمكن أن يكون IBAN)',
   })
   accountNumber!: string;
 
@@ -82,7 +82,7 @@ export class UpdateAccountDto {
   @IsOptional()
   @Trim()
   @Matches(/^[A-Za-z0-9-]{4,34}$/, {
-    message: 'رقم الحساب من 4 لـ 34 حرف أو رقم (ممكن IBAN)',
+    message: 'رقم الحساب من 4 إلى 34 حرفاً أو رقماً (يمكن أن يكون IBAN)',
   })
   accountNumber?: string;
 

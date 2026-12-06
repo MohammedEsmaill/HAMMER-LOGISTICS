@@ -127,7 +127,7 @@ export class EmployeesService {
           select: { id: true },
         })
       ) {
-        throw new ConflictException('كود الموظف (رقم البصمة) متسجل لموظف تاني');
+        throw new ConflictException('كود الموظف (رقم البصمة) مسجّل لموظف آخر');
       }
       await assertContactFree(tx, dto);
       const employee = openContact(
@@ -207,7 +207,7 @@ export class EmployeesService {
       const { clients, activeShipments } = await this.handover(tx, id);
       if (clients > 0 || activeShipments > 0) {
         throw new ConflictException(
-          `الموظف مسؤول عن ${clients} عميل و${activeShipments} شحنة شغالة، انقلهم لموظف تاني الأول`,
+          `الموظف مسؤول عن ${clients} عميل و${activeShipments} شحنة جارية، انقلهم إلى موظف آخر أولاً`,
         );
       }
       await this.dropReviews(tx, id);

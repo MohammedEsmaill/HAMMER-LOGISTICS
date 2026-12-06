@@ -101,7 +101,7 @@ describe('Finance: salaries, advances, general expenses (e2e)', () => {
           accountId: cashUsd,
         })
         .expect(400);
-      expect(res.body.message).toContain('بالجنيه بس');
+      expect(res.body.message).toContain('بالجنيه فقط');
     });
   });
 
@@ -168,7 +168,7 @@ describe('Finance: salaries, advances, general expenses (e2e)', () => {
           accountId: cashEgp,
         })
         .expect(400);
-      expect(res.body.message).toContain('اتصرف قبل كده');
+      expect(res.body.message).toContain('صُرف من قبل');
     });
 
     it('refuses a month that has not come yet', async () => {
@@ -249,7 +249,7 @@ describe('Finance: salaries, advances, general expenses (e2e)', () => {
           amount: 500,
         })
         .expect(400);
-      expect(res.body.message).toContain('اتخصم من المرتبات');
+      expect(res.body.message).toContain('خُصم بالفعل من المرتبات');
     });
   });
 

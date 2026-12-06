@@ -106,8 +106,8 @@ export class ShareLinkService implements OnApplicationBootstrap, OnModuleDestroy
     const group = await this.notifications.group();
     if (!group) return;
     const text = this.announcedOnce
-      ? `🔗 رابط سيستم HAMMER LINE اتغيّر، الرابط الجديد:\n${link}`
-      : `🔗 رابط سيستم HAMMER LINE:\n${link}`;
+      ? `🔗 تغيّر رابط نظام HAMMER LINE، والرابط الجديد:\n${link}`
+      : `🔗 رابط نظام HAMMER LINE:\n${link}`;
     try {
       await this.whatsapp.send(group.jid, text);
       if (this.unannounced === link) this.unannounced = null;

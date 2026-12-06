@@ -26,11 +26,11 @@ export class ReportsService {
 
   async report(actor: AuthUser, kind: ReportKind, q: JournalQueryDto) {
     if (!q.from || !q.to) {
-      throw new BadRequestException('اختار فترة التقرير: من تاريخ لتاريخ');
+      throw new BadRequestException('اختر فترة التقرير: من تاريخ إلى تاريخ');
     }
     if (q.from > q.to) {
       throw new BadRequestException(
-        'تاريخ البداية لازم يكون قبل تاريخ النهاية',
+        'يجب أن يكون تاريخ البداية قبل تاريخ النهاية',
       );
     }
     const head = { kind, from: q.from, to: q.to, generatedAt: new Date() };
@@ -99,7 +99,7 @@ export class ReportsService {
     const dayCount = Math.round((to.getTime() - from.getTime()) / 86400000) + 1;
     if (by === 'day' && dayCount > 92) {
       throw new BadRequestException(
-        'الأرصدة يوم بيوم لفترة 3 شهور بالكتير، اختار الفترة كلها أو فترة أقصر',
+        'الأرصدة يوماً بيوم لفترة 3 أشهر على الأكثر، اختر الفترة كلها أو فترة أقصر',
       );
     }
     const periods =

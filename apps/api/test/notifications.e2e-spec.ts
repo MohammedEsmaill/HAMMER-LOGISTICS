@@ -144,7 +144,7 @@ describe('WhatsApp group alerts (e2e)', () => {
     // the group gets the group's; a message to one clearer (his custody, his settlement) goes to him
     expect(sent.filter((m) => !m.jid.endsWith('@s.whatsapp.net')).every((m) => m.jid === '120363000000000001@g.us')).toBe(true);
     // the operation employee is mentioned by their mobile
-    const eta = sent.find((m) => m.text.includes('وصول متوقع بكرة'))!;
+    const eta = sent.find((m) => m.text.includes('وصول متوقع غداً'))!;
     expect(eta.mentions).toEqual(['201000000000@s.whatsapp.net']);
     expect(eta.text).toContain('@201000000000');
     expect(
@@ -174,7 +174,7 @@ describe('WhatsApp group alerts (e2e)', () => {
       n.text.includes(late.fileNo),
     );
     expect(rows).toHaveLength(1);
-    expect(rows[0].text).toContain('عدّى ميعاد وصولها');
+    expect(rows[0].text).toContain('تجاوزت موعد وصولها');
     expect(rows[0].text).not.toContain(onTime.fileNo);
     expect(rows[0].mentions).toEqual(['201000000000@s.whatsapp.net']);
     const bell = await ctx.prisma.inboxItem.findMany({

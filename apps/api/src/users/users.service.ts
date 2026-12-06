@@ -105,7 +105,7 @@ export class UsersService {
         dto.extraRoleIds !== undefined ||
         dto.isActive === false)
     ) {
-      throw new ForbiddenException('مينفعش تغيّر دورك أو توقف حسابك بنفسك');
+      throw new ForbiddenException('لا يمكنك تغيير دورك أو إيقاف حسابك بنفسك');
     }
     if (dto.roleId !== undefined)
       await this.assertRoleAssignable(actor, dto.roleId);
@@ -201,7 +201,7 @@ export class UsersService {
 
   async remove(actor: AuthUser, id: number) {
     if (id === actor.id)
-      throw new ForbiddenException('مينفعش تمسح حسابك بنفسك');
+      throw new ForbiddenException('لا يمكنك حذف حسابك بنفسك');
     const before = await this.findManageable(actor, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
@@ -234,12 +234,12 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     if (user.role.isSystem && !actor.role.isSystem) {
-      throw new ForbiddenException('حسابات الـ CEO يعدلها الـ CEO بس');
+      throw new ForbiddenException('حسابات الـ CEO لا يعدّلها إلا الـ CEO');
     }
     const head =
       user.role.name === HEAD_MANAGER_ROLE || user.extraRoles.some((r) => r.role.name === HEAD_MANAGER_ROLE);
     if (head && !actor.role.isSystem) {
-      throw new ForbiddenException('حساب المدير العام يعدله الـ CEO بس');
+      throw new ForbiddenException('حساب المدير العام لا يعدّله إلا الـ CEO');
     }
     return user;
   }
@@ -259,10 +259,10 @@ export class UsersService {
     const role = await this.prisma.role.findUnique({ where: { id: roleId } });
     if (!role) throw new BadRequestException('الدور غير موجود');
     if (role.isSystem && !actor.role.isSystem) {
-      throw new ForbiddenException('دور الـ CEO يديه الـ CEO بس');
+      throw new ForbiddenException('دور الـ CEO لا يمنحه إلا الـ CEO');
     }
     if (role.name === HEAD_MANAGER_ROLE && !actor.role.isSystem) {
-      throw new ForbiddenException('دور المدير العام يديه الـ CEO بس');
+      throw new ForbiddenException('دور المدير العام لا يمنحه إلا الـ CEO');
     }
   }
 
@@ -284,7 +284,7 @@ export class UsersService {
     if (!owner) {
       throw new BadRequestException(
         type === 'EMPLOYEE'
-          ? 'الموظف غير موجود أو مش شغال'
+          ? 'الموظف غير موجود أو لم يعد يعمل'
           : 'المستخلص غير موجود أو موقوف',
       );
     }
@@ -296,6 +296,6 @@ export class UsersService {
           : { clearerId: ownerId }),
       },
     });
-    if (existing > 0) throw new ConflictException('عنده حساب بالفعل');
+    if (existing > 0) throw new ConflictException('لديه حساب بالفعل');
   }
 }

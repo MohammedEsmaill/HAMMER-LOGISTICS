@@ -34,7 +34,7 @@ export class SessionService {
     });
     if (!user || user.sessionId !== sessionDigest(sessionId)) {
       throw new UnauthorizedException(
-        'الجلسة انتهت أو اتفتح حسابك من جهاز تاني',
+        'انتهت الجلسة أو تم فتح حسابك من جهاز آخر',
       );
     }
     this.assertUsable(user);
@@ -48,7 +48,7 @@ export class SessionService {
         ? user.employee?.status === 'ACTIVE' && !user.employee.deletedAt
         : !!user.clearer?.isActive && !user.clearer.deletedAt;
     if (user.deletedAt || !user.isActive || !ownerActive) {
-      throw new UnauthorizedException('الحساب ده موقوف');
+      throw new UnauthorizedException('هذا الحساب موقوف');
     }
   }
 
@@ -71,7 +71,7 @@ export class SessionService {
       data: { sessionId: sessionDigest(next) },
     });
     if (count !== 1) {
-      throw new UnauthorizedException('انتهت الجلسة، سجّل الدخول تاني');
+      throw new UnauthorizedException('انتهت الجلسة، سجّل الدخول مرة أخرى');
     }
     return next;
   }

@@ -54,7 +54,7 @@ export class AuthService {
         (user.lockedUntil.getTime() - Date.now()) / 60_000,
       );
       throw new UnauthorizedException(
-        `الحساب مقفول مؤقتًا بسبب محاولات غلط كتير، حاول بعد ${minutes} دقيقة`,
+        `الحساب مغلق مؤقتًا بسبب محاولات خاطئة كثيرة، حاول بعد ${minutes} دقيقة`,
       );
     }
 
@@ -100,7 +100,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string | undefined): Promise<IssuedTokens> {
-    if (!refreshToken) throw new UnauthorizedException('سجّل الدخول الأول');
+    if (!refreshToken) throw new UnauthorizedException('سجّل الدخول أولاً');
     const { sub, sid } = await this.tokens.verifyRefresh(refreshToken);
     await this.sessions.resolve(sub, sid); // account still usable
     const next = await this.sessions.rotate(sub, sid);
@@ -137,7 +137,7 @@ export class AuthService {
       throw new BadRequestException('كلمة السر الحالية غير صحيحة');
     }
     if (currentPassword === newPassword) {
-      throw new BadRequestException('كلمة السر الجديدة لازم تختلف عن الحالية');
+      throw new BadRequestException('يجب أن تختلف كلمة السر الجديدة عن الحالية');
     }
     const passwordHash = await this.passwords.hash(newPassword);
     await this.prisma.$transaction(async (tx) => {

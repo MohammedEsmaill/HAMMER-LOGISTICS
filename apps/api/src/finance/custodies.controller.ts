@@ -253,7 +253,7 @@ export class LedgersController {
   @RequirePermissions('finance.ledger.own')
   mine(@CurrentUser() actor: AuthUser) {
     if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
-      throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
+      throw new ForbiddenException('كشف الحساب هذا للمستخلص فقط');
     }
     return this.ledgers.clearerOwn(actor.clearerId);
   }
@@ -263,7 +263,7 @@ export class LedgersController {
   @RequirePermissions('finance.ledger.own')
   myShipments(@CurrentUser() actor: AuthUser) {
     if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
-      throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
+      throw new ForbiddenException('كشف الحساب هذا للمستخلص فقط');
     }
     return this.ledgers.clearerShipments(actor.clearerId);
   }
@@ -276,7 +276,7 @@ export class LedgersController {
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
   ) {
     if (actor.accountType !== 'CLEARER' || !actor.clearerId) {
-      throw new ForbiddenException('كشف الحساب ده للمستخلص بس');
+      throw new ForbiddenException('كشف الحساب هذا للمستخلص فقط');
     }
     return this.ledgers.clearerShipment(actor.clearerId, shipmentId);
   }

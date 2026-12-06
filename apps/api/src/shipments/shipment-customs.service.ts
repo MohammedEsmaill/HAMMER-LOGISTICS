@@ -61,7 +61,7 @@ export class ShipmentCustomsService {
     const foreign = sent.filter((f) => !rules.customsFields.includes(f));
     if (foreign.length) {
       throw new BadRequestException(
-        foreign.map((f) => `${FIELD_LABELS[f]} مش موجود في ${rules.label}`),
+        foreign.map((f) => `${FIELD_LABELS[f]} غير موجود في ${rules.label}`),
       );
     }
 
@@ -73,7 +73,7 @@ export class ShipmentCustomsService {
         dto.declarantId &&
         !(await tx.declarant.findUnique({ where: { id: dto.declarantId } }))
       )
-        throw new BadRequestException('مقدم البيان مش موجود في القايمة');
+        throw new BadRequestException('مقدم البيان غير موجود في القائمة');
       const data = {
         ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
         ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),
@@ -117,7 +117,7 @@ export class ShipmentCustomsService {
       const missing = missingNafeza(after);
       if (missing.length)
         throw new BadRequestException(
-          `مينفعش تسجل ${FIELD_LABELS[LAST_STAGE[before.direction].field]} قبل باقي بيانات النافذة، ناقص: ${missing.join('، ')}`,
+          `لا يمكن تسجيل ${FIELD_LABELS[LAST_STAGE[before.direction].field]} قبل باقي بيانات النافذة، البيانات الناقصة: ${missing.join('، ')}`,
         );
     }
     if (!can(actor, GROUP_PERMISSION[flow[best.index].group])) return;
@@ -243,10 +243,10 @@ export class ShipmentCustomsService {
 
   private assertInspection(item: InspectionItem) {
     if (item.result === 'PENDING' && item.resultDate) {
-      throw new BadRequestException('تاريخ النتيجة بيتسجل لما النتيجة تظهر');
+      throw new BadRequestException('يُسجَّل تاريخ النتيجة عند ظهور النتيجة');
     }
     if (item.resultDate && item.resultDate < item.requestedAt) {
-      throw new BadRequestException('تاريخ النتيجة قبل تاريخ الطلب');
+      throw new BadRequestException('لا يمكن أن يكون تاريخ النتيجة قبل تاريخ الطلب');
     }
   }
 
@@ -270,7 +270,7 @@ export class ShipmentCustomsService {
       (yard.portId !== null && yard.portId !== egyptianPortId)
     ) {
       throw new BadRequestException(
-        'ساحة التخزين لازم تكون من ساحات الميناء المصري بتاع الشحنة',
+        'يجب أن تكون ساحة التخزين من ساحات الميناء المصري الخاص بالشحنة',
       );
     }
   }

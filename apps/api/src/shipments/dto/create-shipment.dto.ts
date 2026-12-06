@@ -35,9 +35,9 @@ const Reference = () =>
 const Weight = () => {
   const number = IsNumber(
     { maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false },
-    { message: 'الوزن لازم يكون رقم (3 أرقام عشرية بالكتير)' },
+    { message: 'يجب أن يكون الوزن رقماً (3 أرقام عشرية على الأكثر)' },
   );
-  const min = Min(0, { message: 'الوزن مينفعش يبقى بالسالب' });
+  const min = Min(0, { message: 'لا يمكن أن يكون الوزن بالسالب' });
   return (target: object, key: string) => {
     number(target, key);
     min(target, key);
@@ -145,7 +145,7 @@ export class CreateShipmentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[0-9]{19}$/, { message: 'الرقم التعريفي لازم يكون 19 رقم' })
+  @Matches(/^[0-9]{19}$/, { message: 'يجب أن يكون الرقم التعريفي 19 رقماً' })
   referenceNumber?: string;
 
   @IsOptional()

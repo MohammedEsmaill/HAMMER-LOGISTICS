@@ -67,7 +67,7 @@ export async function custodyMessage(
     },
   });
   const text = [
-    '💵 *اتصرفتلك عهدة*',
+    '💵 *صُرفت لك عهدة*',
     `الشحنة: *${s.fileNo}* · ${s.client.name}`,
     ...((s.mblNumber ?? s.hblNumber)
       ? [`بوليصة رقم ${s.mblNumber ?? s.hblNumber}`]
@@ -111,12 +111,12 @@ export async function settlementMessage(
   const diff = Number(t.difference);
   const bal = Number(balance);
   const text = [
-    '🧾 *تصفية شحنة (اتعتمدت)*',
+    '🧾 *تصفية شحنة (معتمدة)*',
     `الشحنة: *${s.fileNo}* · ${s.client.name} · ${t.settlementNo}`,
     `الفئة: ${money(t.fee)} ج`,
-    `المصاريف النقدي: ${money(t.cashTotal)} ج`,
+    `المصاريف النقدية: ${money(t.cashTotal)} ج`,
     ...(Number(t.cardTotal)
-      ? [`المدفوع بالفيزا: ${money(t.cardTotal)} ج (مش داخل في الفرق)`]
+      ? [`المدفوع بالفيزا: ${money(t.cardTotal)} ج (غير داخل في الفرق)`]
       : []),
     `العهد: ${money(t.custodyTotal)} ج`,
     `الفرق: ${money(Math.abs(diff))} ج ${diff >= 0 ? 'دائن' : 'مدين'}`,
@@ -273,17 +273,17 @@ export async function monthlyClearerSummaries(tx: Tx, monthStart: Date) {
       `📊 *ملخص شهر ${label} · ${r.name}*`,
       '',
       `مستحقاتك أول الشهر: ${money(Math.abs(opening))} ج (${side(opening)})`,
-      `+ تصفيات اتعتمدت (${r.st_count}): ${money(Number(r.st_sum))} ج`,
+      `+ تصفيات معتمدة (${r.st_count}): ${money(Number(r.st_sum))} ج`,
       ...(r.pc_count
         ? [`+ نسخ سماح (${r.pc_count}): ${money(Number(r.pc_sum))} ج`]
         : []),
       `− سداد (${r.pay_count}): ${money(Number(r.pay_sum))} ج`,
       `مستحقاتك آخر الشهر: ${money(Math.abs(closing))} ج (${side(closing)})`,
       '',
-      `العهد المفتوحة دلوقتي (${r.open_count}): ${money(Number(r.open_sum))} ج`,
-      ...(r.waiting ? [`تصفيات لسه بتتراجع: ${r.waiting}`] : []),
+      `العهد المفتوحة حالياً (${r.open_count}): ${money(Number(r.open_sum))} ج`,
+      ...(r.waiting ? [`تصفيات ما زالت قيد المراجعة: ${r.waiting}`] : []),
       '',
-      'لو فيه أي اختلاف كلّم الحسابات.',
+      'إذا وُجد أي اختلاف فتواصل مع الحسابات.',
       '— HAMMER LINE',
     ].join('\n');
     const before = await tx.notification.count({

@@ -239,7 +239,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           items: [{ expenseType: 'تفريغ', amount: 5200, receiptNo: '1001' }],
         })
         .expect(400);
-      expect(res.body.message).toContain('للمستخلص بس');
+      expect(res.body.message).toContain('للمستخلص فقط');
     });
 
     it('needs a receipt number or a description on each item', async () => {

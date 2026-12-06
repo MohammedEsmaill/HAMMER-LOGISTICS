@@ -67,7 +67,7 @@ export class BeneficiariesService {
       assertMayKeep(actor, dto.kind);
       await this.checkClearer(tx, dto.kind, dto.clearerId);
       await this.checkParty(tx, dto.kind, dto.partyId);
-      if (dto.kind === 'PARTY' && !dto.currency) throw new BadRequestException('اختار عملة الحساب');
+      if (dto.kind === 'PARTY' && !dto.currency) throw new BadRequestException('اختر عملة الحساب');
       const created = await tx.beneficiary.create({
         data: {
           ...dto,
@@ -125,10 +125,10 @@ export class BeneficiariesService {
 
   private async checkParty(tx: Tx, kind: string, partyId?: number) {
     if (kind !== 'PARTY') {
-      if (partyId) throw new BadRequestException('الجهة للحساب اللي نوعه حساب داخلي بس');
+      if (partyId) throw new BadRequestException('الجهة للحساب الذي نوعه حساب داخلي فقط');
       return;
     }
-    if (!partyId) throw new BadRequestException('اختار الجهة صاحبة الحساب');
+    if (!partyId) throw new BadRequestException('اختر الجهة صاحبة الحساب');
     const party = await tx.internalParty.findUnique({ where: { id: partyId } });
     if (!party) throw new BadRequestException('الجهة غير موجودة');
   }
@@ -136,10 +136,10 @@ export class BeneficiariesService {
   private async checkClearer(tx: Tx, kind: string, clearerId?: number) {
     if (kind !== 'CLEARER') {
       if (clearerId)
-        throw new BadRequestException('المستخلص للحساب اللي نوعه مستخلص بس');
+        throw new BadRequestException('المستخلص للحساب الذي نوعه مستخلص فقط');
       return;
     }
-    if (!clearerId) throw new BadRequestException('اختار المستخلص صاحب الحساب');
+    if (!clearerId) throw new BadRequestException('اختر المستخلص صاحب الحساب');
     const clearer = await tx.clearer.findFirst({
       where: { id: clearerId, deletedAt: null },
     });
@@ -161,9 +161,9 @@ function assertMayKeep(actor: AuthUser, kind: BeneficiaryKind) {
   if (!ok)
     throw new ForbiddenException(
       kind === 'CLEARER'
-        ? 'حسابات المستخلص بتتضاف من «المستخدمين»'
+        ? 'تُضاف حسابات المستخلص من «المستخدمين»'
         : kind === 'PARTY'
-          ? 'حسابات الجهات بتتضاف من «الحسابات الداخلية»'
+          ? 'تُضاف حسابات الجهات من «الحسابات الداخلية»'
           : 'ليس لديك صلاحية لهذا الإجراء',
     );
 }
@@ -178,7 +178,7 @@ export async function payableBeneficiary(
   if (!b) throw new BadRequestException('المستفيد غير موجود');
   if (!b.isActive) throw new BadRequestException(`حساب ${b.name} موقوف`);
   if (clearerId !== undefined && b.clearerId !== clearerId) {
-    throw new BadRequestException('التحويل لازم يكون لحساب المستخلص نفسه');
+    throw new BadRequestException('يجب أن يكون التحويل لحساب المستخلص نفسه');
   }
   return b;
 }

@@ -74,7 +74,7 @@ export class IssueCustodyDto extends BankPaymentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
 
   @PositiveMoney()
@@ -106,7 +106,7 @@ export class UpdateIssueDto extends BankPaymentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
 
   @IsOptional()
@@ -155,7 +155,7 @@ export class CustodyItemDto {
   @IsOptional()
   @Trim()
   @Matches(/^[0-9]+(-[0-9]+)*$/, {
-    message: 'رقم الإيصال أرقام وشرطة بس (زي 861-26)',
+    message: 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)',
   })
   @MaxLength(30)
   receiptNo?: string;
@@ -178,7 +178,7 @@ export class SettleCustodyDto {
   version!: number;
 
   @IsArray()
-  @ArrayMinSize(1, { message: 'التصفية لازم يبقى فيها بند واحد على الأقل' })
+  @ArrayMinSize(1, { message: 'يجب أن تحتوي التصفية على بند واحد على الأقل' })
   @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => CustodyItemDto)
@@ -202,7 +202,7 @@ export class SettleCustodyDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   extraReference?: string;
 }
 
@@ -260,7 +260,7 @@ export class PayFeeDto extends BankPaymentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
 
   @IsOptional()
@@ -282,7 +282,7 @@ export class UpdateFeePaymentDto extends BankPaymentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
 
   @IsOptional()
@@ -309,9 +309,9 @@ export class AdjustFeeDto {
 
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'المبلغ رقم موجب أو سالب (رقمين عشريين بالكتير)' },
+    { message: 'المبلغ رقم موجب أو سالب (رقمان عشريان على الأكثر)' },
   )
-  @NotEquals(0, { message: 'مبلغ التسوية مينفعش يبقى صفر' })
+  @NotEquals(0, { message: 'لا يمكن أن يكون مبلغ التسوية صفراً' })
   amount!: number;
 
   @Trim()

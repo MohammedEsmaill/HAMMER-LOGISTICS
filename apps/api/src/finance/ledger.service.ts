@@ -102,7 +102,7 @@ export class LedgerService {
       !line.reversalOfId
     ) {
       throw new BadRequestException(
-        `${account.name} فيزا: بيتصرف منها إيصالات الشحنات بس («إيصال فيزا»)`,
+        `${account.name} فيزا: تُصرف منها إيصالات الشحنات فقط («إيصال فيزا»)`,
       );
     }
     const delta = line.direction === 'IN' ? line.amount : line.amount.negated();
@@ -110,7 +110,7 @@ export class LedgerService {
     // an owner's personal account is a payment channel: it may go below zero
     if (balance.isNegative() && account.ownership === 'COMPANY') {
       throw new BadRequestException(
-        `رصيد ${account.name} مش كفاية: المتاح ${formatAmount(account.balance)} ${account.currency} والمطلوب ${formatAmount(line.amount)}`,
+        `رصيد ${account.name} غير كافٍ: المتاح ${formatAmount(account.balance)} ${account.currency} والمطلوب ${formatAmount(line.amount)}`,
       );
     }
     await tx.moneyAccount.update({

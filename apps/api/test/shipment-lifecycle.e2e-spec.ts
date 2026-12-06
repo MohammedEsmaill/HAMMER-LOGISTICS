@@ -66,7 +66,7 @@ describe('Shipment lifecycle (e2e)', () => {
           commodity: 'BB',
         })
         .expect(409);
-      expect(res.body.message).toContain('اتعدلت');
+      expect(res.body.message).toContain('عُدّلت');
     });
 
     it('keeps bill numbers unique across shipments and frees the old number', async () => {
@@ -205,7 +205,7 @@ describe('Shipment lifecycle (e2e)', () => {
           examinationDate: '2999-01-01',
         })
         .expect(400);
-      expect(future.body.message.join()).toContain('بعد النهاردة');
+      expect(future.body.message.join()).toContain('بعد اليوم');
       await ctx
         .api(fx.tokens.opsA)
         .patch(`/api/shipments/${s.id}/operation`, {

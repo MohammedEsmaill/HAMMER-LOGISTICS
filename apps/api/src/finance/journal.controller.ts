@@ -68,7 +68,7 @@ export class JournalController {
     @Query() query: JournalQueryDto,
   ) {
     if (!REPORT_KINDS.includes(kind as ReportKind)) {
-      throw new NotFoundException('التقرير ده مش موجود');
+      throw new NotFoundException('هذا التقرير غير موجود');
     }
     return this.reports.report(actor, kind as ReportKind, query);
   }

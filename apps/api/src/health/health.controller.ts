@@ -14,7 +14,7 @@ export class HealthController {
       await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'ok' };
     } catch {
-      throw new ServiceUnavailableException('قاعدة البيانات مش متاحة');
+      throw new ServiceUnavailableException('قاعدة البيانات غير متاحة');
     }
   }
 }

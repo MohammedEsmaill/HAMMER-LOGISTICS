@@ -33,7 +33,7 @@ export function checkFields(
       errors.push(`${FIELD_LABELS[field]} مطلوب في ${rules.label}`);
     }
     if (!needed && present) {
-      errors.push(`${FIELD_LABELS[field]} مش مستخدم في ${rules.label}`);
+      errors.push(`${FIELD_LABELS[field]} غير مستخدم في ${rules.label}`);
     }
   };
 
@@ -54,7 +54,7 @@ export function checkFields(
     need('hblNumber', false);
   }
   if (dto.hblNumber && !dto.mblNumber && rules.masterBill !== 'none') {
-    errors.push('لو فيه HB/L لازم يبقى فيه MB/L');
+    errors.push('إذا وُجد HB/L فيجب أن يوجد MB/L');
   }
 
   if (rules.containers) {
@@ -70,18 +70,18 @@ export function checkFields(
 
 function checkContainers(dto: CreateShipmentDto): string[] {
   const containers = dto.containers ?? [];
-  if (containers.length === 0) return ['لازم تضيف حاوية واحدة على الأقل'];
+  if (containers.length === 0) return ['أضف حاوية واحدة على الأقل'];
   const errors: string[] = [];
 
   if (dto.loadType === 'LCL') {
-    if (containers.length !== 1) errors.push('شحنة LCL ليها حاوية واحدة بس');
+    if (containers.length !== 1) errors.push('شحنة LCL لها حاوية واحدة فقط');
     if (containers.some((c) => c.type !== 'LCL')) {
-      errors.push('نوع الحاوية في LCL لازم يبقى LCL');
+      errors.push('يجب أن يكون نوع الحاوية في LCL هو LCL');
     }
   }
   if (dto.loadType === 'FCL') {
     if (containers.some((c) => c.type === 'LCL')) {
-      errors.push('نوع الحاوية في FCL لازم يبقى 20HQ أو 40HQ');
+      errors.push('يجب أن يكون نوع الحاوية في FCL هو 20HQ أو 40HQ');
     }
     if (containers.some((c) => !c.containerNo)) {
       errors.push('رقم الحاوية مطلوب في FCL');
@@ -94,7 +94,7 @@ function checkContainers(dto: CreateShipmentDto): string[] {
   });
   const numbers = containers.map((c) => c.containerNo).filter(Boolean);
   if (new Set(numbers).size !== numbers.length) {
-    errors.push('فيه رقم حاوية متكرر في نفس الشحنة');
+    errors.push('يوجد رقم حاوية متكرر في الشحنة نفسها');
   }
   return errors;
 }

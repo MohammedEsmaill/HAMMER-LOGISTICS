@@ -14,9 +14,11 @@ export const Trim = () =>
 export const Money = () => {
   const number = IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: '$property لازم يكون مبلغ صحيح (رقمين عشريين بالكتير)' },
+    {
+      message: 'يجب أن يكون $property مبلغاً صحيحاً (رقمان عشريان على الأكثر)',
+    },
   );
-  const min = Min(0, { message: '$property مينفعش يبقى بالسالب' });
+  const min = Min(0, { message: 'لا يمكن أن يكون $property بالسالب' });
   return (target: object, key: string) => {
     number(target, key);
     min(target, key);
@@ -63,6 +65,6 @@ export const NotFuture = (label = 'التاريخ') =>
         );
         return day <= cairoToday().getTime();
       },
-      defaultMessage: () => `${label} مينفعش يبقى بعد النهاردة`,
+      defaultMessage: () => `لا يمكن أن يكون ${label} بعد اليوم`,
     },
   });

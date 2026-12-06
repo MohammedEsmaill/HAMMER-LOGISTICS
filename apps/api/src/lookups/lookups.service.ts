@@ -141,7 +141,7 @@ export class LookupsService {
 
   async create(actor: AuthUser, lookup: SimpleLookup, dto: CreateLookupDto) {
     if (KIND_LOOKUPS.has(lookup) && !dto.kind) {
-      throw new BadRequestException('لازم تحدد النوع: بحري أو جوي');
+      throw new BadRequestException('حدد النوع: بحري أو جوي');
     }
     this.assertFieldsFit(lookup, dto);
     return this.prisma.$transaction(async (tx) => {
@@ -179,11 +179,11 @@ export class LookupsService {
   ) {
     if (dto.sortOrder !== undefined && lookup !== 'carriers') {
       throw new BadRequestException(
-        'الترتيب للخطوط الملاحية وشركات الطيران بس',
+        'الترتيب للخطوط الملاحية وشركات الطيران فقط',
       );
     }
     if (dto.portId !== undefined && lookup !== 'storage-yards') {
-      throw new BadRequestException('الميناء للساحات بس');
+      throw new BadRequestException('الميناء للساحات فقط');
     }
   }
 
@@ -193,8 +193,8 @@ export class LookupsService {
     if (!port || !port.isEgyptian || port.kind !== kind) {
       throw new BadRequestException(
         kind === 'SEA'
-          ? 'الساحة لازم تتبع ميناء مصري'
-          : 'المخزن لازم يتبع مطار مصري',
+          ? 'يجب أن تتبع الساحة ميناءً مصرياً'
+          : 'يجب أن يتبع المخزن مطاراً مصرياً',
       );
     }
   }

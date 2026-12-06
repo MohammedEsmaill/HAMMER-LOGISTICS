@@ -223,7 +223,7 @@ export class BankReconciliationService {
       });
       if (last && input.from <= last.toDate)
         throw new BadRequestException(
-          `آخر تسوية للحساب ده لحد ${day(last.toDate)}، فالتسوية الجديدة تبدأ من بعده`,
+          `آخر تسوية لهذا الحساب حتى ${day(last.toDate)}، لذا تبدأ التسوية الجديدة بعده`,
         );
       const figures = await this.compute(tx, input);
       const row = await tx.bankReconciliation.create({
@@ -270,10 +270,12 @@ export class BankReconciliationService {
       await this.assertLatest(tx, before.accountId, id);
       if (before.status === 'MATCHED' && !isTopManager(actor))
         throw new ForbiddenException(
-          'التسوية المتطابقة متقفلة، وتعديلها للمدير التنفيذي أو المدير العام بس',
+          'التسوية المتطابقة مغلقة، وتعديلها للمدير التنفيذي أو المدير العام فقط',
         );
       if (before.version !== version)
-        throw new BadRequestException('التسوية اتعدلت من حد تاني، حدّث الصفحة');
+        throw new BadRequestException(
+          'عُدّلت التسوية من قِبل مستخدم آخر، حدّث الصفحة',
+        );
       await tx.bankReconciliationItem.deleteMany({
         where: { reconciliationId: id },
       });
@@ -319,7 +321,7 @@ export class BankReconciliationService {
   async remove(actor: AuthUser, id: number) {
     if (!isTopManager(actor))
       throw new ForbiddenException(
-        'حذف تسوية للمدير التنفيذي أو المدير العام بس',
+        'حذف التسوية للمدير التنفيذي أو المدير العام فقط',
       );
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.bankReconciliation.findUnique({ where: { id } });
@@ -352,7 +354,7 @@ export class BankReconciliationService {
     const m = map[input.kind];
     const reason =
       input.kind === 'INTEREST'
-        ? `فوايد دائنة · ${input.reason}`
+        ? `فوائد دائنة · ${input.reason}`
         : input.reason;
     return this.others.create(actor, {
       accountId: input.accountId,
@@ -371,13 +373,13 @@ export class BankReconciliationService {
     if (input.from > input.to)
       throw new BadRequestException('بداية الفترة بعد نهايتها');
     if (input.to > today)
-      throw new BadRequestException('مينفعش تسوية لتاريخ لسه ما جاش');
+      throw new BadRequestException('لا يمكن إجراء تسوية لتاريخ لم يأتِ بعد');
     const lines = await this.outstanding(tx, input.accountId, input.to);
     const byKey = new Map(lines.map((l) => [l.key, l]));
     const unknown = input.clearedKeys.filter((k) => !byKey.has(k));
     if (unknown.length)
       throw new BadRequestException(
-        'فيه حركات اتعلّمت ومبقتش موجودة أو اتسوّت قبل كده، حدّث الصفحة',
+        'توجد حركات محدّدة لم تعد موجودة أو سُوّيت من قبل، حدّث الصفحة',
       );
     const keys = new Set(input.clearedKeys);
     const cleared = lines.filter((l) => keys.has(l.key));
@@ -396,7 +398,7 @@ export class BankReconciliationService {
       : ('DIFFERENCE' as const);
     if (status === 'DIFFERENCE' && !input.note?.trim())
       throw new BadRequestException(
-        `فيه فرق ${difference.toFixed(2)}: اكتب ملاحظة بسببه عشان تحفظ`,
+        `يوجد فرق ${difference.toFixed(2)}: اكتب ملاحظة بسببه حتى تتمكن من الحفظ`,
       );
     return {
       cleared,
@@ -437,7 +439,7 @@ export class BankReconciliationService {
     });
     if (latest?.id !== id)
       throw new BadRequestException(
-        'دي مش آخر تسوية للحساب، والتعديل على آخر تسوية بس',
+        'هذه ليست آخر تسوية للحساب، والتعديل متاح على آخر تسوية فقط',
       );
   }
 
@@ -445,7 +447,7 @@ export class BankReconciliationService {
     const account = await tx.moneyAccount.findUnique({ where: { id } });
     if (!account) throw new NotFoundException('الحساب غير موجود');
     if (account.type === 'CASH' || account.ownership !== 'COMPANY')
-      throw new BadRequestException('التسوية للحسابات البنكية بتاعة الشركة بس');
+      throw new BadRequestException('التسوية متاحة لحسابات الشركة البنكية فقط');
     return account;
   }
 

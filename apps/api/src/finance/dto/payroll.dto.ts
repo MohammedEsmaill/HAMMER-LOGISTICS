@@ -50,7 +50,7 @@ export class CreateSalaryDto {
   employeeId!: number;
 
   /** "2026-11" */
-  @Matches(MONTH, { message: 'الشهر لازم يكون بالشكل 2026-11' })
+  @Matches(MONTH, { message: 'يجب أن يكون الشهر بالشكل 2026-11' })
   salaryMonth!: string;
 
   @IsOptional()
@@ -142,13 +142,13 @@ export class SalaryPreviewQueryDto {
   @Min(1)
   employeeId!: number;
 
-  @Matches(MONTH, { message: 'الشهر لازم يكون بالشكل 2026-11' })
+  @Matches(MONTH, { message: 'يجب أن يكون الشهر بالشكل 2026-11' })
   month!: string;
 }
 
 export class SalariesQueryDto extends ListQueryDto {
   @IsOptional()
-  @Matches(MONTH, { message: 'الشهر لازم يكون بالشكل 2026-11' })
+  @Matches(MONTH, { message: 'يجب أن يكون الشهر بالشكل 2026-11' })
   month?: string;
 
   @IsOptional()

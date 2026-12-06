@@ -40,7 +40,7 @@ export class PasswordService {
       !/[0-9]/.test(password)
     ) {
       throw new BadRequestException(
-        'كلمة السر لازم تكون 8 حروف على الأقل وفيها حروف وأرقام',
+        'يجب أن تتكون كلمة السر من 8 أحرف على الأقل وتحتوي على حروف وأرقام',
       );
     }
   }

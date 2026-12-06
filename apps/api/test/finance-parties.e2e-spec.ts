@@ -195,7 +195,7 @@ describe('Finance: internal accounts and personal accounts (e2e)', () => {
           amount: 1_000_000,
         })
         .expect(400);
-      expect(res.body.message).toContain('مش كفاية');
+      expect(res.body.message).toContain('غير كافٍ');
     });
 
     it('builds the statement with a running balance per currency', async () => {

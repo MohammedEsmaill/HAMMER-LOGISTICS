@@ -140,7 +140,7 @@ export type QuickKind = 'BANK_CHARGES' | 'INTEREST' | 'ADJUSTMENT_IN' | 'ADJUSTM
 
 export const QUICK_KINDS: Record<QuickKind, { label: string; sign: 1 | -1 }> = {
   BANK_CHARGES: { label: 'مصاريف بنكية', sign: -1 },
-  INTEREST: { label: 'فوايد دائنة', sign: 1 },
+  INTEREST: { label: 'فوائد دائنة', sign: 1 },
   ADJUSTMENT_IN: { label: 'تسوية (وارد)', sign: 1 },
   ADJUSTMENT_OUT: { label: 'تسوية (منصرف)', sign: -1 },
 };

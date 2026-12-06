@@ -51,7 +51,7 @@ export class ClearerWhatsappService {
   }
 
   async send(actor: AuthUser, clearerId: number, file?: Express.Multer.File) {
-    if (!file) throw new BadRequestException('الكشف مش متبعت');
+    if (!file) throw new BadRequestException('لم يتم إرسال الكشف');
     const clearer = await this.prisma.clearer.findUnique({
       where: { id: clearerId },
       select: { id: true, fullName: true, phone: true },
@@ -60,11 +60,11 @@ export class ClearerWhatsappService {
     const number = whatsappNumber(openContact({ phone: clearer.phone }).phone);
     if (!number)
       throw new BadRequestException(
-        `مفيش رقم موبايل صحيح لـ ${clearer.fullName}: ضيفه من بيانات المستخلص`,
+        `لا يوجد رقم موبايل صحيح لـ ${clearer.fullName}: أضفه من بيانات المستخلص`,
       );
     if (!this.whatsapp.ready)
       throw new BadRequestException(
-        'واتساب السيستم مش متوصل: اربطه من الإعدادات الأول',
+        'واتساب النظام غير متصل: اربطه من الإعدادات أولاً',
       );
     const caption = await this.summary(clearerId);
     const name = `كشف حساب ${clearer.fullName} ${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -79,7 +79,7 @@ export class ClearerWhatsappService {
       );
     } catch (e) {
       throw new BadRequestException(
-        `الكشف ماتبعتش: ${e instanceof Error ? e.message : String(e)}`,
+        `لم يتم إرسال الكشف: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
     await this.audit.log({

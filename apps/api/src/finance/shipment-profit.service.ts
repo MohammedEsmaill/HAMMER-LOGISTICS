@@ -168,10 +168,12 @@ export class ShipmentProfitService {
     const notes: string[] = [];
     if (acc.openCustodies.length)
       notes.push(
-        `${acc.openCustodies.join('، ')} لسه مفتوحة ومش داخلة في الحساب لحد ما تتصفى`,
+        `${acc.openCustodies.join('، ')} ما زالت مفتوحة وغير داخلة في الحساب حتى تُصفّى`,
       );
     if (acc.settlement?.status !== 'SAVED')
-      notes.push('الشحنة لسه متصفّتش: فئة المستخلص ومصاريفه هتدخل مع التصفية');
+      notes.push(
+        'لم تُصفَّ الشحنة بعد: ستدخل فئة المستخلص ومصاريفه مع التصفية',
+      );
     if (!final)
       notes.push(
         `فاتورة التخليص محسوبة من سعر العميل (${acc.clearanceQuote.containers} حاوية)`,

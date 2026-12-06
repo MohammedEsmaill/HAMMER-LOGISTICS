@@ -16,7 +16,7 @@ export async function claimVersion(
   });
   if (count !== 1) {
     throw new ConflictException(
-      'الشحنة اتعدلت من شخص تاني بعد ما فتحتها، حدّث الصفحة وعدّل تاني',
+      'عُدّلت الشحنة من شخص آخر بعد أن فتحتها، حدّث الصفحة وعدّل مرة أخرى',
     );
   }
 }

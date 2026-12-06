@@ -229,7 +229,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         confirmEarlyStage: true,
       })
       .expect(400);
-    expect(res.body.message).toContain('ما اتصفتش');
+    expect(res.body.message).toContain('لم تُصفَّ');
     const open = await ctx.prisma.custody.findFirstOrThrow({
       where: { shipmentId, status: 'OPEN' },
     });

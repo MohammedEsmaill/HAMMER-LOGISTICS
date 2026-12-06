@@ -97,8 +97,8 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
         problems.push({
           kind: 'BALANCE',
           severity: 'danger',
-          title: `رصيد ${a.name} مش مطابق لحركاته`,
-          detail: `الرصيد المسجل ${money(a.balance)} ${a.currency}، ومجموع الحركات بيقول ${money(a.computed)} (الفرق ${money(new Prisma.Decimal(a.balance).minus(a.computed))})`,
+          title: `رصيد ${a.name} غير مطابق لحركاته`,
+          detail: `الرصيد المسجل ${money(a.balance)} ${a.currency}، بينما يبلغ مجموع الحركات ${money(a.computed)} (الفرق ${money(new Prisma.Decimal(a.balance).minus(a.computed))})`,
           link: `/treasury/${a.id}`,
         });
       }
@@ -122,7 +122,7 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
         kind: 'LAST_LINE',
         severity: 'danger',
         title: `رصيد ${a.name} مختلف عن آخر حركة عليه`,
-        detail: `الرصيد ${money(a.balance)}، وآخر حركة بتقول ${money(a.after)}`,
+        detail: `الرصيد ${money(a.balance)}، بينما تشير آخر حركة إلى ${money(a.after)}`,
         link: `/treasury/${a.id}`,
       });
     }
@@ -151,8 +151,8 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
       problems.push({
         kind: 'CHAIN',
         severity: 'danger',
-        title: `تسلسل حركات ${b.name} فيه كسر`,
-        detail: `الحركة رقم ${b.id} (${b.date.toISOString().slice(0, 10)}): الرصيد بعدها ${money(b.after)} والمفروض ${money(b.expected)}`,
+        title: `يوجد خلل في تسلسل حركات ${b.name}`,
+        detail: `الحركة رقم ${b.id} (${b.date.toISOString().slice(0, 10)}): الرصيد بعدها ${money(b.after)} والمفترض أن يكون ${money(b.expected)}`,
         link: `/treasury/${b.account_id}`,
       });
     }
@@ -181,8 +181,8 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
       problems.push({
         kind: 'CLOSED_DAY',
         severity: 'warning',
-        title: `يومية ${day} اتغيرت بعد قفلها (${d.name})`,
-        detail: `الرصيد وقت القفل ${money(d.closing)}، ودلوقتي ${money(d.now)}`,
+        title: `تغيّرت يومية ${day} بعد إقفالها (${d.name})`,
+        detail: `الرصيد وقت الإقفال ${money(d.closing)}، وهو الآن ${money(d.now)}`,
         link: `/journal?tab=archive&day=${day}`,
       });
     }
@@ -192,7 +192,7 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
       problems.push({
         kind: 'GL',
         severity: 'danger',
-        title: 'دفتر الأستاذ العام مش متزن',
+        title: 'دفتر الأستاذ العام غير متزن',
         detail: p,
         link: '/general-ledger',
       });
@@ -203,7 +203,7 @@ export class IntegrityService implements OnModuleInit, OnModuleDestroy {
       problems.push({
         kind: 'CLOSED_MONTH',
         severity: 'warning',
-        title: `شهر ${m.month} اتغيّر بعد قفله`,
+        title: `تغيّر شهر ${m.month} بعد إقفاله`,
         detail: m.changes.slice(0, 5).join(' · '),
         link: '/general-ledger?tab=months',
       });

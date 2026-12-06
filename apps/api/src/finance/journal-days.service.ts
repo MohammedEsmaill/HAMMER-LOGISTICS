@@ -177,7 +177,7 @@ export class JournalDaysService implements OnModuleInit, OnModuleDestroy {
   async get(text: string) {
     const date = dayOf(text);
     const today = todayCairo();
-    if (date > today) throw new NotFoundException('اليوم ده لسه ماجاش');
+    if (date > today) throw new NotFoundException('هذا اليوم لم يأتِ بعد');
     const row = await this.prisma.journalDay.findUnique({
       where: { date },
       include: {
@@ -219,15 +219,15 @@ export class JournalDaysService implements OnModuleInit, OnModuleDestroy {
     const date = dayOf(text);
     const today = todayCairo();
     if (date >= today)
-      throw new BadRequestException('يومية النهاردة مفتوحة أصلاً');
+      throw new BadRequestException('يومية اليوم مفتوحة بالفعل');
     if (await isMonthClosed(this.prisma, date))
       throw new BadRequestException(
-        'اليوم ده في شهر مقفول، ومينفعش يتفتح. المدير التنفيذي يقدر يعدّل عليه من غير فتح',
+        'هذا اليوم في شهر مُغلق، ولا يمكن فتحه. يمكن للمدير التنفيذي التعديل عليه بدون فتحه',
       );
     await this.closeDue(); // a day not closed yet gets its figures first
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.journalDay.findUnique({ where: { date } });
-      if (!before) throw new NotFoundException('مفيش يومية بالتاريخ ده');
+      if (!before) throw new NotFoundException('لا توجد يومية بهذا التاريخ');
       const after = await tx.journalDay.update({
         where: { date },
         data: {

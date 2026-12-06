@@ -42,7 +42,7 @@ export class SettlementCashLineDto {
 
   @IsOptional()
   @Trim()
-  @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة بس' })
+  @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة فقط' })
   receiptNo?: string;
 
   @IsOptional()
@@ -81,7 +81,7 @@ export class SettlementCardLineDto {
 
   @IsOptional()
   @Trim()
-  @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة بس' })
+  @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة فقط' })
   receiptNo?: string;
 
   @IsOptional()

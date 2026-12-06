@@ -87,6 +87,8 @@ export class JournalDaysQueryDto extends ListQueryDto {
 }
 
 export class DayParam {
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'التاريخ لازم يكون YYYY-MM-DD' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'يجب أن يكون التاريخ بالصيغة YYYY-MM-DD',
+  })
   date!: string;
 }

@@ -506,9 +506,10 @@ export class ShipmentAccountService {
     await this.prisma.$transaction(async (tx) => {
       const before = await tx.invoice.findUnique({ where: { id } });
       if (!before) throw new NotFoundException('الفاتورة غير موجودة');
-      if (before.voidedAt) throw new BadRequestException('الفاتورة دي اتلغت');
+      if (before.voidedAt)
+        throw new BadRequestException('تم إلغاء هذه الفاتورة');
       if (!before.vatRate.greaterThan(0))
-        throw new BadRequestException('السيريال للفواتير اللي عليها ضريبة بس');
+        throw new BadRequestException('السيريال للفواتير الخاضعة للضريبة فقط');
       if (value) {
         const taken = await tx.invoice.findFirst({
           where: {
@@ -519,7 +520,7 @@ export class ShipmentAccountService {
         });
         if (taken)
           throw new BadRequestException(
-            `السيريال ${value} متسجل على فاتورة ${taken.invoiceNo}`,
+            `السيريال ${value} مسجّل على فاتورة ${taken.invoiceNo}`,
           );
       }
       const after = await tx.invoice.update({
@@ -952,8 +953,8 @@ export class ShipmentAccountService {
       if (account.status !== 'OPEN')
         throw new BadRequestException(
           account.status === 'ISSUED'
-            ? 'الفواتير اتصدرت بالفعل ومستنية الاعتماد'
-            : 'حساب الشحنة منتهي بالفعل',
+            ? 'تم إصدار الفواتير بالفعل وهي بانتظار الاعتماد'
+            : 'حساب الشحنة منتهٍ بالفعل',
         );
       const open = await tx.custody.findMany({
         where: { shipmentId, status: 'OPEN' },
@@ -961,7 +962,7 @@ export class ShipmentAccountService {
       });
       if (open.length) {
         throw new BadRequestException(
-          `فيه عهد لسه ما اتصفتش: ${open.map((c) => c.custodyNo).join('، ')}`,
+          `توجد عهد لم تُصفَّ بعد: ${open.map((c) => c.custodyNo).join('، ')}`,
         );
       }
       // the clearer's settlement first, or «no settlement» (no clearer expenses on it)
@@ -971,7 +972,7 @@ export class ShipmentAccountService {
       });
       if (settlement?.status === 'DRAFT')
         throw new BadRequestException(
-          'فيه تصفية من المستخلص مستنية المراجعة: احفظها الأول',
+          'توجد تصفية من المستخلص بانتظار المراجعة: احفظها أولاً',
         );
       if (!settlement) {
         if (dto.noSettlement)
@@ -981,7 +982,7 @@ export class ShipmentAccountService {
           });
         else if (!account.noSettlement)
           throw new BadRequestException(
-            'الشحنة لسه متصفّتش: صفّيها الأول، أو علّم «من غير تصفية» لو مفيش مصاريف مستخلص عليها',
+            'لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية» إذا لم تكن عليها مصاريف مستخلص',
           );
       }
       // the required papers are on the shipment before it is billed
@@ -997,7 +998,7 @@ export class ShipmentAccountService {
       });
       if (!shipment.certificateNo && !dto.confirmNoCertificate) {
         throw new ConflictException(
-          'رقم الشهادة مش متسجل، والـ STATEMENT هياخد رقم الملف. أكّد علشان تكمل',
+          'رقم الشهادة غير مسجّل، وسيأخذ الـ STATEMENT رقم الملف. أكّد للمتابعة',
         );
       }
       // billed before it is released: a warning, the accountant may go on
@@ -1008,7 +1009,7 @@ export class ShipmentAccountService {
       const kind = shipmentKind(stage.direction, stage.mode);
       if (stage.currentStage !== finalStage(kind) && !dto.confirmEarlyStage) {
         throw new ConflictException(
-          `الشحنة لسه في مرحلة «${stageLabel(kind, stage.currentStage)}» وما وصلتش «${stageLabel(kind, finalStage(kind))}». أكّد علشان تصدر الفواتير`,
+          `ما زالت الشحنة في مرحلة «${stageLabel(kind, stage.currentStage)}» ولم تصل إلى «${stageLabel(kind, finalStage(kind))}». أكّد لإصدار الفواتير`,
         );
       }
       const invoiceDate = businessDate(dto.invoiceDate, 'تاريخ الفاتورة');
@@ -1054,7 +1055,7 @@ export class ShipmentAccountService {
 
       const quoted = await quoteClearanceOn(tx);
       if (!quoted && dto.clearanceAmount === undefined) {
-        throw new BadRequestException('اكتب مبلغ التخليص (CLEARANCE)');
+        throw new BadRequestException('أدخل مبلغ التخليص (CLEARANCE)');
       }
       const clearanceLines = [
         {
@@ -1140,7 +1141,7 @@ export class ShipmentAccountService {
         throw new ForbiddenException(
           account.paymentStatus === 'UNPAID'
             ? 'إعادة فتح الحساب للمحاسب'
-            : 'الشحنة عليها تحصيل، وإعادة فتحها لمدير العلاقات المالية بس',
+            : 'على الشحنة تحصيل، وإعادة فتحها لمدير العلاقات المالية فقط',
         );
       }
       await tx.invoice.updateMany({
@@ -1148,7 +1149,7 @@ export class ShipmentAccountService {
         data: {
           voidedAt: new Date(),
           voidedById: actor.id,
-          notes: `اتلغت بإعادة فتح الحساب: ${dto.reason}`,
+          notes: `أُلغيت بإعادة فتح الحساب: ${dto.reason}`,
         },
       });
       await tx.shipmentAccount.update({
@@ -1309,7 +1310,7 @@ export class ShipmentAccountService {
     }));
     if (!lines.length) {
       if (dto.truckingWht)
-        throw new BadRequestException('مفيش فاتورة نقل علشان يتخصم منها W.H.T');
+        throw new BadRequestException('لا توجد فاتورة نقل ليُخصم منها W.H.T');
       return;
     }
     const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
@@ -1394,7 +1395,7 @@ export class ShipmentAccountService {
   private checkVersion(account: ShipmentAccount, version: number) {
     if (account.version !== version) {
       throw new ConflictException(
-        'حساب الشحنة اتعدل من شخص تاني بعد ما فتحته، حدّث الصفحة وحاول تاني',
+        'عدّل شخص آخر حساب الشحنة بعد أن فتحته، حدّث الصفحة وحاول مرة أخرى',
       );
     }
   }
@@ -1405,12 +1406,12 @@ export class ShipmentAccountService {
     });
     if (account?.status === 'FINISHED') {
       throw new BadRequestException(
-        'حساب الشحنة منتهي، افتحه الأول علشان تعدّل الكشف',
+        'حساب الشحنة منتهٍ، افتحه أولاً لتعدّل الكشف',
       );
     }
     if (account?.status === 'ISSUED') {
       throw new BadRequestException(
-        'الفواتير اتصدرت ومستنية الاعتماد: مينفعش تعدّل الكشف إلا لو اترفضت',
+        'صدرت الفواتير وهي بانتظار الاعتماد: لا يمكن تعديل الكشف إلا إذا رُفضت',
       );
     }
   }

@@ -29,7 +29,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const header = request.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (!token) throw new UnauthorizedException('سجّل الدخول الأول');
+    if (!token) throw new UnauthorizedException('سجّل الدخول أولاً');
 
     const payload = await this.tokens.verifyAccess(token);
     // Re-read the user each request: a deactivated account, a changed role or a login

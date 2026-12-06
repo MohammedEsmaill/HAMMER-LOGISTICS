@@ -16,7 +16,7 @@ import { Trim } from '../../common/validation';
 
 const AccountNumber = () =>
   Matches(/^[A-Za-z0-9 -]{4,40}$/, {
-    message: 'رقم الحساب أو الـ IBAN: من 4 لـ 34 حرف أو رقم',
+    message: 'رقم الحساب أو الـ IBAN: من 4 إلى 34 حرفاً أو رقماً',
   });
 
 export class CreateBeneficiaryDto {

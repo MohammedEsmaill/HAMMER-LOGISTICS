@@ -23,12 +23,12 @@ export async function assertContactFree(
       where: { [hashField]: hash, deletedAt: null, ...(self.employeeId ? { id: { not: self.employeeId } } : {}) },
       select: { fullName: true },
     });
-    if (employee) throw new ConflictException(`${label} متسجل للموظف ${employee.fullName}`);
+    if (employee) throw new ConflictException(`${label} مسجّل للموظف ${employee.fullName}`);
     const clearer = await tx.clearer.findFirst({
       where: { [hashField]: hash, deletedAt: null, ...(self.clearerId ? { id: { not: self.clearerId } } : {}) },
       select: { fullName: true },
     });
-    if (clearer) throw new ConflictException(`${label} متسجل للمستخلص ${clearer.fullName}`);
+    if (clearer) throw new ConflictException(`${label} مسجّل للمستخلص ${clearer.fullName}`);
   }
 }
 

@@ -210,7 +210,9 @@ export class AssetsService {
     const id = await this.prisma.$transaction(async (tx) => {
       const cost = this.assetCost(dto.cost);
       if (dto.acquiredOn > todayCairo())
-        throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
+        throw new BadRequestException(
+          'لا يمكن أن يكون تاريخ الشراء في المستقبل',
+        );
       const asset = await tx.fixedAsset.create({
         data: {
           ...(await this.infoData(tx, dto)),
@@ -311,22 +313,26 @@ export class AssetsService {
       if (count.count !== 1) {
         if (!(await tx.fixedAsset.findUnique({ where: { id } })))
           throw new NotFoundException('الأصل غير موجود');
-        throw new BadRequestException('الأصل اتعدّل من حد تاني، حدّث الصفحة');
+        throw new BadRequestException(
+          'عُدّل الأصل من قِبل مستخدم آخر، حدّث الصفحة',
+        );
       }
       const before = await tx.fixedAsset.findUniqueOrThrow({ where: { id } });
       if (before.status !== 'ACTIVE')
         throw new BadRequestException(
-          'الأصل خرج (اتباع أو اتكهن)، ومبقاش بيتعدّل',
+          'خرج الأصل (بِيع أو كُهّن)، ولم يعد قابلاً للتعديل',
         );
       if (
         (dto.cost !== undefined || dto.acquiredOn !== undefined) &&
         before.acquisition !== 'EXISTING'
       )
         throw new BadRequestException(
-          'تكلفة وتاريخ الجهاز اللي اتشرى من السيستم بيتعدّلوا من حركة الشراء',
+          'تكلفة وتاريخ الجهاز الذي اشتُري من النظام يُعدَّلان من حركة الشراء',
         );
       if (dto.acquiredOn && dto.acquiredOn > todayCairo())
-        throw new BadRequestException('تاريخ الشراء مينفعش يبقى في المستقبل');
+        throw new BadRequestException(
+          'لا يمكن أن يكون تاريخ الشراء في المستقبل',
+        );
       // its depreciation runs through the months since it entered the books: once one of
       // them is closed, its cost, date and life are the CEO's to change
       const figures =
@@ -350,7 +356,7 @@ export class AssetsService {
         });
         if (closed)
           throw new BadRequestException(
-            'في شهر مقفول من وقت ما الجهاز دخل الدفاتر: التكلفة والتاريخ والعمر بيعدّلهم المدير التنفيذي أو المدير العام بس',
+            'يوجد شهر مغلق منذ دخول الجهاز الدفاتر: لا يعدّل التكلفة والتاريخ والعمر إلا المدير التنفيذي أو المدير العام',
           );
       }
       if (dto.custodianEmployeeId)
@@ -391,7 +397,7 @@ export class AssetsService {
       const asset = await tx.fixedAsset.findUnique({ where: { id } });
       if (!asset) throw new NotFoundException('الأصل غير موجود');
       if (asset.status !== 'ACTIVE')
-        throw new BadRequestException('الأصل خرج قبل كده');
+        throw new BadRequestException('خرج الأصل من قبل');
       const date = await openDate(
         tx,
         dto.date,
@@ -411,7 +417,7 @@ export class AssetsService {
       if (dto.kind === 'SALE') {
         if (!dto.amount || !dto.accountId)
           throw new BadRequestException(
-            'اكتب سعر البيع واختار الخزنة أو الحساب اللي هيدخلها',
+            'اكتب سعر البيع واختر الخزنة أو الحساب الذي سيُودَع فيه',
           );
         const account = await egpPayingAccount(tx, dto.accountId);
         assertMayRecordOn(actor, account, 'assets.transact');
@@ -425,7 +431,7 @@ export class AssetsService {
           }),
         };
       } else if (dto.amount || dto.accountId) {
-        throw new BadRequestException('التكهين مفيهوش فلوس');
+        throw new BadRequestException('لا توجد مبالغ في التكهين');
       }
       const t = await tx.assetTransaction.create({
         data: {
@@ -486,7 +492,7 @@ export class AssetsService {
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.txDate);
       if (before.kind === 'SCRAP' && dto.amount !== undefined)
-        throw new BadRequestException('التكهين مفيهوش فلوس');
+        throw new BadRequestException('لا توجد مبالغ في التكهين');
       const amount =
         dto.amount === undefined
           ? before.amount
@@ -568,7 +574,7 @@ export class AssetsService {
     const cost = decimal(value);
     if (cost.lessThan(MIN_ASSET_COST))
       throw new BadRequestException(
-        `أقل من ${MIN_ASSET_COST.toLocaleString('en-US')} ج بيتسجل مصروف عادي مش أصل ثابت`,
+        `ما يقل عن ${MIN_ASSET_COST.toLocaleString('en-US')} ج يُسجَّل مصروفاً عادياً وليس أصلاً ثابتاً`,
       );
     return cost;
   }
@@ -605,7 +611,7 @@ export class AssetsService {
       RETURNING "value"`;
     if (value > 9999)
       throw new InternalServerErrorException(
-        'وصلنا لآخر رقم أصل متاح للسنة دي',
+        'تم الوصول إلى آخر رقم أصل متاح لهذه السنة',
       );
     return `FA${yy}-${String(value).padStart(4, '0')}`;
   }

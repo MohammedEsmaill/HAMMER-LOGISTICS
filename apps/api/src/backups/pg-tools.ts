@@ -70,10 +70,10 @@ export async function pgTarget(
       () => false,
     );
     if (local) return { ...target, mode: 'local' };
-    if (wanted === 'local') throw new Error('pg_dump مش متسطب على الجهاز');
+    if (wanted === 'local') throw new Error('pg_dump غير مثبّت على الجهاز');
   }
   if (!existsSync(target.composeFile)) {
-    throw new Error(`مش لاقي ملف docker compose: ${target.composeFile}`);
+    throw new Error(`لم يُعثر على ملف docker compose: ${target.composeFile}`);
   }
   return { ...target, mode: 'docker' };
 }

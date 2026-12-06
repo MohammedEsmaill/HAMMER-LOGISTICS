@@ -132,13 +132,13 @@ export class ShipmentDocumentsService {
         where: { id: input.typeId },
       });
       if (!type || !type.isActive)
-        throw new BadRequestException('نوع المستند مش في القايمة');
+        throw new BadRequestException('نوع المستند غير موجود في القائمة');
       name = type.name;
       section = type.section;
     } else {
       if (!input.name || !input.section)
         throw new BadRequestException(
-          'اختار نوع المستند، أو «أخرى» واكتب اسمه وخانته',
+          'اختر نوع المستند، أو «أخرى» وأدخل اسمه وخانته',
         );
       name = input.name;
       section = input.section;
@@ -208,9 +208,7 @@ export class ShipmentDocumentsService {
     });
     if (!before) throw new NotFoundException('المستند غير موجود');
     if (isOwnOnly(actor) && before.uploadedBy.id !== actor.id)
-      throw new ForbiddenException(
-        'المستند ده مش إنت اللي رافعه: مينفعش تنقله',
-      );
+      throw new ForbiddenException('لم تقم برفع هذا المستند: لا يمكنك نقله');
     return this.prisma.$transaction(async (tx) => {
       const after = await tx.shipmentDocument.update({
         where: { id: documentId },
@@ -241,9 +239,7 @@ export class ShipmentDocumentsService {
     });
     if (!document) throw new NotFoundException('المستند غير موجود');
     if (isOwnOnly(actor) && document.uploadedBy.id !== actor.id)
-      throw new ForbiddenException(
-        'المستند ده مش إنت اللي رافعه: مينفعش تمسحه',
-      );
+      throw new ForbiddenException('لم تقم برفع هذا المستند: لا يمكنك حذفه');
     await this.prisma.$transaction(async (tx) => {
       await tx.shipmentDocument.update({
         where: { id: documentId },
@@ -276,10 +272,10 @@ export class ShipmentDocumentsService {
     file: UploadedFile | undefined,
   ): asserts file is UploadedFile {
     if (!file || file.size === 0) {
-      throw new BadRequestException('اختار ملف PDF أو صورة');
+      throw new BadRequestException('اختر ملف PDF أو صورة');
     }
     if (file.size > MAX_DOCUMENT_BYTES) {
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجا');
+      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
     }
   }
 }

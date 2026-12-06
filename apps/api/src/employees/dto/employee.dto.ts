@@ -14,7 +14,7 @@ import { ListQueryDto } from '../../common/dto/list-query.dto';
 /** An Egyptian mobile (01012345678, or with +20): the WhatsApp alerts mention it. */
 const EGYPT_MOBILE = /^(\+?20|0)1[0125]\d{8}$/;
 const MOBILE_MESSAGE =
-  'رقم الموبايل لازم يكون موبايل مصري صحيح (زي 01012345678): بيتعمل بيه منشن في تنبيهات الواتساب';
+  'يجب أن يكون رقم الموبايل رقماً مصرياً صحيحاً (مثل 01012345678): يُستخدم للإشارة إلى الموظف في تنبيهات الواتساب';
 import { Money, NATIONAL_ID, Trim, NotFuture } from '../../common/validation';
 
 export class CreateEmployeeDto {
@@ -31,7 +31,7 @@ export class CreateEmployeeDto {
   fullName!: string;
 
   @Trim()
-  @Matches(NATIONAL_ID, { message: 'الرقم القومي لازم يكون 14 رقم' })
+  @Matches(NATIONAL_ID, { message: 'يجب أن يكون الرقم القومي 14 رقماً' })
   nationalId!: string;
 
   @Trim()
@@ -85,7 +85,7 @@ export class UpdateEmployeeDto {
 
   @IsOptional()
   @Trim()
-  @Matches(NATIONAL_ID, { message: 'الرقم القومي لازم يكون 14 رقم' })
+  @Matches(NATIONAL_ID, { message: 'يجب أن يكون الرقم القومي 14 رقماً' })
   nationalId?: string;
 
   @IsOptional()

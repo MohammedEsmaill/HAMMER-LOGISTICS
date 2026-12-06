@@ -518,7 +518,7 @@ export class TransportService {
         where: { name },
       });
       if (clash && clash.id !== id)
-        throw new BadRequestException(`«${name}» موجود قبل كده`);
+        throw new BadRequestException(`«${name}» موجود مسبقاً`);
       const data = {
         name,
         notBillable: dto.notBillable,
@@ -604,11 +604,13 @@ export class TransportService {
         account.type === 'CARD' ||
         account.ownership !== 'COMPANY'
       )
-        throw new BadRequestException('اختار الخزنة أو البنك اللي اتصرف منه');
+        throw new BadRequestException('اختر الخزنة أو البنك الذي تم الصرف منه');
       if (!account.isActive)
         throw new BadRequestException(`${account.name} موقوف`);
       if (account.currency !== 'EGP')
-        throw new BadRequestException('الصرف لمورد النقل بالمصري');
+        throw new BadRequestException(
+          'يجب أن يكون الصرف لمورد النقل بالجنيه المصري',
+        );
       assertMayRecordOn(actor, account, 'finance.custody.manage');
       await this.assertSupplier(tx, dto.supplierId);
       const bank = bankPayment(account, dto);
@@ -890,7 +892,7 @@ export class TransportService {
         !can(actor, 'finance.approved.edit')
       )
         throw new ForbiddenException(
-          'الرصيد السابق اتسجل، وتعديله للمدير التنفيذي بس',
+          'تم تسجيل الرصيد السابق، ولا يعدّله إلا المدير التنفيذي',
         );
       const amount = decimal(dto.openingBalance);
       const after = await tx.transportSupplier.update({
@@ -960,6 +962,6 @@ function duplicateInvoice(e: unknown): never {
     (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') ||
     (e instanceof Error &&
       e.message.includes('transport_claims_supplier_invoice'));
-  if (duplicate) throw new ConflictException('رقم فاتورة المورد مسجل من قبل');
+  if (duplicate) throw new ConflictException('رقم فاتورة المورد مسجّل مسبقاً');
   throw e;
 }

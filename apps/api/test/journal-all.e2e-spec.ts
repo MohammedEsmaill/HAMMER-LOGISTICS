@@ -103,7 +103,7 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
         amount: 600,
       })
       .expect(403);
-    expect(refused.body.message).toContain('اتراجعت');
+    expect(refused.body.message).toContain('تمت مراجعة الحركة');
   });
 
   it('rejected back to its author: he fixes it, whatever the day', async () => {
@@ -144,7 +144,7 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
         amount: 250,
       })
       .expect(403);
-    expect(res.body.message).toContain('مش من النهارده');
+    expect(res.body.message).toContain('ليست من اليوم');
     await ctx
       .api(ctx.ceoToken)
       .patch(`/api/finance/other-movements/${doc.id}`, {
@@ -270,7 +270,7 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
       .api(ctx.ceoToken)
       .delete(`/api/finance/expenses/types/${used}`)
       .expect(400);
-    expect(refused.body.message).toContain('اتسجل عليه');
+    expect(refused.body.message).toContain('مسجّل عليه');
 
     // a new item needs only its name, and goes to the general expenses account
     const plain = (
@@ -315,6 +315,6 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
         version: doc.version,
       })
       .expect(403);
-    expect(res.body.message).toContain('انت اللي سجلتها');
+    expect(res.body.message).toContain('سجّلتها بنفسك');
   });
 });

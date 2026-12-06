@@ -168,7 +168,7 @@ describe('Auth & permissions (e2e)', () => {
       const res = await login('locked@hammerline.com', user.password).expect(
         401,
       );
-      expect(res.body.message).toContain('مقفول');
+      expect(res.body.message).toContain('مغلق');
     });
 
     it('locks longer the next time, counts only attempts within 15 minutes, and opens by unlock', async () => {

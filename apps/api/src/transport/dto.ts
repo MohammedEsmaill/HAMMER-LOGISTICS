@@ -86,7 +86,7 @@ export class CreateClaimDto {
 
   @Trim()
   @IsString()
-  @MinLength(1, { message: 'اكتب رقم فاتورة المورد' })
+  @MinLength(1, { message: 'أدخل رقم فاتورة المورد' })
   @MaxLength(60)
   invoiceNo!: string;
 
@@ -331,7 +331,7 @@ export class TransportDocsQueryDto extends ListQueryDto {
 export class SupplierOpeningDto {
   @IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'الرصيد السابق لازم يكون مبلغ صحيح' },
+    { message: 'يجب أن يكون الرصيد السابق مبلغاً صحيحاً' },
   )
   openingBalance!: number;
 

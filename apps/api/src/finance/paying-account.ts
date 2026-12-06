@@ -16,11 +16,11 @@ export async function egpPayingAccount(
   if (!account.isActive) throw new BadRequestException(`${account.name} موقوف`);
   if (account.currency !== 'EGP') {
     throw new BadRequestException(
-      'الصرف ده بالجنيه بس: اختار خزنة أو حساب جنيه',
+      'هذا الصرف بالجنيه فقط: اختر خزنة أو حساباً بالجنيه',
     );
   }
   if (cashOnly && account.type !== 'CASH') {
-    throw new BadRequestException('المصاريف العمومية بتتصرف من خزنة الجنيه بس');
+    throw new BadRequestException('تُصرف المصاريف العمومية من خزنة الجنيه فقط');
   }
   return account;
 }
@@ -29,6 +29,6 @@ export async function egpCashBox(tx: Tx): Promise<MoneyAccount> {
   const box = await tx.moneyAccount.findFirst({
     where: { type: 'CASH', currency: 'EGP' },
   });
-  if (!box) throw new BadRequestException('خزنة الجنيه مش موجودة');
+  if (!box) throw new BadRequestException('خزنة الجنيه غير موجودة');
   return box;
 }

@@ -61,7 +61,7 @@ export class ShipmentDocumentTypesController {
       const taken = await tx.shipmentDocumentType.findUnique({
         where: { section_name: { section: dto.section, name } },
       });
-      if (taken) throw new BadRequestException(`«${name}» موجود في الخانة دي`);
+      if (taken) throw new BadRequestException(`«${name}» موجود في هذه الخانة`);
       const last = await tx.shipmentDocumentType.aggregate({
         where: { section: dto.section },
         _max: { sortOrder: true },
@@ -109,7 +109,7 @@ export class ShipmentDocumentTypesController {
           where: { section_name: { section: before.section, name } },
         });
         if (taken)
-          throw new BadRequestException(`«${name}» موجود في الخانة دي`);
+          throw new BadRequestException(`«${name}» موجود في هذه الخانة`);
       }
       const after = await tx.shipmentDocumentType.update({
         where: { id },

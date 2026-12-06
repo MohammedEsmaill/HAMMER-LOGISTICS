@@ -67,11 +67,11 @@ export class PartyDocumentFieldsDto {
   number?: string;
 
   @Type(() => Date)
-  @IsDate({ message: 'اكتب تاريخ الإصدار' })
+  @IsDate({ message: 'أدخل تاريخ الإصدار' })
   issueDate!: Date;
 
   @Type(() => Date)
-  @IsDate({ message: 'اكتب تاريخ الانتهاء' })
+  @IsDate({ message: 'أدخل تاريخ الانتهاء' })
   expiryDate!: Date;
 
   @IsOptional()

@@ -169,7 +169,7 @@ export class HolderLedgerService {
         date: t.settlementDate,
         kind: 'SETTLEMENT',
         description: `تصفية ${t.shipment.fileNo}`,
-        detail: `الفئة ${fmt(t.fee)} + نقدي ${fmt(t.cashTotal)} − عهد ${fmt(t.custodyTotal)}${t.custodies.length ? ` (\u2068${t.custodies.map((c) => c.custodyNo).join('، ')}\u2069)` : ' (مفيش عهدة)'}`,
+        detail: `الفئة ${fmt(t.fee)} + نقدي ${fmt(t.cashTotal)} − عهد ${fmt(t.custodyTotal)}${t.custodies.length ? ` (\u2068${t.custodies.map((c) => c.custodyNo).join('، ')}\u2069)` : ' (لا توجد عهدة)'}`,
         reference: t.settlementNo,
         documentId: t.id,
         fileNo: t.shipment.fileNo,
@@ -806,7 +806,7 @@ export class HolderLedgerService {
           date: at,
           kind: 'CUSTODY_RETURN',
           description: c.cancelledAt
-            ? 'إلغاء العهدة (رجعت للمصدر)'
+            ? 'إلغاء العهدة (عادت إلى المصدر)'
             : 'رد باقي العهدة',
           debit: ZERO,
           credit: c.returnedAmount,

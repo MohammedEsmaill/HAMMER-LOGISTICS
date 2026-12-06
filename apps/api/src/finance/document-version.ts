@@ -22,6 +22,6 @@ export async function claimDocument(
   if (!exists)
     throw new NotFoundException(`${APPROVABLE[type].label} غير موجود`);
   throw new ConflictException(
-    'الحركة اتعدلت من شخص تاني بعد ما فتحتها، حدّث الصفحة وعدّل تاني',
+    'عُدّلت الحركة من قِبل شخص آخر بعد أن فتحتها، حدّث الصفحة وعدّل مرة أخرى',
   );
 }

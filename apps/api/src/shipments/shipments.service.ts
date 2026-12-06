@@ -186,7 +186,7 @@ export class ShipmentsService {
     const total = await this.prisma.shipment.count({ where });
     if (total > REPORT_MAX) {
       throw new BadRequestException(
-        `الفلتر جايب ${total} شحنة، والتقرير بيطلع لحد ${REPORT_MAX}: ضيّق الفلتر`,
+        `نتيجة الفلتر ${total} شحنة، والتقرير يتسع حتى ${REPORT_MAX} فقط: ضيّق الفلتر`,
       );
     }
     const rows = await this.prisma.shipment.findMany({

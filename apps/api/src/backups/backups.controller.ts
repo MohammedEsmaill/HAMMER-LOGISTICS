@@ -47,7 +47,7 @@ export class BackupsController {
     @CurrentUser() actor: AuthUser,
     @UploadedFile() file?: Express.Multer.File,
   ) {
-    if (!file) throw new BadRequestException('اختار ملف النسخة');
+    if (!file) throw new BadRequestException('اختر ملف النسخة');
     return this.backups.upload(actor, file.path);
   }
 

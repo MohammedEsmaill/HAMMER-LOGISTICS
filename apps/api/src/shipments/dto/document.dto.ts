@@ -31,12 +31,12 @@ export class UploadDocumentDto {
 
   /** توكيلات ملاحية / جمارك / نقل / الصور الضوئية («أخرى») */
   @IsOptional()
-  @IsEnum(DocumentSection, { message: 'اختار الخانة' })
+  @IsEnum(DocumentSection, { message: 'اختر الخانة' })
   section?: DocumentSection;
 }
 
 export class DocumentTypeDto {
-  @IsEnum(DocumentSection, { message: 'اختار الخانة' })
+  @IsEnum(DocumentSection, { message: 'اختر الخانة' })
   section!: DocumentSection;
 
   @Trim()
@@ -77,6 +77,6 @@ export class UpdateDocumentTypeDto {
 }
 
 export class MoveDocumentDto {
-  @IsEnum(DocumentSection, { message: 'اختار الخانة' })
+  @IsEnum(DocumentSection, { message: 'اختر الخانة' })
   section!: DocumentSection;
 }

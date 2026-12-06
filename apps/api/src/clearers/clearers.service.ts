@@ -160,7 +160,7 @@ export class ClearersService {
       });
       if (found !== ids.length) {
         throw new BadRequestException(
-          'جهة التخليص لازم تكون ميناء أو مطار مصري',
+          'يجب أن تكون جهة التخليص ميناءً أو مطاراً مصرياً',
         );
       }
       await tx.clearerPort.deleteMany({ where: { clearerId: id } });
@@ -263,7 +263,7 @@ export class ClearersService {
   async setOpening(actor: AuthUser, id: number, dto: ClearerOpeningDto) {
     if (!isTopManager(actor))
       throw new ForbiddenException(
-        'الرصيد الافتتاحي للمستخلص للمدير التنفيذي بس',
+        'الرصيد الافتتاحي للمستخلص من صلاحية المدير التنفيذي فقط',
       );
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.clearer.findFirst({
@@ -336,7 +336,7 @@ export class ClearersService {
       });
       if (active > 0) {
         throw new ConflictException(
-          `المستخلص عليه ${active} شحنة شغالة، انقلها لمستخلص تاني الأول`,
+          `المستخلص لديه ${active} شحنة جارية، انقلها إلى مستخلص آخر أولاً`,
         );
       }
       const now = new Date();

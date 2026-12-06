@@ -208,12 +208,12 @@ export class ApprovalService {
           SELECT "status"::text, "holder_type"::text AS holder FROM "custodies" WHERE "id" = ${id}`;
         // a clearer's custody is approved when given: his shipment's settlement on its own
         if (custody?.holder !== 'CLEARER' && custody?.status !== 'SETTLED') {
-          throw new BadRequestException('العهدة بتتعتمد بعد التصفية');
+          throw new BadRequestException('تُعتمد العهدة بعد التصفية');
         }
       }
       if (doc.version !== version) {
         throw new ConflictException(
-          'الحركة اتعدلت بعد ما فتحتها، حدّث الصفحة وحاول تاني',
+          'عُدّلت الحركة بعد أن فتحتها، حدّث الصفحة وحاول مرة أخرى',
         );
       }
       const turn = turnOf(type, doc.approval_status);
@@ -222,7 +222,7 @@ export class ApprovalService {
           ? turn
           : STEPS[APPROVABLE[type].flow][action]?.permission;
       if (doc.created_by === actor.id && !ownAllowed(needed)) {
-        throw new ForbiddenException('مينفعش تراجع حركة انت اللي سجلتها');
+        throw new ForbiddenException('لا يمكنك مراجعة حركة سجّلتها بنفسك');
       }
       let set: Prisma.Sql;
       let to: ApprovalStatus;
@@ -230,15 +230,15 @@ export class ApprovalService {
         if (!turn) {
           throw new BadRequestException(
             doc.approval_status === 'APPROVED'
-              ? 'الحركة اتعتمدت خلاص'
-              : 'الحركة مرفوضة بالفعل ومستنية تعديل صاحبها',
+              ? 'تم اعتماد الحركة بالفعل'
+              : 'الحركة مرفوضة بالفعل وبانتظار تعديل صاحبها',
           );
         }
         if (!can(actor, turn)) {
-          throw new ForbiddenException('الدور مش عليك في الحركة دي');
+          throw new ForbiddenException('ليس دورك في هذه الحركة');
         }
         if (!reason || reason.trim().length < 3) {
-          throw new BadRequestException('اكتب سبب الرفض');
+          throw new BadRequestException('أدخل سبب الرفض');
         }
         to = 'REJECTED';
         set = Prisma.sql`"rejected_by" = ${actor.id}, "rejected_at" = now(), "rejection_reason" = ${reason.trim()}`;
@@ -246,7 +246,7 @@ export class ApprovalService {
         const step = STEPS[APPROVABLE[type].flow][action];
         if (!step) {
           throw new BadRequestException(
-            `الخطوة دي مش في دورة اعتماد ${APPROVABLE[type].label}`,
+            `هذه الخطوة ليست ضمن دورة اعتماد ${APPROVABLE[type].label}`,
           );
         }
         if (!can(actor, step.permission)) {
@@ -254,7 +254,7 @@ export class ApprovalService {
         }
         if (![step.from].flat().includes(doc.approval_status)) {
           throw new BadRequestException(
-            `الحركة مش في المرحلة دي (حالتها: ${STATUS_LABELS[doc.approval_status]})`,
+            `الحركة ليست في هذه المرحلة (حالتها: ${STATUS_LABELS[doc.approval_status]})`,
           );
         }
         to = step.to;
@@ -346,7 +346,7 @@ export class ApprovalService {
         data: {
           voidedAt: new Date(),
           voidedById: actor.id,
-          notes: `اترفضت: ${reason ?? ''}`.trim(),
+          notes: `رُفضت: ${reason ?? ''}`.trim(),
         },
       });
       await tx.shipmentAccount.updateMany({
@@ -558,7 +558,7 @@ export class ApprovalService {
         const action = doc
           ? this.nextAction(item.type, doc.approval_status)
           : null;
-        if (!action) throw new BadRequestException('مفيش خطوة اعتماد عليها');
+        if (!action) throw new BadRequestException('لا توجد خطوة اعتماد عليها');
         await this.act(actor, item.type, item.id, action, item.version);
         if (shipmentId !== undefined) moved.add(shipmentId);
         results.push({ type: item.type, id: item.id, ok: true });
@@ -567,7 +567,7 @@ export class ApprovalService {
           type: item.type,
           id: item.id,
           ok: false,
-          error: e instanceof Error ? e.message : 'حصلت مشكلة',
+          error: e instanceof Error ? e.message : 'حدثت مشكلة',
         });
       }
     }
@@ -651,19 +651,19 @@ export function assertCanEdit(
   if (doc.approvalStatus === 'APPROVED') {
     if (!can(actor, 'finance.approved.edit')) {
       throw new ForbiddenException(
-        'الحركة اتعتمدت، والتعديل بعد الاعتماد للمدير التنفيذي بس',
+        'تم اعتماد الحركة، والتعديل بعد الاعتماد للمدير التنفيذي فقط',
       );
     }
     return { resetApproval: false };
   }
   if (can(actor, 'finance.approved.edit')) return { resetApproval: true };
   if (doc.createdById !== actor.id) {
-    throw new ForbiddenException('التعديل لصاحب الحركة بس');
+    throw new ForbiddenException('التعديل لصاحب الحركة فقط');
   }
   if (doc.approvalStatus === 'REJECTED') return { resetApproval: true };
   if (doc.approvalStatus !== 'PENDING') {
     throw new ForbiddenException(
-      'الحركة اتراجعت خلاص، والتعديل دلوقتي للمدير التنفيذي. أو اطلب من المراجع يرفضها فترجعلك',
+      'تمت مراجعة الحركة بالفعل، والتعديل الآن للمدير التنفيذي. أو اطلب من المراجع رفضها لتعود إليك',
     );
   }
   if (
@@ -671,7 +671,7 @@ export function assertCanEdit(
     todayCairo(doc.createdAt).getTime() !== todayCairo().getTime()
   ) {
     throw new ForbiddenException(
-      'الحركة مش من النهارده، وتعديلها للمدير التنفيذي',
+      'الحركة ليست من اليوم، وتعديلها للمدير التنفيذي',
     );
   }
   return { resetApproval: true };

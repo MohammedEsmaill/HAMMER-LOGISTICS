@@ -98,7 +98,7 @@ export class CreatePortDto extends NameDto {
   @IsOptional()
   @Trim()
   @Matches(/^([A-Z]{2}[A-Z0-9]{3}|[A-Z]{3})$/, {
-    message: 'الكود لازم يكون UN/LOCODE (EGALY) أو IATA (CAI)',
+    message: 'يجب أن يكون الكود UN/LOCODE (EGALY) أو IATA (CAI)',
   })
   code?: string;
 
@@ -125,7 +125,7 @@ export class UpdatePortDto {
   @IsOptional()
   @Trim()
   @Matches(/^([A-Z]{2}[A-Z0-9]{3}|[A-Z]{3})$/, {
-    message: 'الكود لازم يكون UN/LOCODE (EGALY) أو IATA (CAI)',
+    message: 'يجب أن يكون الكود UN/LOCODE (EGALY) أو IATA (CAI)',
   })
   code?: string;
 

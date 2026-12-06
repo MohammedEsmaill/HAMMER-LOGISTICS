@@ -6,9 +6,9 @@ import { IsNumber, Min } from 'class-validator';
 export const PositiveMoney = () => {
   const number = IsNumber(
     { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
-    { message: 'المبلغ لازم يكون رقم (رقمين عشريين بالكتير)' },
+    { message: 'يجب أن يكون المبلغ رقماً (برقمين عشريين على الأكثر)' },
   );
-  const min = Min(0.01, { message: 'المبلغ لازم يكون أكبر من صفر' });
+  const min = Min(0.01, { message: 'يجب أن يكون المبلغ أكبر من صفر' });
   return (target: object, key: string) => {
     number(target, key);
     min(target, key);
@@ -40,7 +40,7 @@ export function businessDate(value: Date | undefined, label: string): Date {
     Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()),
   );
   if (day > today) {
-    throw new BadRequestException(`${label} مينفعش يبقى في المستقبل`);
+    throw new BadRequestException(`لا يمكن أن يكون ${label} في المستقبل`);
   }
   return day;
 }

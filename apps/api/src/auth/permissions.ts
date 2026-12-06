@@ -5,7 +5,7 @@
 export const PERMISSIONS = {
   'roles.manage': 'إدارة الأدوار والصلاحيات',
   'users.manage': 'إدارة المستخدمين',
-  'users.signatures': 'رفع توقيعات المستخدمين اللي بتظهر على الفواتير',
+  'users.signatures': 'رفع توقيعات المستخدمين التي تظهر على الفواتير',
   'employees.manage': 'إدارة الموظفين',
   'employees.salary.view': 'عرض المرتبات',
   'clearers.manage': 'إدارة المستخلصين وأسعار أتعابهم',
@@ -14,7 +14,7 @@ export const PERMISSIONS = {
   'lookups.add': 'إضافة عناصر للقوائم الثابتة (موانئ، خطوط، ساحات...)',
   'lookups.manage': 'تعديل وحذف عناصر القوائم الثابتة',
   'shipments.view.all': 'عرض كل الشحنات',
-  'shipments.view.own': 'عرض الشحنات المسؤول عنها بس',
+  'shipments.view.own': 'عرض الشحنات المسؤول عنها فقط',
   'shipments.create': 'تسجيل شحنة جديدة',
   'shipments.basic.update': 'تعديل البيانات الأساسية والحاويات',
   'shipments.operation.update': 'تعديل اسم المركب والـ ETA',
@@ -27,7 +27,7 @@ export const PERMISSIONS = {
   'shipments.documents.delete': 'حذف مستندات الشحنة',
   'audit.view': 'عرض سجل العمليات',
   'documents.view.all': 'مركز المستندات: كل العملاء',
-  'documents.view.own': 'مركز المستندات: عملائي بس',
+  'documents.view.own': 'مركز المستندات: عملائي فقط',
   'documents.manage': 'رفع وتعديل وحذف مستندات العملاء والمصانع',
   'finance.accounts.manage': 'إضافة وتعديل وإيقاف الحسابات البنكية',
   'finance.balances.view': 'عرض أرصدة الخزن والبنوك وحركتها',
@@ -35,7 +35,7 @@ export const PERMISSIONS = {
     'تسجيل التحويلات والمعاملات الأخرى على الخزن والبنوك',
   'finance.review': 'مراجعة الحركات المالية (المراجع العام)',
   'finance.manager_approve':
-    'موافقة مدير الحسابات (الدورة القديمة، مش مستخدمة)',
+    'موافقة مدير الحسابات (الدورة القديمة، غير مستخدمة)',
   'finance.approve': 'الاعتماد النهائي للحركات المالية (مدير الحسابات)',
   'finance.approved.edit': 'تعديل حركة مالية بعد اعتمادها',
   'finance.payroll.manage': 'صرف المرتبات والسلف وكشوف السلف',
@@ -58,8 +58,8 @@ export const PERMISSIONS = {
   'finance.gl.view': 'دليل الحسابات وميزان المراجعة ودفتر الأستاذ العام',
   'finance.months.close': 'قفل الشهور المالية',
   'finance.bank.reconcile': 'تسوية الحسابات البنكية مع كشف البنك',
-  'assets.manage': 'الأصول الثابتة: تسجيل الأجهزة وتعديل بياناتها ومين ماسكها',
-  'assets.transact': 'الأصول الثابتة: شراء وبيع وتكهين (فيها فلوس)',
+  'assets.manage': 'الأصول الثابتة: تسجيل الأجهزة وتعديل بياناتها ومن يحوزها',
+  'assets.transact': 'الأصول الثابتة: شراء وبيع وتكهين (تتضمن مبالغ مالية)',
   'finance.prices.manage': 'تعديل أسعار أتعاب المستخلص وبنود التصفية',
   'finance.bank.record': 'تسجيل الصرف من الحسابات البنكية (التحويلات والشيكات)',
   'finance.parties.view': 'عرض الحسابات الداخلية (الشركات الشقيقة والملاك)',
@@ -68,7 +68,7 @@ export const PERMISSIONS = {
   'settings.manage': 'إعدادات الشركة (بيانات الفواتير)',
   'notifications.manage': 'ربط واتساب وإدارة إشعارات مجموعة الموظفين',
   'backups.manage': 'النسخ الاحتياطي واسترجاع البيانات',
-  'records.own_only': 'يعدّل اللي سجّله بس (بيانات الشحنة ومستنداتها)',
+  'records.own_only': 'يعدّل ما سجّله فقط (بيانات الشحنة ومستنداتها)',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

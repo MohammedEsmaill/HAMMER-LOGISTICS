@@ -192,7 +192,7 @@ export class ClearerFeesService {
     if (!fee) return;
     if (after.clearerId !== before.clearerId) {
       throw new BadRequestException(
-        'أتعاب المستخلص اتحسبت على الشحنة دي، فمستخلص الشحنة مايتغيرش. أي تصحيح بتسوية من المدير التنفيذي',
+        'حُسبت أتعاب المستخلص على هذه الشحنة، لذا لا يمكن تغيير مستخلص الشحنة. أي تصحيح يتم بتسوية من المدير التنفيذي',
       );
     }
     const from = fee.containersCount;
@@ -437,10 +437,10 @@ export class ClearerFeesService {
         : await egpCashBox(tx);
       if (box.type === 'BANK') {
         if (!dto.beneficiaryId)
-          throw new BadRequestException('اختار حساب المستخلص اللي هتحوّل له');
+          throw new BadRequestException('اختر حساب المستخلص الذي ستحوّل إليه');
         await payableBeneficiary(tx, dto.beneficiaryId, clearer.id);
       } else if (dto.beneficiaryId) {
-        throw new BadRequestException('حساب المستخلص للتحويل البنكي بس');
+        throw new BadRequestException('حساب المستخلص للتحويل البنكي فقط');
       }
       assertMayRecordOn(actor, box, 'finance.fees.pay');
       const bank = bankPayment(box, {
@@ -548,7 +548,7 @@ export class ClearerFeesService {
       const amount = decimal(dto.amount);
       if (fee.total.plus(amount).lessThan(fee.paid)) {
         throw new BadRequestException(
-          `التسوية هتخلي الأتعاب أقل من اللي اتصرف بالفعل (${formatAmount(fee.paid)} ج)`,
+          `ستجعل التسوية الأتعاب أقل مما صُرف بالفعل (${formatAmount(fee.paid)} ج)`,
         );
       }
       const adjustment = await tx.clearerFeeAdjustment.create({

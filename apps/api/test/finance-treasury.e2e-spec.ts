@@ -98,7 +98,7 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
           openingBalance: 0,
         })
         .expect(409);
-      expect(res.body.message).toBe('الحساب البنكي ده متسجل قبل كده');
+      expect(res.body.message).toBe('هذا الحساب البنكي مسجّل من قبل');
     });
 
     it('hides balances from users without finance permissions', async () => {
@@ -153,7 +153,7 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
           amount: 10,
         })
         .expect(400);
-      expect(res.body.message).toContain('مفيش تغيير عملة');
+      expect(res.body.message).toContain('لا يوجد تغيير عملة');
     });
 
     it('refuses a balance below zero and says what is available', async () => {
@@ -383,7 +383,7 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
           version: ceoDoc.body.version,
         })
         .expect(403);
-      expect(res.body.message).toContain('انت اللي سجلتها');
+      expect(res.body.message).toContain('سجّلتها بنفسك');
       expect(own).toBeTruthy();
     });
 

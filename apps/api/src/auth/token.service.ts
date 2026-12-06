@@ -55,7 +55,7 @@ export class TokenService {
       if (typeof sub !== 'number' || typeof sid !== 'string') throw new Error();
       return { sub, sid };
     } catch {
-      throw new UnauthorizedException('انتهت الجلسة، سجّل الدخول تاني');
+      throw new UnauthorizedException('انتهت الجلسة، سجّل الدخول مرة أخرى');
     }
   }
 }

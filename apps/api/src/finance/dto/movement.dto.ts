@@ -35,7 +35,7 @@ export class CreateTransferDto extends BankPaymentDto {
   /** Required when money leaves a bank account: the cheque number or transfer reference. */
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9-]{1,30}$/, { message: 'رقم الشيك حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9-]{1,30}$/, { message: 'رقم الشيك حروف وأرقام فقط' })
   chequeNo?: string;
 
   /** Defaults to today; may be earlier, never later. */
@@ -73,7 +73,7 @@ export class UpdateTransferDto extends BankPaymentDto {
 
   @IsOptional()
   @Trim()
-  @Matches(/^[A-Za-z0-9-]{1,30}$/, { message: 'رقم الشيك حروف وأرقام بس' })
+  @Matches(/^[A-Za-z0-9-]{1,30}$/, { message: 'رقم الشيك حروف وأرقام فقط' })
   chequeNo?: string | null;
 
   @IsOptional()

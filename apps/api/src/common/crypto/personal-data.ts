@@ -72,7 +72,7 @@ export function sealContact(input: { nationalId?: string; phone?: string }) {
 }
 
 /** Shown in place of a number the key cannot open (a different FIELD_ENCRYPTION_KEY). */
-export const UNREADABLE = 'مفتاح التشفير مش مطابق';
+export const UNREADABLE = 'مفتاح التشفير غير مطابق';
 let warned = false;
 
 /** Decrypts, or says the key does not match, without breaking the whole page. */

@@ -55,8 +55,8 @@ async function assertAccountOpen(tx: Tx, shipmentId: number) {
   if (account?.status === 'FINISHED' || account?.status === 'ISSUED') {
     throw new BadRequestException(
       account.status === 'ISSUED'
-        ? 'فواتير الشحنة اتصدرت ومستنية الاعتماد: مينفعش تصرف أو تصفّي عهدة عليها'
-        : 'حساب الشحنة منتهي، لازم يتفتح الأول علشان تصرف أو تصفّي عهدة عليها',
+        ? 'صدرت فواتير الشحنة وهي بانتظار الاعتماد: لا يمكن صرف عهدة عليها أو تصفيتها'
+        : 'حساب الشحنة منتهٍ، يجب فتحه أولاً لصرف عهدة عليها أو تصفيتها',
     );
   }
 }
@@ -278,21 +278,19 @@ export class CustodiesService {
       if (dto.holderType === 'CLEARER')
         await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
       else if (dto.prior)
-        throw new BadRequestException('العهدة السابقة للمستخلص بس');
+        throw new BadRequestException('العهدة السابقة للمستخلص فقط');
       if (
         rule.purposes &&
         (dto.purpose
           ? !rule.purposes.includes(dto.purpose)
           : rule.purposeRequired !== false)
       ) {
-        throw new BadRequestException(
-          `اختار الغرض المناسب لعهدة ${rule.label}`,
-        );
+        throw new BadRequestException(`اختر الغرض المناسب لعهدة ${rule.label}`);
       }
       // a clearer's custody has no purpose: whatever is sent is dropped
       if (dto.holderType === 'CLEARER') dto.purpose = undefined;
       if (!rule.purposes && dto.purpose) {
-        throw new BadRequestException(`عهدة ${rule.label} مالهاش غرض`);
+        throw new BadRequestException(`عهدة ${rule.label} ليس لها غرض`);
       }
       const holder = await this.holderFields(tx, dto, shipment.clearerId);
       // عهدة سابقة: given before the system, no money moves now (the cash box only names it)
@@ -318,8 +316,8 @@ export class CustodiesService {
         if (!dto.beneficiaryId)
           throw new BadRequestException(
             dto.holderType === 'CLEARER'
-              ? 'اختار حساب المستخلص اللي هتحوّل له'
-              : 'اختار الحساب المستلم (المستفيد)',
+              ? 'اختر حساب المستخلص الذي ستحوّل إليه'
+              : 'اختر الحساب المستلم (المستفيد)',
           );
         await payableBeneficiary(
           tx,
@@ -327,7 +325,7 @@ export class CustodiesService {
           dto.holderType === 'CLEARER' ? holder.clearerId! : undefined,
         );
       } else if (dto.beneficiaryId) {
-        throw new BadRequestException('المستفيد للصرف من البنك بس');
+        throw new BadRequestException('المستفيد للصرف من البنك فقط');
       }
       const bank = bankPayment(account, {
         paymentMethod: dto.paymentMethod,
@@ -382,9 +380,12 @@ export class CustodiesService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'CUSTODY', id, dto.version);
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
-      if (before.cancelledAt) throw new BadRequestException('العهدة دي اتلغت');
+      if (before.cancelledAt)
+        throw new BadRequestException('تم إلغاء هذه العهدة');
       if (before.status !== 'OPEN') {
-        throw new BadRequestException('العهدة اتصفت، عدّل التصفية بدل الصرف');
+        throw new BadRequestException(
+          'تمت تصفية العهدة، عدّل التصفية بدلاً من الصرف',
+        );
       }
       // the treasury manager; else who recorded it from the bank, the same day, unreviewed
       if (!can(actor, 'finance.custody.manage')) {
@@ -398,7 +399,9 @@ export class CustodiesService {
         dto.purpose !== undefined &&
         (!rule.purposes || !rule.purposes.includes(dto.purpose))
       ) {
-        throw new BadRequestException(`الغرض ده مش مناسب لعهدة ${rule.label}`);
+        throw new BadRequestException(
+          `هذا الغرض غير مناسب لعهدة ${rule.label}`,
+        );
       }
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
@@ -467,7 +470,7 @@ export class CustodiesService {
       await claimDocument(tx, 'CUSTODY', id, dto.version);
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
       if (before.cancelledAt)
-        throw new BadRequestException('العهدة دي اتلغت، ومبقاش ليها تصفية');
+        throw new BadRequestException('تم إلغاء هذه العهدة، ولم يعد لها تصفية');
       // the treasury manager settles the bank transfers; the other custodies are the accountant's
       if (
         !can(actor, 'finance.custody.settle') &&
@@ -475,13 +478,11 @@ export class CustodiesService {
         before.holderType !== 'BANK_TRANSFER'
       ) {
         throw new ForbiddenException(
-          'مدير الخزنة بيصفّي عهد التحويل البنكي بس',
+          'يصفّي مدير الخزنة عهد التحويل البنكي فقط',
         );
       }
       if (before.holderType === 'CLEARER')
-        throw new BadRequestException(
-          'عهدة المستخلص بتتصفّى مع «تصفية الشحنة»',
-        );
+        throw new BadRequestException('تُصفّى عهدة المستخلص مع «تصفية الشحنة»');
       const resettle = before.status === 'SETTLED';
       // the client statement is frozen once the shipment account is finished
       await assertAccountOpen(tx, before.shipmentId);
@@ -502,13 +503,13 @@ export class CustodiesService {
       if (before.holderType === 'BANK_TRANSFER') {
         if (!spent.equals(before.amount)) {
           throw new BadRequestException(
-            `في التحويل البنكي المصروف لازم يساوي المبلغ بالظبط (${formatAmount(before.amount)})`,
+            `في التحويل البنكي يجب أن يساوي المصروف المبلغ تماماً (${formatAmount(before.amount)})`,
           );
         }
       } else if (spent.greaterThan(before.amount)) {
         if (!rule.overspend) {
           throw new BadRequestException(
-            `المصروف (${formatAmount(spent)}) أكبر من العهدة (${formatAmount(before.amount)})، والصرف أكتر من العهدة مسموح للمستخلص بس`,
+            `المصروف (${formatAmount(spent)}) أكبر من العهدة (${formatAmount(before.amount)})، والصرف بأكثر من العهدة مسموح للمستخلص فقط`,
           );
         }
         extra = spent.minus(before.amount);
@@ -534,7 +535,7 @@ export class CustodiesService {
       );
       if (settlementDate < before.issueDate) {
         throw new BadRequestException(
-          'تاريخ التصفية مينفعش يبقى قبل تاريخ الصرف',
+          'لا يمكن أن يكون تاريخ التصفية قبل تاريخ الصرف',
         );
       }
 
@@ -589,9 +590,9 @@ export class CustodiesService {
       await claimDocument(tx, 'CUSTODY', id, dto.version);
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
       if (before.cancelledAt)
-        throw new BadRequestException('العهدة دي اتلغت قبل كده');
+        throw new BadRequestException('تم إلغاء هذه العهدة من قبل');
       if (before.status !== 'OPEN')
-        throw new BadRequestException('العهدة اتصفت، ومينفعش تتلغي');
+        throw new BadRequestException('تمت تصفية العهدة، ولا يمكن إلغاؤها');
       this.assertTreasury(actor);
       await assertAccountOpen(tx, before.shipmentId);
       const day = await openDate(tx, undefined, 'تاريخ الإلغاء');
@@ -663,7 +664,7 @@ export class CustodiesService {
     });
     if (settled?.status === 'SAVED')
       throw new BadRequestException(
-        'الشحنة دي اتصفّت، ومينفعش يطلع عليها عهدة تاني',
+        'تمت تصفية هذه الشحنة، ولا يمكن صرف عهدة أخرى عليها',
       );
     const onShipment = await tx.custody.findMany({
       where: {
@@ -676,12 +677,12 @@ export class CustodiesService {
     });
     if (onShipment.length >= MAX_CLEARER_CUSTODIES)
       throw new BadRequestException(
-        `الشحنة دي عليها ${MAX_CLEARER_CUSTODIES} عهد، ودي آخر عدد مسموح`,
+        `على هذه الشحنة ${MAX_CLEARER_CUSTODIES} عهد، وهذا أقصى عدد مسموح`,
       );
     if (confirmed) return;
     if (onShipment.length)
       throw new BadRequestException(
-        `الشحنة دي عليها ${onShipment.length} عهدة (${onShipment.map((c) => `${c.custodyNo} ${formatAmount(c.amount)}`).join('، ')}): أكّد إنك عايز تطلع عهدة تانية`,
+        `على هذه الشحنة ${onShipment.length} عهدة (${onShipment.map((c) => `${c.custodyNo} ${formatAmount(c.amount)}`).join('، ')}): أكّد أنك تريد صرف عهدة أخرى`,
       );
     const open = await tx.custody.count({
       where: {
@@ -693,7 +694,7 @@ export class CustodiesService {
     });
     if (open >= MANY_OPEN_CUSTODIES)
       throw new BadRequestException(
-        `المستخلص عليه ${open} عهدة مفتوحة: أكّد إنك عايز تطلع عهدة كمان`,
+        `على المستخلص ${open} عهدة مفتوحة: أكّد أنك تريد صرف عهدة إضافية`,
       );
   }
 
@@ -758,7 +759,7 @@ export class CustodiesService {
     if (before.holderType === 'CLEARER') {
       if (shipment.clearerId !== before.clearerId)
         throw new BadRequestException(
-          `الشحنة ${shipment.fileNo} مستخلصها ${shipment.clearer.fullName}، والفلوس اتسلمت لمستخلص تاني. ألغِ العهدة (الفلوس بترجع لمصدرها) وسجّل عهدة جديدة`,
+          `الشحنة ${shipment.fileNo} مستخلصها ${shipment.clearer.fullName}، والمبالغ سُلّمت لمستخلص آخر. ألغِ العهدة (تعود المبالغ إلى مصدرها) وسجّل عهدة جديدة`,
         );
       await this.assertClearerRoom(tx, shipment, true, before.id);
     }
@@ -773,7 +774,7 @@ export class CustodiesService {
     shipmentClearerId: number,
   ) {
     if (dto.holderType === 'AGENT') {
-      if (!dto.agentEmployeeId) throw new BadRequestException('اختار المندوب');
+      if (!dto.agentEmployeeId) throw new BadRequestException('اختر المندوب');
       const agent = await tx.employee.findFirst({
         where: {
           id: dto.agentEmployeeId,
@@ -784,18 +785,18 @@ export class CustodiesService {
       });
       if (!agent)
         throw new BadRequestException(
-          'المندوب لازم يكون موظف شغال في قسم مندوبين التوكيلات',
+          'يجب أن يكون المندوب موظفاً نشطاً في قسم مندوبي التوكيلات',
         );
       return { agentEmployeeId: agent.id, clearerId: null };
     }
     if (dto.agentEmployeeId)
-      throw new BadRequestException('المندوب لعهدة المندوب بس');
+      throw new BadRequestException('المندوب لعهدة المندوب فقط');
     if (dto.holderType === 'CLEARER') {
       const clearer = await tx.clearer.findFirst({
         where: { id: shipmentClearerId, deletedAt: null, isActive: true },
       });
       if (!clearer)
-        throw new BadRequestException('مستخلص الشحنة موقوف أو مش موجود');
+        throw new BadRequestException('مستخلص الشحنة موقوف أو غير موجود');
       return { agentEmployeeId: null, clearerId: clearer.id };
     }
     return { agentEmployeeId: null, clearerId: null };
@@ -812,20 +813,20 @@ export class CustodiesService {
       (dto.holderType === 'CLEARER' && !!dto.bankAccountId);
     if (byBank) {
       if (!dto.bankAccountId)
-        throw new BadRequestException('اختار الحساب البنكي');
+        throw new BadRequestException('اختر الحساب البنكي');
       const bank = await tx.moneyAccount.findUnique({
         where: { id: dto.bankAccountId },
       });
       if (!bank || bank.type !== 'BANK')
-        throw new BadRequestException('التحويل البنكي من حساب بنكي بس');
+        throw new BadRequestException('التحويل البنكي من حساب بنكي فقط');
       if (!bank.isActive) throw new BadRequestException(`${bank.name} موقوف`);
       if (dto.holderType === 'CLEARER' && bank.currency !== 'EGP')
-        throw new BadRequestException('عهدة المستخلص بالجنيه بس');
+        throw new BadRequestException('عهدة المستخلص بالجنيه فقط');
       return bank;
     }
     if (dto.bankAccountId)
       throw new BadRequestException(
-        'الصرف من البنك للتحويل البنكي ولعهدة المستخلص بس',
+        'الصرف من البنك للتحويل البنكي ولعهدة المستخلص فقط',
       );
     const currency = dto.holderType === 'WAY_OUT' ? 'USD' : 'EGP';
     const box = await tx.moneyAccount.findFirst({
@@ -833,7 +834,7 @@ export class CustodiesService {
     });
     if (!box)
       throw new BadRequestException(
-        `خزنة ${currency === 'USD' ? 'الدولار' : 'الجنيه'} مش موجودة`,
+        `خزنة ${currency === 'USD' ? 'الدولار' : 'الجنيه'} غير موجودة`,
       );
     return box;
   }
@@ -888,7 +889,7 @@ export class CustodiesService {
     if (!account.isActive)
       throw new BadRequestException(`${account.name} موقوف`);
     if (account.currency !== c.currency) {
-      throw new BadRequestException('الزيادة بتتصرف بعملة العهدة');
+      throw new BadRequestException('تُصرف الزيادة بعملة العهدة');
     }
     // the custody's own bank keeps its method and reference unless new ones are given
     const sameBank =
@@ -919,10 +920,12 @@ export class CustodiesService {
       .map((i) => i.settlementItemId)
       .filter((id): id is number => !!id);
     if (ids.length && custody.holderType !== 'CLEARER') {
-      throw new BadRequestException('بنود التصفية الثابتة لعهدة المستخلص بس');
+      throw new BadRequestException('بنود التصفية الثابتة لعهدة المستخلص فقط');
     }
     if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException('البند الثابت مينفعش يتكرر في نفس التصفية');
+      throw new BadRequestException(
+        'لا يمكن تكرار البند الثابت في التصفية نفسها',
+      );
     }
     const listed = ids.length
       ? await tx.settlementItem.findMany({ where: { id: { in: ids } } })
@@ -958,7 +961,7 @@ export class CustodiesService {
       });
       if (used) {
         throw new BadRequestException(
-          `«${used.settlementItem!.name}» اتسجل على الشحنة دي قبل كده (العهدة ${used.custody?.custodyNo ?? ''})، ومينفعش يتكرر`,
+          `«${used.settlementItem!.name}» مسجّل على هذه الشحنة من قبل (العهدة ${used.custody?.custodyNo ?? ''})، ولا يمكن تكراره`,
         );
       }
     }
@@ -981,7 +984,7 @@ export class CustodiesService {
         const fixed = listed.find((l) => l.id === item.settlementItemId);
         if (!fixed)
           throw new BadRequestException(
-            `البند ${i + 1} مش موجود في بنود التصفية`,
+            `البند ${i + 1} غير موجود في بنود التصفية`,
           );
         if (!fixed.isActive)
           throw new BadRequestException(`«${fixed.name}» موقوف`);
@@ -1039,7 +1042,7 @@ export class CustodiesService {
   private assertTreasury(actor: AuthUser) {
     if (!can(actor, 'finance.custody.manage')) {
       throw new ForbiddenException(
-        'تعديل بيانات العهدة وإلغاؤها لمدير الخزنة بس',
+        'تعديل بيانات العهدة وإلغاؤها لمدير الخزنة فقط',
       );
     }
   }

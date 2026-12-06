@@ -10,20 +10,21 @@ import type { Response } from 'express';
 
 /** Arabic messages for the CHECK constraints in the migrations, by constraint name. */
 const CHECK_MESSAGES: Record<string, string> = {
-  employees_national_id_format: 'الرقم القومي لازم يكون 14 رقم',
-  clearers_national_id_format: 'الرقم القومي لازم يكون 14 رقم',
-  users_email_domain: 'الإيميل لازم ينتهي بـ @hammerline.com',
-  users_account_owner: 'الحساب لازم يكون لموظف أو لمستخلص واحد بس',
+  employees_national_id_format: 'يجب أن يكون الرقم القومي 14 رقماً',
+  clearers_national_id_format: 'يجب أن يكون الرقم القومي 14 رقماً',
+  users_email_domain: 'يجب أن ينتهي الإيميل بـ @hammerline.com',
+  users_account_owner: 'يجب أن يكون الحساب لموظف واحد أو لمستخلص واحد فقط',
   clients_mobile_format: 'رقم الموبايل غير صحيح',
-  factories_tax_number_format: 'الرقم الضريبي لازم يكون 9 أرقام',
-  money_accounts_balance_not_negative: 'الرصيد مش كفاية للعملية دي',
-  money_movements_balance_not_negative: 'الرصيد مش كفاية للعملية دي',
-  money_accounts_bank_details: 'اسم البنك ورقم الحساب مطلوبين للحساب البنكي بس',
-  transfers_different_accounts: 'التحويل لازم يكون بين حسابين مختلفين',
-  custodies_beneficiary: 'التحويل البنكي لازم يبقى لمستفيد',
-  beneficiaries_clearer: 'حساب المستخلص لازم يبقى مربوط بالمستخلص',
+  factories_tax_number_format: 'يجب أن يكون الرقم الضريبي 9 أرقام',
+  money_accounts_balance_not_negative: 'الرصيد غير كافٍ لهذه العملية',
+  money_movements_balance_not_negative: 'الرصيد غير كافٍ لهذه العملية',
+  money_accounts_bank_details:
+    'اسم البنك ورقم الحساب مطلوبان للحساب البنكي فقط',
+  transfers_different_accounts: 'يجب أن يكون التحويل بين حسابين مختلفين',
+  custodies_beneficiary: 'يجب أن يكون التحويل البنكي لمستفيد',
+  beneficiaries_clearer: 'يجب أن يكون حساب المستخلص مرتبطاً بالمستخلص',
   other_movements_kind_direction:
-    'التمويل دايمًا دخول، والمصاريف البنكية دايمًا خروج',
+    'التمويل دائمًا دخول، والمصاريف البنكية دائمًا خروج',
 };
 
 /**
@@ -31,22 +32,22 @@ const CHECK_MESSAGES: Record<string, string> = {
  * (for the partial indexes too), so they are keyed "Model.field".
  */
 const UNIQUE_MESSAGES: Record<string, string> = {
-  'Employee.code': 'كود الموظف (رقم البصمة) متسجل لموظف تاني',
-  'Employee.national_id': 'الرقم القومي متسجل لموظف تاني',
-  'Clearer.national_id': 'الرقم القومي متسجل لمستخلص تاني',
-  'Employee.national_id_hash': 'الرقم القومي متسجل لموظف تاني',
-  'Employee.phone_hash': 'رقم الموبايل متسجل لموظف تاني',
-  'Clearer.national_id_hash': 'الرقم القومي متسجل لمستخلص تاني',
-  'Clearer.phone_hash': 'رقم الموبايل متسجل لمستخلص تاني',
-  'User.email': 'الإيميل متسجل لمستخدم تاني',
-  'User.employee_id': 'الموظف ده عنده حساب بالفعل',
-  'User.clearer_id': 'المستخلص ده عنده حساب بالفعل',
-  'Client.name': 'اسم العميل متسجل قبل كده',
-  'Factory.tax_number': 'الرقم الضريبي متسجل لمصنع تاني',
-  'Role.name': 'اسم الدور متسجل قبل كده',
-  'MoneyAccount.currency': 'فيه خزنة بالعملة دي بالفعل',
-  'MoneyAccount.account_number': 'الحساب البنكي ده متسجل قبل كده',
-  'Beneficiary.account_number': 'الحساب ده متسجل لمستفيد قبل كده',
+  'Employee.code': 'كود الموظف (رقم البصمة) مسجّل لموظف آخر',
+  'Employee.national_id': 'الرقم القومي مسجّل لموظف آخر',
+  'Clearer.national_id': 'الرقم القومي مسجّل لمستخلص آخر',
+  'Employee.national_id_hash': 'الرقم القومي مسجّل لموظف آخر',
+  'Employee.phone_hash': 'رقم الموبايل مسجّل لموظف آخر',
+  'Clearer.national_id_hash': 'الرقم القومي مسجّل لمستخلص آخر',
+  'Clearer.phone_hash': 'رقم الموبايل مسجّل لمستخلص آخر',
+  'User.email': 'الإيميل مسجّل لمستخدم آخر',
+  'User.employee_id': 'هذا الموظف لديه حساب بالفعل',
+  'User.clearer_id': 'هذا المستخلص لديه حساب بالفعل',
+  'Client.name': 'اسم العميل مسجّل من قبل',
+  'Factory.tax_number': 'الرقم الضريبي مسجّل لمصنع آخر',
+  'Role.name': 'اسم الدور مسجّل من قبل',
+  'MoneyAccount.currency': 'توجد خزنة بهذه العملة بالفعل',
+  'MoneyAccount.account_number': 'هذا الحساب البنكي مسجّل من قبل',
+  'Beneficiary.account_number': 'هذا الحساب مسجّل لمستفيد من قبل',
 };
 
 @Catch(
@@ -83,12 +84,12 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         case 'P2002':
           return {
             status: HttpStatus.CONFLICT,
-            message: this.uniqueMessage(e) ?? 'القيمة دي متسجلة قبل كده',
+            message: this.uniqueMessage(e) ?? 'هذه القيمة مسجّلة من قبل',
           };
         case 'P2003':
           return {
             status: HttpStatus.CONFLICT,
-            message: 'العملية مرفوضة: البيان مرتبط ببيانات تانية',
+            message: 'العملية مرفوضة: البيان مرتبط ببيانات أخرى',
           };
         case 'P2025':
           return { status: HttpStatus.NOT_FOUND, message: 'غير موجود' };
@@ -102,7 +103,7 @@ export class PrismaExceptionFilter implements ExceptionFilter {
     }
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: 'حصل خطأ غير متوقع',
+      message: 'حدث خطأ غير متوقع',
     };
   }
 

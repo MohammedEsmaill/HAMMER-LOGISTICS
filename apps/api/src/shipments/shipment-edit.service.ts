@@ -116,7 +116,7 @@ export class ShipmentEditService {
       });
       if (!employee) {
         throw new BadRequestException(
-          'الموظف لازم يكون موظف شغال في قسم OPERATION',
+          'يجب أن يكون الموظف من الموظفين العاملين في قسم OPERATION',
         );
       }
       await tx.shipment.update({

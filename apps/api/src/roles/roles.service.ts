@@ -78,11 +78,11 @@ export class RolesService {
     // the moderator's and the head manager's permissions hang on their names
     for (const fixed of [MODERATOR_ROLE, HEAD_MANAGER_ROLE]) {
       if (before.name === fixed && dto.name !== undefined && dto.name !== fixed) {
-        throw new BadRequestException(`اسم دور ${fixed} مبيتغيرش`);
+        throw new BadRequestException(`لا يمكن تغيير اسم دور ${fixed}`);
       }
     }
     if (dto.name === HEAD_MANAGER_ROLE && before.name !== HEAD_MANAGER_ROLE) {
-      throw new BadRequestException('الاسم ده محجوز لدور المدير العام');
+      throw new BadRequestException('هذا الاسم محجوز لدور المدير العام');
     }
     const permissions =
       dto.permissions === undefined
@@ -110,7 +110,7 @@ export class RolesService {
 
   async remove(actor: AuthUser, id: number) {
     const before = await this.findEditable(id, actor);
-    if (before.name === HEAD_MANAGER_ROLE) throw new BadRequestException('دور المدير العام مبيتمسحش');
+    if (before.name === HEAD_MANAGER_ROLE) throw new BadRequestException('لا يمكن حذف دور المدير العام');
     const users = await this.prisma.user.count({
       where: {
         deletedAt: null,
@@ -119,7 +119,7 @@ export class RolesService {
     });
     if (users > 0) {
       throw new ConflictException(
-        `الدور ده عليه ${users} مستخدم، انقلهم لدور تاني الأول`,
+        `هذا الدور مسند إلى ${users} مستخدم، انقلهم إلى دور آخر أولاً`,
       );
     }
     await this.prisma.$transaction(async (tx) => {
@@ -141,10 +141,10 @@ export class RolesService {
     const role = await this.prisma.role.findUnique({ where: { id } });
     if (!role) throw new NotFoundException('الدور غير موجود');
     if (role.isSystem) {
-      throw new ForbiddenException('دور الـ CEO ميتعدلش ولا يتمسح');
+      throw new ForbiddenException('لا يمكن تعديل دور الـ CEO أو حذفه');
     }
     if (role.name === HEAD_MANAGER_ROLE && !actor.role.isSystem) {
-      throw new ForbiddenException('دور المدير العام يعدّله الـ CEO بس');
+      throw new ForbiddenException('دور المدير العام لا يعدّله إلا الـ CEO');
     }
     return role;
   }
@@ -159,13 +159,13 @@ export class RolesService {
     const permissions = input as Permission[];
     if (roleName === HEAD_MANAGER_ROLE) {
       const not = permissions.filter((p) => !mayHold(roleName, p));
-      if (not.length) throw new BadRequestException(`المدير العام مبياخدش: ${not.map((p) => PERMISSIONS[p]).join('، ')}`);
+      if (not.length) throw new BadRequestException(`لا يُمنح المدير العام: ${not.map((p) => PERMISSIONS[p]).join('، ')}`);
       return permissions;
     }
     const reserved = permissions.filter((p) => CEO_ONLY_PERMISSIONS.has(p));
     if (reserved.length) {
       throw new BadRequestException(
-        `الصلاحيات دي للـ CEO بس: ${reserved.map((p) => PERMISSIONS[p]).join('، ')}`,
+        `هذه الصلاحيات للـ CEO فقط: ${reserved.map((p) => PERMISSIONS[p]).join('، ')}`,
       );
     }
     const moderatorOnly = permissions.filter(
@@ -173,7 +173,7 @@ export class RolesService {
     );
     if (moderatorOnly.length) {
       throw new BadRequestException(
-        `الصلاحيات دي للـ CEO والموديريتور بس: ${moderatorOnly.map((p) => PERMISSIONS[p]).join('، ')}`,
+        `هذه الصلاحيات للـ CEO والموديريتور فقط: ${moderatorOnly.map((p) => PERMISSIONS[p]).join('، ')}`,
       );
     }
     if (
@@ -181,7 +181,7 @@ export class RolesService {
       permissions.includes('shipments.view.own')
     ) {
       throw new BadRequestException(
-        'اختار "عرض كل الشحنات" أو "عرض الشحنات المسؤول عنها بس"، مش الاتنين',
+        'اختر "عرض كل الشحنات" أو "عرض الشحنات المسؤول عنها فقط"، وليس الاثنين معاً',
       );
     }
     return permissions;

@@ -150,7 +150,7 @@ export class PermitCopiesService {
       await claimDocument(tx, 'PERMIT_COPY', id, version);
       const before = await tx.permitCopy.findUniqueOrThrow({ where: { id } });
       if (before.approvalStatus === 'APPROVED')
-        throw new ForbiddenException('النسخة اتعتمدت: مينفعش تتمسح');
+        throw new ForbiddenException('تم اعتماد النسخة: لا يمكن حذفها');
       assertCanEdit(actor, before);
       await this.openTemporary(tx, before.shipmentId);
       await tx.permitCopy.delete({ where: { id } });
@@ -179,10 +179,10 @@ export class PermitCopiesService {
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     if (shipment.customsRegime !== 'TEMPORARY')
-      throw new BadRequestException('نسخة السماح لشحنات السماح المؤقت بس');
+      throw new BadRequestException('نسخة السماح لشحنات السماح المؤقت فقط');
     if (shipment.account && shipment.account.status !== 'OPEN')
       throw new BadRequestException(
-        'حساب الشحنة اتقفل (اتصدرت فواتيره): افتحه الأول علشان تسجّل عليه',
+        'أُغلق حساب الشحنة (صدرت فواتيره): افتحه أولاً لتسجّل عليه',
       );
     return shipment;
   }

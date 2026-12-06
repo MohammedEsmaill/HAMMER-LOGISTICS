@@ -42,7 +42,7 @@ export class CreateExpenseDto extends BankPaymentDto {
   @IsOptional()
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
-    message: 'الرقم المرجعي حروف وأرقام بس',
+    message: 'الرقم المرجعي حروف وأرقام فقط',
   })
   reference?: string;
 
@@ -50,7 +50,7 @@ export class CreateExpenseDto extends BankPaymentDto {
   @IsOptional()
   @Trim()
   @IsString()
-  @MinLength(2, { message: 'اكتب الجهة اللي اتدفعلها' })
+  @MinLength(2, { message: 'اكتب الجهة التي تم الدفع لها' })
   @MaxLength(150)
   payee?: string;
 
@@ -96,7 +96,7 @@ export class UpdateExpenseDto extends BankPaymentDto {
   @IsOptional()
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
-    message: 'الرقم المرجعي حروف وأرقام بس',
+    message: 'الرقم المرجعي حروف وأرقام فقط',
   })
   reference?: string;
 

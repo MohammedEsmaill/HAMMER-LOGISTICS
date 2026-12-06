@@ -107,7 +107,7 @@ describe('Shipment documents (e2e)', () => {
       'virus.pdf',
       'ملف',
     ).expect(400);
-    expect(res.body.message).toBe('الملف لازم يكون PDF أو صورة (JPG / PNG)');
+    expect(res.body.message).toBe('يجب أن يكون الملف PDF أو صورة (JPG / PNG)');
   });
 
   it('refuses files over 10 MB and a missing name', async () => {

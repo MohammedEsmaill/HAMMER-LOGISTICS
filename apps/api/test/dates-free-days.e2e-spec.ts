@@ -220,7 +220,7 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
       where: { kind: 'FREE_DAYS_ENDING', shipmentId: id },
     });
     expect(queued).toHaveLength(1);
-    expect(queued[0].text).toContain('بكرة آخر يوم سماح الحراسة');
+    expect(queued[0].text).toContain('غداً آخر يوم سماح الحراسة');
     expect(queued[0].text).toContain(`بوليصة رقم QA87MBL${n}`);
     expect(queued[0].text).toContain('شهادة رقم C-87-1');
     const bell = await ctx.prisma.inboxItem.findMany({

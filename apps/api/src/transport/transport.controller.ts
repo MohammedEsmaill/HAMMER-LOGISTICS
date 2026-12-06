@@ -103,7 +103,7 @@ const mayManageSuppliers = (actor: AuthUser) =>
 const assertSuppliers = (actor: AuthUser) => {
   if (!mayManageSuppliers(actor))
     throw new ForbiddenException(
-      'موردين النقل بيضيفهم المدير التنفيذي ومدير الحسابات بس',
+      'لا يضيف موردي النقل إلا المدير التنفيذي ومدير الحسابات',
     );
 };
 

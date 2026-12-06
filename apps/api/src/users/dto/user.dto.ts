@@ -18,7 +18,7 @@ const normaliseEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 const COMPANY_EMAIL = /@hammerline\.com$/;
-const COMPANY_EMAIL_MESSAGE = 'الإيميل لازم ينتهي بـ @hammerline.com';
+const COMPANY_EMAIL_MESSAGE = 'يجب أن ينتهي الإيميل بـ @hammerline.com';
 
 export class CreateUserDto {
   @IsEnum(AccountType)

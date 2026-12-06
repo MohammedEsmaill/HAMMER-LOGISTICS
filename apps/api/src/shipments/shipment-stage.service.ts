@@ -50,14 +50,16 @@ export class ShipmentStageService {
     const target = flow.findIndex((s) => s.stage === dto.to);
 
     if (target === -1) {
-      throw new BadRequestException('المرحلة دي مش من مراحل نوع الشحنة ده');
+      throw new BadRequestException(
+        'هذه المرحلة ليست من مراحل هذا النوع من الشحنات',
+      );
     }
     if (target === current) {
-      throw new BadRequestException('الشحنة في المرحلة دي بالفعل');
+      throw new BadRequestException('الشحنة في هذه المرحلة بالفعل');
     }
     if (target > current + 1) {
       throw new BadRequestException(
-        `مينفعش تتخطى مراحل: المرحلة الجاية هي "${stageLabel(kind, flow[current + 1].stage)}"`,
+        `لا يمكن تخطي المراحل: المرحلة التالية هي "${stageLabel(kind, flow[current + 1].stage)}"`,
       );
     }
     if (!can(actor, GROUP_PERMISSION[flow[target].group])) {
@@ -72,15 +74,17 @@ export class ShipmentStageService {
       if (missing.length) {
         if (!dto.override || !isTopManager(actor))
           throw new BadRequestException(
-            `مينفعش تنقل لـ «${stageLabel(kind, dto.to)}»، ناقص في النافذة: ${missing.join('، ')}`,
+            `لا يمكن النقل إلى «${stageLabel(kind, dto.to)}»، بيانات ناقصة في النافذة: ${missing.join('، ')}`,
           );
         if (!dto.reason)
-          throw new BadRequestException('اكتب سبب النقل رغم البيانات الناقصة');
+          throw new BadRequestException('أدخل سبب النقل رغم البيانات الناقصة');
       }
     }
     const now = new Date();
     if (dto.occurredAt && dto.occurredAt > now) {
-      throw new BadRequestException('تاريخ المرحلة مينفعش يبقى في المستقبل');
+      throw new BadRequestException(
+        'لا يمكن أن يكون تاريخ المرحلة في المستقبل',
+      );
     }
 
     const entry: StageHistoryEntry = {

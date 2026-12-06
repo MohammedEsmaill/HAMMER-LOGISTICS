@@ -63,7 +63,7 @@ export class ClearanceLineDto {
 
   @IsNumber(
     { maxDecimalPlaces: 2 },
-    { message: 'السعر رقم (رقمين عشريين بالكتير)' },
+    { message: 'السعر رقم (رقمان عشريان على الأكثر)' },
   )
   @Min(0)
   unitPrice!: number;

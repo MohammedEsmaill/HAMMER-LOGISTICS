@@ -54,7 +54,7 @@ export function assertMayEdit(
   assertMayWorkOn(user, shipment);
   if (isOwnOnly(user) && shipment.createdById !== user.id) {
     throw new ForbiddenException(
-      'الشحنة دي مش إنت اللي مسجلها: مينفعش تعدّل بياناتها',
+      'لم تقم بتسجيل هذه الشحنة: لا يمكنك تعديل بياناتها',
     );
   }
 }
@@ -70,7 +70,7 @@ export function assertMayWorkOn(
 ) {
   if (isScanOnly(user) && shipment.createdById !== user.id) {
     throw new ForbiddenException(
-      'الشحنة دي مش إنت اللي مسجلها: تعديلها للأوبريشن',
+      'لم تقم بتسجيل هذه الشحنة: تعديلها من اختصاص الأوبريشن',
     );
   }
 }

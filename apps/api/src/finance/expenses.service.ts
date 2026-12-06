@@ -64,7 +64,7 @@ export class ExpensesService {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.expenseType.findUnique({ where: { id } });
       if (!before || before.scope !== 'SHIPMENT')
-        throw new NotFoundException('البند مش من بنود الشحنة');
+        throw new NotFoundException('البند ليس من بنود الشحنة');
       const after = await tx.expenseType.update({
         where: { id },
         data: { notBillable },
@@ -119,7 +119,7 @@ export class ExpensesService {
         });
         if (under)
           throw new BadRequestException(
-            `تحت «${EXPENSE_CATEGORIES[key]}» ${under} بند فرعي، امسحهم الأول`,
+            `تحت «${EXPENSE_CATEGORIES[key]}» ${under} بند فرعي، احذفها أولاً`,
           );
       }
       const before = await this.hiddenCategories(tx);
@@ -170,7 +170,7 @@ export class ExpensesService {
         before._count.cardPayments;
       if (used || before.settlementItem)
         throw new BadRequestException(
-          `«${before.name}» اتسجل عليه ${used} مصروف، ومينفعش يتمسح عشان التقارير والحسابات القديمة`,
+          `«${before.name}» مسجّل عليه ${used} مصروف، ولا يمكن حذفه حفاظاً على التقارير والحسابات القديمة`,
         );
       await tx.expenseType.delete({ where: { id } });
       const { _count, settlementItem, ...snapshot } = before;
@@ -192,7 +192,7 @@ export class ExpensesService {
   private async assertCategoryOpen(tx: Tx, category: ExpenseCategory) {
     if ((await this.hiddenCategories(tx)).includes(category))
       throw new BadRequestException(
-        `«${EXPENSE_CATEGORIES[category]}» اتمسح من القايمة`,
+        `«${EXPENSE_CATEGORIES[category]}» حُذف من القائمة`,
       );
   }
 
@@ -208,7 +208,7 @@ export class ExpensesService {
       const exists = await tx.expenseType.findUnique({
         where: { scope_name: { scope: 'GENERAL', name: clean } },
       });
-      if (exists) throw new BadRequestException(`«${clean}» موجود في القايمة`);
+      if (exists) throw new BadRequestException(`«${clean}» موجود في القائمة`);
       const created = await tx.expenseType.create({
         data: { scope: 'GENERAL', name: clean, category },
         select: TYPE.select,
@@ -243,7 +243,7 @@ export class ExpensesService {
         const taken = await tx.expenseType.findUnique({
           where: { scope_name: { scope: 'GENERAL', name: clean } },
         });
-        if (taken) throw new BadRequestException(`«${clean}» موجود في القايمة`);
+        if (taken) throw new BadRequestException(`«${clean}» موجود في القائمة`);
       }
       const after = await tx.expenseType.update({
         where: { id },
@@ -523,7 +523,7 @@ export class ExpensesService {
     if (found) return found;
     if (!mayAdd)
       throw new BadRequestException(
-        `«${clean}» مش في قايمة بنود المصروفات. البنود بتتضاف من «القوائم الثابتة»`,
+        `«${clean}» غير موجود في قائمة بنود المصروفات. تُضاف البنود من «القوائم الثابتة»`,
       );
     // the items stand on their own: a new one goes to the general expenses account
     return tx.expenseType.create({

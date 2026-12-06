@@ -25,7 +25,7 @@ export class UserSignatureService {
     const clean = name?.trim().replace(/\s+/g, ' ') || null;
     if (clean !== null && !NAME.test(clean)) {
       throw new BadRequestException(
-        'اسم التوقيع حروف ومسافات بس، من حرفين لـ 40 حرف',
+        'يجب أن يتكون اسم التوقيع من حروف ومسافات فقط، من حرفين إلى 40 حرفاً',
       );
     }
     const before = await this.prisma.user.findFirst({

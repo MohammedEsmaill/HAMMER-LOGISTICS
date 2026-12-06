@@ -83,20 +83,20 @@ export class MoneyAccountsService {
       ...fields
     } = dto;
     if (holderClearerId && !card)
-      throw new BadRequestException('صاحب الكارت للفيزا بس');
+      throw new BadRequestException('صاحب الكارت للفيزا فقط');
     const personal = ownership === 'PERSONAL';
     if (card && (personal || dto.currency !== 'EGP')) {
-      throw new BadRequestException('الفيزا حساب للشركة بالجنيه');
+      throw new BadRequestException('يجب أن تكون الفيزا حساباً للشركة بالجنيه');
     }
     if (personal && !ownerPartyId) {
-      throw new BadRequestException('الحساب الشخصي لازم يتربط بمالك');
+      throw new BadRequestException('يجب ربط الحساب الشخصي بمالك');
     }
     if (!personal && ownerPartyId) {
-      throw new BadRequestException('حساب الشركة مالوش مالك');
+      throw new BadRequestException('حساب الشركة ليس له مالك');
     }
     if (personal && dto.openingBalance !== 0) {
       throw new BadRequestException(
-        'الحساب الشخصي قناة دفع بس، ملوش رصيد افتتاحي',
+        'الحساب الشخصي قناة دفع فقط، وليس له رصيد افتتاحي',
       );
     }
     return this.prisma.$transaction(async (tx) => {
@@ -106,7 +106,7 @@ export class MoneyAccountsService {
         });
         if (!owner || owner.kind !== 'OWNER' || !owner.isActive) {
           throw new BadRequestException(
-            'المالك لازم يكون جهة من نوع «مالك» ومش موقوفة',
+            'يجب أن يكون المالك جهة من نوع «مالك» وغير موقوفة',
           );
         }
       }
@@ -150,13 +150,13 @@ export class MoneyAccountsService {
         account.type === 'CASH' &&
         (dto.bankName !== undefined || dto.accountNumber !== undefined)
       ) {
-        throw new BadRequestException('الخزنة مالهاش بنك ولا رقم حساب');
+        throw new BadRequestException('الخزنة ليس لها بنك ولا رقم حساب');
       }
       if (account.type === 'CASH' && dto.isActive === false) {
-        throw new BadRequestException('الخزنة مينفعش تتوقف');
+        throw new BadRequestException('لا يمكن إيقاف الخزنة');
       }
       if (dto.holderClearerId !== undefined && account.type !== 'CARD')
-        throw new BadRequestException('صاحب الكارت للفيزا بس');
+        throw new BadRequestException('صاحب الكارت للفيزا فقط');
       if (dto.holderClearerId) {
         const holder = await tx.clearer.findFirst({
           where: { id: dto.holderClearerId, deletedAt: null },
@@ -182,7 +182,7 @@ export class MoneyAccountsService {
         dto.openingBalance !== 0
       ) {
         throw new BadRequestException(
-          'الحساب الشخصي قناة دفع بس، ملوش رصيد افتتاحي',
+          'الحساب الشخصي قناة دفع فقط، وليس له رصيد افتتاحي',
         );
       }
       if (dto.openingBalance !== undefined) {
@@ -190,7 +190,7 @@ export class MoneyAccountsService {
         const used = await tx.moneyMovement.count({ where: { accountId: id } });
         if (used && !actor.role.isSystem) {
           throw new BadRequestException(
-            'الرصيد الافتتاحي بيتعدل قبل أول حركة بس. بعد كده بيعدله المدير التنفيذي',
+            'يُعدَّل الرصيد الافتتاحي قبل أول حركة فقط. بعد ذلك يعدّله المدير التنفيذي',
           );
         }
         // after movements (the CEO): the balance and every running balance move by the difference
@@ -204,7 +204,7 @@ export class MoneyAccountsService {
           ).plus(delta);
           if (lowest.isNegative())
             throw new BadRequestException(
-              `الرصيد ده هيخلي رصيد ${account.name} بالسالب في يوم من الأيام (${lowest.toFixed(2)})`,
+              `هذا الرصيد سيجعل رصيد ${account.name} سالباً في أحد الأيام (${lowest.toFixed(2)})`,
             );
           // the ledger stays append-only but for this shift (see the migration opening_shift)
           await tx.$executeRaw`SELECT set_config('hammer.opening_shift', 'on', true)`;
@@ -243,10 +243,10 @@ export class MoneyAccountsService {
       const a = await tx.moneyAccount.findUnique({ where: { id } });
       if (!a || a.deletedAt) throw new NotFoundException('الحساب غير موجود');
       if (a.type === 'CASH')
-        throw new BadRequestException('الخزنة مينفعش تتمسح');
+        throw new BadRequestException('لا يمكن حذف الخزنة');
       if (!a.balance.isZero())
         throw new BadRequestException(
-          `رصيد ${a.name} ${a.balance.toFixed(2)}: حوّله لحساب تاني الأول`,
+          `رصيد ${a.name} ${a.balance.toFixed(2)}: حوّله إلى حساب آخر أولاً`,
         );
       return a;
     });

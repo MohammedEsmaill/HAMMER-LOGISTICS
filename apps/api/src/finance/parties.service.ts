@@ -210,23 +210,23 @@ export class PartiesService {
   /** A payment into the party's own bank account: one of its accounts, still active. */
   private async partyAccount(tx: Tx, partyId: number, kind: string, currency: string, beneficiaryId?: number) {
     if (!beneficiaryId) return null;
-    if (kind !== 'PAYMENT') throw new BadRequestException('حساب الجهة للصرف بس');
+    if (kind !== 'PAYMENT') throw new BadRequestException('حساب الجهة للصرف فقط');
     const b = await tx.beneficiary.findUnique({ where: { id: beneficiaryId } });
-    if (!b || b.kind !== 'PARTY' || b.partyId !== partyId) throw new BadRequestException('الحساب ده مش من حسابات الجهة');
+    if (!b || b.kind !== 'PARTY' || b.partyId !== partyId) throw new BadRequestException('هذا الحساب ليس من حسابات الجهة');
     if (!b.isActive) throw new BadRequestException(`حساب ${b.bankName} موقوف`);
-    if (b.currency !== currency) throw new BadRequestException(`حساب ${b.bankName} بعملة تانية غير الحساب اللي بيدفع`);
+    if (b.currency !== currency) throw new BadRequestException(`حساب ${b.bankName} بعملة مختلفة عن الحساب الذي يدفع`);
     return b.id;
   }
 
   /** A payment to an owner into one of his personal accounts: a channel, recorded for reference. */
   private async personalAccount(tx: Tx, partyId: number, kind: string, currency: string, id?: number, beneficiaryId?: number | null) {
     if (!id) return null;
-    if (kind !== 'PAYMENT') throw new BadRequestException('الحساب الشخصي للصرف بس');
-    if (beneficiaryId) throw new BadRequestException('اختار حساب واحد بس');
+    if (kind !== 'PAYMENT') throw new BadRequestException('الحساب الشخصي للصرف فقط');
+    if (beneficiaryId) throw new BadRequestException('اختر حساباً واحداً فقط');
     const m = await tx.moneyAccount.findUnique({ where: { id } });
-    if (!m || m.ownership !== 'PERSONAL' || m.ownerPartyId !== partyId) throw new BadRequestException('الحساب ده مش من حسابات المالك الشخصية');
+    if (!m || m.ownership !== 'PERSONAL' || m.ownerPartyId !== partyId) throw new BadRequestException('هذا الحساب ليس من حسابات المالك الشخصية');
     if (!m.isActive) throw new BadRequestException(`حساب ${m.name} موقوف`);
-    if (m.currency !== currency) throw new BadRequestException(`حساب ${m.name} بعملة تانية غير الحساب اللي بيدفع`);
+    if (m.currency !== currency) throw new BadRequestException(`حساب ${m.name} بعملة مختلفة عن الحساب الذي يدفع`);
     return m.id;
   }
 
@@ -309,7 +309,7 @@ export class PartiesService {
           : null;
       if (account && account.currency !== before.currency) {
         throw new BadRequestException(
-          'الحساب الجديد لازم يبقى بنفس عملة الحركة',
+          'يجب أن يكون الحساب الجديد بنفس عملة الحركة',
         );
       }
       const accountId = account?.id ?? before.accountId;
@@ -414,7 +414,7 @@ export class PartiesService {
     if (direction === 'OUT') return bankPayment(account, input);
     if (input.paymentMethod || (input.bankCharges ?? 0) > 0) {
       throw new BadRequestException(
-        'طريقة الدفع ومصاريف البنك للفلوس الطالعة بس',
+        'طريقة الدفع ومصاريف البنك للمبالغ الصادرة فقط',
       );
     }
     return {
@@ -454,7 +454,7 @@ export class PartiesService {
 
   private payeeFor(kind: PartyMovementKind, payee?: string | null) {
     if (kind !== 'SHARED_DEBT') return null;
-    if (!payee) throw new BadRequestException('اكتب اتدفع لمين');
+    if (!payee) throw new BadRequestException('أدخل اسم المدفوع له');
     return payee;
   }
 
@@ -468,6 +468,6 @@ export class PartiesService {
     const taken = await tx.internalParty.count({
       where: { name: { equals: name, mode: 'insensitive' } },
     });
-    if (taken) throw new ConflictException('فيه جهة بنفس الاسم');
+    if (taken) throw new ConflictException('توجد جهة بنفس الاسم');
   }
 }

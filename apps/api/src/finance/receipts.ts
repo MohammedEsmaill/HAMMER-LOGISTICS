@@ -70,6 +70,6 @@ export async function assertReceiptsFree(
     ) x WHERE x.no IN (${Prisma.join(keys)}) LIMIT 1`;
   if (hit)
     throw new BadRequestException(
-      `رقم الإيصال ${hit.no} متسجل قبل كده على شحنة ${hit.file_no} (${hit.what})`,
+      `رقم الإيصال ${hit.no} مسجّل من قبل على شحنة ${hit.file_no} (${hit.what})`,
     );
 }

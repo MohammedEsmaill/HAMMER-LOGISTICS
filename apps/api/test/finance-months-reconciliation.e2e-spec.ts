@@ -74,7 +74,7 @@ describe('Closing the months and reconciling the banks (e2e)', () => {
 
     it('locks the month for everyone but the CEO, whose changes are flagged', async () => {
       const res = await charge(treasury, 10, prevDay(10)).expect(400);
-      expect(res.body.message).toContain('اتقفل');
+      expect(res.body.message).toContain('مغلق');
       await backdated(50, prevDay(16));
       await approveAll();
       const report = await ctx.api(ctx.ceoToken).post('/api/integrity').expect(200);

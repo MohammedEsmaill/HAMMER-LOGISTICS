@@ -218,7 +218,7 @@ export class TransfersService {
     creator?: AuthUser,
   ): Promise<{ currency: MoneyAccount['currency']; fields: TransferFields }> {
     if (f.fromAccountId === f.toAccountId) {
-      throw new BadRequestException('التحويل لازم يكون بين حسابين مختلفين');
+      throw new BadRequestException('يجب أن يكون التحويل بين حسابين مختلفين');
     }
     const accounts = await tx.moneyAccount.findMany({
       where: { id: { in: [f.fromAccountId, f.toAccountId] } },
@@ -231,7 +231,7 @@ export class TransfersService {
     if (stopped) throw new BadRequestException(`${stopped.name} موقوف`);
     if (from.currency !== to.currency) {
       throw new BadRequestException(
-        'مفيش تغيير عملة: التحويل لازم يكون بين حسابين بنفس العملة',
+        'لا يوجد تغيير عملة: يجب أن يكون التحويل بين حسابين بنفس العملة',
       );
     }
     if (creator) assertMayRecordOn(creator, from, 'finance.movements.create');
@@ -284,7 +284,7 @@ export class TransfersService {
     });
     if (count !== 1) {
       throw new ConflictException(
-        'التحويل اتعدل بعد ما فتحته، حدّث الصفحة وعدّل تاني',
+        'عُدّل التحويل بعد أن فتحته، حدّث الصفحة وعدّل مرة أخرى',
       );
     }
   }

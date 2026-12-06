@@ -68,7 +68,7 @@ describe('Finance: daily journals that close at midnight (e2e)', () => {
         movementDate: cairoDay(3),
       })
       .expect(400);
-    expect(res.body.message).toContain('اتقفلت');
+    expect(res.body.message).toContain('مغلقة');
   });
 
   it('closes the days after midnight, with each account figures', async () => {

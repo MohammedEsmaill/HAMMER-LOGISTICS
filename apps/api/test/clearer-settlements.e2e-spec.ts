@@ -154,7 +154,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     await custody(id, 6500, { confirmed: true }).expect(201);
     await custody(id, 500, { confirmed: true }).expect(201);
     const fourth = await custody(id, 100, { confirmed: true }).expect(400);
-    expect(fourth.body.message).toContain('آخر عدد');
+    expect(fourth.body.message).toContain('أقصى عدد');
     const check = await ctx
       .api(treasury)
       .get(`/api/finance/custodies/clearer-check/${id}`)
@@ -210,7 +210,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .api(accountant)
       .post('/api/finance/settlements', body)
       .expect(400);
-    expect(asked.body.message).toContain('من غير رقم');
+    expect(asked.body.message).toContain('بدون رقم');
     // more on the card than its balance: refused
     const tooMuch = await ctx
       .api(accountant)
@@ -220,7 +220,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         cards: [{ ...body.cards[0], amount: 5000 }],
       })
       .expect(400);
-    expect(tooMuch.body.message).toContain('غذّيه الأول');
+    expect(tooMuch.body.message).toContain('اشحنه أولاً');
 
     const saved = (
       await ctx
@@ -260,7 +260,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         items: [{ expenseType: 'وزن', amount: 100, receiptNo: 'r-5521' }],
       })
       .expect(400);
-    expect(dup.body.message).toContain('متسجل قبل كده');
+    expect(dup.body.message).toContain('مسجّل من قبل');
 
     // the books add up
     const [gl] = await ctx.prisma.$queryRaw<
@@ -724,7 +724,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
     const n = await ctx.prisma.notification.findFirstOrThrow({
       where: { dedupeKey: { startsWith: `SETTLEMENT:${saved.id}:` } },
     });
-    expect(n.text).toContain('اتعتمدت');
+    expect(n.text).toContain('معتمدة');
     expect(n.text).toContain('مستحقاتك');
   });
 
@@ -886,6 +886,6 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         confirmEarlyStage: true,
       })
       .expect(400);
-    expect(refused.body.message).toContain('متصفّتش');
+    expect(refused.body.message).toContain('لم تُصفَّ الشحنة');
   });
 });

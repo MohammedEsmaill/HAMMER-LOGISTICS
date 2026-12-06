@@ -120,7 +120,7 @@ export class PayrollService {
   async createSalary(actor: AuthUser, dto: CreateSalaryDto) {
     const month = monthStart(dto.salaryMonth);
     if (month > todayCairo()) {
-      throw new BadRequestException('مينفعش تصرف مرتب شهر لسه مجاش');
+      throw new BadRequestException('لا يمكن صرف مرتب شهر لم يأتِ بعد');
     }
     const id = await this.prisma.$transaction(async (tx) => {
       // the employee row lock serialises everything that touches their advance balance
@@ -135,7 +135,7 @@ export class PayrollService {
       });
       if (exists) {
         throw new BadRequestException(
-          `مرتب ${dto.salaryMonth} لـ ${employee.fullName} اتصرف قبل كده (رقم ${exists.id})`,
+          `مرتب ${dto.salaryMonth} لـ ${employee.fullName} صُرف من قبل (رقم ${exists.id})`,
         );
       }
       const account = await egpPayingAccount(tx, dto.accountId);
@@ -289,7 +289,7 @@ export class PayrollService {
       .minus(advanceDeduction);
     if (net.isNegative()) {
       throw new BadRequestException(
-        `الخصومات أكبر من المرتب: الصافي هيبقى ${formatAmount(net)} ج`,
+        `الخصومات أكبر من المرتب: سيكون الصافي ${formatAmount(net)} ج`,
       );
     }
     return {
@@ -366,7 +366,7 @@ export class PayrollService {
       const employee = await this.lockEmployee(tx, dto.employeeId);
       if (employee.status !== 'ACTIVE') {
         throw new BadRequestException(
-          `${employee.fullName} ساب الشغل، مينفعش ياخد سلفة`,
+          `${employee.fullName} ترك العمل، ولا يمكن أن يأخذ سلفة`,
         );
       }
       const account = await egpPayingAccount(tx, dto.accountId);
@@ -424,7 +424,7 @@ export class PayrollService {
         .plus(amount);
       if (balanceAfter.isNegative()) {
         throw new BadRequestException(
-          'المبلغ الجديد أقل من اللي اتخصم من المرتبات بالفعل على السلف',
+          'المبلغ الجديد أقل مما خُصم بالفعل من المرتبات على السلف',
         );
       }
       const accountId = dto.accountId ?? before.accountId;

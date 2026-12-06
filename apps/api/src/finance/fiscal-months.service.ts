@@ -17,7 +17,7 @@ const CURRENCIES: Currency[] = ['EGP', 'USD'];
 /** "2026-11" → 2026-11-01 */
 export function monthStart(text: string): Date {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text))
-    throw new BadRequestException('الشهر لازم يكون YYYY-MM');
+    throw new BadRequestException('يجب أن يكون الشهر بالصيغة YYYY-MM');
   const [y, m] = text.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1));
 }
@@ -161,14 +161,14 @@ export class FiscalMonthsService {
     if (end >= today)
       blockers.push({
         kind: 'NOT_ENDED',
-        title: `الشهر لسه ما خلصش (آخره ${day(end)})`,
+        title: `الشهر لم ينتهِ بعد (آخره ${day(end)})`,
       });
 
     const row = await this.prisma.fiscalMonth.findUnique({
       where: { month: start },
     });
     if (row?.status === 'CLOSED')
-      blockers.push({ kind: 'CLOSED', title: 'الشهر مقفول أصلاً' });
+      blockers.push({ kind: 'CLOSED', title: 'الشهر مغلق بالفعل' });
 
     // the months before it close first
     const [[first]] = await Promise.all([
@@ -195,7 +195,7 @@ export class FiscalMonthsService {
         if (!closed.has(text(m))) {
           blockers.push({
             kind: 'EARLIER_OPEN',
-            title: `شهر ${text(m)} لسه مفتوح، واتقفل الأول`,
+            title: `شهر ${text(m)} ما زال مفتوحاً، ويجب إغلاقه أولاً`,
           });
           break;
         }
@@ -228,7 +228,7 @@ export class FiscalMonthsService {
     if (pending.length)
       blockers.push({
         kind: 'PENDING',
-        title: `${pending.length} معاملة في الشهر لسه مستنية اعتماد`,
+        title: `${pending.length} معاملة في الشهر ما زالت بانتظار الاعتماد`,
         detail: pending
           .slice(0, 15)
           .map((p) => `${p.kind} ${p.ref} (${day(p.d)})`)
@@ -237,7 +237,7 @@ export class FiscalMonthsService {
       });
 
     for (const p of await this.gl.check())
-      blockers.push({ kind: 'GL', title: 'الدفاتر مش متزنة', detail: p });
+      blockers.push({ kind: 'GL', title: 'الدفاتر غير متزنة', detail: p });
 
     // warnings only: custodies still open, bank accounts not reconciled to the month's end
     const custodies = await this.prisma.custody.findMany({
@@ -248,7 +248,7 @@ export class FiscalMonthsService {
     if (custodies.length)
       warnings.push({
         kind: 'OPEN_CUSTODY',
-        title: `${custodies.length} عهدة مفتوحة صُرفت لحد آخر الشهر`,
+        title: `${custodies.length} عهدة مفتوحة صُرفت حتى آخر الشهر`,
         detail: custodies
           .slice(0, 15)
           .map(
@@ -278,7 +278,7 @@ export class FiscalMonthsService {
     if (unreconciled.length)
       warnings.push({
         kind: 'UNRECONCILED',
-        title: `${unreconciled.length} حساب بنكي مش متسوّي لحد آخر الشهر`,
+        title: `${unreconciled.length} حساب بنكي غير مُسوّى حتى آخر الشهر`,
         detail: unreconciled.map((b) => b.name).join(' · '),
         link: '/general-ledger?tab=reconcile',
       });
@@ -299,7 +299,7 @@ export class FiscalMonthsService {
     const result = await this.check(monthText);
     if (result.blockers.length)
       throw new BadRequestException(
-        `مينفعش يتقفل: ${result.blockers.map((b) => b.title).join('، ')}`,
+        `لا يمكن الإغلاق: ${result.blockers.map((b) => b.title).join('، ')}`,
       );
     const start = monthStart(monthText);
     await this.prisma.$transaction(async (tx) => {
@@ -337,7 +337,7 @@ export class FiscalMonthsService {
   async reopen(actor: AuthUser, monthText: string, reason: string) {
     if (!isTopManager(actor))
       throw new ForbiddenException(
-        'فتح شهر مقفول للمدير التنفيذي أو المدير العام بس',
+        'فتح شهر مغلق للمدير التنفيذي أو المدير العام فقط',
       );
     const start = monthStart(monthText);
     await this.prisma.$transaction(async (tx) => {
@@ -345,13 +345,13 @@ export class FiscalMonthsService {
         where: { month: start },
       });
       if (before?.status !== 'CLOSED')
-        throw new NotFoundException('الشهر ده مش مقفول');
+        throw new NotFoundException('هذا الشهر غير مغلق');
       const later = await tx.fiscalMonth.findFirst({
         where: { status: 'CLOSED', month: { gt: start } },
       });
       if (later)
         throw new BadRequestException(
-          `افتح شهر ${text(later.month)} الأول: الشهور بتتفتح من الأحدث`,
+          `افتح شهر ${text(later.month)} أولاً: تُفتح الشهور بدءاً من الأحدث`,
         );
       const after = await tx.fiscalMonth.update({
         where: { month: start },
