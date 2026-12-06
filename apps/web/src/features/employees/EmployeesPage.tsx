@@ -303,31 +303,27 @@ export default function EmployeesPage() {
           </>
         }
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-end gap-3">
         <SearchInput value={query.search ?? ''} onChange={(search) => setList({ search })} placeholder="بحث بالاسم أو الكود أو الرقم القومي أو الموبايل كامل" />
-        <select
-          aria-label="القسم"
-          value={query.department}
+        <SelectField
+          label="القسم"
+          className="w-48"
+          placeholder="كل الأقسام"
+          options={departmentOptions}
+          value={query.department ?? ''}
           onChange={(e) => setList({ department: e.target.value as Department | '' })}
-          className="h-11 rounded-xl border border-line bg-surface px-3 text-sm"
-        >
-          <option value="">كل الأقسام</option>
-          {departmentOptions.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="الحالة"
-          value={query.status}
+        />
+        <SelectField
+          label="الحالة"
+          className="w-48"
+          placeholder="كل الحالات"
+          options={[
+            { value: 'ACTIVE', label: 'شغال' },
+            { value: 'LEFT', label: 'ترك العمل' },
+          ]}
+          value={query.status ?? ''}
           onChange={(e) => setList({ status: e.target.value as EmployeeStatus | '' })}
-          className="h-11 rounded-xl border border-line bg-surface px-3 text-sm"
-        >
-          <option value="">كل الحالات</option>
-          <option value="ACTIVE">شغال</option>
-          <option value="LEFT">ترك العمل</option>
-        </select>
+        />
       </div>
       <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="لا يوجد موظفون مطابقون للبحث" onRowClick={open} minWidth={900} />
       <div className="mt-4">

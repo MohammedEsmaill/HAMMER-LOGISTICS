@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-react';
-import { forwardRef, useId, type SelectHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type SelectHTMLAttributes } from 'react';
+import { ComboField } from './ComboField';
 
 export interface Option {
   value: string | number;
@@ -16,39 +16,81 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   placeholder?: string;
 }
 
+/**
+ * Every drop-down list, with a search box: the list opens with a box to type in (the
+ * Arabic letter forms and digits folded). Under it a hidden <select> keeps the form's
+ * side as it was: `register()`, `value` + `onChange(e)` and `e.target.value` all work.
+ */
 export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField(
-  { label, options, error, placeholder = 'اختر...', className = '', ...props },
+  { label, options, error, placeholder = 'اختر...', className = '', value, defaultValue, onChange, onBlur, disabled, name, required },
   ref,
 ) {
-  const id = useId();
+  const native = useRef<HTMLSelectElement | null>(null);
+  const setRef = (el: HTMLSelectElement | null) => {
+    native.current = el;
+    if (typeof ref === 'function') ref(el);
+    else if (ref) ref.current = el;
+  };
+  const controlled = value !== undefined;
+  const [current, setCurrent] = useState(String(value ?? defaultValue ?? ''));
+  // a controlled value follows its prop; a registered one is read back from the select,
+  // which a form reset or setValue writes without telling anyone
+  useEffect(() => {
+    if (controlled) setCurrent(String(value ?? ''));
+  }, [controlled, value]);
+  useEffect(() => {
+    if (controlled) return;
+    const read = () => {
+      const v = native.current?.value ?? '';
+      setCurrent((c) => (c === v ? c : v));
+    };
+    read();
+    const t = setInterval(read, 300);
+    return () => clearInterval(t);
+  }, [controlled]);
+
+  const choose = (v: string | number) => {
+    const el = native.current;
+    const s = String(v);
+    if (el) el.value = s;
+    setCurrent(s);
+    if (el) onChange?.({ target: el, currentTarget: el, type: 'change' } as unknown as ChangeEvent<HTMLSelectElement>);
+  };
+  const blur = () => {
+    const el = native.current;
+    if (el) onBlur?.({ target: el, currentTarget: el, type: 'blur' } as unknown as FocusEvent<HTMLSelectElement>);
+  };
+
   return (
-    <div className={className}>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-muted">
-        {label}
-      </label>
-      <div className="relative">
-        <select
-          ref={ref}
-          id={id}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className={`h-12 w-full appearance-none rounded-xl border bg-surface-2 ps-3 pe-9 text-ink outline-none focus:border-gold ${error ? 'border-danger' : 'border-line'}`}
-          {...props}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-      </div>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-danger">
-          {error}
-        </p>
-      )}
+    <div className={`relative ${className}`}>
+      <ComboField
+        label={label}
+        // the empty choice (the placeholder: «الكل», «بدون …») stays one of the choices
+        options={[{ value: '', label: placeholder }, ...options]}
+        value={current}
+        onChange={choose}
+        onBlur={blur}
+        error={error}
+        placeholder={placeholder}
+        disabled={disabled}
+      />
+      <select
+        ref={setRef}
+        name={name}
+        required={required}
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden
+        className="sr-only"
+        {...(controlled ? { value: value ?? '', onChange: () => undefined } : { defaultValue })}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((o) => (
+          <option key={o.value} value={o.value} disabled={o.disabled}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </div>
   );
 });
