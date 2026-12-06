@@ -2,7 +2,6 @@ import { useAuth } from '@/auth/auth-context';
 import type { Permission } from '@/auth/permissions';
 import { money, type Approval, type MoneyAccount } from './api';
 
-const cairoDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
 
 /**
  * Who may change this document now (the API enforces the same rule): the one who
@@ -14,8 +13,8 @@ export function useEditable(doc: (Approval & { createdAt?: string }) | null, rec
   if (!doc) return can(recordPermission) || can('finance.bank.record');
   if (can('finance.approved.edit')) return true;
   if (doc.approvalStatus === 'APPROVED' || doc.createdBy.id !== user?.id) return false;
-  if (doc.approvalStatus === 'REJECTED') return true;
-  return doc.approvalStatus === 'PENDING' && (!doc.createdAt || cairoDay(new Date(doc.createdAt)) === cairoDay(new Date()));
+  // the recorder edits until the next step acts on it (any day); a rejected one comes back to him
+  return doc.approvalStatus === 'PENDING' || doc.approvalStatus === 'REJECTED';
 }
 
 /** Who records only from the bank (the accountant): no cash box for them. */

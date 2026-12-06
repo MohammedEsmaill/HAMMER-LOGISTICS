@@ -62,6 +62,15 @@ async function assertAccountOpen(tx: Tx, shipmentId: number) {
 }
 
 /** What each holder type may be used for, paid from, and whether it may overspend (spec section 11). */
+/** The purposes a custody or a shipping-line transfer is recorded for, in the office's order. */
+const PURPOSES_OFFERED: CustodyPurpose[] = [
+  'UNLOADING',
+  'DO_AMENDMENT',
+  'GUARD',
+  'FINE',
+  'RELEASE',
+];
+
 const HOLDERS: Record<
   CustodyHolder,
   {
@@ -73,12 +82,12 @@ const HOLDERS: Record<
   }
 > = {
   AGENT: {
-    purposes: ['UNLOADING', 'RELEASE', 'STORAGE'],
+    purposes: PURPOSES_OFFERED,
     overspend: false,
     label: 'مندوب توكيلات',
   },
   WAY_OUT: {
-    purposes: ['UNLOADING', 'RELEASE', 'STORAGE'],
+    purposes: PURPOSES_OFFERED,
     overspend: false,
     label: 'إيداع دولاري',
   },
@@ -87,9 +96,9 @@ const HOLDERS: Record<
     overspend: true,
     label: 'مستخلص',
   },
-  // a transfer to a shipping line: unloading, storage or release charges
+  // a transfer to a shipping line: its charges, for one of the purposes
   BANK_TRANSFER: {
-    purposes: ['UNLOADING', 'STORAGE', 'RELEASE'],
+    purposes: PURPOSES_OFFERED,
     purposeRequired: false,
     overspend: false,
     label: 'تحويل بنكي',
@@ -327,6 +336,11 @@ export class CustodiesService {
       } else if (dto.beneficiaryId) {
         throw new BadRequestException('المستفيد للصرف من البنك فقط');
       }
+      // a shipping line is paid by bank transfer: it takes no cheques
+      if (dto.holderType === 'BANK_TRANSFER' && dto.paymentMethod === 'CHEQUE')
+        throw new BadRequestException(
+          'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
+        );
       const bank = bankPayment(account, {
         paymentMethod: dto.paymentMethod,
         bankCharges: dto.bankCharges,

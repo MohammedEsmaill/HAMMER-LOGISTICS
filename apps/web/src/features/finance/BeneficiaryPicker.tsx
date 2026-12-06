@@ -66,7 +66,7 @@ export function BeneficiaryPicker({
       <ComboField
         label={clearer ? `حساب ${clearer.fullName}` : 'الحساب المستلم (المستفيد)'}
         placeholder={list.length ? 'اختر الحساب' : 'لا توجد حسابات مسجلة'}
-        options={list.map((b) => ({ value: b.id, label: `${b.name} · ${BENEFICIARY_KINDS[b.kind]} · ${b.bankName} ${b.accountNumber}` }))}
+        options={list.map((b) => ({ value: b.id, label: `${b.name} · ${BENEFICIARY_KINDS[b.kind]}${b.bankName ? ` · ${b.bankName} ${b.accountNumber ?? ""}` : ""}` }))}
         value={value}
         onChange={(v) => onChange(v === '' ? '' : Number(v))}
         error={error}

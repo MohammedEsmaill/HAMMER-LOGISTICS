@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Attachments } from './Attachments';
 import { Plus, Receipt } from 'lucide-react';
@@ -146,7 +147,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
           <TextField label="رقم الإيصال" dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
-          <TextField label="التاريخ" type="date" max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
+          <EntryDate label="التاريخ" type="date" editing={!!expense} max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
           {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={f.notes} onChange={set('notes')} />
         </fieldset>

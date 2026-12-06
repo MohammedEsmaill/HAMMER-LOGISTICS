@@ -14,7 +14,6 @@ import { AuthUser, can } from '../../auth/auth-user';
 import { Permission } from '../../auth/permissions';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { ApprovalQueryDto } from './approval.dto';
-import { todayCairo } from '../money';
 import {
   APPROVABLE,
   ApprovableType,
@@ -26,7 +25,12 @@ export { APPROVABLE, APPROVABLE_TYPES } from './approvable';
 export type { ApprovableType } from './approvable';
 
 export type ApprovalAction =
-  'review' | 'manager-approve' | 'approve' | 'reject';
+  | 'review'
+  | 'manager-approve'
+  | 'approve'
+  | 'reject'
+  /** فك الاعتماد: who took the last step (short of the final approval) takes it back */
+  | 'unapprove';
 
 interface Step {
   from: ApprovalStatus | ApprovalStatus[];
@@ -37,7 +41,7 @@ interface Step {
 
 /** Each step: the status it starts from, the one it leads to, who may take it. */
 const THREE_LEVEL_STEPS: Partial<
-  Record<Exclude<ApprovalAction, 'reject'>, Step>
+  Record<Exclude<ApprovalAction, 'reject' | 'unapprove'>, Step>
 > = {
   review: {
     from: 'PENDING',
@@ -60,7 +64,7 @@ const THREE_LEVEL_STEPS: Partial<
 };
 
 const FINAL_ONLY_STEPS: Partial<
-  Record<Exclude<ApprovalAction, 'reject'>, Step>
+  Record<Exclude<ApprovalAction, 'reject' | 'unapprove'>, Step>
 > = {
   approve: {
     from: 'PENDING',
@@ -72,7 +76,7 @@ const FINAL_ONLY_STEPS: Partial<
 
 /** Review by the accounts manager, then the general auditor's approval. */
 const TWO_LEVEL_STEPS: Partial<
-  Record<Exclude<ApprovalAction, 'reject'>, Step>
+  Record<Exclude<ApprovalAction, 'reject' | 'unapprove'>, Step>
 > = {
   review: {
     from: 'PENDING',
@@ -234,6 +238,43 @@ export class ApprovalService {
         throw new ConflictException(
           'عُدّلت الحركة بعد أن فتحتها، حدّث الصفحة وحاول مرة أخرى',
         );
+      }
+      // فك الاعتماد: the step just taken is taken back, so the one before may edit again
+      if (action === 'unapprove') {
+        if (type === 'INVOICE')
+          throw new BadRequestException(
+            'فك اعتماد الفواتير غير متاح: تُرفض لتعود إلى محاسب العملاء',
+          );
+        const undone = (
+          Object.values(STEPS[APPROVABLE[type].flow]) as Step[]
+        ).find((s) => s.to === doc.approval_status && s.to !== 'APPROVED');
+        if (!undone)
+          throw new BadRequestException(
+            doc.approval_status === 'APPROVED'
+              ? 'تم الاعتماد النهائي، والتعديل بعده للمدير التنفيذي'
+              : 'لا يوجد اعتماد يمكن فكّه في هذه المرحلة',
+          );
+        if (!can(actor, undone.permission))
+          throw new ForbiddenException('فك الاعتماد لمن يملك هذه المرحلة');
+        const back = [undone.from].flat()[0];
+        await tx.$executeRaw`
+          UPDATE ${Prisma.raw(`"${table}"`)}
+             SET "approval_status" = ${back}::"ApprovalStatus",
+                 ${Prisma.raw(`"${undone.by}_by"`)} = NULL, ${Prisma.raw(`"${undone.by}_at"`)} = NULL,
+                 "version" = "version" + 1, "updated_at" = now()
+           WHERE "id" = ${id}`;
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'APPROVAL_UNAPPROVE',
+            entity: table,
+            entityId: id,
+            before: { approvalStatus: doc.approval_status },
+            after: { approvalStatus: back },
+          },
+          tx,
+        );
+        return { type, id, approvalStatus: back, version: doc.version + 1 };
       }
       const turn = turnOf(type, doc.approval_status);
       const needed =
@@ -485,6 +526,15 @@ export class ApprovalService {
         rejectionReason: r.rejection_reason,
         // what this user may do with it now
         flow: APPROVABLE[r.type].flow,
+        // فك الاعتماد: who holds the step just taken (short of the final approval)
+        canUnapprove:
+          r.type !== 'INVOICE' &&
+          (Object.values(STEPS[APPROVABLE[r.type].flow]) as Step[]).some(
+            (s) =>
+              s.to === r.approval_status &&
+              s.to !== 'APPROVED' &&
+              can(actor, s.permission),
+          ),
         canAct:
           (r.created_by !== actor.id ||
             ownAllowed(turnOf(r.type, r.approval_status))) &&
@@ -722,9 +772,9 @@ export const STATUS_LABELS: Record<ApprovalStatus, string> = {
 
 /**
  * Who may edit a document and what an edit does to its approval. The one who recorded
- * it fixes it the same day, while nobody has reviewed it yet (or when it was rejected
- * back to them); the edit sends it back to review. finance.approved.edit edits any
- * time; an approved document stays approved.
+ * it fixes it any day while the next step has not acted on it (or once it was rejected,
+ * or given back by «فك الاعتماد»); the edit sends it back to review.
+ * finance.approved.edit edits any time; an approved document stays approved.
  */
 export function assertCanEdit(
   actor: AuthUser,
@@ -748,17 +798,10 @@ export function assertCanEdit(
     throw new ForbiddenException('التعديل لصاحب الحركة فقط');
   }
   if (doc.approvalStatus === 'REJECTED') return { resetApproval: true };
+  // until the next step acts on it, any day; after that it is theirs to give back
   if (doc.approvalStatus !== 'PENDING') {
     throw new ForbiddenException(
-      'تمت مراجعة الحركة بالفعل، والتعديل الآن للمدير التنفيذي. أو اطلب من المراجع رفضها لتعود إليك',
-    );
-  }
-  if (
-    doc.createdAt &&
-    todayCairo(doc.createdAt).getTime() !== todayCairo().getTime()
-  ) {
-    throw new ForbiddenException(
-      'الحركة ليست من اليوم، وتعديلها للمدير التنفيذي',
+      'اعتُمدت الحركة في المرحلة التالية: اطلب من صاحب المرحلة فك الاعتماد لتعود إليك',
     );
   }
   return { resetApproval: true };

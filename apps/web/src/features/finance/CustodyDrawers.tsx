@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { Attachments } from './Attachments';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -300,7 +301,7 @@ export function IssueCustodyDrawer({
           onChange={(e) => setAmount(e.target.value)}
           error={problems.amount}
         />
-        <TextField label="تاريخ الصرف" type="date" max={today()} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} error={problems.date} />
+        <EntryDate label="تاريخ الصرف" type="date" max={today()} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} error={problems.date} />
         <TextField label="ملاحظات (اختياري)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
@@ -500,7 +501,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             <Info
               label="حوّلنا إلى"
               value={custody.beneficiary.name}
-              hint={`من ${custody.sourceAccount.name} · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber}${
+              hint={`من ${custody.sourceAccount.name}${custody.beneficiary.bankName ? ` · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber ?? ''}` : ''}${
                 custody.transferRef ? ` · ${custody.paymentMethod === 'CHEQUE' ? 'شيك' : 'تحويل'} ${custody.transferRef}` : ''
               }${Number(custody.bankCharges ?? 0) > 0 ? ` · مصاريف بنكية ${money(custody.bankCharges, cur)}` : ''}`}
             />

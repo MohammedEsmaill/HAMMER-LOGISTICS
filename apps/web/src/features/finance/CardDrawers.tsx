@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { PickedShipment } from './CustodyDrawers';
 import { useQueryClient } from '@tanstack/react-query';
@@ -267,7 +268,7 @@ export function CardPaymentDrawer({
             <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="العمولة" dir="ltr" inputMode="decimal" placeholder="0" value={commission} error={problems.commission} onChange={(e) => setCommission(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="رقم الإيصال / العملية" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
-            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+            <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <TextField label="ملاحظات (الغرض)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>

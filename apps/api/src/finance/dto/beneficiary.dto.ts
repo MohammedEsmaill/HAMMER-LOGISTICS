@@ -1,6 +1,7 @@
 import { BeneficiaryKind, Currency } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  ValidateIf,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -46,15 +47,24 @@ export class CreateBeneficiaryDto {
   @IsEnum(Currency)
   currency?: Currency;
 
+  /** a shipping agency may be added by its name alone; every other kind needs its bank */
+  @ValidateIf(
+    (o: CreateBeneficiaryDto) =>
+      o.kind !== 'SHIPPING_AGENCY' || !!o.bankName || !!o.accountNumber,
+  )
   @Trim()
   @IsString()
   @MinLength(2, { message: 'اكتب اسم البنك' })
   @MaxLength(100)
-  bankName!: string;
+  bankName?: string;
 
+  @ValidateIf(
+    (o: CreateBeneficiaryDto) =>
+      o.kind !== 'SHIPPING_AGENCY' || !!o.bankName || !!o.accountNumber,
+  )
   @Trim()
   @AccountNumber()
-  accountNumber!: string;
+  accountNumber?: string;
 
   @IsOptional()
   @Trim()

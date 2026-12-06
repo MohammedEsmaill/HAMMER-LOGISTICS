@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { Attachments } from './Attachments';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
@@ -463,7 +464,7 @@ export function CollectionDrawer({
           )}
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
           {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) ستبقى دفعة مقدمة على حساب العميل</p>}
-          <TextField label="التاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <EntryDate label="التاريخ" type="date" editing={!!collection} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           <TextField label="المرجع (اختياري)" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} />
           <TextField label="ملاحظات (إذا كان هناك خصم فاكتبه هنا)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>

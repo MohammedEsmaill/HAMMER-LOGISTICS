@@ -172,6 +172,8 @@ export interface Operation {
   /** TWO_LEVELS: reviewed by the general auditor, then approved by the accounts manager. */
   flow: 'TWO_LEVELS' | 'THREE_LEVELS' | 'FINAL_ONLY';
   canAct: boolean;
+  /** The step that acted last is yours: undo it so the document goes back a step. */
+  canUnapprove?: boolean;
 }
 
 export interface DateRange {
@@ -291,7 +293,7 @@ export interface OtherInput {
   movementDate?: string;
 }
 
-export type ApprovalAction = 'review' | 'manager-approve' | 'approve' | 'reject';
+export type ApprovalAction = 'review' | 'manager-approve' | 'approve' | 'reject' | 'unapprove';
 
 export const financeApi = {
   createBank: (input: {

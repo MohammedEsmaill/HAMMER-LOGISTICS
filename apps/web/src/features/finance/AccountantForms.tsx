@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -10,7 +11,7 @@ import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
 import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
-import { beneficiariesApi, custodyApi, useBeneficiaries, useShipmentSearch, type Purpose } from './custody-api';
+import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, useShipmentSearch, type Purpose } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -93,6 +94,7 @@ function BankFields({
   problems,
   accountLabel = 'حُوِّل من',
   withCharges = true,
+  transferOnly = false,
 }: {
   banks: MoneyAccount[];
   accountId: number | '';
@@ -106,6 +108,8 @@ function BankFields({
   problems: Record<string, string>;
   accountLabel?: string;
   withCharges?: boolean;
+  /** paid by bank transfer only (a shipping line takes no cheques) */
+  transferOnly?: boolean;
 }) {
   return (
     <>
@@ -119,6 +123,9 @@ function BankFields({
           onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
         />
         <Field label="طريقة الدفع">
+          {transferOnly ? (
+            <div className="flex h-12 items-center rounded-xl border border-line bg-surface-2 px-3 text-sm">{BANK_METHODS.TRANSFER}</div>
+          ) : (
           <Segment
             value={method}
             options={Object.entries(BANK_METHODS).map(([k, v]) => [k as BankPaymentMethod, v])}
@@ -128,6 +135,7 @@ function BankFields({
               if (m === 'CHEQUE') setCharges?.('');
             }}
           />
+          )}
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -177,7 +185,7 @@ function CashFields({ box, amount, setAmount, date, setDate, notes, setNotes, pr
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} hint={box ? `${box.name} · ${money(box.balance, box.currency)}` : undefined} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-        <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+        <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
       </div>
       <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
     </>
@@ -242,10 +250,10 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
   );
 
   const addAgency = async () => {
-    if (agency.name.trim().length < 2 || agency.bankName.trim().length < 2 || !/^[A-Za-z0-9 -]{4,40}$/.test(agency.accountNumber.trim()))
-      return setProblems({ ...problems, agency: 'أدخل الاسم والبنك ورقم الحساب' });
+    // the agency's name is enough: the transfer names it
+    if (agency.name.trim().length < 2) return setProblems({ ...problems, agency: 'أدخل اسم التوكيل' });
     try {
-      const created = await beneficiariesApi.create({ kind: 'SHIPPING_AGENCY', name: agency.name.trim(), bankName: agency.bankName.trim(), accountNumber: agency.accountNumber.trim() });
+      const created = await beneficiariesApi.create({ kind: 'SHIPPING_AGENCY', name: agency.name.trim() });
       await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
       setBeneficiaryId(created.id);
       setAdding(false);
@@ -284,7 +292,7 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
           <ComboField
             label="الخط الملاحي / التوكيل المستفيد"
             placeholder="اختر التوكيل"
-            options={agencies.map((b) => ({ value: b.id, label: `${b.name} · ${b.bankName} ${b.accountNumber}` }))}
+            options={agencies.map((b) => ({ value: b.id, label: b.bankName ? `${b.name} · ${b.bankName} ${b.accountNumber ?? ''}` : b.name }))}
             value={beneficiaryId}
             onChange={(v) => setBeneficiaryId(v === '' ? '' : Number(v))}
             error={problems.beneficiary}
@@ -292,10 +300,6 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
           {adding ? (
             <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
               <TextField label="اسم التوكيل" value={agency.name} onChange={(e) => setAgency({ ...agency, name: e.target.value })} />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <TextField label="البنك" value={agency.bankName} onChange={(e) => setAgency({ ...agency, bankName: e.target.value })} />
-                <TextField label="رقم الحساب / IBAN" dir="ltr" value={agency.accountNumber} onChange={(e) => setAgency({ ...agency, accountNumber: e.target.value })} />
-              </div>
               {problems.agency && <p className="text-xs text-danger">{problems.agency}</p>}
               <div className="flex gap-2">
                 <Button type="button" onClick={addAgency}>
@@ -315,11 +319,7 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
         <Field label="الغرض">
           <Segment<Purpose | ''>
             value={purpose}
-            options={[
-              ['UNLOADING', 'مصاريف تفريغ'],
-              ['STORAGE', 'مصاريف أرضيات'],
-              ['RELEASE', 'مصاريف صرف'],
-            ]}
+            options={PURPOSES_OFFERED.map((p) => [p, PURPOSES[p]] as [Purpose, string])}
             onChange={setPurpose}
           />
           {problems.purpose && <p className="mt-1 text-xs text-danger">{problems.purpose}</p>}
@@ -335,10 +335,11 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
           charges={charges}
           setCharges={setCharges}
           problems={problems}
+          transferOnly
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-          <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </form>
@@ -469,7 +470,7 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
             />
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-              <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+              <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </>
@@ -616,7 +617,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="رقم الإيصال" dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
-          <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </form>
@@ -746,7 +747,7 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
             />
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-              <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+              <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </>
@@ -953,7 +954,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-          <TextField label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </form>

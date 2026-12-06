@@ -43,11 +43,11 @@ describe("The accountant's journal (e2e)", () => {
 
   afterAll(() => closeTestContext(ctx));
 
-  it('transfers to a shipping line: a custody with its purpose, the agency added on the spot', async () => {
-    const agency = await ctx
-      .api(accountant)
-      .post('/api/finance/beneficiaries', { name: 'MSC Egypt', kind: 'SHIPPING_AGENCY', bankName: 'NBE', accountNumber: 'EG380003' })
-      .expect(201);
+  it('transfers to a shipping line: a custody with its purpose, the agency added on the spot by its name only', async () => {
+    const agency = await ctx.api(accountant).post('/api/finance/beneficiaries', { name: 'MSC Egypt', kind: 'SHIPPING_AGENCY' }).expect(201);
+    expect(agency.body).toMatchObject({ name: 'MSC EGYPT', bankName: null, accountNumber: null });
+    // any other account still needs its bank and number
+    await ctx.api(accountant).post('/api/finance/beneficiaries', { name: 'بلا بنك', kind: 'OTHER' }).expect(400);
     const body = {
       shipmentId,
       holderType: 'BANK_TRANSFER',
@@ -57,9 +57,17 @@ describe("The accountant's journal (e2e)", () => {
       transferRef: 'FT2633100045',
       amount: 18500,
     };
+    // the old purposes are no longer offered
     await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'CLEARANCE' }).expect(400);
-    const res = await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'STORAGE' }).expect(201);
-    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purpose: 'STORAGE', status: 'OPEN' });
+    await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'STORAGE' }).expect(400);
+    // a bank transfer only, never a cheque
+    const cheque = await ctx
+      .api(accountant)
+      .post('/api/finance/custodies', { ...body, purpose: 'FINE', paymentMethod: 'CHEQUE', transferRef: '7788' })
+      .expect(400);
+    expect(cheque.body.message).toContain('بشيك');
+    const res = await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'DO_AMENDMENT' }).expect(201);
+    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purpose: 'DO_AMENDMENT', status: 'OPEN' });
     transferId = res.body.id;
   });
 
@@ -80,7 +88,7 @@ describe("The accountant's journal (e2e)", () => {
     await ctx.api(treasury).post('/api/finance/other-movements', { accountId: cash.id, kind: 'FUNDING', amount: 1000, reason: 'تمويل' }).expect(201);
     const custody = await ctx
       .api(treasury)
-      .post('/api/finance/custodies', { shipmentId, holderType: 'AGENT', agentEmployeeId: agent.employeeId, purpose: 'STORAGE', amount: 500 })
+      .post('/api/finance/custodies', { shipmentId, holderType: 'AGENT', agentEmployeeId: agent.employeeId, purpose: 'GUARD', amount: 500 })
       .expect(201);
     await ctx
       .api(treasury)

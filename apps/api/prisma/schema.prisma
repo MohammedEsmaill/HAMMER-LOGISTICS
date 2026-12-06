@@ -109,8 +109,15 @@ enum CustodyHolder {
 enum CustodyPurpose {
   UNLOADING
   RELEASE
+  /// أرضيات: no longer offered, kept for the custodies recorded with it
   STORAGE
   CLEARANCE
+  /// تعديل إذن
+  DO_AMENDMENT
+  /// حراسة
+  GUARD
+  /// غرامة
+  FINE
 }
 
 enum CustodyStatus {
@@ -1569,8 +1576,9 @@ model Beneficiary {
   partyId       Int?            @map("party_id") // kind PARTY: the sister company or owner
   /// kind PARTY: the account's currency
   currency      Currency?
-  bankName      String          @map("bank_name")
-  accountNumber String          @map("account_number") // account number or IBAN
+  /// a shipping agency may be kept by its name alone (the transfers name it)
+  bankName      String?         @map("bank_name")
+  accountNumber String?         @map("account_number") // account number or IBAN
   isActive      Boolean         @default(true) @map("is_active")
   notes         String?
   createdById   Int             @map("created_by")

@@ -1,3 +1,4 @@
+import { EntryDate } from '../finance/EntryDate';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -408,7 +409,7 @@ export function TransportPaymentDrawer({
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(digits(e.target.value))} />
-            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+            <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
           </div>
           {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
           <TextField label="ملاحظات" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />

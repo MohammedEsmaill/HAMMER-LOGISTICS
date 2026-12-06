@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { personName } from '@/lib/format';
 import { Attachments } from './Attachments';
 import { AR } from '@/lib/format';
@@ -209,7 +210,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
           />
           <TextField label={`المبلغ${from ? ` (${from.currency})` : ''}`} type="number" step="0.01" min="0.01" dir="ltr" error={e.amount?.message} {...register('amount')} />
           {from?.type === 'BANK' && <BankPaymentFields value={bank} onChange={setBank} errors={bankErrors} currency={from.currency} />}
-          <TextField label="التاريخ" type="date" max={today()} error={e.transferDate?.message} {...register('transferDate')} />
+          <EntryDate label="التاريخ" type="date" editing={!!transfer} max={today()} error={e.transferDate?.message} {...register('transferDate')} />
           <TextField label="ملاحظات (اختياري)" error={e.notes?.message} {...register('notes')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
@@ -321,7 +322,7 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           )}
           <TextField label={`المبلغ${account ? ` (${account.currency})` : ''}`} type="number" step="0.01" min="0.01" dir="ltr" error={e.amount?.message} {...register('amount')} />
           <TextField label="السبب" error={e.reason?.message} {...register('reason')} />
-          <TextField label="التاريخ" type="date" max={today()} error={e.movementDate?.message} {...register('movementDate')} />
+          <EntryDate label="التاريخ" type="date" editing={!!movement} max={today()} error={e.movementDate?.message} {...register('movementDate')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {movement && <Attachments type="OTHER" id={movement.id} />}

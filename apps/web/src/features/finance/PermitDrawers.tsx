@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -145,7 +146,7 @@ export function PermitCopyDrawer({
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="رقم الإيصال" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
-            <TextField label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+            <EntryDate label="التاريخ" type="date" editing={!!copy} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
             <TextField label="قيمة النسخة" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="الإكرامية" dir="ltr" inputMode="decimal" value={tip} error={problems.tip} onChange={(e) => setTip(e.target.value.replace(/[^\d.]/g, ''))} />
           </div>

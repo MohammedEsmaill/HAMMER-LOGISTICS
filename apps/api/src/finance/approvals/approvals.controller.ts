@@ -27,6 +27,7 @@ const actionPipe = new ParseEnumPipe({
   'manager-approve': 'manager-approve',
   approve: 'approve',
   reject: 'reject',
+  unapprove: 'unapprove',
 });
 
 @Controller('finance/approvals')

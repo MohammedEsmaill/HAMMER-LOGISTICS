@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -236,7 +237,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
             {egp.find((a) => a.id === accountId)?.type === 'BANK' && (
               <TextField label="الرقم المرجعي للتحويل" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} error={problems.reference} />
             )}
-            <TextField label="تاريخ الصرف" type="date" max={today()} value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} error={problems.date} />
+            <EntryDate label="تاريخ الصرف" type="date" editing={!!salary} max={today()} value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} error={problems.date} />
             <TextField label="ملاحظات (اختياري)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
           </div>
         </fieldset>
@@ -358,7 +359,7 @@ export function AdvanceDrawer({
           {egp.find((a) => a.id === accountId)?.type === 'BANK' && (
             <TextField label="الرقم المرجعي للتحويل" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} error={problems.reference} />
           )}
-          <TextField label="التاريخ" type="date" max={today()} value={advanceDate} onChange={(e) => setAdvanceDate(e.target.value)} error={problems.date} />
+          <EntryDate label="التاريخ" type="date" editing={!!advance} max={today()} value={advanceDate} onChange={(e) => setAdvanceDate(e.target.value)} error={problems.date} />
           <TextField label="ملاحظات (اختياري)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}

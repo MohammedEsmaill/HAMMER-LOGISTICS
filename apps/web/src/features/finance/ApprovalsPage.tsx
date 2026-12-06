@@ -4,13 +4,14 @@ import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, X } from 'lucide-react';
+import { Check, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { FilterBar } from '@/components/ui/FilterBar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -159,6 +160,7 @@ export default function ApprovalsPage() {
   const waitingCount = useWaitingCount();
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Operation | null>(null);
+  const [undoing, setUndoing] = useState<Operation | null>(null);
   const [open, setOpen] = useState<{ type: DocType; id: number } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -336,6 +338,14 @@ export default function ApprovalsPage() {
       className: 'w-0 whitespace-nowrap',
       cell: (o) => {
         const next = NEXT[o.flow][o.approvalStatus];
+        if (o.canUnapprove && !(o.canAct && next))
+          return (
+            <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+              <Button variant="ghost" className="h-9 px-2.5 text-sm" icon={<Undo2 className="size-4" />} onClick={() => setUndoing(o)}>
+                فك الاعتماد
+              </Button>
+            </div>
+          );
         if (!o.canAct || !next) return null;
         return (
           <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -440,6 +450,19 @@ export default function ApprovalsPage() {
         />
       </div>
       <RejectDrawer op={rejecting} onClose={() => setRejecting(null)} onDone={refresh} />
+      <ConfirmDialog
+        open={!!undoing}
+        title="فك الاعتماد"
+        message={undoing ? `ستعود الحركة (${undoing.typeLabel} #${undoing.id}) خطوةً إلى الوراء، فيستطيع من سجّلها أو راجعها قبلك أن يعدّلها ثم تعود إليك.` : ''}
+        confirmLabel="فك الاعتماد"
+        onConfirm={async () => {
+          if (!undoing) return;
+          await financeApi.act(undoing.type, undoing.id, 'unapprove', undoing.version);
+          toast.success(`فُكّ اعتماد ${undoing.typeLabel} #${undoing.id}`);
+          await refresh();
+        }}
+        onClose={() => setUndoing(null)}
+      />
       <DocumentDrawers open={open} onClose={() => setOpen(null)} />
     </>
   );

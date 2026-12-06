@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { useQuery } from '@tanstack/react-query';
 import { HandCoins, MessageCircle, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -608,7 +609,7 @@ export function ClearerPaymentDrawer({
           {source?.type === 'BANK' && <BankPaymentFields value={pay} onChange={setPay} errors={payErrors} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="المبلغ (جنيه)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-            <TextField label="التاريخ" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+            <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>

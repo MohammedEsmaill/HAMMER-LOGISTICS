@@ -67,14 +67,18 @@ export class BeneficiariesService {
       assertMayKeep(actor, dto.kind);
       await this.checkClearer(tx, dto.kind, dto.clearerId);
       await this.checkParty(tx, dto.kind, dto.partyId);
-      if (dto.kind === 'PARTY' && !dto.currency) throw new BadRequestException('اختر عملة الحساب');
+      if (dto.kind === 'PARTY' && !dto.currency)
+        throw new BadRequestException('اختر عملة الحساب');
       const created = await tx.beneficiary.create({
         data: {
           ...dto,
           clearerId: dto.kind === 'CLEARER' ? dto.clearerId : null,
           partyId: dto.kind === 'PARTY' ? dto.partyId : null,
           currency: dto.kind === 'PARTY' ? dto.currency : null,
-          accountNumber: normalise(dto.accountNumber),
+          bankName: dto.bankName ?? null,
+          accountNumber: dto.accountNumber
+            ? normalise(dto.accountNumber)
+            : null,
           createdById: actor.id,
         },
         select: SELECT,
@@ -125,7 +129,8 @@ export class BeneficiariesService {
 
   private async checkParty(tx: Tx, kind: string, partyId?: number) {
     if (kind !== 'PARTY') {
-      if (partyId) throw new BadRequestException('الجهة للحساب الذي نوعه حساب داخلي فقط');
+      if (partyId)
+        throw new BadRequestException('الجهة للحساب الذي نوعه حساب داخلي فقط');
       return;
     }
     if (!partyId) throw new BadRequestException('اختر الجهة صاحبة الحساب');
@@ -157,7 +162,8 @@ function assertMayKeep(actor: AuthUser, kind: BeneficiaryKind) {
       ? can(actor, 'users.manage') || can(actor, 'finance.fees.pay')
       : kind === 'PARTY'
         ? can(actor, 'finance.parties.manage')
-        : can(actor, 'finance.custody.manage') || can(actor, 'finance.bank.record');
+        : can(actor, 'finance.custody.manage') ||
+          can(actor, 'finance.bank.record');
   if (!ok)
     throw new ForbiddenException(
       kind === 'CLEARER'

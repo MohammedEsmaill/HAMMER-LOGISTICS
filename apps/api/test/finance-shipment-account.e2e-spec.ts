@@ -179,7 +179,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         shipmentId,
         holderType: 'AGENT',
         agentEmployeeId: agentId,
-        purpose: 'STORAGE',
+        purpose: 'GUARD',
         amount: 100,
       })
       .expect(201);

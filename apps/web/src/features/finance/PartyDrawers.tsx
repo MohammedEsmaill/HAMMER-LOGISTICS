@@ -1,3 +1,4 @@
+import { EntryDate } from './EntryDate';
 import { Attachments } from './Attachments';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
@@ -239,7 +240,7 @@ export function PartyMovementDrawer({
           ) : (
             <TextField label="رقم مرجعي (اختياري)" dir="ltr" error={e.reference?.message} {...register('reference')} />
           )}
-          <TextField label="التاريخ" type="date" max={today()} error={e.movementDate?.message} {...register('movementDate')} />
+          <EntryDate label="التاريخ" type="date" editing={!!movement} max={today()} error={e.movementDate?.message} {...register('movementDate')} />
           <TextField label="ملاحظات (اختياري)" error={e.notes?.message} {...register('notes')} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}

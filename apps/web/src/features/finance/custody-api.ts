@@ -4,19 +4,26 @@ import type { Page } from '@/lib/mutations';
 import type { Approval, ApprovalStatus, BankPaid, BankPaymentMethod, Currency } from './api';
 
 export type HolderType = 'AGENT' | 'WAY_OUT' | 'CLEARER' | 'BANK_TRANSFER';
-export type Purpose = 'UNLOADING' | 'RELEASE' | 'STORAGE' | 'CLEARANCE';
+export type Purpose = 'UNLOADING' | 'RELEASE' | 'STORAGE' | 'CLEARANCE' | 'DO_AMENDMENT' | 'GUARD' | 'FINE';
+
+/** The purposes a custody or a shipping-line transfer is recorded for, in the office's order (as the API). */
+export const PURPOSES_OFFERED: Purpose[] = ['UNLOADING', 'DO_AMENDMENT', 'GUARD', 'FINE', 'RELEASE'];
 
 /** Mirror of the API rules (custodies.service.ts HOLDERS). */
 export const HOLDERS: Record<HolderType, { label: string; purposes: Purpose[] | null; overspend: boolean; source: string }> = {
-  AGENT: { label: 'مندوب توكيلات', purposes: ['UNLOADING', 'RELEASE', 'STORAGE'], overspend: false, source: 'خزنة الجنيه' },
-  WAY_OUT: { label: 'إيداع دولاري', purposes: ['UNLOADING', 'RELEASE', 'STORAGE'], overspend: false, source: 'خزنة الدولار' },
+  AGENT: { label: 'مندوب توكيلات', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الجنيه' },
+  WAY_OUT: { label: 'إيداع دولاري', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الدولار' },
   CLEARER: { label: 'مستخلص الشحنة', purposes: null, overspend: true, source: 'خزنة الجنيه' },
   BANK_TRANSFER: { label: 'تحويل بنكي', purposes: null, overspend: false, source: 'حساب بنكي' },
 };
 
 export const PURPOSES: Record<Purpose, string> = {
   UNLOADING: 'تفريغ',
+  DO_AMENDMENT: 'تعديل إذن',
+  GUARD: 'حراسة',
+  FINE: 'غرامة',
   RELEASE: 'صرف',
+  // no longer offered: the custodies recorded with them
   STORAGE: 'أرضيات',
   CLEARANCE: 'تخليص',
 };
@@ -360,8 +367,9 @@ export interface Beneficiary {
   party?: { id: number; name: string } | null;
   /** kind PARTY: the account's currency */
   currency?: Currency | null;
-  bankName: string;
-  accountNumber: string;
+  /** a shipping agency may be kept by its name alone */
+  bankName: string | null;
+  accountNumber: string | null;
   isActive: boolean;
   notes: string | null;
 }
@@ -374,7 +382,7 @@ export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind
   });
 
 export const beneficiariesApi = {
-  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName: string; accountNumber: string; notes?: string }) =>
+  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string }) =>
     api.post<Beneficiary>('/finance/beneficiaries', input),
   update: (id: number, input: { name?: string; bankName?: string; accountNumber?: string; isActive?: boolean }) =>
     api.patch<Beneficiary>(`/finance/beneficiaries/${id}`, input),

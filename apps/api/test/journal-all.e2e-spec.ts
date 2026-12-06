@@ -2,10 +2,10 @@ import { closeTestContext, createTestContext, TestContext } from './helpers';
 
 /**
  * Dec 2026: the accountant records every operation from the bank only; the one who
- * recorded an operation fixes it the same day while nobody reviewed it (the old lines
+ * recorded an operation fixes it, any day, while nobody reviewed it (the old lines
  * are reversed and the new ones posted); the accounts manager approves his own last.
  */
-describe('Journal: every operation, the same-day edit, the final approval (e2e)', () => {
+describe('Journal: every operation, the edit before review, the final approval (e2e)', () => {
   let ctx: TestContext;
   let accountant: string;
   let auditor: string;
@@ -61,7 +61,7 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
     expect(res.body.message).toContain('مدير الخزنة');
   });
 
-  it('a same-day fix while nobody reviewed it: the old amount goes back, the new one is posted', async () => {
+  it('a fix while nobody reviewed it: the old amount goes back, the new one is posted', async () => {
     const start = await balance(bank);
     const doc = (await other(accountant, bank, 1000).expect(201)).body;
     expect(await balance(bank)).toBe(start + 1000);
@@ -103,7 +103,53 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
         amount: 600,
       })
       .expect(403);
-    expect(refused.body.message).toContain('تمت مراجعة الحركة');
+    expect(refused.body.message).toContain('فك الاعتماد');
+
+    // the auditor undoes his review: back to its author, who fixes it and sends it again
+    const listed = (
+      await ctx
+        .api(auditor)
+        .get('/api/finance/approvals')
+        .query({ pageSize: 200 })
+        .expect(200)
+    ).body.items.find(
+      (i: { type: string; id: number }) =>
+        i.type === 'OTHER' && i.id === doc.id,
+    );
+    expect(listed.canUnapprove).toBe(true);
+    // the accountant holds no step: he cannot undo it
+    await ctx
+      .api(accountant)
+      .post(`/api/finance/approvals/OTHER/${doc.id}/unapprove`, {
+        version: after.version,
+      })
+      .expect(403);
+    const back = (
+      await ctx
+        .api(auditor)
+        .post(`/api/finance/approvals/OTHER/${doc.id}/unapprove`, {
+          version: after.version,
+        })
+        .expect(201)
+    ).body;
+    expect(back.approvalStatus).toBe('PENDING');
+    const undone = await ctx.prisma.otherMovement.findUniqueOrThrow({
+      where: { id: doc.id },
+    });
+    expect(undone.reviewedById).toBeNull();
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/other-movements/${doc.id}`, {
+        version: undone.version,
+        amount: 650,
+      })
+      .expect(200);
+    expect(await balance(bank)).toBe(start + 650);
+    expect(
+      await ctx.prisma.auditLog.count({
+        where: { action: 'APPROVAL_UNAPPROVE', entityId: String(doc.id) },
+      }),
+    ).toBe(1);
   });
 
   it('rejected back to its author: he fixes it, whatever the day', async () => {
@@ -131,22 +177,14 @@ describe('Journal: every operation, the same-day edit, the final approval (e2e)'
       .expect(200);
   });
 
-  it('not from today: only the CEO edits it', async () => {
+  it('not from today, still pending: its author edits it, any day', async () => {
     const doc = (await other(accountant, bank, 200).expect(201)).body;
     await ctx.prisma.otherMovement.update({
       where: { id: doc.id },
       data: { createdAt: new Date(Date.now() - 2 * 86400000) },
     });
-    const res = await ctx
-      .api(accountant)
-      .patch(`/api/finance/other-movements/${doc.id}`, {
-        version: doc.version,
-        amount: 250,
-      })
-      .expect(403);
-    expect(res.body.message).toContain('ليست من اليوم');
     await ctx
-      .api(ctx.ceoToken)
+      .api(accountant)
       .patch(`/api/finance/other-movements/${doc.id}`, {
         version: doc.version,
         amount: 250,
