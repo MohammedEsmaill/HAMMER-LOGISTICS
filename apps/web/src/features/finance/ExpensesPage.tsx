@@ -1,3 +1,4 @@
+import { SearchInput } from '@/components/ui/SearchInput';
 import { Attachments } from './Attachments';
 import { Plus, Receipt } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -334,7 +335,10 @@ export default function ExpensesPage() {
             onChange={(e) => set({ expenseTypeId: e.target.value ? Number(e.target.value) : '' })}
           />
         </div>
-        <TextField label="الجهة" className="w-48" value={q.payee ?? ''} onChange={(e) => set({ payee: e.target.value || undefined })} />
+        {/* searched on Enter, like the other screens: the payee or the receipt number */}
+        <div className="w-64 self-end">
+          <SearchInput value={q.payee ?? ''} onChange={(v) => set({ payee: v || undefined })} placeholder="الجهة أو رقم الإيصال" />
+        </div>
         <div className="w-48">
           <SelectField
             label="الحالة"

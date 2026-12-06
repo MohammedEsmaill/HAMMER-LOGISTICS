@@ -1,4 +1,4 @@
-import { foldArabic } from '../common/arabic-search';
+import { foldArabic, westernDigits } from '../common/arabic-search';
 import {
   ForbiddenException,
   Injectable,
@@ -167,10 +167,21 @@ export class AuditLogService implements OnModuleInit, OnModuleDestroy {
     if (q.search) {
       // a number, a name or a file number anywhere in the record, or who made the change;
       // the Arabic letter forms loose; within the period first, so older matches are not cut off
-      const term = q.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+      const term = westernDigits(q.search.trim()).replace(
+        /[\\%_]/g,
+        (c) => `\\${c}`,
+      );
       const like = `%${foldArabic(term)}%`;
       const fold = (e: Prisma.Sql) =>
-        Prisma.sql`translate(${e}, 'أإآٱىة', 'اااايه')`;
+        Prisma.sql`translate(${e}, 'أإآٱىیةک', 'ااااييهك')`;
+      // a shipment's own rows (a stage moved, a supplier changed) carry no file number:
+      // found by the shipment's, spaces and dashes left out
+      const code = `%${westernDigits(term).toUpperCase().replace(/[\s-]/g, '')}%`;
+      // within the tab, so another tab's rows do not use up the limit
+      const tab =
+        q.tab === 'logins'
+          ? Prisma.sql`AND l."action"::text IN (${Prisma.join(LOGIN_ACTIONS)})`
+          : Prisma.sql`AND l."action"::text NOT IN (${Prisma.join(LOGIN_ACTIONS)})`;
       const since = q.from
         ? Prisma.sql`AND l."created_at" >= ${q.from}`
         : Prisma.empty;
@@ -185,8 +196,11 @@ export class AuditLogService implements OnModuleInit, OnModuleDestroy {
          WHERE (l."entity_id" = ${q.search.trim()}
             OR ${fold(Prisma.sql`l."after"::text`)} ILIKE ${like}
             OR ${fold(Prisma.sql`l."before"::text`)} ILIKE ${like}
-            OR ${fold(Prisma.sql`coalesce(ue."full_name", uc."full_name", u."email", '')`)} ILIKE ${like})
-           ${since} ${until}
+            OR ${fold(Prisma.sql`coalesce(ue."full_name", uc."full_name", u."email", '')`)} ILIKE ${like}
+            OR (l."entity" = 'shipment' AND l."entity_id" IN (
+                SELECT s."id"::text FROM "shipments" s
+                 WHERE translate(s."file_no", ' -', '') LIKE ${code})))
+           ${since} ${until} ${tab}
          ORDER BY l."id" DESC LIMIT 5000`;
       where = { AND: [where, { id: { in: ids.map((r) => r.id) } }] };
     }

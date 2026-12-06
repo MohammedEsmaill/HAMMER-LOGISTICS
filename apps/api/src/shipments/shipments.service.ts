@@ -1,4 +1,4 @@
-import { idsLike } from '../common/arabic-search';
+import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
 import { transportSupplierOf } from './transport-supplier';
 import {
   BadRequestException,
@@ -116,7 +116,9 @@ export class ShipmentsService {
     actor: AuthUser,
     query: ShipmentsQueryDto,
   ): Promise<Prisma.ShipmentWhereInput> {
-    const search = query.search?.trim().toUpperCase();
+    const search = query.search
+      ? westernDigits(query.search.trim()).toUpperCase()
+      : undefined;
     // a container or a bill is typed with spaces or dashes too: MKLU 402244-7
     const code = search?.replace(/[\s-]/g, '');
     const named = (table: string) =>
@@ -135,6 +137,28 @@ export class ShipmentsService {
           ? {
               OR: [
                 { fileNo: { contains: search } },
+                // the file number and the bills, spaces and dashes left out on both sides
+                {
+                  id: {
+                    in: await idsLikeCode(
+                      this.prisma,
+                      'shipments',
+                      ['file_no', 'hbl_number', 'mbl_number'],
+                      search,
+                    ),
+                  },
+                },
+                {
+                  id: {
+                    in: await idsLikeCode(
+                      this.prisma,
+                      'bill_numbers',
+                      ['number'],
+                      search,
+                      'shipment_id',
+                    ),
+                  },
+                },
                 { referenceNumber: { contains: code } },
                 { certificateNo: { contains: search, mode: 'insensitive' } },
                 { hblNumber: { contains: search, mode: 'insensitive' } },

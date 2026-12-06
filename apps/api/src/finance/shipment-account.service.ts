@@ -1,4 +1,4 @@
-import { idsLike } from '../common/arabic-search';
+import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
 import {
   phaseWhere,
   settlementOpen,
@@ -240,11 +240,33 @@ export class ShipmentAccountService {
         },
       });
     if (q.search) {
-      const term = q.search.trim();
+      const term = westernDigits(q.search.trim());
       const code = term.toUpperCase().replace(/[\s-]/g, '');
       and.push({
         OR: [
           { fileNo: { contains: term.toUpperCase() } },
+          // the file number and the bills, spaces and dashes left out on both sides
+          {
+            id: {
+              in: await idsLikeCode(
+                this.prisma,
+                'shipments',
+                ['file_no', 'hbl_number', 'mbl_number'],
+                term,
+              ),
+            },
+          },
+          {
+            id: {
+              in: await idsLikeCode(
+                this.prisma,
+                'bill_numbers',
+                ['number'],
+                term,
+                'shipment_id',
+              ),
+            },
+          },
           { certificateNo: { contains: term, mode: 'insensitive' } },
           { mblNumber: { contains: term, mode: 'insensitive' } },
           { hblNumber: { contains: term, mode: 'insensitive' } },

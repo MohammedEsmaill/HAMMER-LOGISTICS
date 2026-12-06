@@ -122,6 +122,16 @@ export class ClientsService {
               },
               { mobile: { contains: query.search.replace(/[\s-]/g, '') } },
               { email: { contains: query.search, mode: 'insensitive' } },
+              // the operation employees shown beside the client
+              ...(await idsLike(
+                this.prisma,
+                'employees',
+                ['full_name'],
+                query.search,
+              ).then((ids) => [
+                { importOperationEmployeeId: { in: ids } },
+                { exportOperationEmployeeId: { in: ids } },
+              ])),
             ],
           }
         : {}),

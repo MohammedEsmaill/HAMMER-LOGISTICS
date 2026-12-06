@@ -1,3 +1,4 @@
+import { foldText, westernDigits } from '@/lib/search';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -21,11 +22,9 @@ interface ComboFieldProps {
 
 const MAX_SHOWN = 80;
 
-/** For matching: small letters, accents dropped (türkiye = turkiye). */
+/** For matching: small letters, accents dropped (türkiye = turkiye), the Arabic letter forms and digits folded (احمد = أحمد). */
 const fold = (s: string) =>
-  s
-    .trim()
-    .toLowerCase()
+  foldText(s)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
@@ -57,7 +56,7 @@ export function ComboField({
     if (!onQueryChange) return;
     const q = query.trim();
     if (q.length === 1) return;
-    const t = setTimeout(() => onQueryChange(q), 500);
+    const t = setTimeout(() => onQueryChange(westernDigits(q)), 500);
     return () => clearTimeout(t);
   }, [query, onQueryChange]);
 
@@ -72,12 +71,14 @@ export function ComboField({
       return label.includes(q) || (o.code && fold(o.code).includes(q)) ? 2 : -1;
     };
     return options
-      .map((o) => ({ o, r: rank(o) }))
+      // a list searched on the server already matches what was typed (a container, a
+      // bill, a clearer…) though its label may not show it: keep those, after the rest
+      .map((o) => ({ o, r: rank(o) < 0 && onQueryChange ? 3 : rank(o) }))
       .filter((x) => x.r >= 0)
       .sort((a, b) => a.r - b.r)
       .map((x) => x.o)
       .slice(0, MAX_SHOWN);
-  }, [options, query]);
+  }, [options, query, onQueryChange]);
 
   useEffect(() => {
     if (!open) return;

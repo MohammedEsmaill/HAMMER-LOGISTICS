@@ -69,7 +69,8 @@ export class EmployeesService {
                   in: await idsLike(
                     this.prisma,
                     'employees',
-                    ['full_name'],
+                    // the job title shown under the name too
+                    ['full_name', 'job_title'],
                     query.search,
                   ),
                 },

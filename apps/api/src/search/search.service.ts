@@ -1,4 +1,4 @@
-import { idsLike } from '../common/arabic-search';
+import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser, can } from '../auth/auth-user';
@@ -47,7 +47,8 @@ export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
   async search(actor: AuthUser, raw: string): Promise<SearchHit[]> {
-    const q = raw.trim();
+    // an Arabic keyboard's digits as 0-9
+    const q = westernDigits(raw.trim());
     if (q.length < 2) return [];
     const upper = q.toUpperCase().replace(/[\s-]/g, '');
     const hits = await Promise.all([
@@ -78,9 +79,26 @@ export class SearchService {
               { certificateNo: { contains: q, mode: 'insensitive' } },
               { mblNumber: { contains: up, mode: 'insensitive' } },
               { hblNumber: { contains: up, mode: 'insensitive' } },
+              // the file number and the bills, spaces and dashes left out on both sides
               {
-                billNumbers: {
-                  some: { number: { contains: up, mode: 'insensitive' } },
+                id: {
+                  in: await idsLikeCode(
+                    this.prisma,
+                    'shipments',
+                    ['file_no', 'hbl_number', 'mbl_number'],
+                    q,
+                  ),
+                },
+              },
+              {
+                id: {
+                  in: await idsLikeCode(
+                    this.prisma,
+                    'bill_numbers',
+                    ['number'],
+                    q,
+                    'shipment_id',
+                  ),
                 },
               },
               {
@@ -95,6 +113,22 @@ export class SearchService {
               {
                 clientId: {
                   in: await idsLike(this.prisma, 'clients', ['name'], q),
+                },
+              },
+              // as the shipments list: the clearer, the operation employee, the goods
+              {
+                clearerId: {
+                  in: await idsLike(this.prisma, 'clearers', ['full_name'], q),
+                },
+              },
+              {
+                operationEmployeeId: {
+                  in: await idsLike(this.prisma, 'employees', ['full_name'], q),
+                },
+              },
+              {
+                id: {
+                  in: await idsLike(this.prisma, 'shipments', ['commodity'], q),
                 },
               },
             ],

@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { westernDigits } from '@/lib/search';
 
 /**
  * Searches only when asked: Enter or the search button sends one request. Typing sends
@@ -19,14 +20,15 @@ export function SearchInput({
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    const q = text.trim();
+    // an Arabic keyboard's digits searched as 0-9
+    const q = westernDigits(text.trim());
     if (q !== value) onChange(q);
   };
   const clear = () => {
     setText('');
     if (value) onChange('');
   };
-  const pending = text.trim() !== value;
+  const pending = westernDigits(text.trim()) !== value;
 
   return (
     <form

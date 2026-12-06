@@ -133,6 +133,13 @@ export class PartyDocumentsService {
    */
   async cards(actor: AuthUser, search?: string) {
     const today = todayCairo();
+    // the clients matched by name, and the factories matched by theirs
+    const byName = search
+      ? await idsLike(this.prisma, 'clients', ['name'], search)
+      : [];
+    const byFactory = search
+      ? await idsLike(this.prisma, 'factories', ['name'], search)
+      : [];
     const clients = await this.prisma.client.findMany({
       where: {
         AND: [
@@ -141,29 +148,10 @@ export class PartyDocumentsService {
           search
             ? {
                 OR: [
-                  {
-                    id: {
-                      in: await idsLike(
-                        this.prisma,
-                        'clients',
-                        ['name'],
-                        search,
-                      ),
-                    },
-                  },
+                  { id: { in: byName } },
                   {
                     factories: {
-                      some: {
-                        id: {
-                          in: await idsLike(
-                            this.prisma,
-                            'factories',
-                            ['name'],
-                            search,
-                          ),
-                        },
-                        deletedAt: null,
-                      },
+                      some: { id: { in: byFactory }, deletedAt: null },
                     },
                   },
                 ],
@@ -191,8 +179,13 @@ export class PartyDocumentsService {
     });
     return clients.flatMap((c) => {
       const several = c.factories.length > 1;
+      // found by a factory's name, not the client's: that factory's card only
+      const shown =
+        search && several && !byName.includes(c.id)
+          ? c.factories.filter((f) => byFactory.includes(f.id))
+          : c.factories;
       const parties = several
-        ? c.factories.map((f) => ({
+        ? shown.map((f) => ({
             factory: f,
             docs: c.documents.filter((d) => d.factoryId === f.id),
           }))

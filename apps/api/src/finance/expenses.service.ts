@@ -1,3 +1,4 @@
+import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
   Injectable,
@@ -265,18 +266,30 @@ export class ExpensesService {
     });
   }
 
-  private where(q: ExpensesQueryDto): Prisma.GeneralExpenseWhereInput {
+  private async where(
+    q: ExpensesQueryDto,
+  ): Promise<Prisma.GeneralExpenseWhereInput> {
     return {
       expenseTypeId: q.expenseTypeId,
       expenseType: q.category ? { category: q.category } : undefined,
       approvalStatus: q.status,
       expenseDate: { gte: q.from, lte: q.to },
-      payee: q.payee ? { contains: q.payee, mode: 'insensitive' } : undefined,
+      // the payee or the receipt number, the Arabic letter forms loose (احمد = أحمد)
+      id: q.payee?.trim()
+        ? {
+            in: await idsLike(
+              this.prisma,
+              'general_expenses',
+              ['payee', 'receipt_no'],
+              q.payee,
+            ),
+          }
+        : undefined,
     };
   }
 
-  list(q: ExpensesQueryDto) {
-    const where = this.where(q);
+  async list(q: ExpensesQueryDto) {
+    const where = await this.where(q);
     return this.prisma
       .$transaction([
         this.prisma.generalExpense.findMany({
@@ -301,7 +314,7 @@ export class ExpensesService {
 
   /** The report: totals per main item, per type and per payee for the filter, and the grand total. */
   async report(q: ExpensesQueryDto) {
-    const where = this.where(q);
+    const where = await this.where(q);
     const [byType, byPayee, sum, types, charges] = await Promise.all([
       this.prisma.generalExpense.groupBy({
         by: ['expenseTypeId'],

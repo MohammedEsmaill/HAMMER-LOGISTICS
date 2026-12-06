@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString } from 'class-validator';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SearchService } from './search.service';
@@ -7,7 +8,10 @@ import { SearchService } from './search.service';
 export class SearchQueryDto {
   @IsOptional()
   @IsString()
-  @MaxLength(60)
+  // a long paste is cut, not refused
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.slice(0, 60) : value,
+  )
   q: string = '';
 }
 
