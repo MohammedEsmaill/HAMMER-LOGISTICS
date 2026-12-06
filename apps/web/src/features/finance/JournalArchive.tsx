@@ -131,7 +131,7 @@ export function JournalArchive({ onOpen, initialDay = null }: { onOpen: (d: Open
         <TextField label="من" type="date" className="w-40" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
         <TextField label="إلى" type="date" className="w-40" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
         {q.from && q.to && (
-          <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(q.from!, q.to!)}>
+          <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(q.from!, q.to!, { search: q.search || undefined })}>
             تقرير الفترة
           </Button>
         )}
