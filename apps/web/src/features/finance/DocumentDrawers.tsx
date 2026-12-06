@@ -9,6 +9,7 @@ import { FeeAdjustmentDrawer } from './LedgerDrawers';
 import { ClearerPaymentDrawer } from './ClearerLedger';
 import { SettlementDrawer } from './SettlementDrawer';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
+import { InterestDrawer } from './AccountantForms';
 import type { Advance, Expense, Salary } from './office-api';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 import { PartyMovementDrawer } from './PartyDrawers';
@@ -45,7 +46,9 @@ function OpenDrawers({ open, onClose }: { open: OpenDocument; onClose: () => voi
   return (
     <>
       <TransferDrawer transfer={shown('TRANSFER') as Transfer | null} open={!!shown('TRANSFER')} onClose={onClose} />
-      <OtherDrawer movement={shown('OTHER') as OtherMovement | null} open={!!shown('OTHER')} onClose={onClose} />
+      {/* a bank's interest (عائد دائن) has its own form */}
+      <OtherDrawer movement={(shown('OTHER') as OtherMovement | null)?.kind === 'INTEREST' ? null : (shown('OTHER') as OtherMovement | null)} open={!!shown('OTHER') && (shown('OTHER') as OtherMovement).kind !== 'INTEREST'} onClose={onClose} />
+      <InterestDrawer movement={shown('OTHER') as OtherMovement | null} open={!!shown('OTHER') && (shown('OTHER') as OtherMovement).kind === 'INTEREST'} onClose={onClose} />
       <SalaryDrawer salary={shown('SALARY') as Salary | null} open={!!shown('SALARY')} onClose={onClose} />
       <AdvanceDrawer advance={shown('ADVANCE') as Advance | null} open={!!shown('ADVANCE')} onClose={onClose} />
       <ExpenseDrawer expense={shown('EXPENSE') as Expense | null} open={!!shown('EXPENSE')} onClose={onClose} />

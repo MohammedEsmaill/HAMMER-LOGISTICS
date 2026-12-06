@@ -10,6 +10,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  ValidateIf,
   Matches,
   MaxLength,
   Min,
@@ -104,11 +105,21 @@ export class CreateOtherMovementDto {
   @PositiveMoney()
   amount!: number;
 
+  /** INTEREST needs none (it says what it is) */
+  @ValidateIf(
+    (o: CreateOtherMovementDto) => o.kind !== 'INTEREST' || !!o.reason,
+  )
   @Trim()
   @IsString()
   @MinLength(3, { message: 'اكتب السبب (3 حروف على الأقل)' })
   @MaxLength(500)
-  reason!: string;
+  reason?: string;
+
+  /** INTEREST OUT: the owner's bank account it goes to */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number;
 
   @IsOptional()
   @Type(() => Date)
@@ -131,6 +142,12 @@ export class UpdateOtherMovementDto {
   @MinLength(3, { message: 'اكتب السبب (3 حروف على الأقل)' })
   @MaxLength(500)
   reason?: string;
+
+  /** INTEREST OUT: another of the owners' accounts */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number;
 
   @IsOptional()
   @Type(() => Date)

@@ -4,7 +4,7 @@ import type { Page } from '@/lib/mutations';
 
 export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
-export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT';
+export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT' | 'INTEREST';
 export type Direction = 'IN' | 'OUT';
 export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT' | 'PERMIT_COPY';
 
@@ -51,6 +51,7 @@ export const OTHER_KINDS: Record<OtherKind, string> = {
   FUNDING: 'تمويل من الإدارة',
   BANK_CHARGES: 'مصاريف بنكية',
   ADJUSTMENT: 'تسوية',
+  INTEREST: 'عائد دائن',
 };
 
 export interface MoneyAccount {
@@ -122,6 +123,8 @@ export interface OtherMovement extends Approval {
   amount: string;
   reason: string;
   movementDate: string;
+  /** INTEREST to an owner: his bank account */
+  beneficiary?: { id: number; name: string; bankName: string | null; accountNumber: string | null; party: { id: number; name: string } | null } | null;
 }
 
 export interface LedgerLine {
@@ -289,7 +292,9 @@ export interface OtherInput {
   kind: OtherKind;
   direction?: Direction;
   amount: number;
-  reason: string;
+  reason?: string;
+  /** INTEREST OUT: the owner's bank account */
+  beneficiaryId?: number;
   movementDate?: string;
 }
 
@@ -317,7 +322,7 @@ export const financeApi = {
   updateTransfer: (id: number, input: Partial<TransferInput> & { version: number }) =>
     api.patch<Transfer>(`/finance/transfers/${id}`, input),
   createOther: (input: OtherInput) => api.post<OtherMovement>('/finance/other-movements', input),
-  updateOther: (id: number, input: { version: number; amount?: number; reason?: string; movementDate?: string }) =>
+  updateOther: (id: number, input: { version: number; amount?: number; reason?: string; movementDate?: string; beneficiaryId?: number }) =>
     api.patch<OtherMovement>(`/finance/other-movements/${id}`, input),
   act: (type: DocType, id: number, action: ApprovalAction, version: number, reason?: string) =>
     api.post<{ approvalStatus: ApprovalStatus; version: number }>(`/finance/approvals/${type}/${id}/${action}`, { version, reason }),

@@ -516,6 +516,18 @@ export class ApprovalService {
           ).map((c) => c.id)
         : [],
     );
+    // a bank's interest (عائد دائن) is kept with the other operations
+    const otherIds = rows.filter((r) => r.type === 'OTHER').map((r) => r.id);
+    const interest = new Set(
+      otherIds.length
+        ? (
+            await this.prisma.otherMovement.findMany({
+              where: { id: { in: otherIds }, kind: 'INTEREST' },
+              select: { id: true },
+            })
+          ).map((o) => o.id)
+        : [],
+    );
     return {
       items: rows.map((r) => ({
         type: r.type,
@@ -524,7 +536,9 @@ export class ApprovalService {
             ? 'عهدة نسخ سماح'
             : r.type === 'CUSTODY' && directTransfers.has(r.id)
               ? 'تحويل لخط ملاحي'
-              : APPROVABLE[r.type].label,
+              : r.type === 'OTHER' && interest.has(r.id)
+                ? 'عائد دائن'
+                : APPROVABLE[r.type].label,
         party: r.party,
         fileNo: r.file_no,
         id: r.id,

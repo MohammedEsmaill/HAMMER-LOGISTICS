@@ -7,7 +7,7 @@ import {
 import { MoneyDirection, OtherMovementKind, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
 import {
   CreateOtherMovementDto,
@@ -20,6 +20,8 @@ import { decimal } from './money';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
+const ZERO = new Prisma.Decimal(0);
+
 const ACCOUNT = {
   select: { id: true, name: true, type: true, currency: true },
 } as const;
@@ -29,6 +31,16 @@ const FIXED_DIRECTION: Partial<Record<OtherMovementKind, MoneyDirection>> = {
   FUNDING: 'IN',
   BANK_CHARGES: 'OUT',
 };
+
+const BENEFICIARY = {
+  select: {
+    id: true,
+    name: true,
+    bankName: true,
+    accountNumber: true,
+    party: { select: { id: true, name: true } },
+  },
+} as const;
 
 /** Funding from management, bank charges and corrections, each with its reason. */
 @Injectable()
@@ -70,7 +82,11 @@ export class OtherMovementsService {
   async get(id: number) {
     const movement = await this.prisma.otherMovement.findUnique({
       where: { id },
-      include: { account: ACCOUNT, ...DOCUMENT_INCLUDE },
+      include: {
+        account: ACCOUNT,
+        beneficiary: BENEFICIARY,
+        ...DOCUMENT_INCLUDE,
+      },
     });
     if (!movement) throw new NotFoundException('الحركة غير موجودة');
     return movement;
@@ -98,13 +114,28 @@ export class OtherMovementsService {
       if (dto.kind === 'BANK_CHARGES' && account.type !== 'BANK') {
         throw new BadRequestException('المصاريف البنكية على حساب بنكي فقط');
       }
+      const interest = dto.kind === 'INTEREST';
+      if (interest && account.type !== 'BANK')
+        throw new BadRequestException('العائد الدائن على حساب بنكي فقط');
+      if (!interest && !dto.reason)
+        throw new BadRequestException('اكتب السبب (3 حروف على الأقل)');
+      const beneficiaryId = await this.ownerAccount(
+        tx,
+        dto.kind,
+        direction,
+        account.currency,
+        dto.beneficiaryId,
+      );
+      if (interest && direction === 'OUT')
+        await this.assertInterestLeft(tx, account.id, decimal(dto.amount));
       const movement = await tx.otherMovement.create({
         data: {
           accountId: dto.accountId,
           kind: dto.kind,
           direction,
           amount: decimal(dto.amount),
-          reason: dto.reason,
+          reason: dto.reason ?? 'عائد دائن',
+          beneficiaryId,
           movementDate: await openDate(tx, dto.movementDate, 'تاريخ الحركة'),
           createdById: actor.id,
         },
@@ -159,6 +190,29 @@ export class OtherMovementsService {
         dto.movementDate !== undefined
           ? await openDate(tx, dto.movementDate, 'تاريخ الحركة', actor)
           : before.movementDate;
+      const interest = before.kind === 'INTEREST';
+      const account = await tx.moneyAccount.findUniqueOrThrow({
+        where: { id: before.accountId },
+      });
+      const beneficiaryId =
+        dto.beneficiaryId !== undefined
+          ? await this.ownerAccount(
+              tx,
+              before.kind,
+              before.direction,
+              account.currency,
+              dto.beneficiaryId,
+            )
+          : undefined;
+      // what goes to the owners never passes what came in: an edit counts without itself
+      if (interest)
+        await this.assertInterestLeft(
+          tx,
+          before.accountId,
+          before.direction === 'OUT' ? amount : ZERO,
+          id,
+          before.direction === 'IN' ? amount : ZERO,
+        );
       const moneyChanged =
         !amount.equals(before.amount) ||
         movementDate.getTime() !== before.movementDate.getTime();
@@ -170,6 +224,7 @@ export class OtherMovementsService {
           amount,
           movementDate,
           reason: dto.reason,
+          beneficiaryId,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },
       });
@@ -197,5 +252,63 @@ export class OtherMovementsService {
       );
     });
     return this.get(id);
+  }
+
+  /** INTEREST OUT goes to one of the owners' bank accounts; nothing else takes one. */
+  private async ownerAccount(
+    tx: Tx,
+    kind: OtherMovementKind,
+    direction: MoneyDirection,
+    currency: string,
+    beneficiaryId?: number,
+  ): Promise<number | null> {
+    if (kind !== 'INTEREST' || direction !== 'OUT') {
+      if (beneficiaryId)
+        throw new BadRequestException('حساب المالك لتحويل العائد الدائن فقط');
+      return null;
+    }
+    if (!beneficiaryId) throw new BadRequestException('اختر حساب المالك');
+    const b = await tx.beneficiary.findUnique({
+      where: { id: beneficiaryId },
+      include: { party: true },
+    });
+    if (!b || b.kind !== 'PARTY' || b.party?.kind !== 'OWNER')
+      throw new BadRequestException(
+        'يُحوَّل العائد الدائن إلى حسابات الملاك فقط',
+      );
+    if (!b.isActive) throw new BadRequestException(`حساب ${b.name} موقوف`);
+    if (b.currency && b.currency !== currency)
+      throw new BadRequestException(
+        `حساب ${b.name} بعملة مختلفة عن الحساب الذي يحوّل`,
+      );
+    return b.id;
+  }
+
+  /** The bank's interest still to go to the owners: what came in, less what went out. */
+  private async assertInterestLeft(
+    tx: Tx,
+    accountId: number,
+    out: Prisma.Decimal,
+    exceptId?: number,
+    inAmount: Prisma.Decimal = ZERO,
+  ) {
+    await tx.$executeRaw`SELECT 1 FROM "money_accounts" WHERE "id" = ${accountId} FOR UPDATE`;
+    const rows = await tx.otherMovement.groupBy({
+      by: ['direction'],
+      where: {
+        accountId,
+        kind: 'INTEREST',
+        approvalStatus: { not: 'REJECTED' },
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      _sum: { amount: true },
+    });
+    const sum = (d: MoneyDirection) =>
+      rows.find((r) => r.direction === d)?._sum.amount ?? ZERO;
+    const left = sum('IN').plus(inAmount).minus(sum('OUT'));
+    if (out.greaterThan(left))
+      throw new BadRequestException(
+        `العائد الدائن المتبقي في هذا الحساب ${left.toFixed(2)} فقط`,
+      );
   }
 }

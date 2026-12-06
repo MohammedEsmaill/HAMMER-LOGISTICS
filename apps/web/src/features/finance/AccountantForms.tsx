@@ -10,7 +10,10 @@ import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
-import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
+import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount, type OtherMovement } from './api';
+import { ErrorBox } from '@/components/ui/ErrorBox';
+import { useEditable } from './finance-helpers';
+import { ApprovalTrail } from './MovementDrawers';
 import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, useShipmentSearch, type Custody, type Purpose } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
@@ -22,7 +25,7 @@ import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
  * sister company or an owner.
  */
 
-export type AccountantForm = 'SHIP' | 'CLEARER' | 'EXPENSE' | 'INTERNAL';
+export type AccountantForm = 'SHIP' | 'CLEARER' | 'EXPENSE' | 'INTERNAL' | 'INTEREST';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const REF = /^[A-Za-z0-9/-]{1,40}$/;
@@ -57,7 +60,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Shell({ open, title, onClose, saving, submitLabel, children, formId }: { open: boolean; title: string; onClose: () => void; saving: boolean; submitLabel: string; children: ReactNode; formId: string }) {
+function Shell({ open, title, onClose, saving, submitLabel, children, formId, readOnly = false }: { open: boolean; title: string; onClose: () => void; saving: boolean; submitLabel: string; children: ReactNode; formId: string; readOnly?: boolean }) {
   return (
     <Drawer
       open={open}
@@ -69,9 +72,11 @@ function Shell({ open, title, onClose, saving, submitLabel, children, formId }: 
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
-          <Button form={formId} type="submit" loading={saving}>
-            {submitLabel}
-          </Button>
+          {!readOnly && (
+            <Button form={formId} type="submit" loading={saving}>
+              {submitLabel}
+            </Button>
+          )}
         </div>
       }
     >
@@ -1062,6 +1067,114 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
           <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </form>
+    </Shell>
+  );
+}
+
+/** عائد دائن: a bank's interest (the owners'): in on the bank, or out to an owner's account. */
+export function InterestDrawer({ open, onClose, movement = null }: { open: boolean; onClose: () => void; movement?: OtherMovement | null }) {
+  const { data: accounts = [] } = useAccounts();
+  const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && (a.isActive || a.id === movement?.account.id));
+  const { data: partyAccounts = [] } = useBeneficiaries({ kind: 'PARTY' }, open);
+  const owners = partyAccounts.filter((b) => b.party?.kind === 'OWNER' && b.isActive);
+  const editable = useEditable(movement);
+  const [direction, setDirection] = useState<'IN' | 'OUT'>('IN');
+  const [accountId, setAccountId] = useState<number | ''>('');
+  const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [problems, setProblems] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    setDirection(movement?.direction ?? 'IN');
+    setAccountId(movement?.account.id ?? '');
+    setBeneficiaryId(movement?.beneficiary?.id ?? '');
+    setAmount(movement ? String(Number(movement.amount)) : '');
+    setDate(movement?.movementDate.slice(0, 10) ?? today());
+    setProblems({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, movement?.id, movement?.version]);
+
+  const save = useAction(
+    () =>
+      movement
+        ? financeApi.updateOther(movement.id, {
+            version: movement.version,
+            amount: Number(amount),
+            ...(direction === 'OUT' ? { beneficiaryId: Number(beneficiaryId) } : {}),
+            ...(date !== movement.movementDate.slice(0, 10) ? { movementDate: date } : {}),
+          })
+        : financeApi.createOther({
+            accountId: Number(accountId),
+            kind: 'INTEREST',
+            direction,
+            amount: Number(amount),
+            beneficiaryId: direction === 'OUT' ? Number(beneficiaryId) : undefined,
+            movementDate: date,
+          }),
+    { success: movement ? 'تم حفظ التعديل' : 'تم تسجيل العائد الدائن', invalidate: [financeKeys.all] },
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!accountId) p.account = 'اختر الحساب البنكي';
+    if (direction === 'OUT' && !beneficiaryId) p.owner = 'اختر حساب المالك';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+    setProblems(p);
+    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+
+  return (
+    <Shell
+      open={open}
+      onClose={onClose}
+      title={movement ? `عائد دائن IR-${movement.id}` : 'عائد دائن'}
+      saving={save.isPending}
+      submitLabel={movement ? 'احفظ التعديل' : 'سجّل'}
+      formId="interest-form"
+      readOnly={!!movement && !editable}
+    >
+      <form id="interest-form" noValidate onSubmit={submit} className="space-y-4">
+        <fieldset disabled={!!movement && !editable} className="space-y-4">
+          {movement ? (
+            <div className="rounded-xl bg-surface-2 p-3 text-sm font-semibold">{direction === 'IN' ? 'وارد' : 'منصرف'}</div>
+          ) : (
+            <Segment<'IN' | 'OUT'>
+              value={direction}
+              options={[
+                ['IN', 'وارد'],
+                ['OUT', 'منصرف'],
+              ]}
+              onChange={setDirection}
+            />
+          )}
+          <SelectField
+            label={direction === 'IN' ? 'الحساب البنكي' : 'من'}
+            placeholder="اختر الحساب البنكي"
+            options={bankOptions(banks)}
+            value={accountId}
+            disabled={!!movement}
+            error={problems.account}
+            onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
+          />
+          {direction === 'OUT' && (
+            <SelectField
+              label="إلى حساب المالك"
+              placeholder="اختر حساب المالك"
+              options={owners.map((b) => ({ value: b.id, label: `${b.party?.name ?? b.name}${b.bankName ? ` · ${b.bankName}` : ''}` }))}
+              value={beneficiaryId}
+              error={problems.owner}
+              onChange={(e) => setBeneficiaryId(e.target.value ? Number(e.target.value) : '')}
+            />
+          )}
+          <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+          <EntryDate editing={!!movement} label="التاريخ" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+        </fieldset>
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        {movement && <ApprovalTrail doc={movement} />}
       </form>
     </Shell>
   );

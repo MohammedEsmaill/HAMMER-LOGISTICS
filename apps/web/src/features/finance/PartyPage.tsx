@@ -14,7 +14,7 @@ import { formatDate } from '@/lib/format';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
 import { PartyMovementDrawer } from './PartyDrawers';
-import { balanceSide, PARTY_KINDS, PARTY_MOVEMENT_KINDS, usePartyStatement, type PartyBalance, type StatementLine } from './parties-api';
+import { balanceSide, lineKind, PARTY_KINDS, usePartyStatement, type PartyBalance, type StatementLine } from './parties-api';
 
 function BalanceTile({ title, balances }: { title: string; balances: PartyBalance[] }) {
   return (
@@ -83,7 +83,7 @@ export default function PartyPage() {
           ],
           rows: own.map((l) => [
             l.movementDate,
-            [PARTY_MOVEMENT_KINDS[l.kind].label, l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · '),
+            [lineKind(l), l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · '),
             l.direction === 'IN' ? l.amount : null,
             l.direction === 'OUT' ? l.amount : null,
             l.balance,
@@ -101,7 +101,7 @@ export default function PartyPage() {
       header: 'البيان',
       cell: (l) => (
         <div>
-          <div className="font-semibold">{PARTY_MOVEMENT_KINDS[l.kind].label}</div>
+          <div className="font-semibold">{lineKind(l)}</div>
           <div className="text-xs text-muted">
             {[l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · ')}
           </div>
@@ -187,9 +187,9 @@ export default function PartyPage() {
       <DataTable
         columns={columns}
         rows={lines}
-        rowKey={(l) => l.id}
+        rowKey={(l) => `${l.source ?? 'PARTY'}-${l.id}`}
         empty="لا توجد حركات في هذه الفترة"
-        onRowClick={(l) => setOpen({ type: 'PARTY', id: l.id })}
+        onRowClick={(l) => setOpen({ type: l.source === 'OTHER' ? 'OTHER' : 'PARTY', id: l.id })}
       />
 
       <PartyMovementDrawer movement={null} partyId={data.party.id} open={recording} onClose={() => setRecording(false)} />

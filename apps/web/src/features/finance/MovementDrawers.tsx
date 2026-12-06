@@ -299,7 +299,10 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           <SelectField
             label="النوع"
             disabled={fixed}
-            options={Object.entries(OTHER_KINDS).map(([value, label]) => ({ value, label }))}
+            // a bank's interest has its own form («عائد دائن»)
+            options={Object.entries(OTHER_KINDS)
+              .filter(([value]) => value !== 'INTEREST')
+              .map(([value, label]) => ({ value, label }))}
             {...register('kind')}
           />
           <SelectField

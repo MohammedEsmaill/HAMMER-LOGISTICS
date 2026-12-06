@@ -57,9 +57,15 @@ export interface PartyMovement extends Approval, BankPaid {
   notes: string | null;
 }
 
-export interface StatementLine extends Omit<PartyMovement, 'party'> {
+export interface StatementLine extends Omit<PartyMovement, 'party' | 'kind'> {
+  /** INTEREST: a bank's interest sent to an owner, shown only (not on his balance) */
+  kind: PartyMovementKind | 'INTEREST';
+  source?: 'PARTY' | 'OTHER';
   balance: string;
 }
+
+/** A statement line's kind, the bank interest sent to an owner included. */
+export const lineKind = (l: Pick<StatementLine, 'kind'>) => (l.kind === 'INTEREST' ? 'عائد دائن (لا يؤثر على الرصيد)' : PARTY_MOVEMENT_KINDS[l.kind].label);
 
 export interface PartyStatement {
   party: Omit<Party, 'balances' | 'personalAccounts' | '_count'>;

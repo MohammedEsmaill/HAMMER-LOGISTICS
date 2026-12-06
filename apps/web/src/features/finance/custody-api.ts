@@ -375,7 +375,7 @@ export interface Beneficiary {
   name: string;
   kind: BeneficiaryKind;
   clearer: { id: number; fullName: string } | null;
-  party?: { id: number; name: string } | null;
+  party?: { id: number; name: string; kind?: 'SISTER_COMPANY' | 'OWNER' } | null;
   /** kind PARTY: the account's currency */
   currency?: Currency | null;
   /** a shipping agency may be kept by its name alone */

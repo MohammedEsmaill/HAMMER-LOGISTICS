@@ -220,6 +220,9 @@ enum OtherMovementKind {
   FUNDING
   BANK_CHARGES
   ADJUSTMENT
+  /// عائد دائن: a bank's interest, the owners' (not the company's profit); IN on the bank,
+  /// OUT to an owner's account, never more than what came in on that bank
+  INTEREST
 }
 
 /// Review (accountant) → manager approval → final approval (general auditor).
@@ -1077,6 +1080,8 @@ model OtherMovement {
   amount       Decimal           @db.Decimal(14, 2)
   reason       String
   movementDate DateTime          @map("movement_date") @db.Date
+  /// INTEREST OUT: the owner's bank account it went to
+  beneficiaryId Int?             @map("beneficiary_id")
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1094,6 +1099,7 @@ model OtherMovement {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   account    MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary?   @relation("OtherBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
   movements  MoneyMovement[]
   createdBy  User            @relation("OtherCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   reviewedBy User?           @relation("OtherReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
@@ -1599,6 +1605,7 @@ model Beneficiary {
   createdBy   User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   custodies   Custody[]
   repCustodies Custody[]   @relation("CustodyRep")
+  otherMovements OtherMovement[] @relation("OtherBeneficiary")
   feePayments ClearerFeePayment[]
 
   @@unique([bankName, accountNumber])

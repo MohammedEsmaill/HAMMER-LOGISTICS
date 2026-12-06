@@ -65,6 +65,8 @@ const FIXED: GlAccount[] = [
   a('CLEARER_PAYABLE', '21', 'أتعاب مستخلصين مستحقة', 'LIABILITY', '2'),
   a('VAT_PAYABLE', '22', 'ضريبة القيمة المضافة المستحقة', 'LIABILITY', '2'),
   a('TRANSPORT_PAYABLE', '25', 'موردين النقل', 'LIABILITY', '2'),
+  // a bank's interest is the owners', not the company's profit: owed to them until sent
+  a('OWNER_INTEREST', '26', 'عائد دائن مستحق للملاك', 'LIABILITY', '2'),
   g('23', 'الحسابات الداخلية (الشركات الشقيقة والملاك)', 'LIABILITY', '2'),
   g('24', 'حسابات الملاك الشخصية', 'LIABILITY', '2'),
 

@@ -192,8 +192,35 @@ export class PartiesService {
     const running = new Map<Currency, Prisma.Decimal>(
       opening.map((b) => [b.currency, new Prisma.Decimal(b.balance)]),
     );
-    const lines = rows.map((m) => {
-      const delta = m.direction === 'OUT' ? m.amount : m.amount.negated();
+    // an owner's: the bank interest sent to him, shown only (it is not on his balance)
+    const interest =
+      party.kind === 'OWNER'
+        ? await this.prisma.otherMovement.findMany({
+            where: {
+              kind: 'INTEREST',
+              direction: 'OUT',
+              beneficiary: { partyId: id },
+              approvalStatus: { not: 'REJECTED' },
+              movementDate: { gte: q.from, lte: q.to },
+            },
+            include: { account: ACCOUNT, createdBy: DOCUMENT_INCLUDE.createdBy },
+          })
+        : [];
+    const merged = [
+      ...rows.map((m) => ({ ...m, source: 'PARTY' as const })),
+      ...interest.map((o) => ({
+        ...o,
+        source: 'OTHER' as const,
+        partyId: id,
+        currency: o.account.currency,
+        kind: 'INTEREST' as const,
+        payee: null,
+        reference: null,
+        notes: null,
+      })),
+    ].sort((a, b) => a.movementDate.getTime() - b.movementDate.getTime() || a.createdAt.getTime() - b.createdAt.getTime());
+    const lines = merged.map((m) => {
+      const delta = m.source === 'OTHER' ? ZERO : m.direction === 'OUT' ? m.amount : m.amount.negated();
       const balance = (running.get(m.currency) ?? ZERO).plus(delta);
       running.set(m.currency, balance);
       return { ...m, balance: balance.toFixed(2) };
