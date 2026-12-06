@@ -23,7 +23,7 @@ const RECEIPT = /^[A-Za-z0-9/-]{1,30}$/;
 
 /** A receipt paid in cash (out of the custodies, or the clearer's own money). */
 export class SettlementCashLineDto {
-  /** a fixed-price settlement item: its price comes from the list */
+  /** a listed settlement item: its list price is a suggestion, the amount paid is typed */
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -36,7 +36,10 @@ export class SettlementCashLineDto {
   @MaxLength(100)
   expenseType?: string;
 
-  @ValidateIf((o: SettlementCashLineDto) => !o.settlementItemId)
+  /** what was paid; for a listed item, left out = its list price */
+  @ValidateIf(
+    (o: SettlementCashLineDto) => !o.settlementItemId || o.amount !== undefined,
+  )
   @PositiveMoney()
   amount?: number;
 

@@ -77,11 +77,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   }, [form]);
 
   const items = form?.settlementItems ?? [];
-  const priceOf = (c: Cash) => {
-    const fixed = items.find((i) => i.id === c.settlementItemId);
-    if (!fixed) return num(c.amount);
-    return Number(fixed.price) * (fixed.perContainer ? (form?.shipment.containers ?? 1) : 1);
+  /** A listed item's price on this shipment (× the containers for a per-container item): a suggestion, the accountant types the real one. */
+  const listPrice = (id: number | '') => {
+    const fixed = items.find((i) => i.id === id);
+    return fixed ? Number(fixed.price) * (fixed.perContainer ? (form?.shipment.containers ?? 1) : 1) : 0;
   };
+  const priceOf = (c: Cash) => (c.amount === '' && c.settlementItemId ? listPrice(c.settlementItemId) : num(c.amount));
   const saved = form?.settlement?.status === 'SAVED' ? form.settlement : null;
   const custodies = (form?.custodies ?? []).filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id));
   const custodyTotal = custodies.reduce((s, c) => s + Number(c.amount), 0);
@@ -107,6 +108,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
       c.settlementItemId
         ? {
             settlementItemId: c.settlementItemId,
+            amount: priceOf(c),
             receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
           }
         : {
@@ -129,6 +131,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     if (fee.trim() === '') return setProblem('أدخل فئة المستخلص (أو صفر)');
     for (const [i, c] of cash.entries()) {
       if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: أدخل البند والمبلغ`);
+      if (c.settlementItemId && !(priceOf(c) > 0)) return setProblem(`الإيصال النقدي ${i + 1}: أدخل المبلغ`);
     }
     if (total.trim() === '') return setProblem('أدخل قيمة التسوية الموجودة في ورقة المستخلص');
     if (Math.abs(remaining) > 0.004) return setProblem(`المتبقي من قيمة التسوية ${money(remaining, 'EGP')}: يجب أن يساوي صفراً قبل الإغلاق`);
@@ -220,7 +223,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             {cash.map((c) => (
               <div key={c.key} className="grid items-end gap-2 sm:grid-cols-[1.2fr_1.2fr_1fr_1fr_auto]">
                 <SelectField
-                  label='بند ثابت'
+                  label='بند من القائمة'
                   placeholder="بند حر"
                   options={items.map((it) => ({
                     value: it.id,
@@ -230,6 +233,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   onChange={(e) =>
                     setCashAt(c.key, {
                       settlementItemId: e.target.value ? Number(e.target.value) : '',
+                      // the list price to start with; the accountant changes it to what was paid
+                      amount: e.target.value ? String(listPrice(Number(e.target.value))) : '',
                     })
                   }
                 />
@@ -239,11 +244,10 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   <TextField label={offStatement(c) ? 'البند · لا يُحمَّل على العميل' : 'البند'} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
                 )}
                 <TextField
-                  label='المبلغ'
+                  label={c.settlementItemId ? `المبلغ (المقترح ${money(listPrice(c.settlementItemId), 'EGP')})` : 'المبلغ'}
                   dir="ltr"
                   inputMode="decimal"
-                  value={c.settlementItemId ? String(priceOf(c)) : c.amount}
-                  disabled={!!c.settlementItemId}
+                  value={c.amount === '' && c.settlementItemId ? String(listPrice(c.settlementItemId)) : c.amount}
                   onChange={(e) => setCashAt(c.key, { amount: digits(e.target.value) })}
                 />
                 {offStatement(c) ? (

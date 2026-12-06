@@ -159,7 +159,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
     expect(type.name).toBe('عرض تجربة 2');
   });
 
-  it('settles a clearer custody with fixed items at their price, per container where so', async () => {
+  it('settles a clearer custody with listed items: the amount paid as typed, the list price (per container where so) when none is', async () => {
     await issue('CLEARER');
     // temporary admission through Alexandria: 2650 + 700 × 1, proposed by the form
     const form = await ctx.api(accountant).get(`/api/finance/settlements/shipment/${shipmentId}`).expect(200);
@@ -171,8 +171,8 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         fee: 3350,
         confirmNoReceipt: true,
         items: [
-          // the amount sent is ignored: the price list decides
-          { settlementItemId: item('الزراعة').id, amount: 1, receiptNo: '501' },
+          // the price changes from one shipment to the next: the amount paid is typed
+          { settlementItemId: item('الزراعة').id, amount: 180, receiptNo: '501' },
           {
             settlementItemId: item('وزن الحاوية').id,
             description: 'ميزان البوابة',
@@ -181,13 +181,13 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         ],
       })
       .expect(201);
-    expect(res.body.cashTotal).toBe('5550'); // 200 + 2500 × 2 + 350
+    expect(res.body.cashTotal).toBe('5530'); // 180 typed + 2500 × 2 listed + 350
     const lines = await ctx.prisma.custodyItem.findMany({
       where: { settlementId: res.body.id },
       orderBy: { lineNo: 'asc' },
     });
     expect(lines.map((l) => [Number(l.amount), l.quantity])).toEqual([
-      [200, 1],
+      [180, 1],
       [5000, 2],
       [350, 1],
     ]);

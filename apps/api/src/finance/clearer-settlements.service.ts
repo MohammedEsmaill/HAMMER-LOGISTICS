@@ -522,7 +522,11 @@ export class ClearerSettlementsService {
           expenseTypeId: fixed.expenseTypeId,
           settlementItemId: fixed.id,
           quantity,
-          amount: (prices.get(fixed.id) ?? fixed.price).times(quantity),
+          // what was paid; the list price (× the containers) when none is given
+          amount:
+            line.amount !== undefined
+              ? decimal(line.amount)
+              : (prices.get(fixed.id) ?? fixed.price).times(quantity),
         });
         continue;
       }
