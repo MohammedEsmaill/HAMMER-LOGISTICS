@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SIGNATURE_FONT, SIGNATURE_INK, signatureSize } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
@@ -23,6 +23,51 @@ function Field({ label, children, small }: { label: string; children?: ReactNode
  * auditor, approved by the accounts manager. Each fills in once its step is done: the
  * signature (the name in Ruqaa), the name under a rule, and the date.
  */
+/**
+ * A signature that always fits its box: drawn at its usual size, then shrunk (once the
+ * Ruqaa font is in) until it takes at most 80% of the box's width, whatever the name.
+ */
+function FittedSignature({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState(() => signatureSize(text));
+  useLayoutEffect(() => {
+    let alive = true;
+    const fit = () => {
+      const el = ref.current;
+      const box = el?.parentElement;
+      if (!el || !box || !alive) return;
+      const room = box.clientWidth * 0.8;
+      const base = signatureSize(text);
+      // measured in the Ruqaa font itself, so the first paint (a fallback font) does not fool it
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) return;
+      ctx.font = `700 ${base}px ${SIGNATURE_FONT}`;
+      const wide = ctx.measureText(text).width;
+      setSize(wide > room ? Math.max(10, Math.floor((base * room) / wide)) : base);
+    };
+    fit();
+    void Promise.all([
+      document.fonts?.load(`700 26px 'Aref Ruqaa Ink'`, text),
+      document.fonts?.load(`700 26px 'Aref Ruqaa'`, text),
+    ])
+      .catch(() => undefined)
+      .then(fit);
+    return () => {
+      alive = false;
+    };
+  }, [text]);
+  return (
+    <span
+      ref={ref}
+      dir="rtl"
+      className="whitespace-nowrap"
+      style={{ fontFamily: SIGNATURE_FONT, fontWeight: 700, fontSize: size, color: SIGNATURE_INK, transform: 'rotate(-4deg)', lineHeight: 1.1 }}
+    >
+      {text}
+    </span>
+  );
+}
+
 function Signatures({ invoice }: { invoice: PrintableInvoice }) {
   const boxes: [string, Signer | null | undefined][] = [
     ['إصدار', invoice.signers?.issued],
@@ -30,7 +75,7 @@ function Signatures({ invoice }: { invoice: PrintableInvoice }) {
     ['اعتماد', invoice.signers?.approved],
   ];
   return (
-    <table className="mt-6 w-[95%] border-collapse text-center" dir="rtl" style={{ marginInline: 'auto', breakInside: 'avoid' }}>
+    <table className="mt-6 w-[95%] table-fixed border-collapse text-center" dir="rtl" style={{ marginInline: 'auto', breakInside: 'avoid' }}>
       <thead>
         <tr>
           {boxes.map(([title]) => (
@@ -45,17 +90,9 @@ function Signatures({ invoice }: { invoice: PrintableInvoice }) {
           {boxes.map(([title, s]) => (
             <td key={title} className="border-2 border-black px-3 pt-1 pb-1.5 align-bottom">
               <div className="grid h-[17mm] place-items-center overflow-hidden">
-                {s ? (
-                  <span
-                    dir="rtl"
-                    className="whitespace-nowrap"
-                    style={{ fontFamily: SIGNATURE_FONT, fontWeight: 700, fontSize: signatureSize(s.signature), color: SIGNATURE_INK, transform: 'rotate(-4deg)', lineHeight: 1.1 }}
-                  >
-                    {s.signature}
-                  </span>
-                ) : null}
+                {s ? <FittedSignature text={s.signature} /> : null}
               </div>
-              <div className="mx-auto w-4/5 border-t border-black/60 pt-0.5 text-[11px] leading-tight font-semibold">{s?.name ?? '\u00a0'}</div>
+              <div className="mx-auto w-4/5 border-t border-black/60 pt-0.5 text-[11px] leading-tight font-semibold break-words">{s?.name ?? '\u00a0'}</div>
               <div className="text-[9px] leading-tight text-black/60" dir="ltr">
                 {s?.at ? printDate(s.at) : '\u00a0'}
               </div>
