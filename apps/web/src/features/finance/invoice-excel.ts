@@ -209,26 +209,19 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   row++;
   const HEIGHT = 48; // points
   ws.getRow(row).height = HEIGHT;
-  // the Ruqaa signature as a picture (Excel cannot carry the font): at most 80% of its
-  // box wide and inside the row, its proportions kept, in the middle of the box
-  const colPx = (c: number) => Math.round(WIDTHS[c] * 7 + 5);
-  const rowPx = (HEIGHT * 4) / 3;
+  // the Ruqaa signature as a picture (Excel cannot carry the font), held by both corners
+  // over its whole box: the picture has the box's shape with the name in its middle, so
+  // it stays centred whatever width Excel or LibreOffice gives the columns
+  const boxRatio = ((WIDTHS[0] + WIDTHS[1]) * 7 + 10) / ((HEIGHT * 4) / 3);
   for (const [i, [, s]] of boxes.entries()) {
     put(i * 2 + 1, '', { span: 2 });
     if (!s) continue;
-    const png = await signatureImage(s.signature);
-    const [a, b] = [colPx(i * 2), colPx(i * 2 + 1)];
-    const scale = Math.min(((a + b) * 0.8) / png.width, (rowPx * 0.9) / png.height);
-    const [w, h] = [png.width * scale, png.height * scale];
-    // a point across the box, in columns (a fraction of the one it falls in)
-    const at = (px: number) => (px < a ? i * 2 + px / a : i * 2 + 1 + (px - a) / b);
-    const top = (rowPx - h) / 2 / rowPx;
+    const png = await signatureImage(s.signature, boxRatio);
     const id = wb.addImage({ base64: png.url.split(',')[1], extension: 'png' });
-    // held by both corners inside its own cell (rows count from 0: this row is row - 1),
-    // so it stays in the box when Excel or LibreOffice resizes the rows above it
+    // rows count from 0 here: this row is row - 1
     ws.addImage(id, {
-      tl: { col: at((a + b - w) / 2), row: row - 1 + top },
-      br: { col: at((a + b + w) / 2), row: row - 1 + top + h / rowPx },
+      tl: { col: i * 2, row: row - 1 },
+      br: { col: i * 2 + 2, row },
       editAs: 'oneCell',
       // exceljs takes plain {col, row} corners; its types only describe its own Anchor
     } as unknown as Parameters<typeof ws.addImage>[1]);
