@@ -142,10 +142,10 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
               <Field label="Invoice Number:">{invoice.invoiceNo}</Field>
               {invoice.taxSerial && <Field label="E-Invoice Serial:">{invoice.taxSerial}</Field>}
               <Field label="Invoice Date:">{printDate(invoice.invoiceDate)}</Field>
-              <Field label="Value Date">{printDate(invoice.valueDate)}</Field>
+              <Field label="Value Date:">{printDate(invoice.valueDate)}</Field>
             </>
           ) : (
-            <Field label="Custmoer name :">{s.factory.name}</Field>
+            <Field label="Customer name :">{s.factory.name}</Field>
           )}
           <Field label="Currency :">{invoice.currency}</Field>
           <Field label="HB/L NO. :">{s.hblNumber}</Field>
