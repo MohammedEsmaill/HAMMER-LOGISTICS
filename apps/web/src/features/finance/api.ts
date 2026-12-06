@@ -227,6 +227,8 @@ export interface ApprovalsQuery extends DateRange {
   mine?: boolean;
   /** Only what waits for this user's own step. */
   waiting?: boolean;
+  /** «معتمدة»: what went past this user's step (the auditor: reviewed or approved). */
+  passed?: boolean;
   page: number;
   /** Rows per page (the user's choice). */
   pageSize?: number;
@@ -235,7 +237,7 @@ export interface ApprovalsQuery extends DateRange {
 export const useApprovals = (q: ApprovalsQuery) =>
   useQuery({
     queryKey: financeKeys.approvals(q),
-    queryFn: () => api.get<Page<Operation>>('/finance/approvals', { pageSize: 25, ...q, mine: q.mine || undefined, waiting: q.waiting || undefined }),
+    queryFn: () => api.get<Page<Operation>>('/finance/approvals', { pageSize: 25, ...q, mine: q.mine || undefined, waiting: q.waiting || undefined, passed: q.passed || undefined }),
     placeholderData: keepPreviousData,
   });
 

@@ -183,6 +183,17 @@ describe('Dashboard (e2e)', () => {
     expect((await waitingFor(manager)).items.map((i) => i.id)).toContain(
       doc.id,
     );
+    // «معتمدة» past each one's step: the auditor sees what he reviewed, the manager not yet
+    const passedFor = async (token: string) =>
+      (
+        await ctx
+          .api(token)
+          .get('/api/finance/approvals')
+          .query({ passed: 'true', type: 'OTHER', pageSize: 100 })
+          .expect(200)
+      ).body.items.map((i: { id: number }) => i.id);
+    expect(await passedFor(auditor)).toContain(doc.id);
+    expect(await passedFor(manager)).not.toContain(doc.id);
   });
 
   it('only approvers move documents in bulk', async () => {

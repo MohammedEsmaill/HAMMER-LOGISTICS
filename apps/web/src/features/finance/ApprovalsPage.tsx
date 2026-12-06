@@ -74,8 +74,8 @@ const TYPE_OPTIONS = [
 
 type Tab = 'waiting' | 'rejected' | 'approved' | 'all';
 
-const tabOf = (q: Pick<ApprovalsQuery, 'waiting' | 'status'>): Tab =>
-  q.waiting ? 'waiting' : q.status === 'REJECTED' ? 'rejected' : q.status === 'APPROVED' ? 'approved' : 'all';
+const tabOf = (q: Pick<ApprovalsQuery, 'waiting' | 'status' | 'passed'>): Tab =>
+  q.waiting ? 'waiting' : q.passed ? 'approved' : q.status === 'REJECTED' ? 'rejected' : 'all';
 
 /** Where each status waits, in words. */
 const WAITS: Partial<Record<ApprovalStatus, string>> = {
@@ -151,6 +151,7 @@ export default function ApprovalsPage() {
     from: '',
     to: '',
     mine: false as boolean,
+    passed: false as boolean,
   });
   const { data, isLoading, error } = useApprovals({ ...q, from: q.from || undefined, to: q.to || undefined, pageSize });
   const waitingCount = useWaitingCount();
@@ -167,15 +168,16 @@ export default function ApprovalsPage() {
     Promise.all([queryClient.invalidateQueries({ queryKey: financeKeys.all }), queryClient.invalidateQueries({ queryKey: ['inbox'] })]);
   const tab = tabOf(q);
   const tabs: { key: Tab; label: string; patch: Partial<typeof q> }[] = [
-    ...(approver ? [{ key: 'waiting' as const, label: `قيد الانتظار${waitingCount ? ` · ${waitingCount}` : ''}`, patch: { waiting: true, status: '' as const, mine: false } }] : []),
-    { key: 'rejected', label: 'مرفوضة', patch: { waiting: false, status: 'REJECTED' } },
-    { key: 'approved', label: 'معتمدة', patch: { waiting: false, status: 'APPROVED' } },
-    { key: 'all', label: 'الكل', patch: { waiting: false, status: '' } },
+    ...(approver ? [{ key: 'waiting' as const, label: `قيد الانتظار${waitingCount ? ` · ${waitingCount}` : ''}`, patch: { waiting: true, status: '' as const, mine: false, passed: false } }] : []),
+    { key: 'rejected', label: 'مرفوضة', patch: { waiting: false, status: 'REJECTED', passed: false } },
+    // what went past my step: the auditor sees what he reviewed too, with where it stands
+    { key: 'approved', label: 'معتمدة', patch: { waiting: false, status: '', passed: true } },
+    { key: 'all', label: 'الكل', patch: { waiting: false, status: '', passed: false } },
   ];
 
   const report = async (): Promise<TableReport> => {
     const { items, truncated } = await allPages((page, size) =>
-      api.get<Page<Operation>>('/finance/approvals', { ...q, from: q.from || undefined, to: q.to || undefined, mine: q.mine || undefined, waiting: q.waiting || undefined, page, pageSize: size }),
+      api.get<Page<Operation>>('/finance/approvals', { ...q, from: q.from || undefined, to: q.to || undefined, mine: q.mine || undefined, waiting: q.waiting || undefined, passed: q.passed || undefined, page, pageSize: size }),
     );
     return {
       title: 'تقرير اعتماد المعاملات المالية',

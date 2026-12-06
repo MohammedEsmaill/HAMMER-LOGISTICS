@@ -64,6 +64,18 @@ export class ApprovalQueryDto extends ListQueryDto {
   @IsBoolean()
   mine?: boolean;
 
+  /**
+   * «معتمدة» as each approver reads it: what went past their own step. The general
+   * auditor: reviewed and waiting for the accounts manager, or approved; whoever gives
+   * the final approval: approved.
+   */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  passed?: boolean;
+
   /** Only the documents waiting for this user's own step (not the ones they recorded). */
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

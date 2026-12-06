@@ -383,6 +383,15 @@ export class ApprovalService {
     if (q.maxAmount !== undefined)
       where.push(Prisma.sql`"amount" <= ${q.maxAmount}`);
     if (q.mine) where.push(Prisma.sql`"created_by" = ${actor.id}`);
+    if (q.passed) {
+      const reviewerOnly =
+        !can(actor, 'finance.approve') && can(actor, 'finance.review');
+      where.push(
+        reviewerOnly
+          ? Prisma.sql`"approval_status" IN ('REVIEWED', 'MANAGER_APPROVED', 'APPROVED')`
+          : Prisma.sql`"approval_status" = 'APPROVED'`,
+      );
+    }
     if (q.waiting) {
       const turns = this.turnsOf(actor);
       if (!turns.length)
