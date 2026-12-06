@@ -15,7 +15,8 @@ export const foldArabic = (text: string) =>
     .replace(/ک/g, 'ك')
     .replace(/ة/g, 'ه');
 
-const fold = (expr: Prisma.Sql) =>
+/** An SQL text with the Arabic letter forms folded, to compare with foldArabic(typed). */
+export const foldSql = (expr: Prisma.Sql) =>
   Prisma.sql`translate(${expr}, 'أإآٱىیةک', 'ااااييهك')`;
 
 /**
@@ -35,7 +36,7 @@ export async function idsLike(
   const match = Prisma.join(
     columns.map(
       (c) =>
-        Prisma.sql`${fold(Prisma.sql`coalesce(${Prisma.raw(`"${c}"`)}, '')`)} ILIKE ${like}`,
+        Prisma.sql`${foldSql(Prisma.sql`coalesce(${Prisma.raw(`"${c}"`)}, '')`)} ILIKE ${like}`,
     ),
     ' OR ',
   );

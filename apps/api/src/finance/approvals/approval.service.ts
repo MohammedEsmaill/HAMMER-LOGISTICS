@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ApprovalStatus, Prisma } from '@prisma/client';
+import { foldArabic, foldSql, westernDigits } from '../../common/arabic-search';
 import { AuditService } from '../../audit/audit.service';
 import { AuthUser, can } from '../../auth/auth-user';
 import { Permission } from '../../auth/permissions';
@@ -179,6 +180,24 @@ export interface FinancialOperation {
  * The 3-level approval of every financial document (spec section 15). Approval
  * reviews what already happened: balances moved when the document was saved.
  */
+/** The numbers each kind of document is searched by (its own table's columns). */
+const SEARCH_NUMBERS: Partial<Record<ApprovableType, string[]>> = {
+  TRANSFER: ['cheque_no'],
+  SALARY: ['reference'],
+  ADVANCE: ['reference'],
+  EXPENSE: ['receipt_no', 'reference'],
+  CUSTODY: ['custody_no', 'extra_reference'],
+  INVOICE: ['invoice_no', 'tax_serial'],
+  COLLECTION: ['reference'],
+  PARTY: ['reference'],
+  SETTLEMENT: ['settlement_no'],
+  CARD: ['reference'],
+  PERMIT_COPY: ['reference'],
+  TRANSPORT_CLAIM: ['invoice_no', 'tax_invoice_no'],
+  TRANSPORT: ['reference'],
+  ASSET: ['reference', 'invoice_no'],
+};
+
 @Injectable()
 export class ApprovalService {
   constructor(
@@ -383,6 +402,7 @@ export class ApprovalService {
     if (q.maxAmount !== undefined)
       where.push(Prisma.sql`"amount" <= ${q.maxAmount}`);
     if (q.mine) where.push(Prisma.sql`"created_by" = ${actor.id}`);
+    if (q.search?.trim()) where.push(this.searchSql(q.search));
     if (q.passed) {
       const reviewerOnly =
         !can(actor, 'finance.approve') && can(actor, 'finance.review');
@@ -425,7 +445,7 @@ export class ApprovalService {
          ORDER BY v."acted_at" DESC, v."created_at" DESC, v."id" DESC
          LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
       this.prisma.$queryRaw<{ total: bigint }[]>`
-        SELECT count(*) AS "total" FROM "financial_operations_v" ${filter}`,
+        SELECT count(*) AS "total" FROM "financial_operations_v" v ${filter}`,
     ]);
     return {
       items: rows.map((r) => ({
@@ -458,6 +478,56 @@ export class ApprovalService {
       page: q.page,
       pageSize: q.pageSize,
     };
+  }
+
+  /**
+   * The search box: the operation as shown («تحصيل #2», «#2»), the party, the file
+   * number, the amount, who recorded it, and each document's own numbers (a custody, a
+   * settlement, an invoice or its tax serial, a receipt, a cheque, a reference); the
+   * Arabic letter forms and digits folded, the codes without spaces or dashes.
+   */
+  private searchSql(raw: string): Prisma.Sql {
+    const term = westernDigits(raw.trim());
+    const escape = (t: string) => t.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const like = `%${escape(foldArabic(term))}%`;
+    const code = `%${escape(term.toUpperCase().replace(/[\s-]/g, ''))}%`;
+    const codeOf = (col: string) =>
+      Prisma.sql`translate(upper(coalesce(${Prisma.raw(`"${col}"`)}, '')), ' -', '') LIKE ${code}`;
+    const or: Prisma.Sql[] = [
+      Prisma.sql`${foldSql(Prisma.sql`coalesce(v."party", '')`)} ILIKE ${like}`,
+      Prisma.sql`translate(upper(coalesce(v."file_no", '')), ' -', '') LIKE ${code}`,
+      // who recorded it
+      Prisma.sql`v."created_by" IN (SELECT u."id" FROM "users" u
+        LEFT JOIN "employees" e ON e."id" = u."employee_id"
+        LEFT JOIN "clearers" c ON c."id" = u."clearer_id"
+        WHERE ${foldSql(Prisma.sql`coalesce(e."full_name", c."full_name", u."email")`)} ILIKE ${like})`,
+    ];
+    // the amount, with or without its thousands commas
+    const amount = Number(term.replace(/,/g, ''));
+    if (/^[\d,]+(\.\d+)?$/.test(term) && Number.isFinite(amount))
+      or.push(Prisma.sql`v."amount" = ${amount}`);
+    // the operation as the list shows it: its kind, its number, or both («تحصيل #2»)
+    const [, words, number] = /^(.*?)\s*#?\s*(\d+)?$/.exec(term) ?? [];
+    const kinds = (Object.keys(APPROVABLE) as ApprovableType[]).filter(
+      (t) =>
+        !!words?.trim() &&
+        foldArabic(APPROVABLE[t].label).includes(foldArabic(words.trim())),
+    );
+    if (kinds.length && number)
+      or.push(
+        Prisma.sql`(v."type" IN (${Prisma.join(kinds)}) AND v."id" = ${Number(number)})`,
+      );
+    else if (kinds.length)
+      or.push(Prisma.sql`v."type" IN (${Prisma.join(kinds)})`);
+    else if (!words?.trim() && number)
+      or.push(Prisma.sql`v."id" = ${Number(number)}`);
+    // each document's own numbers
+    for (const [type, cols] of Object.entries(SEARCH_NUMBERS)) {
+      const table = APPROVABLE[type as ApprovableType].table;
+      or.push(Prisma.sql`(v."type" = ${type} AND v."id" IN (
+        SELECT "id" FROM ${Prisma.raw(`"${table}"`)} WHERE ${Prisma.join(cols.map(codeOf), ' OR ')}))`);
+    }
+    return Prisma.sql`(${Prisma.join(or, ' OR ')})`;
   }
 
   /** The step that moves a document on from a status, in its type's flow. */

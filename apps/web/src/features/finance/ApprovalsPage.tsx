@@ -1,3 +1,4 @@
+import { SearchInput } from '@/components/ui/SearchInput';
 import { personName } from '@/lib/format';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -152,6 +153,7 @@ export default function ApprovalsPage() {
     to: '',
     mine: false as boolean,
     passed: false as boolean,
+    search: '',
   });
   const { data, isLoading, error } = useApprovals({ ...q, from: q.from || undefined, to: q.to || undefined, pageSize });
   const waitingCount = useWaitingCount();
@@ -177,7 +179,7 @@ export default function ApprovalsPage() {
 
   const report = async (): Promise<TableReport> => {
     const { items, truncated } = await allPages((page, size) =>
-      api.get<Page<Operation>>('/finance/approvals', { ...q, from: q.from || undefined, to: q.to || undefined, mine: q.mine || undefined, waiting: q.waiting || undefined, passed: q.passed || undefined, page, pageSize: size }),
+      api.get<Page<Operation>>('/finance/approvals', { ...q, search: q.search || undefined, from: q.from || undefined, to: q.to || undefined, mine: q.mine || undefined, waiting: q.waiting || undefined, passed: q.passed || undefined, page, pageSize: size }),
     );
     return {
       title: 'تقرير اعتماد المعاملات المالية',
@@ -187,6 +189,7 @@ export default function ApprovalsPage() {
         ['من', q.from],
         ['إلى', q.to],
         ['التي سجّلتها أنا', q.mine && 'نعم'],
+        ['البحث', q.search],
       ]),
       summary: [{ label: 'عدد المعاملات', value: String(items.length) }],
       truncated,
@@ -381,6 +384,16 @@ export default function ApprovalsPage() {
               {picked.size > 1 ? `اعتماد المحدد (${picked.size})` : 'اعتماد المحدد'}
             </Button>
           </div>
+        )}
+      </div>
+      {/* within the open tab: the operation, the party, the file number, the amount, who
+          recorded it, or a document's own number (custody, settlement, invoice, receipt, cheque) */}
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <SearchInput value={q.search} onChange={(search) => set({ search })} placeholder="رقم الحركة أو الطرف أو رقم الملف أو المبلغ أو من سجّلها أو رقم الإيصال / الشيك" />
+        {q.search && data && (
+          <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+            {data.total} {data.total === 1 ? 'نتيجة' : 'نتائج'} في «{tabs.find((t) => t.key === tab)?.label.split(' · ')[0]}»
+          </span>
         )}
       </div>
       <FilterBar active={[q.status, q.type, q.from, q.to, q.mine].filter(Boolean).length}>

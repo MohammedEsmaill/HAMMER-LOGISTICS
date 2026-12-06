@@ -872,6 +872,42 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .expect(403);
   });
 
+  it("the approvals search: a document's number, the file number, the operation as shown", async () => {
+    const custody = await ctx.prisma.custody.findFirstOrThrow({
+      where: { holderType: 'CLEARER', cancelledAt: null },
+      include: { shipment: { select: { fileNo: true } } },
+    });
+    const settlement = await ctx.prisma.clearerSettlement.findFirstOrThrow({
+      where: { status: 'SAVED' },
+    });
+    const card = await ctx.prisma.cardPayment.findFirstOrThrow({
+      where: { reference: { not: null }, voidedAt: null },
+    });
+    const search = async (text: string) =>
+      (
+        await ctx
+          .api(ctx.ceoToken)
+          .get(
+            `/api/finance/approvals?pageSize=100&search=${encodeURIComponent(text)}`,
+          )
+          .expect(200)
+      ).body.items.map(
+        (i: { type: string; id: number }) => `${i.type}-${i.id}`,
+      );
+    expect(await search(custody.custodyNo)).toContain(`CUSTODY-${custody.id}`);
+    expect(await search(`عهده #${custody.id}`)).toEqual([
+      `CUSTODY-${custody.id}`,
+    ]);
+    expect(await search(custody.shipment.fileNo.replace('-', ' '))).toContain(
+      `CUSTODY-${custody.id}`,
+    );
+    expect(await search(settlement.settlementNo)).toContain(
+      `SETTLEMENT-${settlement.id}`,
+    );
+    expect(await search(card.reference!)).toContain(`CARD-${card.id}`);
+    expect(await search('لا يوجد شيء بهذا الاسم')).toEqual([]);
+  });
+
   it("the clearers' statistics: shipments, settlements, days to settle, late custodies", async () => {
     const stats = (
       await ctx
