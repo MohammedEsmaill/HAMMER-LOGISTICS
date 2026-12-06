@@ -51,7 +51,12 @@ export function defaultLine(
   item: Pick<CustodyItem, 'receiptNo' | 'receiptKind' | 'description'> & {
     expenseType: { name: string };
   },
+  /** paid through the agencies' representative: the item's name and its receipt */
+  byRep = false,
 ) {
+  if (item.receiptNo && byRep)
+    // the number kept left to right beside the Arabic name (5590-26, not 26-5590)
+    return `${item.expenseType.name} \u2066${item.receiptNo}\u2069`;
   if (item.receiptNo)
     return RECEIPT_LINE[item.receiptKind ?? 'PAYMENT_RECEIPT'](item.receiptNo);
   return item.description ?? item.expenseType.name;
@@ -713,7 +718,9 @@ export class ShipmentAccountService {
             include: {
               statementOverride: true,
               expenseType: { select: { name: true } },
-              custody: { select: { custodyNo: true, currency: true } },
+              custody: {
+                select: { custodyNo: true, currency: true, repId: true },
+              },
               settlement: { select: { settlementNo: true } },
             },
             orderBy: [
@@ -729,6 +736,7 @@ export class ShipmentAccountService {
               custody: i.custody ?? {
                 custodyNo: i.settlement!.settlementNo,
                 currency: 'EGP' as Currency,
+                repId: null,
               },
             })),
           ),
@@ -884,7 +892,7 @@ export class ShipmentAccountService {
           .filter((i) => i.custody.currency === currency)
           .map((i) => {
             const o = i.statementOverride;
-            const fallback = defaultLine(i);
+            const fallback = defaultLine(i, !!i.custody.repId);
             return {
               source: 'ITEM' as const,
               id: i.id,

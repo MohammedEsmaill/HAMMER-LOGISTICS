@@ -453,6 +453,20 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         where: { custodyId: res.body.id },
       });
       expect(items.map((i) => Number(i.amount))).toEqual([1030]);
+      // on the client's statement: the item's name and its receipt
+      const account = (
+        await ctx
+          .api(ctx.ceoToken)
+          .get(`/api/finance/shipment-accounts/${shipmentId}`)
+          .expect(200)
+      ).body;
+      const line = (
+        account.draft.EGP.lines as { description: string; amount: string }[]
+      ).find((l) => l.description.includes('7101'));
+      expect(line).toMatchObject({
+        description: 'غرامة \u20667101\u2069',
+        amount: '1030',
+      });
       // changed to a bank transfer to the agency
       const edited = await ctx
         .api(treasury)
