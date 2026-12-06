@@ -14,6 +14,8 @@ import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { useAction } from '@/lib/mutations';
+import { matchesAny } from '@/lib/search';
+import { SearchInput } from '@/components/ui/SearchInput';
 import { lookupKeys } from '../lookups/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
@@ -181,6 +183,8 @@ type Line = SupplierStatement['lines'][number];
 export function TransportSupplierPage() {
   const id = Number(useParams().id);
   const [from, setFrom] = useState('');
+  // the statement's lines by file, invoice, receipt or transfer number, or the description
+  const [search, setSearch] = useState('');
   const [to, setTo] = useState('');
   const { data, isLoading, error } = useSupplierStatement(id, from, to);
   const { can, canAny } = useAuth();
@@ -197,6 +201,8 @@ export function TransportSupplierPage() {
     );
   if (error || !data) return <ErrorBox error={error} />;
 
+  const shown = search ? data.lines.filter((l) => matchesAny([l.fileNo, l.description, ...(l.refs ?? []), l.owed, l.paid], search)) : data.lines;
+  const sum = (k: 'owed' | 'paid') => shown.reduce((t, l) => t + Number(l[k]), 0);
   const columns: Column<Line>[] = [
     { header: 'التاريخ', cell: (l) => formatDate(l.date) },
     {
@@ -220,6 +226,7 @@ export function TransportSupplierPage() {
     filters: filterWords([
       ['من', from],
       ['إلى', to],
+      ['البحث', search],
     ]),
     summary: [
       { label: 'أول المدة', value: money(data.opening, 'EGP') },
@@ -237,8 +244,8 @@ export function TransportSupplierPage() {
           { header: 'الرصيد', kind: 'money' },
           { header: 'الحالة', width: 13 },
         ],
-        rows: data.lines.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, l.kind === 'OPENING' ? '' : STATUS[l.approvalStatus].label]),
-        totals: [['', '', 'الإجمالي', data.totals.owed, data.totals.paid, data.totals.closing, '']],
+        rows: shown.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, l.kind === 'OPENING' ? '' : STATUS[l.approvalStatus].label]),
+        totals: search ? [['', '', 'إجمالي النتائج', sum('owed'), sum('paid'), null, '']] : [['', '', 'الإجمالي', data.totals.owed, data.totals.paid, data.totals.closing, '']],
         empty: 'لا توجد حركات في هذه الفترة',
       },
     ],
@@ -287,6 +294,15 @@ export function TransportSupplierPage() {
         ))}
       </div>
 
+      {/* the cards above stay the whole statement's; the search narrows the lines */}
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <SearchInput value={search} onChange={setSearch} placeholder="رقم الملف أو رقم الفاتورة أو الإيصال أو التحويل أو البيان" />
+        {search && (
+          <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+            الحركات المطابقة: {shown.length} · مستحق له {money(sum('owed'))} · المصروف {money(sum('paid'))}
+          </span>
+        )}
+      </div>
       <FilterBar active={[from, to].filter(Boolean).length}>
         <div className="w-44">
           <TextField label="من" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -298,9 +314,9 @@ export function TransportSupplierPage() {
 
       <DataTable
         columns={columns}
-        rows={data.lines}
+        rows={shown}
         rowKey={(l) => `${l.kind}-${l.id}`}
-        empty="لا توجد حركات في هذه الفترة"
+        empty={search ? 'لا توجد حركات مطابقة للبحث' : 'لا توجد حركات في هذه الفترة'}
         onRowClick={(l) => (l.kind === 'OPENING' ? undefined : setOpen({ type: l.kind === 'CLAIM' ? 'TRANSPORT_CLAIM' : 'TRANSPORT', id: l.id }))}
       />
 

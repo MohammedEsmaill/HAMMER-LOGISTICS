@@ -14,3 +14,17 @@ export const foldText = (text: string) =>
 
 /** Whether the text holds what was typed (احمد finds أحمد, شركه finds شركة). */
 export const matchesText = (text: string | null | undefined, typed: string) => !typed.trim() || foldText(text ?? '').includes(foldText(typed));
+
+/**
+ * Whether any of the texts holds what was typed: the words with the Arabic letter forms
+ * folded, or a code with its spaces and dashes left out (HL26 0031 finds HL26-0031).
+ */
+export const matchesAny = (texts: (string | number | null | undefined)[], typed: string) => {
+  const q = foldText(typed);
+  if (!q) return true;
+  const code = q.replace(/[\s-]/g, '');
+  return texts.some((t) => {
+    const f = foldText(String(t ?? ''));
+    return f.includes(q) || (!!code && f.replace(/[\s-]/g, '').includes(code));
+  });
+};

@@ -20,6 +20,8 @@ import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { useClearerOptions } from '../shipments/api';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { matchesAny } from '@/lib/search';
 import { Attachments } from './Attachments';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { BeneficiaryPicker } from './BeneficiaryPicker';
@@ -141,6 +143,9 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   const top = useIsTopManager();
   const [settling, setSettling] = useState<number | null>(null);
   const [paying, setPaying] = useState<false | 'PAYMENT' | 'CUSTODY'>(false);
+  // the lines by file, settlement, receipt or payment number, the description or the amount
+  const [search, setSearch] = useState('');
+  const shownLines = search ? st.lines.filter((l) => matchesAny([l.description, l.detail, l.reference, l.fileNo, l.credit, l.debit], search)) : st.lines;
   const permit = !!st.holder.permitCopiesOnly;
   const [opening, setOpening] = useState(false);
   const [sending, setSending] = useState(false);
@@ -298,12 +303,23 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       </div>
 
       <section className="space-y-2">
-        <h3 className="font-semibold text-gold">الحركات</h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-semibold text-gold">الحركات</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            {search && (
+              <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                الحركات المطابقة: {shownLines.length} · دائن {money(shownLines.reduce((t, l) => t + Number(l.credit), 0), 'EGP')} · مدين{' '}
+                {money(shownLines.reduce((t, l) => t + Number(l.debit), 0), 'EGP')}
+              </span>
+            )}
+            <SearchInput value={search} onChange={setSearch} placeholder="رقم الملف أو التصفية أو الإيصال أو السداد أو البيان" />
+          </div>
+        </div>
         <DataTable
           columns={lineCols}
-          rows={st.lines}
+          rows={shownLines}
           rowKey={(l) => `${l.kind}-${l.documentId ?? 0}-${l.date}`}
-          empty="لا توجد حركات بعد"
+          empty={search ? 'لا توجد حركات مطابقة للبحث' : 'لا توجد حركات بعد'}
           onRowClick={office ? (l) => l.kind === 'SETTLEMENT' && l.shipmentId && setSettling(l.shipmentId) : undefined}
         />
       </section>

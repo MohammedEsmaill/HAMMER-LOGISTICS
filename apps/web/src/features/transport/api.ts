@@ -99,6 +99,8 @@ export interface SupplierStatement {
     fileNo: string | null;
     shipmentId: number | null;
     description: string;
+    /** an invoice's numbers (its own, the tax invoice's, the receipts'), for the search */
+    refs?: string[];
     owed: string;
     paid: string;
     balance: string;

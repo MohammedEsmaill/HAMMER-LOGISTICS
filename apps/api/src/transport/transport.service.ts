@@ -768,6 +768,8 @@ export class TransportService {
         // on the supplier's account once approved
         where: { supplierId, approvalStatus: 'APPROVED' },
         include: {
+          // the receipts' numbers, found by the statement's search
+          items: { select: { receiptNo: true } },
           shipment: {
             select: {
               id: true,
@@ -821,6 +823,12 @@ export class TransportService {
         ]
           .filter(Boolean)
           .join(' · '),
+        // the numbers the statement's search finds it by, beside what it shows
+        refs: [
+          c.invoiceNo,
+          c.taxInvoiceNo,
+          ...c.items.map((i) => i.receiptNo),
+        ].filter((r): r is string => !!r),
         owed: c.amount.plus(c.demurrage).plus(c.itemsTotal),
         paid: ZERO,
         approvalStatus: c.approvalStatus,

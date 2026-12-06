@@ -1,4 +1,6 @@
 import { ArrowRight, Clock, HandCoins } from 'lucide-react';
+import { SearchInput } from '@/components/ui/SearchInput';
+import { matchesAny } from '@/lib/search';
 import { ReportButton } from '@/components/report/ReportButton';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -55,7 +57,7 @@ function Lines({ lines, currency, opening, totals }: { lines: LedgerLine[]; curr
       <table className="w-full min-w-[760px] text-sm">
         <thead>
           <tr className="border-b border-line text-muted">
-            {['التاريخ', 'النوع', 'رقم المستند', 'الملف', 'مدين', 'دائن', ...(opening !== undefined ? ['الرصيد'] : ['الحالة'])].map((h) => (
+            {['التاريخ', 'النوع', 'رقم المستند', 'الملف', 'مدين', 'دائن', ...(opening !== undefined || lines.some((l) => l.balance !== null) ? ['الرصيد'] : ['الحالة'])].map((h) => (
               <th key={h} className="px-3 py-3 font-medium">
                 {h}
               </th>
@@ -206,6 +208,8 @@ export default function ClientLedgerPage() {
   const [currency, setCurrency] = useState<Currency | null>(null);
   const [view, setView] = useState<View>('statement');
   const [collecting, setCollecting] = useState(false);
+  // the statement's lines by file, invoice, collection or reference number, or the amount
+  const [search, setSearch] = useState('');
   const { can } = useAuth();
 
   if (error) return <ErrorBox error={error} />;
@@ -219,6 +223,7 @@ export default function ClientLedgerPage() {
 
   const active = data.currencies.filter((c) => c.active);
   const a = active.find((c) => c.currency === currency) ?? active[0];
+  const found = a && search ? a.statement.lines.filter((l) => matchesAny([l.label, l.ref, l.fileNo, l.debit, l.credit], search)) : [];
   const query = new URLSearchParams({ ...(period.from ? { from: period.from } : {}), ...(period.to ? { to: period.to } : {}), ...(a ? { currency: a.currency } : {}) });
 
   return (
@@ -325,13 +330,28 @@ export default function ClientLedgerPage() {
           </div>
 
           {view === 'statement' && (
-            <Lines
-              lines={a.statement.lines}
-              currency={a.currency}
-              opening={a.statement.opening}
-              totals={{ debit: a.statement.debit, credit: a.statement.credit, closing: a.statement.closing }}
-            />
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchInput value={search} onChange={setSearch} placeholder="رقم الملف أو رقم الفاتورة أو التحصيل أو المرجع أو المبلغ" />
+              {search && (
+                <span className="rounded-full border border-line px-3 py-1 text-xs text-muted">
+                  الحركات المطابقة: {found.length} · مدين {money(found.reduce((t, l) => t + Number(l.debit), 0), a.currency)} · دائن{' '}
+                  {money(found.reduce((t, l) => t + Number(l.credit), 0), a.currency)}
+                </span>
+              )}
+            </div>
           )}
+          {view === 'statement' &&
+            (search ? (
+              // the matching lines only: the period's opening and totals stay for the whole statement
+              found.length ? <Lines lines={found} currency={a.currency} /> : <EmptyState compact text="لا توجد حركات مطابقة للبحث" />
+            ) : (
+              <Lines
+                lines={a.statement.lines}
+                currency={a.currency}
+                opening={a.statement.opening}
+                totals={{ debit: a.statement.debit, credit: a.statement.credit, closing: a.statement.closing }}
+              />
+            ))}
           {view === 'shipments' && <Shipments a={a} />}
           {view === 'pending' && (a.pending.length ? <Lines lines={a.pending} currency={a.currency} /> : <EmptyState compact text="لا توجد مستندات قيد المراجعة" />)}
         </>
