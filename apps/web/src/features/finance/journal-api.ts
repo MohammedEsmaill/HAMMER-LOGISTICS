@@ -144,7 +144,7 @@ export type DayStatus = 'OPEN' | 'CLOSED' | 'REOPENED';
 
 export const DAY_STATUS: Record<DayStatus, { label: string; tone: 'success' | 'muted' | 'gold' }> = {
   OPEN: { label: 'مفتوحة', tone: 'success' },
-  CLOSED: { label: 'مقفولة', tone: 'muted' },
+  CLOSED: { label: 'مغلقة', tone: 'muted' },
   REOPENED: { label: 'مفتوحة بإذن المدير', tone: 'gold' },
 };
 

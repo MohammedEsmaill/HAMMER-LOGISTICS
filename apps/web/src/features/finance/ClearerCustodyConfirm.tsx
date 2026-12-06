@@ -18,8 +18,8 @@ export function useClearerCustodyConfirm() {
 
   const run = async (shipmentId: number, issue: (confirmed: boolean) => Promise<unknown>): Promise<string | null> => {
     const check = await settlementApi.clearerCheck(shipmentId);
-    if (check.settled) return 'الشحنة اتصفت خلاص: مينفعش عهدة جديدة عليها';
-    if (check.onShipment.length >= check.max) return `الشحنة عليها ${check.onShipment.length} عهد (آخر عدد)`;
+    if (check.settled) return 'تمت تصفية الشحنة: لا يمكن صرف عهدة جديدة عليها';
+    if (check.onShipment.length >= check.max) return `الشحنة عليها ${check.onShipment.length} عهد (الحد الأقصى)`;
     if (check.onShipment.length === 0 && check.position.openCount < check.manyOpen) {
       await issue(false);
       return null;
@@ -43,7 +43,7 @@ export function useClearerCustodyConfirm() {
             {c.onShipment.length > 0 && (
               <div>
                 <div className="mb-1 font-semibold">
-                  الشحنة عليها {c.onShipment.length} عهدة قبل كده (آخر عدد {c.max}):
+                  الشحنة عليها {c.onShipment.length} عهدة من قبل (الحد الأقصى {c.max}):
                 </div>
                 {c.onShipment.map((o) => (
                   <div key={o.id} className="flex justify-between gap-2">

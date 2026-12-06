@@ -49,7 +49,7 @@ export function StatementTable({ statement }: { statement: Statement }) {
             {statement.lines.length === 0 && (
               <tr>
                 <td colSpan={6}>
-                  <EmptyState compact text="مفيش حركات" />
+                  <EmptyState compact text="لا توجد حركات" />
                 </td>
               </tr>
             )}
@@ -118,11 +118,11 @@ export function ClearerFeesPanel({ clearerId }: { clearerId: number }) {
             الأتعاب <b dir="ltr">{money(f.total)}</b>
           </div>
           <div className="text-success">
-            اتصرف <b dir="ltr">{money(f.paid)}</b>
+            صُرف <b dir="ltr">{money(f.paid)}</b>
           </div>
           {Number(f.offset) > 0 && (
             <div className="text-success" title={f.offsets.map((o) => `${o.custody.custodyNo} (ملف ${o.custody.shipment.fileNo}): ${money(o.amount)}`).join('\n')}>
-              اتخصم من باقي العهد <b dir="ltr">{money(f.offset)}</b>
+              خُصم من باقي العهد <b dir="ltr">{money(f.offset)}</b>
             </div>
           )}
           <div className={Number(f.remaining) > 0 ? 'text-warning' : 'text-muted'}>
@@ -184,7 +184,7 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
-    { success: payment ? 'اتحفظ صرف الأتعاب' : 'اتصرفت الأتعاب', invalidate: [financeKeys.all] },
+    { success: payment ? 'تم حفظ صرف الأتعاب' : 'تم صرف الأتعاب', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -203,17 +203,17 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setProblem('اكتب مبلغ صحيح');
+    if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setProblem('أدخل مبلغاً صحيحاً');
     if (fee && n > Number(fee.remaining)) return setProblem(`أكبر من الباقي (${money(fee.remaining)})`);
-    if (!payment && source && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} بس`);
-    if (!source) return setProblem('اختار الخزنة أو الحساب البنكي');
-    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختار حساب المستخلص اللي هتحوّل له');
+    if (!payment && source && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} فقط`);
+    if (!source) return setProblem('اختر الخزنة أو الحساب البنكي');
+    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختر حساب المستخلص الذي ستحوّل إليه');
     if (source.type === 'BANK') {
       const p = bankPaymentProblems(pay);
       setPayErrors(p);
-      if (Object.keys(p).length) return setProblem('كمّل بيانات الدفع من البنك');
+      if (Object.keys(p).length) return setProblem('أكمل بيانات الدفع من البنك');
     }
-    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -250,7 +250,7 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
           {source?.type === 'BANK' &&
             (payment ? (
               <p className="rounded-xl bg-surface-2 p-3 text-sm">
-                تحويل لـ {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
+                تحويل إلى {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
               </p>
             ) : (
               who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who.clearer} />
@@ -280,7 +280,7 @@ function AdjustFeeDrawer({ fee, onClose }: { fee: Fee | null; onClose: () => voi
   const [notes, setNotes] = useState('');
   const [problem, setProblem] = useState('');
   const save = useAction(() => custodyApi.adjustFee({ feeId: fee!.id, amount: Number(amount), notes: notes.trim() }), {
-    success: 'اتسجلت التسوية',
+    success: 'تم تسجيل التسوية',
     invalidate: [financeKeys.all],
   });
   useEffect(() => {
@@ -294,9 +294,9 @@ function AdjustFeeDrawer({ fee, onClose }: { fee: Fee | null; onClose: () => voi
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    if (!n || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setProblem('اكتب مبلغ (بالسالب للتخفيض)');
-    if (fee && Number(fee.total) + n < Number(fee.paid)) return setProblem(`الأتعاب هتبقى أقل من اللي اتصرف (${money(fee.paid)})`);
-    if (notes.trim().length < 3) return setProblem('اكتب سبب التسوية');
+    if (!n || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setProblem('أدخل مبلغاً (بالسالب للتخفيض)');
+    if (fee && Number(fee.total) + n < Number(fee.paid)) return setProblem(`ستصبح الأتعاب أقل مما صُرف (${money(fee.paid)})`);
+    if (notes.trim().length < 3) return setProblem('أدخل سبب التسوية');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -347,7 +347,7 @@ export function FeeAdjustmentDrawer({ adjustment, open, onClose }: { adjustment:
             </div>
             <div className="text-muted">
               {adjustment.reason === 'CONTAINERS_CHANGED'
-                ? `الحاويات اتغيرت من ${adjustment.containersFrom} لـ ${adjustment.containersTo}`
+                ? `تغيّر عدد الحاويات من ${adjustment.containersFrom} إلى ${adjustment.containersTo}`
                 : adjustment.notes}
             </div>
           </div>
@@ -373,7 +373,7 @@ export function PickFeeDrawer({ open, onClose }: { open: boolean; onClose: () =>
         <div className="space-y-4">
           <ComboField
             label="الشحنة"
-            placeholder={isLoading ? 'بيحمّل...' : 'اختار الشحنة'}
+            placeholder={isLoading ? 'جارٍ التحميل...' : 'اختر الشحنة'}
             options={fees.map((f) => ({ value: f.id, label: `${f.shipment.fileNo} · ${f.clearer.fullName} · الباقي ${money(f.remaining, 'EGP')}` }))}
             value={feeId}
             onChange={(v) => {
@@ -381,9 +381,9 @@ export function PickFeeDrawer({ open, onClose }: { open: boolean; onClose: () =>
               setFeeId(v === '' ? '' : Number(v));
               if (fee) setPaying(fee);
             }}
-            empty="مفيش أتعاب مستنية الصرف"
+            empty="لا توجد أتعاب بانتظار الصرف"
           />
-          {!isLoading && fees.length === 0 && <p className="text-sm text-muted">مفيش شحنات اتصفّت عهدتها وأتعابها لسه ما اتصرفتش.</p>}
+          {!isLoading && fees.length === 0 && <p className="text-sm text-muted">لا توجد شحنات صُفّيت عهدتها ولم تُصرف أتعابها بعد.</p>}
         </div>
       </Drawer>
       <FeePaymentDrawer

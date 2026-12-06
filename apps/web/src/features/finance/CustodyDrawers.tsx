@@ -114,7 +114,7 @@ export function IssueCustodyDrawer({
         issueDate,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتصرفت العهدة', invalidate: [financeKeys.all] },
+    { success: 'تم صرف العهدة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -142,15 +142,15 @@ export function IssueCustodyDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!shipmentId) p.shipment = 'اختار الشحنة';
-    if (holderType === 'AGENT' && !agentId) p.agent = 'اختار المندوب';
-    if (rule.purposes && !purpose) p.purpose = 'اختار الغرض';
-    if (byBank && !bankId) p.bank = 'اختار الحساب البنكي';
-    if (byBank && !beneficiaryId) p.beneficiary = holderType === 'CLEARER' ? 'اختار حساب المستخلص' : 'اختار الحساب المستلم';
+    if (!shipmentId) p.shipment = 'اختر الشحنة';
+    if (holderType === 'AGENT' && !agentId) p.agent = 'اختر المندوب';
+    if (rule.purposes && !purpose) p.purpose = 'اختر الغرض';
+    if (byBank && !bankId) p.bank = 'اختر الحساب البنكي';
+    if (byBank && !beneficiaryId) p.beneficiary = holderType === 'CLEARER' ? 'اختر حساب المستخلص' : 'اختر الحساب المستلم';
     if (byBank) Object.assign(p, bankPaymentProblems(pay));
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح (رقمين عشريين بالكتير)';
-    else if (!isPrior && source && Number(amount) > Number(source.balance)) p.amount = `رصيد ${source.name} ${money(source.balance)} بس`;
-    if (!issueDate || issueDate > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً (رقمان عشريان كحد أقصى)';
+    else if (!isPrior && source && Number(amount) > Number(source.balance)) p.amount = `رصيد ${source.name} ${money(source.balance)} فقط`;
+    if (!issueDate || issueDate > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length > 0) return;
     const issue = (confirmed: boolean) =>
@@ -193,7 +193,7 @@ export function IssueCustodyDrawer({
         ) : (
           <ComboField
             label="الشحنة"
-            placeholder="اكتب رقم الملف أو البوليصة أو العميل"
+            placeholder="أدخل رقم الملف أو البوليصة أو العميل"
             options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
             value={shipmentId}
             onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
@@ -227,7 +227,7 @@ export function IssueCustodyDrawer({
             value={agentId}
             onChange={(v) => setAgentId(v === '' ? '' : Number(v))}
             error={problems.agent}
-            empty="مفيش موظفين في قسم مندوبين التوكيلات"
+            empty="لا يوجد موظفون في قسم مندوبي التوكيلات"
           />
         )}
         {holderType === 'CLEARER' && !prior && (
@@ -267,10 +267,10 @@ export function IssueCustodyDrawer({
         {holderType === 'CLEARER' && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--color-gold)]" checked={prior} onChange={(e) => setPrior(e.target.checked)} />
-            عهدة سابقة (اتصرفت قبل السيستم: مفيش فلوس هتتحرك)
+            عهدة سابقة (صُرفت قبل النظام: لن تتحرك أموال)
           </label>
         )}
-        {byBank && holderType === 'CLEARER' && !shipment?.clearer && <p className="text-sm text-muted">اختار الشحنة الأول علشان يظهر حساب مستخلصها.</p>}
+        {byBank && holderType === 'CLEARER' && !shipment?.clearer && <p className="text-sm text-muted">اختر الشحنة أولاً ليظهر حساب مستخلصها.</p>}
         {byBank && (holderType === 'BANK_TRANSFER' || shipment?.clearer) && (
           <BeneficiaryPicker
             value={beneficiaryId}
@@ -369,7 +369,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             }
           : {}),
       }),
-    { success: settled ? 'اتحفظت التصفية' : 'اتصفت العهدة', invalidate: [financeKeys.all] },
+    { success: settled ? 'تم حفظ التصفية' : 'تمت تصفية العهدة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -418,19 +418,19 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (items.length === 0) p.items = 'ضيف بند واحد على الأقل';
+    if (items.length === 0) p.items = 'أضف بنداً واحداً على الأقل';
     items.forEach((it, i) => {
-      if (!it.settlementItemId && it.expenseType.trim().length < 2) p[`type${i}`] = 'اكتب النوع';
+      if (!it.settlementItemId && it.expenseType.trim().length < 2) p[`type${i}`] = 'أدخل النوع';
       if (!it.settlementItemId && !validAmount(it.amount)) p[`amount${i}`] = 'مبلغ غير صحيح';
-      if (it.receiptNo && !/^[0-9]+(-[0-9]+)*$/.test(it.receiptNo.trim())) p[`receipt${i}`] = 'أرقام وشرطة بس (861-26)';
+      if (it.receiptNo && !/^[0-9]+(-[0-9]+)*$/.test(it.receiptNo.trim())) p[`receipt${i}`] = 'أرقام وشرطة فقط (861-26)';
       if (!it.receiptNo.trim() && !it.description.trim()) p[`receipt${i}`] = 'الإيصال أو الملاحظات';
     });
-    if (custody.holderType === 'BANK_TRANSFER' && totals.diff !== 0) p.items = `في التحويل البنكي المصروف لازم يساوي ${money(custody.amount)} بالظبط`;
-    if (!rule.overspend && totals.diff < 0) p.items = 'المصروف أكبر من العهدة، والصرف أكتر من العهدة للمستخلص بس';
-    if (!settlementDate || settlementDate > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (custody.holderType === 'BANK_TRANSFER' && totals.diff !== 0) p.items = `في التحويل البنكي يجب أن يساوي المصروف ${money(custody.amount)} تماماً`;
+    if (!rule.overspend && totals.diff < 0) p.items = 'المصروف أكبر من العهدة، والصرف بأكثر من العهدة للمستخلص فقط';
+    if (!settlementDate || settlementDate > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     if (settlementDate < custody.issueDate.slice(0, 10)) p.date = 'قبل تاريخ صرف العهدة';
     if (totals.diff < 0 && rule.overspend) {
-      if (!extraAccount) p.extraAccount = 'اختار هتصرف الزيادة منين';
+      if (!extraAccount) p.extraAccount = 'اختر مصدر صرف الزيادة';
       else if (extraAccount.type === 'BANK') {
         const b = bankPaymentProblems({ ...extraPay, bankCharges: '' });
         if (b.paymentMethod) p.paymentMethod = b.paymentMethod;
@@ -498,7 +498,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           <Info label="المستلم" value={holderName} hint={rule.label} />
           {custody.beneficiary ? (
             <Info
-              label="حوّلنا لـ"
+              label="حوّلنا إلى"
               value={custody.beneficiary.name}
               hint={`من ${custody.sourceAccount.name} · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber}${
                 custody.transferRef ? ` · ${custody.paymentMethod === 'CHEQUE' ? 'شيك' : 'تحويل'} ${custody.transferRef}` : ''
@@ -518,15 +518,15 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             <Info label="المصروف" value={money(custody.spentAmount, cur)} ltr />
             {Number(custody.returnedAmount) > 0 && <Info label="رجع للخزنة" value={money(custody.returnedAmount, cur)} ltr tone="text-success" />}
             {Number(custody.keptAmount ?? 0) > 0 && <Info label="في حساب المستخلص (يُخصم من أتعابه)" value={money(custody.keptAmount, cur)} ltr tone="text-success" />}
-            {Number(custody.extraAmount) > 0 && <Info label="اتصرف زيادة" value={money(custody.extraAmount, cur)} ltr tone="text-warning" />}
+            {Number(custody.extraAmount) > 0 && <Info label="صُرفت زيادة" value={money(custody.extraAmount, cur)} ltr tone="text-warning" />}
             {custody.computedFee && <Info label="أتعاب المستخلص" value={money(custody.computedFee.amount, 'EGP')} ltr />}
           </div>
         )}
         {custody.cancelledAt ? (
           <div className="rounded-xl border border-danger/40 bg-danger/5 p-3 text-sm">
-            <div className="font-bold text-danger">العهدة دي اتلغت في {formatDate(custody.cancelledAt)}</div>
+            <div className="font-bold text-danger">أُلغيت هذه العهدة في {formatDate(custody.cancelledAt)}</div>
             <div className="text-muted">
-              المبلغ كله ({money(custody.amount, cur)}) رجع لـ {custody.sourceAccount.name}. السبب: {custody.cancelReason}
+              المبلغ كله ({money(custody.amount, cur)}) أُعيد إلى {custody.sourceAccount.name}. السبب: {custody.cancelReason}
             </div>
           </div>
         ) : (
@@ -536,7 +536,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           <div className="flex gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <div>
-              أرقام إيصالات متكررة في عهد تانية:
+              أرقام إيصالات متكررة في عهد أخرى:
               {custody.duplicateReceipts.map((d) => (
                 <div key={`${d.receiptNo}-${d.custodyNo}`}>
                   إيصال {d.receiptNo} على العهدة {d.custodyNo} (ملف {d.fileNo})
@@ -607,7 +607,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
                 </div>
                 <TextField label="ملاحظات" value={it.description} maxLength={300} onChange={(e) => setItem(i, { description: e.target.value })} />
                 <div className="sm:mt-8">
-                  <IconButton label={`شيل البند ${i + 1}`} tone="danger" onClick={() => setItems((l) => l.filter((_, j) => j !== i))}>
+                  <IconButton label={`إزالة البند ${i + 1}`} tone="danger" onClick={() => setItems((l) => l.filter((_, j) => j !== i))}>
                     <Trash2 className="size-4" />
                   </IconButton>
                 </div>
@@ -629,27 +629,27 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               <div className="flex justify-between border-t border-gold/20 pt-2 font-bold">
                 <span>
                   {custody.holderType === 'BANK_TRANSFER'
-                    ? 'الفرق (لازم يبقى صفر)'
+                    ? 'الفرق (يجب أن يساوي صفراً)'
                     : totals.diff >= 0
                       ? custody.holderType === 'CLEARER'
                         ? 'في حساب المستخلص: يُخصم من أتعابه'
-                        : `يرجع لـ ${custody.sourceAccount.name}`
-                      : 'يتصرف زيادة'}
+                        : `يُعاد إلى ${custody.sourceAccount.name}`
+                      : 'تُصرف زيادة'}
                 </span>
                 <span dir="ltr" className={totals.diff >= 0 ? 'text-success' : rule.overspend ? 'text-warning' : 'text-danger'}>
                   {money(Math.abs(totals.diff), cur)}
                 </span>
               </div>
               {custody.holderType === 'CLEARER' && totals.diff > 0 && (
-                <p className="text-xs text-muted">بيتخصم من أتعاب الشحنة دي الأول، واللي يفضل من أتعاب الشحنات الجاية</p>
+                <p className="text-xs text-muted">يُخصم من أتعاب هذه الشحنة أولاً، والباقي من أتعاب الشحنات القادمة</p>
               )}
-              {rule.overspend && totals.diff < 0 && <p className="text-xs text-muted">الزيادة بتتصرف دلوقتي وتتضاف لعهد الشحنة: اختار هتتصرف منين تحت</p>}
+              {rule.overspend && totals.diff < 0 && <p className="text-xs text-muted">تُصرف الزيادة حالياً وتُضاف إلى عهد الشحنة: اختر مصدر الصرف بالأسفل</p>}
               {problems.items && <p className="text-danger">{problems.items}</p>}
             </div>
             {rule.overspend && totals.diff < 0 && (
               <div className="space-y-3">
                 <SelectField
-                  label="الزيادة تتصرف من"
+                  label="تُصرف الزيادة من"
                   options={accountOptions(
                     allAccounts.filter((a) => a.currency === cur),
                     custody.extraAccountId ?? undefined,
@@ -720,8 +720,8 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
         {isClearer && !custody.cancelledAt && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 p-3 text-sm">
             <span>
-              {custody.prior ? 'عهدة سابقة (من قبل السيستم) · ' : ''}
-              {settled ? 'اتقفلت مع تصفية العهدة.' : 'عُهد المستخلص بتتقفل كلها مع تصفية العهدة.'}
+              {custody.prior ? 'عهدة سابقة (من قبل النظام) · ' : ''}
+              {settled ? 'أُغلقت مع تصفية العهدة.' : 'تُغلق جميع عهد المستخلص مع تصفية العهدة.'}
             </span>
             {(can('finance.custody.settle') || can('finance.approved.edit')) && (
               <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSettling(custody.shipment.id)}>
@@ -730,9 +730,9 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             )}
           </div>
         )}
-        {!settled && !canSettle && !isClearer && <p className="text-sm text-muted">العهدة لسه مفتوحة ومستنية التصفية.</p>}
+        {!settled && !canSettle && !isClearer && <p className="text-sm text-muted">العهدة ما زالت مفتوحة وبانتظار التصفية.</p>}
         <Attachments type="CUSTODY" id={custody.id} />
-        {settled || isClearer ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">بتتعتمد بعد التصفية</Badge>}
+        {settled || isClearer ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">تُعتمد بعد التصفية</Badge>}
       </div>
       <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
     </Drawer>
@@ -751,11 +751,11 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const [reason, setReason] = useState('');
   const move = useAction(() => custodyApi.updateIssue(custody.id, { version: custody.version, shipmentId: Number(shipmentId) }), {
-    success: 'اتنقلت العهدة للشحنة الصح',
+    success: 'تم نقل العهدة إلى الشحنة الصحيحة',
     invalidate: [financeKeys.all],
   });
   const cancel = useAction(() => custodyApi.cancel(custody.id, { version: custody.version, reason: reason.trim() }), {
-    success: 'اتلغت العهدة ورجعت الفلوس لمصدرها',
+    success: 'تم إلغاء العهدة وأُعيدت الأموال إلى مصدرها',
     invalidate: [financeKeys.all],
   });
   // changing or cancelling a custody: the treasury manager only (the CEO holds everything)
@@ -768,7 +768,7 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
     <div className="rounded-xl border border-line p-3">
       {!mode && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">العهدة اتسجلت غلط؟</span>
+          <span className="text-muted">هل سُجّلت العهدة بشكل خاطئ؟</span>
           <Button variant="ghost" onClick={() => setMode('move')}>
             تغيير الشحنة
           </Button>
@@ -780,8 +780,8 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
       {mode === 'move' && (
         <div className="space-y-3">
           <ComboField
-            label={`الشحنة الصح (بدل ${custody.shipment.fileNo})`}
-            placeholder="اكتب رقم الملف أو البوليصة أو العميل"
+            label={`الشحنة الصحيحة (بدلاً من ${custody.shipment.fileNo})`}
+            placeholder="أدخل رقم الملف أو البوليصة أو العميل"
             options={options.map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}${s.clearer ? ` · ${s.clearer.fullName}` : ''}` }))}
             value={shipmentId}
             onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
@@ -789,8 +789,8 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
           />
           {isClearer && (
             <p className="text-xs text-muted">
-              بتظهر بس شحنات {custody.clearer?.fullName}. لو الشحنة الصح لمستخلص تاني، ألغِ العهدة (الفلوس بترجع لمصدرها) وسجّل عهدة جديدة. بعد التغيير العهدة بترجع
-              للاعتماد من الأول.
+              تظهر شحنات {custody.clearer?.fullName} فقط. إذا كانت الشحنة الصحيحة لمستخلص آخر، ألغِ العهدة (تُعاد الأموال إلى مصدرها) وسجّل عهدة جديدة. بعد التغيير تعود العهدة
+              إلى الاعتماد من البداية.
             </p>
           )}
           <div className="flex gap-2">
@@ -805,10 +805,10 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
       )}
       {mode === 'cancel' && (
         <div className="space-y-3">
-          <TextField label="سبب الإلغاء" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: اتسجلت على شحنة مستخلص تاني" />
+          <TextField label="سبب الإلغاء" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} placeholder="مثلاً: سُجّلت على شحنة مستخلص آخر" />
           <p className="text-xs text-muted">
-            المبلغ كله ({money(custody.amount, custody.currency)}) بيرجع لـ {custody.sourceAccount.name} بتاريخ النهاردة، ومفيش أتعاب بتتحسب. بعدها تقدر تسجّل عهدة
-            جديدة على الشحنة الصح.
+            المبلغ كله ({money(custody.amount, custody.currency)}) يُعاد إلى {custody.sourceAccount.name} بتاريخ اليوم، ولا تُحسب أتعاب. بعدها يمكنك تسجيل عهدة
+            جديدة على الشحنة الصحيحة.
           </p>
           <div className="flex gap-2">
             <Button

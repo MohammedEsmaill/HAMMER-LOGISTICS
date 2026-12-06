@@ -226,7 +226,7 @@ export default function JournalPage() {
       <div className="mb-4">
         <FormTabs
           tabs={[
-            { key: 'today', label: 'يومية النهاردة' },
+            { key: 'today', label: 'يومية اليوم' },
             { key: 'archive', label: 'سجل اليوميات' },
           ]}
           active={view}
@@ -277,7 +277,7 @@ export default function JournalPage() {
       <section className="card mb-4 space-y-4 p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-60 flex-1">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو اللي سجّلها..." />
+            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو من سجّلها..." />
           </div>
           <MultiSelect
             label="فلترة حسب"
@@ -335,7 +335,7 @@ export default function JournalPage() {
         rows={data?.items}
         loading={isLoading}
         error={error}
-        empty={filtered ? 'مفيش معاملات بالفلتر ده' : 'لسه مفيش معاملات النهاردة'}
+        empty={filtered ? 'لا توجد معاملات مطابقة لهذا الفلتر' : 'لا توجد معاملات اليوم بعد'}
         onOpen={(r) => setOpen({ type: r.type, id: r.id })}
       />
       <div className="mt-4">

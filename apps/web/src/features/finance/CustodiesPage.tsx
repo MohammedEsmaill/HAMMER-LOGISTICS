@@ -37,13 +37,13 @@ export default function CustodiesPage() {
       api.get<Page<Custody>>('/finance/custodies', { ...q, search: q.search || undefined, page, pageSize: size }),
     );
     const live = items.filter((c) => !c.cancelledAt);
-    const state = (c: Custody) => (c.cancelledAt ? 'ملغاة' : c.status === 'OPEN' ? 'مفتوحة' : `متصفية · ${STATUS[c.approvalStatus].label}`);
+    const state = (c: Custody) => (c.cancelledAt ? 'ملغاة' : c.status === 'OPEN' ? 'مفتوحة' : `مُصفّاة · ${STATUS[c.approvalStatus].label}`);
     const days = (c: Custody) => (c.status === 'OPEN' && !c.cancelledAt ? Math.floor((Date.now() - new Date(c.issueDate).getTime()) / 86_400_000) : null);
     const total = (cur: 'EGP' | 'USD', pick: (c: Custody) => string) => sumOf(live.filter((c) => c.currency === cur), pick);
     return {
       title: 'تقرير العهد',
       filters: filterWords([
-        ['الحالة', q.status === 'OPEN' ? 'مفتوحة' : q.status === 'SETTLED' ? 'متصفية' : ''],
+        ['الحالة', q.status === 'OPEN' ? 'مفتوحة' : q.status === 'SETTLED' ? 'مُصفّاة' : ''],
         ['المستلم', q.holderType && HOLDERS[q.holderType as HolderType].label],
         ['بحث', q.search && `«${q.search}»`],
       ]),
@@ -67,7 +67,7 @@ export default function CustodiesPage() {
             { header: 'المصروف', kind: 'money' },
             { header: 'المرتجع', kind: 'money' },
             { header: 'الحالة', width: 18 },
-            { header: 'مفتوحة من (يوم)', kind: 'number' },
+            { header: 'مفتوحة منذ (يوم)', kind: 'number' },
           ],
           rows: items.map((c) => [
             c.custodyNo,
@@ -81,7 +81,7 @@ export default function CustodiesPage() {
             state(c),
             days(c),
           ]),
-          empty: 'مفيش عهد',
+          empty: 'لا توجد عهد',
         },
       ],
     };
@@ -127,12 +127,12 @@ export default function CustodiesPage() {
         c.cancelledAt ? (
           <div className="text-sm">
             <Badge tone="danger">ملغاة</Badge>
-            <div className="text-xs text-muted">رجعت لمصدرها</div>
+            <div className="text-xs text-muted">أُعيدت إلى مصدرها</div>
           </div>
         ) : c.status === 'OPEN' ? (
           <Badge tone="gold">مفتوحة</Badge>
         ) : c.holderType === 'CLEARER' ? (
-          <span className="text-sm text-muted">اتقفلت مع تصفية العهدة</span>
+          <span className="text-sm text-muted">أُغلقت مع تصفية العهدة</span>
         ) : (
           <div className="text-sm">
             <span dir="ltr">{money(c.spentAmount)}</span>
@@ -175,7 +175,7 @@ export default function CustodiesPage() {
             placeholder="الكل"
             options={[
               { value: 'OPEN', label: 'مفتوحة' },
-              { value: 'SETTLED', label: 'متصفية' },
+              { value: 'SETTLED', label: 'مُصفّاة' },
             ]}
             value={q.status}
             onChange={(e) => set({ status: e.target.value as CustodiesQuery['status'] })}
@@ -191,7 +191,7 @@ export default function CustodiesPage() {
           />
         </div>
       </FilterBar>
-      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="مفيش عهد" onRowClick={(c) => setOpenId(c.id)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="لا توجد عهد" onRowClick={(c) => setOpenId(c.id)} />
       <div className="mt-4">
         <Pagination page={q.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => set({ page })} onPageSizeChange={(n) => (setPageSize(n), set({ page: 1 }))} />
       </div>

@@ -33,7 +33,7 @@ function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; sea
   const [pageSize, setPageSize] = usePageSize();
   const { data: day, error } = useJournalDay(date);
   const ops = useJournal({ page, pageSize, from: date ?? undefined, to: date ?? undefined, search: search || undefined });
-  const reopen = useAction(() => journalDaysApi.reopen(date!), { success: 'اليومية اتفتحت لحد آخر النهاردة', invalidate: [financeKeys.all] });
+  const reopen = useAction(() => journalDaysApi.reopen(date!), { success: 'تم فتح اليومية حتى نهاية اليوم', invalidate: [financeKeys.all] });
 
   return (
     <Drawer open={!!date} onClose={onClose} width="max-w-5xl" title={date ? `يومية ${dayTitle(date)}` : ''}>
@@ -42,7 +42,7 @@ function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; sea
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <Badge tone={DAY_STATUS[day.status].tone}>{DAY_STATUS[day.status].label}</Badge>
-            {day.status === 'REOPENED' && day.reopenedUntil && <span className="text-sm text-muted">لحد آخر يوم {day.reopenedUntil}</span>}
+            {day.status === 'REOPENED' && day.reopenedUntil && <span className="text-sm text-muted">حتى نهاية يوم {day.reopenedUntil}</span>}
             <div className="flex-1" />
             <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(date, date)}>
               تقرير اليوم
@@ -94,7 +94,7 @@ function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; sea
 
           <section className="space-y-2">
             <h3 className="font-bold">المعاملات{search ? ` · ${search}` : ''}</h3>
-            <JournalTable rows={ops.data?.items} loading={ops.isLoading} error={ops.error} empty="مفيش معاملات" onOpen={(r) => onOpen({ type: r.type, id: r.id })} />
+            <JournalTable rows={ops.data?.items} loading={ops.isLoading} error={ops.error} empty="لا توجد معاملات" onOpen={(r) => onOpen({ type: r.type, id: r.id })} />
             <Pagination page={page} pageSize={pageSize} total={ops.data?.total ?? 0} onChange={setPage} onPageSizeChange={(n) => (setPageSize(n), setPage(1))} />
           </section>
         </div>
@@ -126,7 +126,7 @@ export function JournalArchive({ onOpen, initialDay = null }: { onOpen: (d: Open
     <>
       <section className="card mb-4 flex flex-wrap items-end gap-3 p-4">
         <div className="min-w-60 flex-1">
-          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو اللي سجّلها..." />
+          <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو من سجّلها..." />
         </div>
         <TextField label="من" type="date" className="w-40" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
         <TextField label="إلى" type="date" className="w-40" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
@@ -147,7 +147,7 @@ export function JournalArchive({ onOpen, initialDay = null }: { onOpen: (d: Open
         rowKey={(d) => d.date}
         loading={isLoading}
         error={error}
-        empty={filtered ? 'مفيش يوميات بالفلتر ده' : 'لسه مفيش يوميات'}
+        empty={filtered ? 'لا توجد يوميات مطابقة لهذا الفلتر' : 'لا توجد يوميات بعد'}
         onRowClick={(d) => setOpen(d.date)}
       />
       <div className="mt-4">

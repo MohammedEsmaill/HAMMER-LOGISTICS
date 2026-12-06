@@ -331,7 +331,7 @@ export function TransportPaymentDrawer({
             ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
             notes: notes.trim() || undefined,
           }),
-    { success: payment ? 'اتحفظ الصرف' : 'اتسجل الصرف لمورد النقل', invalidate: [financeKeys.all, transportKeys.all] },
+    { success: payment ? 'تم حفظ الصرف' : 'تم تسجيل الصرف لمورد النقل', invalidate: [financeKeys.all, transportKeys.all] },
   );
 
   useEffect(() => {
@@ -351,13 +351,13 @@ export function TransportPaymentDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!supplierId) p.supplier = 'اختار مورد النقل';
-    if (!payment && !accountId) p.account = 'اختار الخزنة أو البنك';
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
-    if (!payment && account?.type === 'CASH' && Number(amount) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} بس`;
+    if (!supplierId) p.supplier = 'اختر مورد النقل';
+    if (!payment && !accountId) p.account = 'اختر الخزنة أو البنك';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    if (!payment && account?.type === 'CASH' && Number(amount) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
     if (byBank) Object.assign(p, bankPaymentProblems(bank));
-    if (files.some((f) => f.name.trim().length < 2)) p.files = 'اكتب اسم كل مرفق';
+    if (files.some((f) => f.name.trim().length < 2)) p.files = 'أدخل اسم كل مرفق';
     setProblems(p);
     if (Object.keys(p).length) return;
     save
@@ -437,7 +437,7 @@ export function OpeningDrawer({
   const [problem, setProblem] = useState('');
   const save = useAction(
     () => transportApi.setOpening(supplier.id, { openingBalance: Number(amount || 0), openingDate: Number(amount) ? date : undefined }),
-    { success: 'اتسجل الرصيد السابق', invalidate: [transportKeys.all] },
+    { success: 'تم تسجيل الرصيد السابق', invalidate: [transportKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -449,8 +449,8 @@ export function OpeningDrawer({
   }, [open]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^-?\d+(\.\d{1,2})?$/.test(amount.trim() || '0')) return setProblem('اكتب مبلغ صحيح');
-    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    if (!/^-?\d+(\.\d{1,2})?$/.test(amount.trim() || '0')) return setProblem('أدخل مبلغاً صحيحاً');
+    if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -473,7 +473,7 @@ export function OpeningDrawer({
     >
       <form id="opening-form" noValidate onSubmit={submit} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="المبلغ (بالسالب لو مدفوع مقدم)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.-]/g, ''))} />
+          <TextField label="المبلغ (بالسالب إذا كان مدفوعاً مقدماً)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.-]/g, ''))} />
           <TextField label="الرصيد في يوم" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         {problem && <p className="text-sm text-danger">{problem}</p>}

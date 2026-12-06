@@ -35,8 +35,8 @@ export function BankAccountsDrawer({
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
   const add = async () => {
     if (!owner) return;
-    if (f.bankName.trim().length < 2) return setProblem('اكتب اسم البنك');
-    if (!/^[A-Za-z0-9 -]{4,40}$/.test(f.accountNumber.trim())) return setProblem('رقم الحساب أو الـ IBAN: من 4 لـ 34 حرف أو رقم');
+    if (f.bankName.trim().length < 2) return setProblem('أدخل اسم البنك');
+    if (!/^[A-Za-z0-9 -]{4,40}$/.test(f.accountNumber.trim())) return setProblem('رقم الحساب أو الـ IBAN: من 4 إلى 34 حرفاً أو رقماً');
     setProblem('');
     setBusy(true);
     try {
@@ -80,13 +80,13 @@ export function BankAccountsDrawer({
                   {b.accountNumber}
                 </div>
               </div>
-              {b.isActive ? <Badge tone="success">شغّال</Badge> : <Badge>موقوف</Badge>}
+              {b.isActive ? <Badge tone="success">نشط</Badge> : <Badge>موقوف</Badge>}
               <Button variant="ghost" onClick={() => toggle(b.id, !b.isActive)}>
                 {b.isActive ? 'إيقاف' : 'تشغيل'}
               </Button>
             </div>
           ))}
-          {list.length === 0 && <div className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">مفيش حسابات بنكية</div>}
+          {list.length === 0 && <div className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">لا توجد حسابات بنكية</div>}
         </div>
         <div className="space-y-3 rounded-xl border border-gold/40 p-3">
           <div className={`grid gap-2 ${owner?.kind === 'PARTY' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>

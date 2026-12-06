@@ -340,7 +340,7 @@ export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'CLEARER' | 'OTHER' | 'PARTY';
 export const BENEFICIARY_KINDS: Record<BeneficiaryKind, string> = {
   SHIPPING_AGENCY: 'توكيل ملاحي',
   CLEARER: 'مستخلص',
-  OTHER: 'جهة تانية',
+  OTHER: 'جهة أخرى',
   PARTY: 'حساب داخلي',
 };
 

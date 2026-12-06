@@ -45,7 +45,7 @@ export default function TransportSuppliersPage() {
     signatures: true,
     sections: [
       {
-        columns: [{ header: 'المورد', width: 30 }, { header: 'الفواتير', kind: 'money' }, { header: 'اتصرف له', kind: 'money' }, { header: 'الرصيد اللي ليه', kind: 'money' }, { header: 'آخر صرف', kind: 'date' }],
+        columns: [{ header: 'المورد', width: 30 }, { header: 'الفواتير', kind: 'money' }, { header: 'المصروف له', kind: 'money' }, { header: 'الرصيد المستحق له', kind: 'money' }, { header: 'آخر صرف', kind: 'date' }],
         rows: data.map((s) => [s.name, s.billed, s.paid, s.balance, s.lastPayment]),
         totals: [['الإجمالي', sum(data.map((s) => s.billed)), sum(data.map((s) => s.paid)), sum(data.map((s) => s.balance)), null]],
       },
@@ -121,7 +121,7 @@ export default function TransportSuppliersPage() {
       <ConfirmDialog
         open={!!deleting}
         title={deleting ? `مسح ${deleting.name}` : 'مسح المورد'}
-        message="متأكد؟ المورد اللي عليه فواتير أو صرف أو متحدد على شحنات مش بيتمسح."
+        message="هل أنت متأكد؟ لا يُحذف المورد إذا كانت عليه فواتير أو مصروفات أو كان محدداً على شحنات."
         confirmLabel="مسح"
         onConfirm={() => transportApi.removeSupplier(deleting!.id).then(refresh)}
         onClose={() => setDeleting(null)}
@@ -142,11 +142,11 @@ function SupplierDrawer({ supplier, onClose, onSaved }: { supplier: { id: number
   const save = useAction(
     () =>
       supplier?.id ? transportApi.renameSupplier(supplier.id, name.trim()) : transportApi.addSupplier(name.trim()),
-    { success: supplier?.id ? 'اتحفظ اسم المورد' : 'اتضاف مورد النقل' },
+    { success: supplier?.id ? 'تم حفظ اسم المورد' : 'تمت إضافة مورد النقل' },
   );
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim().length < 2) return setProblem('اكتب اسم المورد');
+    if (name.trim().length < 2) return setProblem('أدخل اسم المورد');
     save.mutateAsync(undefined).then(onSaved).then(onClose, () => undefined);
   };
   return (
@@ -210,7 +210,7 @@ export function TransportSupplierPage() {
     },
     { header: 'البيان', cell: (l) => l.description },
     { header: 'مستحق له', cell: (l) => (Number(l.owed) ? <span dir="ltr">{money(l.owed)}</span> : null) },
-    { header: 'اتصرف', cell: (l) => (Number(l.paid) ? <span className="text-success" dir="ltr">{money(l.paid)}</span> : null) },
+    { header: 'المصروف', cell: (l) => (Number(l.paid) ? <span className="text-success" dir="ltr">{money(l.paid)}</span> : null) },
     { header: 'الرصيد', cell: (l) => <b dir="ltr">{money(l.balance)}</b> },
     { header: 'الحالة', cell: (l) => (l.kind === 'OPENING' ? null : <Badge tone={STATUS[l.approvalStatus].tone}>{STATUS[l.approvalStatus].label}</Badge>) },
   ];
@@ -233,13 +233,13 @@ export function TransportSupplierPage() {
           { header: 'الملف' },
           { header: 'البيان', width: 36 },
           { header: 'مستحق له', kind: 'money' },
-          { header: 'اتصرف', kind: 'money' },
+          { header: 'المصروف', kind: 'money' },
           { header: 'الرصيد', kind: 'money' },
           { header: 'الحالة', width: 13 },
         ],
         rows: data.lines.map((l) => [l.date, l.fileNo, l.description, Number(l.owed) ? l.owed : null, Number(l.paid) ? l.paid : null, l.balance, l.kind === 'OPENING' ? '' : STATUS[l.approvalStatus].label]),
         totals: [['', '', 'الإجمالي', data.totals.owed, data.totals.paid, data.totals.closing, '']],
-        empty: 'مفيش حركات في الفترة دي',
+        empty: 'لا توجد حركات في هذه الفترة',
       },
     ],
   });
@@ -275,8 +275,8 @@ export function TransportSupplierPage() {
         {[
           { label: from ? `قبل ${formatDate(from)}` : 'أول المدة', value: data.opening },
           { label: 'فواتير', value: data.totals.owed },
-          { label: 'اتصرف له', value: data.totals.paid, tone: 'text-success' },
-          { label: 'الرصيد اللي ليه', value: data.totals.closing, tone: 'text-gold' },
+          { label: 'المصروف له', value: data.totals.paid, tone: 'text-success' },
+          { label: 'الرصيد المستحق له', value: data.totals.closing, tone: 'text-gold' },
         ].map((t) => (
           <div key={t.label} className="card p-4">
             <div className="text-xs text-muted">{t.label}</div>
@@ -300,7 +300,7 @@ export function TransportSupplierPage() {
         columns={columns}
         rows={data.lines}
         rowKey={(l) => `${l.kind}-${l.id}`}
-        empty="مفيش حركات في الفترة دي"
+        empty="لا توجد حركات في هذه الفترة"
         onRowClick={(l) => (l.kind === 'OPENING' ? undefined : setOpen({ type: l.kind === 'CLAIM' ? 'TRANSPORT_CLAIM' : 'TRANSPORT', id: l.id }))}
       />
 

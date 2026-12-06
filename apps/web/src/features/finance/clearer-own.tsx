@@ -48,11 +48,11 @@ export const useMyShipmentStates = (enabled: boolean) =>
 
 /** The «التصفية» column on his shipments list. */
 export function SettlementState({ s }: { s?: ShipmentState }) {
-  if (!s || s.state === 'NOT_YET') return <Badge tone="muted">لسه</Badge>;
+  if (!s || s.state === 'NOT_YET') return <Badge tone="muted">لم تبدأ</Badge>;
   if (s.state === 'OPEN') return <Badge tone="gold">{`مفتوحة · عهدة ${money(s.openCustodies, 'EGP')}`}</Badge>;
-  if (s.state === 'REVIEW') return <Badge tone="info">اتقفلت · قيد المراجعة</Badge>;
+  if (s.state === 'REVIEW') return <Badge tone="info">أُغلقت · قيد المراجعة</Badge>;
   if (s.state === 'COPY') return <Badge tone="muted">نسخة سماح</Badge>;
-  return <Badge tone={Number(s.difference) >= 0 ? 'success' : 'danger'}>{`اتقفلت · ${money(s.difference!, 'EGP')}`}</Badge>;
+  return <Badge tone={Number(s.difference) >= 0 ? 'success' : 'danger'}>{`أُغلقت · ${money(s.difference!, 'EGP')}`}</Badge>;
 }
 
 const Line = ({ label, value, tone = '', side }: { label: string; value: string; tone?: string; side?: string }) => (
@@ -82,33 +82,33 @@ export function MyShipmentAccount({ shipmentId }: { shipmentId: number }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-bold text-gold">تصفية العهدة {t.state === 'CLOSED' && <span dir="ltr">{t.settlementNo}</span>}</h3>
           {t.state === 'CLOSED' ? (
-            <Badge tone="success">{`اتعتمدت · ${formatDate(t.settlementDate)}`}</Badge>
+            <Badge tone="success">{`اعتُمدت · ${formatDate(t.settlementDate)}`}</Badge>
           ) : t.state === 'REVIEW' ? (
-            <Badge tone="info">اتقفلت · قيد المراجعة</Badge>
+            <Badge tone="info">أُغلقت · قيد المراجعة</Badge>
           ) : t.state === 'OPEN' ? (
             <Badge tone="gold">مفتوحة</Badge>
           ) : (
-            <Badge tone="muted">لسه</Badge>
+            <Badge tone="muted">لم تبدأ</Badge>
           )}
         </div>
-        {t.state === 'REVIEW' && <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">التصفية اتقفلت وبتتراجع. تفاصيلها هتظهر هنا أول ما تتعتمد.</p>}
+        {t.state === 'REVIEW' && <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">أُغلقت التصفية وهي قيد المراجعة. ستظهر تفاصيلها هنا فور اعتمادها.</p>}
         {t.state === 'CLOSED' && (
           <Table
             head={['إيصالات نقدي', 'الإيصال', 'المبلغ']}
-            rows={t.items.map((i) => [i.item, i.receiptNo ?? 'من غير رقم', money(i.amount, 'EGP')])}
-            empty="مفيش"
+            rows={t.items.map((i) => [i.item, i.receiptNo ?? 'بدون رقم', money(i.amount, 'EGP')])}
+            empty="لا يوجد"
           />
         )}
         <Table
           head={['العهد', 'التاريخ', 'المبلغ']}
           rows={data.custodies.map((c) => [c.custodyNo, formatDate(c.issueDate), money(c.amount, 'EGP')])}
-          empty={t.state === 'CLOSED' ? 'مفيش (مدفوعة مقدماً منك)' : 'مفيش'}
+          empty={t.state === 'CLOSED' ? 'لا يوجد (مدفوعة منك مقدماً)' : 'لا يوجد'}
         />
         {data.cards.length > 0 && (
           <Table
             head={['إيصالات فيزا (للمعلومة)', 'الإيصال', 'المبلغ']}
-            rows={data.cards.map((c) => [c.item, c.reference ?? 'من غير رقم', money(c.amount, 'EGP')])}
-            empty="مفيش"
+            rows={data.cards.map((c) => [c.item, c.reference ?? 'بدون رقم', money(c.amount, 'EGP')])}
+            empty="لا يوجد"
           />
         )}
       </div>
@@ -130,7 +130,7 @@ export function MyShipmentAccount({ shipmentId }: { shipmentId: number }) {
             <Line key={c.id} label={`نسخة سماح ${c.reference ?? ''}`} value="قيد المراجعة" />
           ),
         )}
-        <p className="mt-3 text-xs text-muted">إيصالات الفيزا مش بتأثر على مستحقاتك.</p>
+        <p className="mt-3 text-xs text-muted">لا تؤثر إيصالات الفيزا على مستحقاتك.</p>
       </div>
     </div>
   );

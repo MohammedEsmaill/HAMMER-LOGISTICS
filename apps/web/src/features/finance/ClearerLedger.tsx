@@ -106,7 +106,7 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
         { header: 'المستحقات', kind: 'money' },
       ],
       rows: st.lines.map((l) => [l.date, [l.description, l.detail].filter(Boolean).join(' · '), l.reference, Number(l.credit) || null, Number(l.debit) || null, l.balance]),
-      empty: 'مفيش حركات لسه',
+      empty: 'لا توجد حركات بعد',
     },
     {
       title: 'العهد المفتوحة',
@@ -120,7 +120,7 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
       ],
       rows: st.openCustodies.map((c) => [`${c.custodyNo}${c.prior ? ' (سابقة)' : ''}`, c.fileNo, c.client, c.issueDate, c.days, c.amount]),
       totals: [['الإجمالي', '', '', null, null, st.position.openTotal]],
-      empty: 'مفيش عهد مفتوحة',
+      empty: 'لا توجد عهد مفتوحة',
     },
   ],
 });
@@ -141,7 +141,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
     const form = new FormData();
     form.append('file', file, 'statement.xlsx');
     const res = await api.upload<{ sentTo: string }>(`/finance/ledgers/clearers/${st.holder.id}/whatsapp`, form);
-    toast.success(`اتبعت الكشف على ${res.sentTo}`);
+    toast.success(`تم إرسال الكشف إلى ${res.sentTo}`);
   };
   const mayPay = can('finance.fees.pay') || can('finance.bank.record');
   const b = Number(st.position.balance);
@@ -215,7 +215,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       cell: (c) => <span className="whitespace-nowrap">{formatDate(c.issueDate)}</span>,
     },
     {
-      header: 'بقالها',
+      header: 'منذ',
       cell: (c) => <span className={c.days > 30 ? 'font-semibold text-warning' : ''}>{c.days} يوم</span>,
     },
     {
@@ -227,15 +227,15 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   return (
     <div className="space-y-5">
       {!!st.waiting && (
-        <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{`فيه ${st.waiting} تصفية لسه بتتراجع: هتظهر هنا وتتحسب في مستحقاتك أول ما تتعتمد.`}</p>
+        <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{`هناك ${st.waiting} تصفية قيد المراجعة: ستظهر هنا وتُحتسب في مستحقاتك فور اعتمادها.`}</p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لسه متصفتش" />
+        <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لم تُصفَّ بعد" />
         <Figure label="المستحقات" value={money(b, 'EGP')} hint={sideOf(b)} tone={dueTone(b)} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>
-          {st.operations.total} شحنة · {st.operations.settled} اتصفت
+          {st.operations.total} شحنة · {st.operations.settled} تمت تصفيتها
           {Number(st.opening.balance) !== 0 &&
             ` · رصيد افتتاحي ${abs(st.opening.balance)} ${sideOf(st.opening.balance)}${st.opening.date ? ` (${formatDate(st.opening.date)})` : ''}`}
         </span>
@@ -247,7 +247,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
               </Button>
             )}
             <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSending(true)}>
-              <MessageCircle className="size-4" /> ابعت الكشف واتساب
+              <MessageCircle className="size-4" /> أرسل الكشف على واتساب
             </Button>
             {mayPay && (
               <Button className="h-9 px-3 text-sm" onClick={() => setPaying(true)}>
@@ -259,7 +259,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         <ConfirmDialog
           open={sending}
           title="كشف الحساب على واتساب"
-          message={`هيتبعت لـ ${st.holder.name} على الواتساب بتاعه: ملخص حسابه (العهد المفتوحة والمستحقات وآخر حركاته) وملف إكسل بالكشف كامل.`}
+          message={`سيُرسل إلى ${st.holder.name} على واتساب: ملخص حسابه (العهد المفتوحة والمستحقات وآخر حركاته) وملف Excel بالكشف كاملاً.`}
           confirmLabel="ابعت"
           danger={false}
           onConfirm={sendStatement}
@@ -273,14 +273,14 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
           columns={lineCols}
           rows={st.lines}
           rowKey={(l) => `${l.kind}-${l.documentId ?? 0}-${l.date}`}
-          empty="مفيش حركات لسه"
+          empty="لا توجد حركات بعد"
           onRowClick={office ? (l) => l.kind === 'SETTLEMENT' && l.shipmentId && setSettling(l.shipmentId) : undefined}
         />
       </section>
 
       <section className="space-y-2">
         <h3 className="font-semibold text-gold">العهد المفتوحة</h3>
-        <DataTable columns={openCols} rows={st.openCustodies} rowKey={(c) => c.id} empty="مفيش عهد مفتوحة" onRowClick={office ? (c) => setSettling(c.shipmentId) : undefined} />
+        <DataTable columns={openCols} rows={st.openCustodies} rowKey={(c) => c.id} empty="لا توجد عهد مفتوحة" onRowClick={office ? (c) => setSettling(c.shipmentId) : undefined} />
       </section>
 
       {st.cards.length > 0 && (
@@ -341,7 +341,7 @@ function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: bool
         openingBalance: (side === 'عليه' ? -1 : 1) * Number(amount || 0),
         openingDate: date,
       }),
-    { success: 'اتحفظ الرصيد الافتتاحي', invalidate: [financeKeys.all] },
+    { success: 'تم حفظ الرصيد الافتتاحي', invalidate: [financeKeys.all] },
   );
   return (
     <Drawer
@@ -356,7 +356,7 @@ function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: bool
           <Button
             loading={save.isPending}
             onClick={() => {
-              if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('اكتب مبلغ صحيح');
+              if (amount && !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('أدخل مبلغاً صحيحاً');
               save.mutateAsync(undefined).then(onClose, () => undefined);
             }}
           >
@@ -366,7 +366,7 @@ function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: bool
       }
     >
       <div className="space-y-4">
-        <p className="rounded-xl bg-surface-2 p-3 text-sm">رصيده من الشيت قبل السيستم. العهد اللي معاه دلوقتي بتتسجل لوحدها كـ «عهدة سابقة» على شحناتها.</p>
+        <p className="rounded-xl bg-surface-2 p-3 text-sm">رصيده من الشيت قبل النظام. تُسجَّل العهد التي معه حالياً تلقائياً كـ «عهدة سابقة» على شحناتها.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} error={problem} />
           <SelectField
@@ -439,7 +439,7 @@ export function ClearerPaymentDrawer({
             notes: notes.trim() || undefined,
           }),
     {
-      success: payment ? 'اتحفظ السداد' : 'اتسجل السداد للمستخلص',
+      success: payment ? 'تم حفظ السداد' : 'تم تسجيل السداد للمستخلص',
       invalidate: [financeKeys.all],
     },
   );
@@ -461,17 +461,17 @@ export function ClearerPaymentDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(amount);
-    if (!who) return setProblem('اختار المستخلص');
-    if (!(n > 0) || !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('اكتب مبلغ صحيح');
-    if (!source) return setProblem('اختار الخزنة أو الحساب البنكي');
-    if (!payment && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} بس`);
-    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختار حساب المستخلص اللي هتحوّل له');
+    if (!who) return setProblem('اختر المستخلص');
+    if (!(n > 0) || !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('أدخل مبلغاً صحيحاً');
+    if (!source) return setProblem('اختر الخزنة أو الحساب البنكي');
+    if (!payment && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} فقط`);
+    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختر حساب المستخلص الذي ستحوّل إليه');
     if (source.type === 'BANK') {
       const p = bankPaymentProblems(pay);
       setPayErrors(p);
-      if (Object.keys(p).length) return setProblem('كمّل بيانات الدفع من البنك');
+      if (Object.keys(p).length) return setProblem('أكمل بيانات الدفع من البنك');
     }
-    if (!date || date > today()) return setProblem('التاريخ مينفعش يبقى فاضي أو في المستقبل');
+    if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -532,7 +532,7 @@ export function ClearerPaymentDrawer({
           {source?.type === 'BANK' &&
             (payment ? (
               <p className="rounded-xl bg-surface-2 p-3 text-sm">
-                تحويل لـ {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
+                تحويل إلى {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
               </p>
             ) : (
               who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who} />
@@ -585,7 +585,7 @@ export function ClearerReports() {
       ...(clearerId ? { clearerId } : {}),
     });
     const n = (k: string) => rows.reduce((t, r) => t + Number(r[k] ?? 0), 0);
-    const filters = [...(NOW.includes(kind) ? [] : [`من ${formatDate(from)} لـ ${formatDate(to)}`]), ...(clearer ? [`المستخلص: ${clearer.fullName}`] : [])];
+    const filters = [...(NOW.includes(kind) ? [] : [`من ${formatDate(from)} إلى ${formatDate(to)}`]), ...(clearer ? [`المستخلص: ${clearer.fullName}`] : [])];
     const base = { title: REPORTS[kind], filters, signatures: true };
     if (kind === 'open')
       return {
@@ -604,7 +604,7 @@ export function ClearerReports() {
             ],
             rows: rows.map((r) => [r.clearer, `${r.custodyNo}${r.prior ? ' (سابقة)' : ''}`, r.fileNo, r.client, r.issueDate, r.days, r.amount] as never),
             totals: [['الإجمالي', '', '', '', null, null, n('amount')]],
-            empty: 'مفيش عهد مفتوحة',
+            empty: 'لا توجد عهد مفتوحة',
           },
         ],
       };
@@ -639,7 +639,7 @@ export function ClearerReports() {
                 [r.clearer, r.operations, r.settled, r.open, r.ratio === null ? '—' : `${r.ratio}%`, r.openTotal, r.opening, r.settledDues, r.paid, r.balance, r.lastPaid, r.side] as never,
             ),
             totals: [['الإجمالي', n('operations'), n('settled'), n('open'), '', n('openTotal'), n('opening'), n('settledDues'), n('paid'), n('balance'), null, '']],
-            empty: 'مفيش مستخلصين ليهم حركات',
+            empty: 'لا يوجد مستخلصون لهم حركات',
           },
         ],
       };
@@ -661,7 +661,7 @@ export function ClearerReports() {
             ],
             rows: rows.map((r) => [r.date, r.settlementNo, r.clearer, r.fileNo, r.fee, r.cashTotal, r.cardTotal, r.custodyTotal, r.difference] as never),
             totals: [['', 'الإجمالي', '', '', n('fee'), n('cashTotal'), n('cardTotal'), n('custodyTotal'), n('difference')]],
-            empty: 'مفيش تصفيات في الفترة',
+            empty: 'لا توجد تصفيات في الفترة',
           },
         ],
       };
@@ -682,7 +682,7 @@ export function ClearerReports() {
             ],
             rows: rows.map((r) => [r.date, r.card, r.clearer, r.fileNo, r.item, r.reference, r.amount, r.commission] as never),
             totals: [['', 'الإجمالي', '', '', '', '', n('amount'), n('commission')]],
-            empty: 'مفيش مصروفات فيزا في الفترة',
+            empty: 'لا توجد مصروفات فيزا في الفترة',
           },
         ],
       };
@@ -697,7 +697,7 @@ export function ClearerReports() {
           ],
           rows: rows.map((r) => [r.item, r.count, r.total] as never),
           totals: [['الإجمالي', n('count'), n('total')]],
-          empty: 'مفيش بنود في الفترة',
+          empty: 'لا توجد بنود في الفترة',
         },
       ],
     };
@@ -715,7 +715,7 @@ export function ClearerReports() {
         onChange={(e) => setKind(e.target.value as ReportKind)}
       />
       <TextField label="من" type="date" value={from} disabled={NOW.includes(kind)} onChange={(e) => setFrom(e.target.value)} />
-      <TextField label="لـ" type="date" value={to} disabled={NOW.includes(kind)} onChange={(e) => setTo(e.target.value)} />
+      <TextField label="إلى" type="date" value={to} disabled={NOW.includes(kind)} onChange={(e) => setTo(e.target.value)} />
       <SelectField
         label="المستخلص"
         placeholder="الكل"

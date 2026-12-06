@@ -120,18 +120,18 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     (confirmNoReceipt: boolean) =>
       settlementApi.save(body(confirmNoReceipt)).then(() => undefined),
     {
-      success: saved ? 'اتحفظ تعديل التصفية' : 'اتقفلت تصفية العهدة',
+      success: saved ? 'تم حفظ تعديل التصفية' : 'تم إغلاق تصفية العهدة',
       invalidate: [financeKeys.all],
     },
   );
 
   const submit = () => {
-    if (fee.trim() === '') return setProblem('اكتب فئة المستخلص (أو صفر)');
+    if (fee.trim() === '') return setProblem('أدخل فئة المستخلص (أو صفر)');
     for (const [i, c] of cash.entries()) {
-      if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: اكتب البند والمبلغ`);
+      if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: أدخل البند والمبلغ`);
     }
-    if (total.trim() === '') return setProblem('اكتب قيمة التسوية اللي في ورقة المستخلص');
-    if (Math.abs(remaining) > 0.004) return setProblem(`الباقي من قيمة التسوية ${money(remaining, 'EGP')}: لازم يوصل صفر قبل القفل`);
+    if (total.trim() === '') return setProblem('أدخل قيمة التسوية الموجودة في ورقة المستخلص');
+    if (Math.abs(remaining) > 0.004) return setProblem(`المتبقي من قيمة التسوية ${money(remaining, 'EGP')}: يجب أن يساوي صفراً قبل الإغلاق`);
     setProblem('');
     if (missing) return setAskNoReceipt(missing);
     save.mutateAsync(true).then(onClose, () => undefined);
@@ -174,7 +174,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
           <section className="space-y-2">
             <h3 className="font-semibold text-gold">العُهد على الشحنة ({custodies.length})</h3>
             {custodies.length === 0 ? (
-              <p className="text-sm text-muted">مفيش</p>
+              <p className="text-sm text-muted">لا يوجد</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-3">
                 {custodies.map((c) => (
@@ -234,9 +234,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   }
                 />
                 {c.settlementItemId ? (
-                  <TextField label={offStatement(c) ? 'البند · مش على العميل' : 'البند'} value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
+                  <TextField label={offStatement(c) ? 'البند · لا يُحمَّل على العميل' : 'البند'} value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
                 ) : (
-                  <TextField label={offStatement(c) ? 'البند · مش على العميل' : 'البند'} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
+                  <TextField label={offStatement(c) ? 'البند · لا يُحمَّل على العميل' : 'البند'} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
                 )}
                 <TextField
                   label='المبلغ'
@@ -247,11 +247,11 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   onChange={(e) => setCashAt(c.key, { amount: digits(e.target.value) })}
                 />
                 {offStatement(c) ? (
-                  <TextField label="رقم الإيصال" value="" placeholder="من غير رقم" disabled />
+                  <TextField label="رقم الإيصال" value="" placeholder="بدون رقم" disabled />
                 ) : (
                   <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
                 )}
-                <IconButton label="شيل الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>
+                <IconButton label="حذف الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </div>
@@ -311,8 +311,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
       )}
       <ConfirmDialog
         open={askNoReceipt > 0}
-        title="إيصالات من غير رقم"
-        message={`فيه ${askNoReceipt} إيصال من غير رقم. تحفظ كده؟`}
+        title="إيصالات بدون رقم"
+        message={`هناك ${askNoReceipt} إيصال بدون رقم. هل تريد الحفظ؟`}
         confirmLabel="احفظ"
         danger={false}
         onConfirm={() => save.mutateAsync(true).then(onClose)}

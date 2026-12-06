@@ -91,12 +91,12 @@ function RejectDrawer({ op, onClose, onDone }: { op: Operation | null; onClose: 
   const [problem, setProblem] = useState('');
   const submit = async () => {
     if (!op) return;
-    if (reason.trim().length < 3) return setProblem('اكتب سبب الرفض علشان صاحب الحركة يعرف يعدّل إيه');
+    if (reason.trim().length < 3) return setProblem('أدخل سبب الرفض ليعرف صاحب الحركة ما يجب تعديله');
     setProblem('');
     setBusy(true);
     try {
       await financeApi.act(op.type, op.id, 'reject', op.version, reason.trim());
-      toast.success('اترفضت الحركة ورجعت لصاحبها');
+      toast.success('تم رفض الحركة وإعادتها إلى صاحبها');
       setReason('');
       onDone();
       onClose();
@@ -186,7 +186,7 @@ export default function ApprovalsPage() {
         ['النوع', q.type && TYPE_OPTIONS.find((t) => t.value === q.type)?.label],
         ['من', q.from],
         ['إلى', q.to],
-        ['اللي سجّلتها أنا', q.mine && 'أيوه'],
+        ['التي سجّلتها أنا', q.mine && 'نعم'],
       ]),
       summary: [{ label: 'عدد المعاملات', value: String(items.length) }],
       truncated,
@@ -212,7 +212,7 @@ export default function ApprovalsPage() {
             WAITS[o.approvalStatus] && o.approvalStatus !== 'REJECTED' ? `${STATUS[o.approvalStatus].label} · ${WAITS[o.approvalStatus]}` : STATUS[o.approvalStatus].label,
             o.approvalStatus === 'REJECTED' ? (o.rejectionReason ?? '') : '',
           ]),
-          empty: 'مفيش معاملات',
+          empty: 'لا توجد معاملات',
         },
       ],
     };
@@ -236,8 +236,8 @@ export default function ApprovalsPage() {
     setBulkBusy(true);
     try {
       const res = await api.post<{ done: number; failed: number; results: { ok: boolean; error?: string }[] }>('/finance/approvals/bulk', { items });
-      if (res.failed) toast.warning(`اتنفذ ${res.done}، وفيه ${res.failed} معرفتش`, { description: res.results.find((r) => !r.ok)?.error });
-      else toast.success(`اتنفذ ${res.done} معاملة`);
+      if (res.failed) toast.warning(`تم تنفيذ ${res.done}، وتعذّر تنفيذ ${res.failed}`, { description: res.results.find((r) => !r.ok)?.error });
+      else toast.success(`تم تنفيذ ${res.done} معاملة`);
       setPicked(new Set());
     } catch (e) {
       toastError(e);
@@ -375,7 +375,7 @@ export default function ApprovalsPage() {
           <div className="ms-auto flex items-center gap-3">
             <label className="flex items-center gap-2 text-sm text-muted">
               <input type="checkbox" className="size-4 accent-[var(--gold-2)]" checked={allPicked} onChange={pickAll} />
-              اختار الكل ({actable.length})
+              اختر الكل ({actable.length})
             </label>
             <Button icon={<Check className="size-4" />} disabled={picked.size === 0} loading={bulkBusy} onClick={bulk}>
               {picked.size > 1 ? `اعتماد المحدد (${picked.size})` : 'اعتماد المحدد'}
@@ -402,8 +402,8 @@ export default function ApprovalsPage() {
         <TextField label="إلى" type="date" className="w-44" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
         {approver && tab !== 'waiting' && (
           <label className="flex h-12 items-center gap-2 text-sm">
-            <Switch checked={!!q.mine} onChange={(mine) => set({ mine })} label="اللي أنا سجلتها بس" />
-            اللي أنا سجلتها بس
+            <Switch checked={!!q.mine} onChange={(mine) => set({ mine })} label="التي سجّلتها أنا فقط" />
+            التي سجّلتها أنا فقط
           </label>
         )}
       </FilterBar>
@@ -413,7 +413,7 @@ export default function ApprovalsPage() {
         rowKey={(o) => `${o.type}-${o.id}`}
         loading={isLoading}
         error={error}
-        empty={tab === 'waiting' ? 'مفيش حاجة قيد الانتظار' : 'مفيش حركات بالفلتر ده'}
+        empty={tab === 'waiting' ? 'لا يوجد شيء قيد الانتظار' : 'لا توجد حركات مطابقة لهذا الفلتر'}
         onRowClick={(o) => setOpen({ type: o.type, id: o.id })}
         minWidth={1000}
       />

@@ -62,15 +62,15 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
 
   const state = saved ? (
     <span className="flex items-center gap-2">
-      <Badge tone="success">مقفولة {formatDate(saved.settlementDate)}</Badge>
+      <Badge tone="success">مغلقة {formatDate(saved.settlementDate)}</Badge>
       <Badge tone={STATUS[saved.approvalStatus].tone}>{STATUS[saved.approvalStatus].label}</Badge>
     </span>
   ) : view.account.noSettlement ? (
-    <Badge tone="muted">من غير تصفية</Badge>
+    <Badge tone="muted">بدون تصفية</Badge>
   ) : view.opening.open ? (
     <Badge tone="gold">مفتوحة{view.opening.since ? ` من ${formatDate(view.opening.since)}` : ''}</Badge>
   ) : (
-    <Badge tone="muted">بتتفتح لما الشحنة توصل «سحب الإذن»</Badge>
+    <Badge tone="muted">تُفتح عند وصول الشحنة إلى «سحب الإذن»</Badge>
   );
 
   return (
@@ -129,7 +129,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           }
         >
           {cards.length === 0 ? (
-            <p className="text-sm text-muted">مفيش</p>
+            <p className="text-sm text-muted">لا يوجد</p>
           ) : (
             <Rows
               head={['التاريخ', 'البند', 'الإيصال', 'الكارت', 'المبلغ', 'العمولة']}
@@ -139,7 +139,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
                 cells: [
                   formatDate(c.paymentDate),
                   c.expenseType.name,
-                  c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">من غير رقم</span>,
+                  c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">بدون رقم</span>,
                   c.account.name,
                   <b key="a" dir="ltr">
                     {money(c.amount, 'EGP')}
@@ -155,7 +155,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
 
         <Part title={`إيصالات نقدي (${cash.length})`}>
           {cash.length === 0 ? (
-            <p className="text-sm text-muted">مفيش</p>
+            <p className="text-sm text-muted">لا يوجد</p>
           ) : (
             <Rows
               head={['البند', 'الإيصال', 'المبلغ']}
@@ -163,7 +163,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
                 key: i.id,
                 cells: [
                   i.expenseType.name,
-                  i.receiptNo ? <span dir="ltr">{i.receiptNo}</span> : <span className="text-muted">من غير رقم</span>,
+                  i.receiptNo ? <span dir="ltr">{i.receiptNo}</span> : <span className="text-muted">بدون رقم</span>,
                   <b key="a" dir="ltr">
                     {money(i.amount, 'EGP')}
                   </b>,
@@ -204,7 +204,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
               )}
             </div>
             {copies.length === 0 ? (
-              <p className="text-sm text-muted">مفيش.</p>
+              <p className="text-sm text-muted">لا يوجد.</p>
             ) : (
               <Rows
                 head={['المستخلص', 'الإيصال', 'النسخة', 'الإكرامية']}
@@ -215,7 +215,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
                     <span key="n">
                       {c.clearer.fullName} {c.approvalStatus !== 'PENDING' && <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
                     </span>,
-                    c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">من غير رقم</span>,
+                    c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">بدون رقم</span>,
                     <b key="a" dir="ltr">
                       {money(c.amount, 'EGP')}
                     </b>,
@@ -230,9 +230,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
         )}
 
         <section className="space-y-2 rounded-2xl border border-line p-4">
-          <h3 className="font-bold text-gold">مصاريف تانية على الشحنة</h3>
+          <h3 className="font-bold text-gold">مصاريف أخرى على الشحنة</h3>
           {others.length === 0 ? (
-            <p className="text-sm text-muted">مفيش.</p>
+            <p className="text-sm text-muted">لا يوجد.</p>
           ) : (
             <Rows
               head={['العهدة', 'النوع', 'المبلغ']}

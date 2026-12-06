@@ -35,10 +35,10 @@ export function BeneficiaryPicker({
 
   const add = async () => {
     const kind = clearer ? 'CLEARER' : f.kind;
-    if (f.name.trim().length < 2) return setProblem('اكتب اسم المستفيد');
-    if (f.bankName.trim().length < 2) return setProblem('اكتب اسم البنك');
-    if (!/^[A-Za-z0-9 -]{4,40}$/.test(f.accountNumber.trim())) return setProblem('رقم الحساب أو الـ IBAN: من 4 لـ 34 حرف أو رقم');
-    if (kind === 'CLEARER' && !clearer) return setProblem('حساب المستخلص بيتضاف من صرف أتعابه');
+    if (f.name.trim().length < 2) return setProblem('أدخل اسم المستفيد');
+    if (f.bankName.trim().length < 2) return setProblem('أدخل اسم البنك');
+    if (!/^[A-Za-z0-9 -]{4,40}$/.test(f.accountNumber.trim())) return setProblem('رقم الحساب أو الـ IBAN: من 4 إلى 34 حرفاً أو رقماً');
+    if (kind === 'CLEARER' && !clearer) return setProblem('يُضاف حساب المستخلص من صرف أتعابه');
     setProblem('');
     setBusy(true);
     setFailure(null);
@@ -65,7 +65,7 @@ export function BeneficiaryPicker({
     <div className="space-y-2">
       <ComboField
         label={clearer ? `حساب ${clearer.fullName}` : 'الحساب المستلم (المستفيد)'}
-        placeholder={list.length ? 'اختار الحساب' : 'لا توجد حسابات مسجلة'}
+        placeholder={list.length ? 'اختر الحساب' : 'لا توجد حسابات مسجلة'}
         options={list.map((b) => ({ value: b.id, label: `${b.name} · ${BENEFICIARY_KINDS[b.kind]} · ${b.bankName} ${b.accountNumber}` }))}
         value={value}
         onChange={(v) => onChange(v === '' ? '' : Number(v))}

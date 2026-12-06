@@ -36,7 +36,7 @@ export default function AccountPage() {
   if (!account) {
     return (
       <div className="card p-8 text-center text-muted">
-        الحساب ده مش موجود.{' '}
+        هذا الحساب غير موجود.{' '}
         <Link to="/treasury" className="text-gold">
           ارجع للخزن والحسابات
         </Link>
@@ -60,11 +60,11 @@ export default function AccountPage() {
             <h2 className="text-xl font-bold">{account.name}</h2>
             <div className="mt-1 flex flex-wrap gap-2">
               <Badge tone="muted">{account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? 'فيزا' : account.ownership === 'PERSONAL' ? `حساب شخصي · ${account.ownerParty?.name ?? ''}` : 'حساب بنكي'}</Badge>
-              <Badge tone={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'شغال' : 'موقوف'}</Badge>
+              <Badge tone={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'نشط' : 'موقوف'}</Badge>
             </div>
           </div>
           {account.ownership === 'PERSONAL' ? (
-            <div className="max-w-56 text-end text-sm text-muted">قناة دفع بس: الحساب ملوش رصيد، والكشف بيوضّح الداخل والخارج.</div>
+            <div className="max-w-56 text-end text-sm text-muted">قناة دفع فقط: ليس للحساب رصيد، ويوضح الكشف الداخل والخارج.</div>
           ) : (
             <div className="text-end">
               <div className="text-xs text-muted">الرصيد الحالي</div>

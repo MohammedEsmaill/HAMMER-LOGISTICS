@@ -91,7 +91,7 @@ function BankFields({
   charges,
   setCharges,
   problems,
-  accountLabel = 'اتحوّل من',
+  accountLabel = 'حُوِّل من',
   withCharges = true,
 }: {
   banks: MoneyAccount[];
@@ -112,7 +112,7 @@ function BankFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectField
           label={accountLabel}
-          placeholder="اختار الحساب البنكي"
+          placeholder="اختر الحساب البنكي"
           options={bankOptions(banks)}
           value={accountId}
           error={problems.account}
@@ -141,19 +141,19 @@ function BankFields({
 }
 
 function bankProblems(p: Record<string, string>, account: MoneyAccount | undefined, reference: string, amount: string, charges = '') {
-  if (!account) p.account = 'اختار الحساب البنكي';
+  if (!account) p.account = 'اختر الحساب البنكي';
   if (!REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
   if (charges && !/^\d+(\.\d{1,2})?$/.test(charges)) p.charges = 'مبلغ غير صحيح';
-  if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
-  else if (account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} بس`;
+  if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+  else if (account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
 }
 
 const egpBox = (accounts: MoneyAccount[]) => accounts.find((a) => a.type === 'CASH' && a.currency === 'EGP' && a.isActive);
 
 function cashProblems(p: Record<string, string>, box: MoneyAccount | undefined, amount: string) {
-  if (!box) p.amount = 'خزنة الجنيه مش موجودة';
-  else if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
-  else if (Number(amount) > Number(box.balance)) p.amount = `رصيد ${box.name} ${money(box.balance)} بس`;
+  if (!box) p.amount = 'خزنة الجنيه غير موجودة';
+  else if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+  else if (Number(amount) > Number(box.balance)) p.amount = `رصيد ${box.name} ${money(box.balance)} فقط`;
 }
 
 /** Cash from the cash box, or by bank. */
@@ -238,12 +238,12 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
         issueDate: date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتسجل التحويل', invalidate: [financeKeys.all] },
+    { success: 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
   const addAgency = async () => {
     if (agency.name.trim().length < 2 || agency.bankName.trim().length < 2 || !/^[A-Za-z0-9 -]{4,40}$/.test(agency.accountNumber.trim()))
-      return setProblems({ ...problems, agency: 'اكتب الاسم والبنك ورقم الحساب' });
+      return setProblems({ ...problems, agency: 'أدخل الاسم والبنك ورقم الحساب' });
     try {
       const created = await beneficiariesApi.create({ kind: 'SHIPPING_AGENCY', name: agency.name.trim(), bankName: agency.bankName.trim(), accountNumber: agency.accountNumber.trim() });
       await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
@@ -259,11 +259,11 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!shipmentId) p.shipment = 'اختار الشحنة';
-    if (!beneficiaryId) p.beneficiary = 'اختار التوكيل';
-    if (!purpose) p.purpose = 'اختار الغرض';
+    if (!shipmentId) p.shipment = 'اختر الشحنة';
+    if (!beneficiaryId) p.beneficiary = 'اختر التوكيل';
+    if (!purpose) p.purpose = 'اختر الغرض';
     bankProblems(p, account, reference, amount, charges);
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -283,7 +283,7 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
         <div className="space-y-2">
           <ComboField
             label="الخط الملاحي / التوكيل المستفيد"
-            placeholder="اختار التوكيل"
+            placeholder="اختر التوكيل"
             options={agencies.map((b) => ({ value: b.id, label: `${b.name} · ${b.bankName} ${b.accountNumber}` }))}
             value={beneficiaryId}
             onChange={(v) => setBeneficiaryId(v === '' ? '' : Number(v))}
@@ -400,19 +400,19 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
         issueDate: date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتصرفت العهدة', invalidate: [financeKeys.all] },
+    { success: 'تم صرف العهدة', invalidate: [financeKeys.all] },
   );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!shipmentId) p.shipment = 'اختار الشحنة';
+    if (!shipmentId) p.shipment = 'اختر الشحنة';
     if (byBank) {
-      if (noAccount) p.beneficiary = 'المستخلص ملوش حساب بنكي متسجل';
-      else if (!beneficiaryId) p.beneficiary = 'اختار حساب المستخلص';
+      if (noAccount) p.beneficiary = 'لا يوجد حساب بنكي مسجل للمستخلص';
+      else if (!beneficiaryId) p.beneficiary = 'اختر حساب المستخلص';
       bankProblems(p, account, reference, amount, charges);
     } else cashProblems(p, box, amount);
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length > 0) return;
     clearerConfirm.run(Number(shipmentId), (confirmed) => save.mutateAsync(confirmed).then(onClose)).then(
@@ -440,12 +440,12 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
           <CashFields box={box} amount={amount} setAmount={setAmount} date={date} setDate={setDate} notes={notes} setNotes={setNotes} problems={problems} />
         ) : noAccount ? (
           <div className="flex gap-2 rounded-xl bg-danger/10 p-3 text-sm text-danger">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> المستخلص ملوش حساب بنكي متسجل
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" /> لا يوجد حساب بنكي مسجل للمستخلص
           </div>
         ) : (
           <SelectField
             label="لحساب المستخلص"
-            placeholder={clearer ? 'اختار الحساب' : 'اختار الشحنة الأول'}
+            placeholder={clearer ? 'اختر الحساب' : 'اختر الشحنة أولاً'}
             disabled={!clearer}
             options={clearerAccounts.map((b) => ({ value: b.id, label: `${b.bankName} · ${b.accountNumber}` }))}
             value={beneficiaryId}
@@ -495,7 +495,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const [newItem, setNewItem] = useState<{ name: string }>({ name: '' });
   const [addProblem, setAddProblem] = useState('');
   const addItem = async () => {
-    if (newItem.name.trim().length < 2) return setAddProblem('اكتب اسم البند');
+    if (newItem.name.trim().length < 2) return setAddProblem('أدخل اسم البند');
     try {
       const created = await api.post<{ id: number }>('/finance/expenses/types', { name: newItem.name.trim() });
       await queryClient.invalidateQueries({ queryKey: ['finance', 'expense-types'] });
@@ -550,17 +550,17 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         expenseDate: date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتسجل المصروف', invalidate: [financeKeys.all] },
+    { success: 'تم تسجيل المصروف', invalidate: [financeKeys.all] },
   );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!type) p.type = 'اختار البند';
+    if (!type) p.type = 'اختر البند';
     if (byBank) bankProblems(p, account, reference, amount, charges);
     else cashProblems(p, box, amount);
     if (!/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -570,7 +570,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
       <form id="expense-form" noValidate onSubmit={submit} className="space-y-4">
         <ComboField
           label="البند"
-          placeholder="اختار البند"
+          placeholder="اختر البند"
           options={sorted.map((t) => ({ value: t.id, label: t.name }))}
           value={typeId}
           onChange={(v) => setTypeId(v === '' ? '' : Number(v))}
@@ -611,7 +611,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
           charges={charges}
           setCharges={setCharges}
           problems={problems}
-          accountLabel="اتدفع من"
+          accountLabel="دُفع من"
         />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -671,24 +671,24 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
         movementDate: date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'اتسجل التحويل', invalidate: [financeKeys.all] },
+    { success: 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!partyId) p.party = 'اختار الجهة';
+    if (!partyId) p.party = 'اختر الجهة';
     if (kind === 'PAYMENT') {
-      if (noAccount) p.beneficiary = 'الجهة ملهاش حساب بنكي متسجل';
-      else if (!beneficiaryId) p.beneficiary = 'اختار حساب الجهة';
+      if (noAccount) p.beneficiary = 'لا يوجد حساب بنكي مسجل للجهة';
+      else if (!beneficiaryId) p.beneficiary = 'اختر حساب الجهة';
     }
     if (kind === 'PAYMENT') bankProblems(p, account, reference, amount);
     else {
-      if (!account) p.account = 'اختار الحساب البنكي';
+      if (!account) p.account = 'اختر الحساب البنكي';
       if (!REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
-      if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
+      if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
     }
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -698,7 +698,7 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
       <form id="internal-form" noValidate onSubmit={submit} className="space-y-4">
         <SelectField
           label="الجهة"
-          placeholder="اختار الجهة"
+          placeholder="اختر الجهة"
           options={parties.map((p) => ({ value: p.id, label: `${p.name} · ${PARTY_KINDS[p.kind]}` }))}
           value={partyId}
           error={problems.party}
@@ -717,12 +717,12 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
         {kind === 'PAYMENT' &&
           (noAccount ? (
             <div className="flex gap-2 rounded-xl bg-danger/10 p-3 text-sm text-danger">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" /> الجهة ملهاش حساب بنكي متسجل
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" /> لا يوجد حساب بنكي مسجل للجهة
             </div>
           ) : (
             <SelectField
               label="لحساب"
-              placeholder={partyId ? 'اختار حساب الجهة' : 'اختار الجهة الأول'}
+              placeholder={partyId ? 'اختر حساب الجهة' : 'اختر الجهة أولاً'}
               disabled={!partyId}
               options={partyAccounts.map((b) => ({ value: b.id, label: `${b.name} · ${b.bankName} ${b.accountNumber}` }))}
               value={beneficiaryId}
@@ -741,7 +741,7 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
               reference={reference}
               setReference={setReference}
               problems={problems}
-              accountLabel={kind === 'FUNDING' ? 'دخلت على' : 'اتصرفت من'}
+              accountLabel={kind === 'FUNDING' ? 'أُضيفت إلى' : 'صُرفت من'}
               withCharges={false}
             />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -843,21 +843,21 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
         notes: notes.trim() || undefined,
       });
     },
-    { success: 'اتسجل التحويل', invalidate: [financeKeys.all] },
+    { success: 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (between !== 'ASSETS' && !partyId) p.party = 'اختار الجهة';
-    if (!account) p.account = 'اختار الخزنة أو الحساب';
-    if (between === 'ASSETS' && !toId) p.to = 'اختار الحساب المستلم';
-    if (between !== 'ASSETS' && kind === 'PAYMENT' && isBank && !target) p.target = targets.length ? 'اختار الحساب' : 'مفيش حساب بنفس العملة';
+    if (between !== 'ASSETS' && !partyId) p.party = 'اختر الجهة';
+    if (!account) p.account = 'اختر الخزنة أو الحساب';
+    if (between === 'ASSETS' && !toId) p.to = 'اختر الحساب المستلم';
+    if (between !== 'ASSETS' && kind === 'PAYMENT' && isBank && !target) p.target = targets.length ? 'اختر الحساب' : 'لا يوجد حساب بنفس العملة';
     if (isBank && !REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
     if (charges && !/^\d+(\.\d{1,2})?$/.test(charges)) p.charges = 'مبلغ غير صحيح';
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
-    else if (paying && account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} بس`;
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+    else if (paying && account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -881,7 +881,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
           <>
             <SelectField
               label={between === 'OWNER' ? 'المالك' : 'الشركة'}
-              placeholder="اختار"
+              placeholder="اختر"
               options={parties.filter((p) => p.kind === between).map((p) => ({ value: p.id, label: p.name }))}
               value={partyId}
               error={problems.party}
@@ -901,8 +901,8 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectField
-            label={between === 'ASSETS' ? 'من' : kind === 'FUNDING' ? 'دخلت على' : 'اتصرفت من'}
-            placeholder="اختار"
+            label={between === 'ASSETS' ? 'من' : kind === 'FUNDING' ? 'أُضيفت إلى' : 'صُرفت من'}
+            placeholder="اختر"
             options={options(accounts)}
             value={accountId}
             error={problems.account}
@@ -911,7 +911,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
           {between === 'ASSETS' ? (
             <SelectField
               label="إلى"
-              placeholder={account ? 'اختار' : 'اختار "من" الأول'}
+              placeholder={account ? 'اختر' : 'اختر "من" أولاً'}
               disabled={!account}
               options={options(toChoices)}
               value={toId}
@@ -923,7 +923,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
             isBank && (
               <SelectField
                 label="لحساب"
-                placeholder={partyId ? 'اختار' : 'اختار الجهة الأول'}
+                placeholder={partyId ? 'اختر' : 'اختر الجهة أولاً'}
                 disabled={!partyId}
                 options={targets}
                 value={target}

@@ -26,11 +26,11 @@ import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedg
 const accountNumber = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9-]{4,34}$/, 'رقم الحساب من 4 لـ 34 حرف أو رقم (ممكن IBAN)');
+  .regex(/^[A-Za-z0-9-]{4,34}$/, 'رقم الحساب من 4 إلى 34 حرفاً أو رقماً (يمكن إدخال IBAN)');
 
 const bankSchema = z.object({
-  name: z.string().trim().min(2, 'اكتب اسم الحساب').max(100),
-  bankName: z.string().trim().min(2, 'اكتب اسم البنك').max(100),
+  name: z.string().trim().min(2, 'أدخل اسم الحساب').max(100),
+  bankName: z.string().trim().min(2, 'أدخل اسم البنك').max(100),
   accountNumber,
   currency: z.enum(['EGP', 'USD']),
   openingBalance: moneyField,
@@ -89,7 +89,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         ...(account.type === 'CARD' && (f.holderClearerId ?? null) !== (account.holderClearer?.id ?? null) ? { holderClearerId: f.holderClearerId ?? null } : {}),
       });
     },
-    { success: account ? 'اتحفظ الحساب' : 'اتضاف الحساب البنكي', invalidate: [financeKeys.all] },
+    { success: account ? 'تم حفظ الحساب' : 'تمت إضافة الحساب البنكي', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -131,7 +131,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         noValidate
         className="space-y-4"
         onSubmit={handleSubmit((f) => {
-          if (!account && f.ownership === 'PERSONAL' && !f.ownerPartyId) return setError('ownerPartyId', { message: 'اختار المالك' });
+          if (!account && f.ownership === 'PERSONAL' && !f.ownerPartyId) return setError('ownerPartyId', { message: 'اختر المالك' });
           return save.mutateAsync(f).then(onClose, () => undefined);
         })}
       >
@@ -150,12 +150,12 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
               <>
                 <SelectField
                   label="المالك"
-                  placeholder={owners.length ? 'اختار...' : 'ضيف المالك الأول من الحسابات الداخلية'}
+                  placeholder={owners.length ? 'اختر...' : 'أضف المالك أولاً من الحسابات الداخلية'}
                   options={owners.map((p) => ({ value: p.id, label: p.name }))}
                   error={e.ownerPartyId?.message}
                   {...register('ownerPartyId')}
                 />
-                <p className="-mt-2 text-xs text-muted">الحساب الشخصي بيظهر فيه الداخل والخارج بس، ملوش رصيد ومش داخل في إجمالي الخزن.</p>
+                <p className="-mt-2 text-xs text-muted">يظهر في الحساب الشخصي الداخل والخارج فقط، وليس له رصيد ولا يدخل في إجمالي الخزن.</p>
               </>
             )}
           </>
@@ -168,7 +168,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
             <SelectField
               label="العملة"
               disabled={!!account || isCard}
-              title={account ? 'العملة مبتتغيرش' : undefined}
+              title={account ? 'لا يمكن تغيير العملة' : undefined}
               options={Object.entries(CURRENCIES).map(([value, c]) => ({ value, label: c.label }))}
               {...register('currency')}
             />
@@ -178,11 +178,11 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
           <>
             <SelectField
               label="صاحب الكارت"
-              placeholder="كارت الشركة (مش مع مستخلص)"
+              placeholder="كارت الشركة (ليس مع مستخلص)"
               options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
               {...register('holderClearerId')}
             />
-            <p className="-mt-2 text-xs text-muted">كارت المستخلص بيدفع بيه إيصالات شحناته بس، وبيتغذّى بتحويل من الخزنة أو البنك.</p>
+            <p className="-mt-2 text-xs text-muted">يدفع المستخلص بالكارت إيصالات شحناته فقط، ويُغذّى بتحويل من الخزنة أو البنك.</p>
           </>
         )}
         {!personal && !noFigures && (
@@ -192,7 +192,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
             step="0.01"
             min={0}
             dir="ltr"
-            hint={account ? (isCeo ? 'لو على الحساب حركات: رصيده وكل الأرصدة بعد كل حركة بتتحرك بنفس الفرق' : 'بيتعدل قبل أول حركة بس، وبعدها بيعدله المدير التنفيذي') : undefined}
+            hint={account ? (isCeo ? 'إذا كانت على الحساب حركات: يتغير رصيده وكل الأرصدة بعد كل حركة بنفس الفرق' : 'يُعدّل قبل أول حركة فقط، وبعدها يعدّله المدير التنفيذي') : undefined}
             error={e.openingBalance?.message}
             {...register('openingBalance')}
           />
@@ -200,9 +200,9 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         {account && !isCash && (
           <div className="flex items-center justify-between rounded-xl border border-line p-3">
             <div>
-              <div className="font-semibold">الحساب شغال</div>
+              <div className="font-semibold">الحساب نشط</div>
             </div>
-            <Switch checked={active} onChange={setActive} label="الحساب شغال" />
+            <Switch checked={active} onChange={setActive} label="الحساب نشط" />
           </div>
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
@@ -339,7 +339,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
             ...(personal ? [] : [l.balanceAfter]),
           ]),
           totals: [['', 'الإجمالي', totals.in, totals.out, ...(personal ? [] : [null])]],
-          empty: 'مفيش حركات في الفترة دي',
+          empty: 'لا توجد حركات في هذه الفترة',
         },
       ],
     };
@@ -407,7 +407,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
         rowKey={(l) => l.id}
         loading={isLoading}
         error={error}
-        empty={direction ? `مفيش ${direction === 'IN' ? 'وارد' : 'منصرف'} في الفترة دي` : 'مفيش حركات في الفترة دي'}
+        empty={direction ? `لا يوجد ${direction === 'IN' ? 'وارد' : 'منصرف'} في هذه الفترة` : 'لا توجد حركات في هذه الفترة'}
         onRowClick={onOpenLine}
       />
       <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0} onChange={setPage} onPageSizeChange={(n) => (setPageSize(n), setPage(1))} />

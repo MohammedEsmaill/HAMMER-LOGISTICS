@@ -64,7 +64,7 @@ function AccountCard({
       </div>
       {account.balance === null ? null : account.ownership === 'PERSONAL' ? (
         <div className="text-sm text-muted">
-          حساب شخصي لـ <b className="text-ink">{account.ownerParty?.name}</b> · قناة دفع بس، ملوش رصيد
+          حساب شخصي لـ <b className="text-ink">{account.ownerParty?.name}</b> · قناة دفع فقط، ليس له رصيد
         </div>
       ) : (
         <div className="text-2xl font-bold tracking-tight" dir="ltr" style={{ textAlign: 'right' }}>
@@ -119,7 +119,7 @@ export default function TreasuryPage() {
           a.name,
           a.type === 'CASH' ? 'خزنة' : a.type === 'CARD' ? 'فيزا' : 'بنك',
           a.type === 'CASH' ? '' : `${a.bankName} · ${a.accountNumber}`,
-          a.isActive ? 'شغال' : 'موقوف',
+          a.isActive ? 'نشط' : 'موقوف',
           a.balance,
         ]),
         totals: [['الإجمالي', '', '', '', c.total]],
@@ -187,7 +187,7 @@ export default function TreasuryPage() {
           <section className="space-y-3">
             <div>
               <h2 className="text-lg font-bold">حسابات شخصية للملاك</h2>
-              <p className="text-sm text-muted">قنوات دفع بس: بيظهر فيها الداخل والخارج، ومش داخلة في إجمالي الخزن والبنوك.</p>
+              <p className="text-sm text-muted">قنوات دفع فقط: يظهر فيها الداخل والخارج، ولا تدخل في إجمالي الخزن والبنوك.</p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {personal.map((a, i) => (
@@ -218,8 +218,8 @@ export default function TreasuryPage() {
         title={deleting ? `مسح ${deleting.name}` : 'مسح الحساب'}
         message={
           deleting && Number(deleting.balance ?? 0) !== 0
-            ? `رصيده ${money(deleting.balance, deleting.currency)}: لازم تحوّله لحساب تاني الأول.`
-            : 'متأكد؟ لو عليه حركات قديمة هيختفي من القوايم وحركاته هتفضل في اليوميات والتقارير.'
+            ? `رصيده ${money(deleting.balance, deleting.currency)}: يجب تحويله إلى حساب آخر أولاً.`
+            : 'هل أنت متأكد؟ إذا كانت عليه حركات سابقة فسيختفي من القوائم وتبقى حركاته في اليوميات والتقارير.'
         }
         confirmLabel="مسح"
         onConfirm={() => financeApi.deleteAccount(deleting!.id).then(() => queryClient.invalidateQueries({ queryKey: financeKeys.all }))}

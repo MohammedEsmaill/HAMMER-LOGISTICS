@@ -75,18 +75,18 @@ export function PermitCopyDrawer({
             reference: reference.trim() || undefined,
             copyDate: date,
           }),
-    { success: copy ? 'اتحفظت نسخة السماح' : 'اتسجلت نسخة السماح', invalidate: [financeKeys.all] },
+    { success: copy ? 'تم حفظ نسخة السماح' : 'تم تسجيل نسخة السماح', invalidate: [financeKeys.all] },
   );
-  const remove = useAction(() => permitApi.remove(copy!.id, copy!.version), { success: 'اتمسحت نسخة السماح', invalidate: [financeKeys.all] });
+  const remove = useAction(() => permitApi.remove(copy!.id, copy!.version), { success: 'تم حذف نسخة السماح', invalidate: [financeKeys.all] });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!clearerId) p.clearer = 'اختار المستخلص';
-    if (!reference.trim()) p.reference = 'اكتب رقم الإيصال';
-    if (!validAmount(amount)) p.amount = 'اكتب قيمة صحيحة';
-    if (!validTip(tip)) p.tip = 'اكتب إكرامية صحيحة';
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
+    if (!clearerId) p.clearer = 'اختر المستخلص';
+    if (!reference.trim()) p.reference = 'أدخل رقم الإيصال';
+    if (!validAmount(amount)) p.amount = 'أدخل قيمة صحيحة';
+    if (!validTip(tip)) p.tip = 'أدخل إكرامية صحيحة';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length) return;
     save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -149,7 +149,7 @@ export function PermitCopyDrawer({
       <ConfirmDialog
         open={deleting}
         title="مسح نسخة السماح"
-        message="هتتمسح النسخة وتتشال من مستحقات المستخلص وكشف العميل."
+        message="ستُحذف النسخة وتُزال من مستحقات المستخلص وكشف العميل."
         confirmLabel="مسح"
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}
         onClose={() => setDeleting(false)}

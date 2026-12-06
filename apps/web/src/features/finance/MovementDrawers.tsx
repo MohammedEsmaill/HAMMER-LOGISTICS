@@ -101,23 +101,23 @@ export function ApprovalTrail({ doc }: { doc: Approval }) {
 const amount = z.preprocess(
   (v) => (v === '' ? undefined : v),
   z.coerce
-    .number({ required_error: 'اكتب المبلغ', invalid_type_error: 'اكتب رقم' })
-    .positive('المبلغ لازم يكون أكبر من صفر')
-    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'رقمين عشريين بالكتير'),
+    .number({ required_error: 'أدخل المبلغ', invalid_type_error: 'أدخل رقماً' })
+    .positive('يجب أن يكون المبلغ أكبر من صفر')
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, 'رقمان عشريان كحد أقصى'),
 );
 const notFuture = z
   .string()
-  .min(1, 'اختار التاريخ')
-  .refine((v) => v <= today(), 'التاريخ مينفعش يبقى في المستقبل');
+  .min(1, 'اختر التاريخ')
+  .refine((v) => v <= today(), 'التاريخ لا يمكن أن يكون في المستقبل');
 
 const transferSchema = z.object({
-  fromAccountId: z.coerce.number().min(1, 'اختار الحساب'),
-  toAccountId: z.coerce.number().min(1, 'اختار الحساب'),
+  fromAccountId: z.coerce.number().min(1, 'اختر الحساب'),
+  toAccountId: z.coerce.number().min(1, 'اختر الحساب'),
   amount,
   chequeNo: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9-]{0,30}$/, 'رقم الشيك حروف وأرقام بس'),
+    .regex(/^[A-Za-z0-9-]{0,30}$/, 'رقم الشيك حروف وأرقام فقط'),
   transferDate: notFuture,
   notes: z.string().trim().max(500),
 });
@@ -150,7 +150,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
         ? financeApi.updateTransfer(transfer.id, { ...body, version: transfer.version })
         : financeApi.createTransfer({ ...body, chequeNo: body.chequeNo ?? undefined, notes: body.notes ?? undefined });
     },
-    { success: transfer ? 'اتحفظ التحويل' : 'اتسجل التحويل', invalidate: [financeKeys.all] },
+    { success: transfer ? 'تم حفظ التحويل' : 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -202,7 +202,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
           <SelectField label="من" options={accountOptions(fromAccounts, transfer?.fromAccount.id)} error={e.fromAccountId?.message} {...register('fromAccountId')} />
           <SelectField
             label="إلى"
-            placeholder={from ? `حسابات ${from.currency === 'USD' ? 'الدولار' : 'الجنيه'}` : 'اختار "من" الأول'}
+            placeholder={from ? `حسابات ${from.currency === 'USD' ? 'الدولار' : 'الجنيه'}` : 'اختر "من" أولاً'}
             options={toOptions}
             error={e.toAccountId?.message}
             {...register('toAccountId')}
@@ -221,11 +221,11 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
 }
 
 const otherSchema = z.object({
-  accountId: z.coerce.number().min(1, 'اختار الحساب'),
+  accountId: z.coerce.number().min(1, 'اختر الحساب'),
   kind: z.enum(['FUNDING', 'BANK_CHARGES', 'ADJUSTMENT']),
   direction: z.enum(['IN', 'OUT']),
   amount,
-  reason: z.string().trim().min(3, 'اكتب السبب (3 حروف على الأقل)').max(500),
+  reason: z.string().trim().min(3, 'أدخل السبب (3 أحرف على الأقل)').max(500),
   movementDate: notFuture,
 });
 type OtherIn = z.input<typeof otherSchema>;
@@ -246,7 +246,7 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
       movement
         ? financeApi.updateOther(movement.id, { version: movement.version, amount: f.amount, reason: f.reason, movementDate: f.movementDate })
         : financeApi.createOther({ ...f, direction: f.kind === 'ADJUSTMENT' ? f.direction : undefined }),
-    { success: movement ? 'اتحفظت الحركة' : 'اتسجلت الحركة', invalidate: [financeKeys.all] },
+    { success: movement ? 'تم حفظ الحركة' : 'تم تسجيل الحركة', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -269,7 +269,7 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
   }, [kind, setValue]);
 
   const submit = (f: OtherOut) => {
-    if (f.kind === 'BANK_CHARGES' && account?.type !== 'BANK') return setError('accountId', { message: 'المصاريف البنكية على حساب بنكي بس' });
+    if (f.kind === 'BANK_CHARGES' && account?.type !== 'BANK') return setError('accountId', { message: 'المصاريف البنكية على حساب بنكي فقط' });
     return save.mutateAsync(f).then(onClose, () => undefined);
   };
   const e = formState.errors;

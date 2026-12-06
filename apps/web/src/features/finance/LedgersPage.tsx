@@ -19,7 +19,7 @@ type Tab = 'clearers' | 'agents' | 'way-out';
 
 type HolderRow = { id: number; name: string } & HolderTotals;
 
-const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصين', agents: 'المندوبين', 'way-out': 'إيداع دولاري' };
+const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصون', agents: 'المندوبون', 'way-out': 'إيداع دولاري' };
 
 /** The holders of a tab, as on screen. */
 const holdersReport = (tab: Tab, rows: HolderRow[], currency: 'EGP' | 'USD'): TableReport => ({
@@ -60,7 +60,7 @@ const holdersReport = (tab: Tab, rows: HolderRow[], currency: 'EGP' | 'USD'): Ta
           null,
         ],
       ],
-      empty: 'مفيش حركات لسه',
+      empty: 'لا توجد حركات بعد',
     },
   ],
 });
@@ -91,7 +91,7 @@ const statementReport = (st: Statement): TableReport => ({
       ],
       rows: st.lines.map((l) => [l.date, [l.kind, l.description].filter(Boolean).join(' · '), l.reference, l.fileNo, Number(l.debit) || null, Number(l.credit) || null, l.balance]),
       totals: [['', 'الإجمالي', '', '', st.totals.debit, st.totals.credit, st.totals.balance]],
-      empty: 'مفيش حركات لسه',
+      empty: 'لا توجد حركات بعد',
     },
   ],
 });
@@ -119,7 +119,7 @@ function HolderList({ rows, onOpen, currency }: { rows: HolderRow[]; onOpen: (id
   const dues = rows.reduce((s, r) => s + Math.max(0, -Number(r.balance)), 0);
   return (
     <div className="space-y-3">
-      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="مفيش حركات لسه" onRowClick={(r) => onOpen(r.id)} />
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="لا توجد حركات بعد" onRowClick={(r) => onOpen(r.id)} />
       {rows.length > 1 && (
         <div className="card grid gap-3 p-4 text-sm sm:grid-cols-4">
           <div>
@@ -190,7 +190,7 @@ function ClearerList({ rows, onOpen }: { rows: ClearerRow[]; onOpen: (id: number
   const sum = (f: (r: ClearerRow) => number) => rows.reduce((t, r) => t + f(r), 0);
   return (
     <div className="space-y-3">
-      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="مفيش مستخلصين" onRowClick={(r) => onOpen(r.id)} />
+      <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} empty="لا يوجد مستخلصون" onRowClick={(r) => onOpen(r.id)} />
       {rows.length > 1 && (
         <div className="card grid gap-3 p-4 text-sm sm:grid-cols-3">
           <div>
@@ -217,7 +217,7 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
       columns: [
         { header: 'المستخلص', width: 22 },
         { header: 'العمليات', kind: 'number' },
-        { header: 'اتصفت', kind: 'number' },
+        { header: 'تمت تصفيتها', kind: 'number' },
         { header: 'نسبة التصفية', width: 10 },
         { header: 'الحاويات', kind: 'number' },
         { header: 'الفئة', kind: 'money' },
@@ -246,7 +246,7 @@ const clearersReport = (rows: ClearerRow[]): TableReport => ({
         r.totals?.lastPaid ?? null,
         r.balance,
       ]),
-      empty: 'مفيش مستخلصين',
+      empty: 'لا يوجد مستخلصون',
     },
   ],
 });
@@ -339,8 +339,8 @@ export default function LedgersPage() {
       <div className="mb-4">
         <FormTabs
           tabs={[
-            { key: 'clearers', label: 'المستخلصين', count: data?.clearers.length },
-            { key: 'agents', label: 'المندوبين', count: data?.agents.length },
+            { key: 'clearers', label: 'المستخلصون', count: data?.clearers.length },
+            { key: 'agents', label: 'المندوبون', count: data?.agents.length },
             { key: 'way-out', label: 'إيداع دولاري' },
           ]}
           active={tab}
@@ -361,7 +361,7 @@ export default function LedgersPage() {
         (data.wayOut ? (
           <HolderList rows={[{ id: 0, name: 'إيداع دولاري', ...data.wayOut }]} currency="USD" onOpen={() => setOpen({ kind: 'way-out', id: null })} />
         ) : (
-          <EmptyState compact text="مفيش عهد إيداع دولاري لسه" />
+          <EmptyState compact text="لا توجد عهد إيداع دولاري بعد" />
         ))}
       <StatementDrawer kind={open && open.kind !== 'clearers' ? open.kind : null} id={open?.id ?? null} onClose={() => setOpen(null)} />
       <ClearerDrawer id={open?.kind === 'clearers' ? open.id : null} onClose={() => setOpen(null)} />

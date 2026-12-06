@@ -65,7 +65,7 @@ async function open(e: MouseEvent<HTMLAnchorElement>, url: string) {
     setTimeout(() => URL.revokeObjectURL(link), 60_000);
   } catch {
     tab?.close();
-    toast.error('الملف مش متاح دلوقتي، جرّب تاني');
+    toast.error('الملف غير متاح حالياً، حاول مرة أخرى');
   }
 }
 
@@ -85,7 +85,7 @@ function Picker({ onPick }: { onPick: (files: File[]) => void }) {
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           const bad = files.filter((f) => !okFile(f));
-          if (bad.length) toast.error(`مش مقبول: ${bad.map((f) => f.name).join('، ')} (PDF أو صورة، 10 MB بالكتير)`);
+          if (bad.length) toast.error(`غير مقبول: ${bad.map((f) => f.name).join('، ')} (PDF أو صورة، 10 MB كحد أقصى)`);
           onPick(files.filter(okFile));
           e.target.value = '';
         }}
@@ -102,7 +102,7 @@ export function PendingAttachments({ value, onChange }: { value: PendingFile[]; 
       {value.map((p) => (
         <div key={p.key} className="flex items-end gap-2">
           <TextField label={p.file.name} className="flex-1" value={p.name} onChange={(e) => onChange(value.map((x) => (x.key === p.key ? { ...x, name: e.target.value } : x)))} />
-          <IconButton label={`شيل ${p.file.name}`} tone="danger" onClick={() => onChange(value.filter((x) => x.key !== p.key))}>
+          <IconButton label={`إزالة ${p.file.name}`} tone="danger" onClick={() => onChange(value.filter((x) => x.key !== p.key))}>
             <Trash2 className="size-4" />
           </IconButton>
         </div>
@@ -127,7 +127,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
   const refresh = () => qc.invalidateQueries({ queryKey: key(type, id) });
 
   const send = async () => {
-    if (pending.some((p) => p.name.trim().length < 2)) return toast.error('اكتب اسم كل مرفق');
+    if (pending.some((p) => p.name.trim().length < 2)) return toast.error('أدخل اسم كل مرفق');
     setBusy(true);
     await uploadPending(type, id, pending);
     setBusy(false);
@@ -143,7 +143,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
   return (
     <div className="space-y-2 rounded-xl border border-line p-3">
       <div className="text-sm font-semibold">المرفقات</div>
-      {!files.length && !pending.length && <div className="text-sm text-muted">مفيش مرفقات</div>}
+      {!files.length && !pending.length && <div className="text-sm text-muted">لا توجد مرفقات</div>}
       {files.map((a) => (
         <div key={a.id} className="flex items-center gap-2 text-sm">
           <FileText className="size-4 shrink-0 text-danger" />
@@ -171,7 +171,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
           {pending.map((p) => (
             <div key={p.key} className="flex items-end gap-2">
               <TextField label={p.file.name} className="flex-1" value={p.name} onChange={(e) => setPending(pending.map((x) => (x.key === p.key ? { ...x, name: e.target.value } : x)))} />
-              <IconButton label={`شيل ${p.file.name}`} tone="danger" onClick={() => setPending(pending.filter((x) => x.key !== p.key))}>
+              <IconButton label={`إزالة ${p.file.name}`} tone="danger" onClick={() => setPending(pending.filter((x) => x.key !== p.key))}>
                 <Trash2 className="size-4" />
               </IconButton>
             </div>

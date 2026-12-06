@@ -20,11 +20,11 @@ export const bankPaymentOf = (doc?: { paymentMethod?: BankPaymentMethod | null; 
 /** What is wrong with a bank payment, by field (empty when fine). */
 export function bankPaymentProblems(v: BankPaymentValue): Partial<Record<keyof BankPaymentValue, string>> {
   const p: Partial<Record<keyof BankPaymentValue, string>> = {};
-  if (!v.paymentMethod) p.paymentMethod = 'اختار طريقة الدفع';
+  if (!v.paymentMethod) p.paymentMethod = 'اختر طريقة الدفع';
   if (!/^[A-Za-z0-9/-]{1,40}$/.test(v.reference.trim()))
-    p.reference = v.paymentMethod === 'CHEQUE' ? 'اكتب رقم الشيك (حروف وأرقام)' : 'اكتب الرقم المرجعي للتحويل (حروف وأرقام)';
+    p.reference = v.paymentMethod === 'CHEQUE' ? 'أدخل رقم الشيك (حروف وأرقام)' : 'أدخل الرقم المرجعي للتحويل (حروف وأرقام)';
   const n = Number(v.bankCharges || 0);
-  if (!(n >= 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.bankCharges = 'اكتب مبلغ صحيح';
+  if (!(n >= 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.bankCharges = 'أدخل مبلغاً صحيحاً';
   return p;
 }
 
@@ -85,7 +85,7 @@ export function BankPaymentFields({
         error={errors.bankCharges}
       />
       )}
-      {value.paymentMethod === 'CHEQUE' && <p className="text-xs text-muted">الشيك بيتسجّل بتاريخ صرفه من البنك.</p>}
+      {value.paymentMethod === 'CHEQUE' && <p className="text-xs text-muted">يُسجَّل الشيك بتاريخ صرفه من البنك.</p>}
     </div>
   );
 }

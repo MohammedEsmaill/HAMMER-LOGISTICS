@@ -102,7 +102,7 @@ export function CardPaymentDrawer({
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
-    { success: payment ? 'اتحفظ إيصال الفيزا' : 'اتسجل إيصال الفيزا', invalidate: [financeKeys.all, ['shipments']] },
+    { success: payment ? 'تم حفظ إيصال الفيزا' : 'تم تسجيل إيصال الفيزا', invalidate: [financeKeys.all, ['shipments']] },
   );
 
   useEffect(() => {
@@ -149,17 +149,17 @@ export function CardPaymentDrawer({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
-    if (!payment && !cardId) p.card = 'اختار الفيزا';
-    if (!payment && !shipmentId) p.shipment = 'اختار الشحنة';
-    if (!clearerId && !payment) p.clearer = 'اختار المستخلص';
-    if (!itemId) p.item = 'اختار البند';
-    if (!validAmount(amount)) p.amount = 'اكتب مبلغ صحيح';
-    if (!validFee(commission)) p.commission = 'اكتب عمولة صحيحة';
-    if (!date || date > today()) p.date = 'التاريخ مينفعش يبقى فاضي أو في المستقبل';
-    if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} مش كفاية`;
+    if (!payment && !cardId) p.card = 'اختر الفيزا';
+    if (!payment && !shipmentId) p.shipment = 'اختر الشحنة';
+    if (!clearerId && !payment) p.clearer = 'اختر المستخلص';
+    if (!itemId) p.item = 'اختر البند';
+    if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+    if (!validFee(commission)) p.commission = 'أدخل عمولة صحيحة';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} غير كافٍ`;
     setProblems(p);
     if (Object.keys(p).length) return;
-    if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'اكتب اسم كل مرفق' });
+    if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'أدخل اسم كل مرفق' });
     if (!reference.trim()) return setAskNoRef(true);
     persist().catch(() => undefined);
   };
@@ -210,7 +210,7 @@ export function CardPaymentDrawer({
             <>
               <SelectField
                 label="الفيزا"
-                placeholder={cards.length ? 'اختار...' : 'مفيش فيزا للمستخلص ده: ضيفها من الخزن والحسابات'}
+                placeholder={cards.length ? 'اختر...' : 'لا توجد فيزا لهذا المستخلص: أضفها من الخزن والحسابات'}
                 options={cards.map((c) => ({ value: c.id, label: `${c.name} · ${money(c.balance, 'EGP')}` }))}
                 value={cardId}
                 error={problems.card}
@@ -235,7 +235,7 @@ export function CardPaymentDrawer({
           )}
           {!forShipment && (
           <SelectField
-            label="المستخلص اللي دفع"
+            label="المستخلص الذي دفع"
             options={withSaved(clearers.map((c) => ({ value: c.id, label: c.fullName })), payment && { value: payment.clearer.id, label: payment.clearer.fullName })}
             value={clearerId}
             error={problems.clearer}
@@ -278,8 +278,8 @@ export function CardPaymentDrawer({
       </form>
       <ConfirmDialog
         open={askNoRef}
-        title="إيصال من غير رقم"
-        message="مكتبتش رقم الإيصال. تسجّله كده؟"
+        title="إيصال بدون رقم"
+        message="لم تُدخل رقم الإيصال. هل تريد التسجيل بدونه؟"
         confirmLabel="سجّل"
         danger={false}
         onConfirm={persist}
