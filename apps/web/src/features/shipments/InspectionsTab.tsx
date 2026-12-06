@@ -36,12 +36,12 @@ function InspectionRow({ shipment, item, authority, editable }: { shipment: Ship
         resultDate: result === 'PENDING' ? null : resultDate || today(),
         notes: notes.trim() || null,
       }),
-    'اتحفظ العرض الرقابي',
+    'تم حفظ العرض الرقابي',
   );
   const remove = useShipmentAction(
     shipment.id,
     () => shipmentsApi.removeInspection(shipment.id, item.id, shipment.version),
-    'اتمسح طلب العرض الرقابي',
+    'تم حذف طلب العرض الرقابي',
   );
   const changed = result !== item.result || resultDate !== dayValue(item.resultDate) || notes !== (item.notes ?? '');
 
@@ -51,7 +51,7 @@ function InspectionRow({ shipment, item, authority, editable }: { shipment: Ship
         <ShieldCheck className="size-5 text-gold" />
         <div className="flex-1">
           <div className="font-semibold">{authority}</div>
-          <div className="text-xs text-muted">اتطلب {formatDate(item.requestedAt)}</div>
+          <div className="text-xs text-muted">طُلب في {formatDate(item.requestedAt)}</div>
         </div>
         <Badge tone={RESULTS[item.result].tone}>
           {RESULTS[item.result].label}
@@ -79,7 +79,7 @@ function InspectionRow({ shipment, item, authority, editable }: { shipment: Ship
       <ConfirmDialog
         open={deleting}
         title="حذف طلب العرض الرقابي"
-        message={`هتمسح طلب ${authority}.`}
+        message={`سيُحذف طلب ${authority}.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(undefined)}
         onClose={() => setDeleting(false)}
@@ -108,13 +108,13 @@ export function InspectionsTab({ shipment, readOnly = false }: { shipment: Shipm
         resultDate: null,
         notes: null,
       }),
-    'اتضاف طلب العرض الرقابي',
+    'تمت إضافة طلب العرض الرقابي',
   );
   const nameOf = (id: number) => authorities.find((a) => a.id === id)?.name ?? '...';
 
   const submit = () => {
-    if (!authorityId) return setProblem('اختار الجهة');
-    if (!requestedAt || requestedAt > today()) return setProblem('تاريخ الطلب مينفعش يبقى فاضي أو في المستقبل');
+    if (!authorityId) return setProblem('اختر الجهة');
+    if (!requestedAt || requestedAt > today()) return setProblem('تاريخ الطلب مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     add.mutateAsync(undefined).then(() => setAuthorityId(''), () => undefined);
   };
@@ -145,7 +145,7 @@ export function InspectionsTab({ shipment, readOnly = false }: { shipment: Shipm
           ) : null}
         </div>
       )}
-      {shipment.inspections.length === 0 && <EmptyState compact text={shipment.noInspection ? 'الشحنة من غير عرض رقابي.' : 'مفيش طلبات عرض رقابي على الشحنة.'} />}
+      {shipment.inspections.length === 0 && <EmptyState compact text={shipment.noInspection ? 'الشحنة بدون عرض رقابي.' : 'لا توجد طلبات عرض رقابي على الشحنة.'} />}
       {shipment.inspections.map((item) => (
         <InspectionRow key={`${item.id}-${shipment.version}`} shipment={shipment} item={item} authority={nameOf(item.authorityId)} editable={editable} />
       ))}

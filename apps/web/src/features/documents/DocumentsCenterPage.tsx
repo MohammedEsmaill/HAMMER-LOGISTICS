@@ -19,7 +19,7 @@ import { docKeys, docsApi, OTHER_TYPE, STATUS, useCards, useDocTypes, usePartyDo
 
 const day = (v: string) => v.slice(0, 10);
 const daysText = (d: PartyDoc) =>
-  d.daysLeft < 0 ? `منتهي من ${-d.daysLeft} يوم` : d.daysLeft === 0 ? 'ينتهي النهارده' : `باقي ${d.daysLeft} يوم`;
+  d.daysLeft < 0 ? `منتهٍ منذ ${-d.daysLeft} يوم` : d.daysLeft === 0 ? 'ينتهي اليوم' : `متبقٍ ${d.daysLeft} يوم`;
 
 /** Add or renew a paper: the dates are required, and renewing replaces the file. */
 function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc | null; open: boolean; onClose: () => void }) {
@@ -53,15 +53,15 @@ function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc 
       if (file) form.append('file', file);
       return docsApi.save(doc?.id ?? null, form);
     },
-    { success: doc ? (file ? 'اتجدد المستند' : 'اتحفظ المستند') : 'اترفع المستند', invalidate: [docKeys.all] },
+    { success: doc ? (file ? 'تم تجديد المستند' : 'تم حفظ المستند') : 'تم رفع المستند', invalidate: [docKeys.all] },
   );
 
   const submit = () => {
-    if (!f.typeId) return setProblem('اختار نوع المستند');
-    if (isOther && !f.title.trim()) return setProblem('اكتب اسم المستند');
-    if (!f.issueDate || !f.expiryDate) return setProblem('تاريخ الإصدار وتاريخ الانتهاء مطلوبين');
-    if (f.expiryDate < f.issueDate) return setProblem('تاريخ الانتهاء لازم يكون بعد تاريخ الإصدار');
-    if (!doc && !file) return setProblem('اختار ملف المستند');
+    if (!f.typeId) return setProblem('اختر نوع المستند');
+    if (isOther && !f.title.trim()) return setProblem('أدخل اسم المستند');
+    if (!f.issueDate || !f.expiryDate) return setProblem('تاريخ الإصدار وتاريخ الانتهاء مطلوبان');
+    if (f.expiryDate < f.issueDate) return setProblem('يجب أن يكون تاريخ الانتهاء بعد تاريخ الإصدار');
+    if (!doc && !file) return setProblem('اختر ملف المستند');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -102,9 +102,9 @@ function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc 
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
           <Button variant="ghost" onClick={() => input.current?.click()}>
-            {file ? file.name : 'اختار ملف PDF أو صورة'}
+            {file ? file.name : 'اختر ملف PDF أو صورة'}
           </Button>
-          {doc && file && <p className="mt-1 text-xs text-muted">الملف القديم هيتمسح ويتحط الجديد مكانه.</p>}
+          {doc && file && <p className="mt-1 text-xs text-muted">سيُحذف الملف القديم ويحل الجديد محله.</p>}
         </div>
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-muted">ملاحظات</span>
@@ -229,7 +229,7 @@ function CardDrawer({ card, onClose }: { card: PartyCard | null; onClose: () => 
       <ConfirmDialog
         open={!!removing}
         title="حذف المستند"
-        message={`${removing?.title || removing?.type.name} هيتمسح هو وملفه نهائي.`}
+        message={`سيُحذف ${removing?.title || removing?.type.name} وملفه نهائياً.`}
         confirmLabel="حذف"
         onConfirm={() => docsApi.remove(removing!.id).then(() => queryClient.invalidateQueries({ queryKey: docKeys.all }))}
         onClose={() => setRemoving(null)}

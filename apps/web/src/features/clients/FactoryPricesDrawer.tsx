@@ -27,7 +27,7 @@ export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: numbe
           .filter((i) => Number(values[i.id]) !== Number(i.price))
           .map((i) => ({ settlementItemId: i.id, price: Number(values[i.id]) })),
       ),
-    { success: 'اتحفظت أسعار المصنع', invalidate: [financeKeys.all] },
+    { success: 'تم حفظ أسعار المصنع', invalidate: [financeKeys.all] },
   );
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: numbe
   const shown = (data?.items ?? []).filter((i) => !onlyCustom || Number(values[i.id]) !== Number(i.defaultPrice));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((data?.items ?? []).some((i) => !validPrice(values[i.id] ?? ''))) return setProblem('اكتب سعر صحيح لكل بند (صفر أو أكتر)');
+    if ((data?.items ?? []).some((i) => !validPrice(values[i.id] ?? ''))) return setProblem('أدخل سعراً صحيحاً لكل بند (صفر أو أكثر)');
     if (changed.length === 0) return onClose();
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -55,7 +55,7 @@ export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: numbe
       onClose={onClose}
       width="max-w-2xl"
       title={`أسعار بنود التصفية · ${factory?.name ?? ''}`}
-      subtitle="بنود تصفية عهدة المستخلص بسعر المصنع ده. التصفيات الجاية بتاخد الأسعار دي."
+      subtitle="بنود تصفية عهدة المستخلص بأسعار هذا المصنع. تُطبَّق هذه الأسعار على التصفيات القادمة."
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -100,7 +100,7 @@ export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: numbe
                 {shown.length === 0 && (
                   <tr>
                     <td colSpan={4} className="px-3 py-6 text-center text-muted">
-                      مفيش بنود متعدّلة
+                      لا توجد بنود معدّلة
                     </td>
                   </tr>
                 )}
@@ -150,7 +150,7 @@ export function FactoryPricesDrawer({ factory, onClose }: { factory: { id: numbe
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-muted">البند الجديد في القوائم الثابتة بيتضاف هنا بسعره الافتراضي.</p>
+          <p className="text-xs text-muted">يُضاف هنا أي بند جديد في القوائم الثابتة بسعره الافتراضي.</p>
           {problem && <p className="text-sm text-danger">{problem}</p>}
           {save.error ? <ErrorBox error={save.error} /> : null}
         </form>

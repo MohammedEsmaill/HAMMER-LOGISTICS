@@ -20,7 +20,7 @@ function FeeRateDrawer({ rate, onClose }: { rate: FeeRate | null; onClose: () =>
   const [extra, setExtra] = useState('');
   const [problem, setProblem] = useState('');
   const save = useAction(() => pricesApi.updateFeeRate(rate!.regime, { firstContainer: Number(first), extraContainer: Number(extra) }), {
-    success: 'اتحفظت الأسعار',
+    success: 'تم حفظ الأسعار',
     invalidate: [financeKeys.all],
   });
   useEffect(() => {
@@ -32,7 +32,7 @@ function FeeRateDrawer({ rate, onClose }: { rate: FeeRate | null; onClose: () =>
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when it opens
   }, [rate]);
   const submit = () => {
-    if (!validMoney(first) || !validMoney(extra)) return setProblem('اكتب مبالغ صحيحة أكبر من صفر');
+    if (!validMoney(first) || !validMoney(extra)) return setProblem('أدخل مبالغ صحيحة أكبر من صفر');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -54,7 +54,7 @@ function FeeRateDrawer({ rate, onClose }: { rate: FeeRate | null; onClose: () =>
     >
       <div className="space-y-4">
         <TextField label="مصاريف تخليص حاوية 20 / 40" type="number" step="0.01" min="0.01" dir="ltr" value={first} onChange={(e) => setFirst(e.target.value)} />
-        <TextField label="مصاريف الحاوية الزيادة" type="number" step="0.01" min="0.01" dir="ltr" value={extra} onChange={(e) => setExtra(e.target.value)} />
+        <TextField label="مصاريف الحاوية الإضافية" type="number" step="0.01" min="0.01" dir="ltr" value={extra} onChange={(e) => setExtra(e.target.value)} />
         {problem && (
           <p role="alert" className="text-sm text-danger">
             {problem}
@@ -77,7 +77,7 @@ function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open
       item
         ? pricesApi.updateItem(item.id, { name: name.trim(), price: Number(price), perContainer, isActive: active })
         : pricesApi.createItem({ name: name.trim(), price: Number(price), perContainer }),
-    { success: item ? 'اتحفظ البند' : 'اتضاف البند', invalidate: [financeKeys.all] },
+    { success: item ? 'تم حفظ البند' : 'تمت إضافة البند', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -90,8 +90,8 @@ function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when it opens
   }, [open, item]);
   const submit = () => {
-    if (name.trim().length < 2) return setProblem('اكتب اسم البند');
-    if (!validMoney(price)) return setProblem('اكتب سعر صحيح أكبر من صفر');
+    if (name.trim().length < 2) return setProblem('أدخل اسم البند');
+    if (!validMoney(price)) return setProblem('أدخل سعراً صحيحاً أكبر من صفر');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -120,8 +120,8 @@ function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open
         </label>
         {item && (
           <label className="flex items-center justify-between rounded-xl border border-line p-3">
-            <span className="font-semibold">البند شغال</span>
-            <Switch checked={active} onChange={setActive} label="البند شغال" />
+            <span className="font-semibold">البند نشط</span>
+            <Switch checked={active} onChange={setActive} label="البند نشط" />
           </label>
         )}
         {problem && (
@@ -148,7 +148,7 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
     const columns: Column<FeeRate>[] = [
       { header: 'النظام الجمركي', cell: (r) => <span className="font-semibold">{REGIMES[r.regime]}</span> },
       { header: 'مصاريف تخليص حاوية 20 / 40', cell: (r) => <b dir="ltr">{money(r.firstContainer, 'EGP')}</b> },
-      { header: 'مصاريف الحاوية الزيادة', cell: (r) => <b dir="ltr">{money(r.extraContainer, 'EGP')}</b> },
+      { header: 'مصاريف الحاوية الإضافية', cell: (r) => <b dir="ltr">{money(r.extraContainer, 'EGP')}</b> },
       ...(manage
         ? [
             {
@@ -184,7 +184,7 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
         </span>
       ),
     },
-    { header: 'الحالة', cell: (i) => <Badge tone={i.isActive ? 'success' : 'muted'}>{i.isActive ? 'شغال' : 'موقوف'}</Badge> },
+    { header: 'الحالة', cell: (i) => <Badge tone={i.isActive ? 'success' : 'muted'}>{i.isActive ? 'نشط' : 'موقوف'}</Badge> },
     ...(manage
       ? [
           {

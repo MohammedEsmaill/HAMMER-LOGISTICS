@@ -114,7 +114,7 @@ export default function AuditLogPage() {
             logins ? { header: 'الجهاز (IP)', width: 18 } : { header: 'على', width: 30 },
           ],
           rows: all.items.map((r) => [when(r.createdAt), who(r), ACTIONS[r.action] ?? r.action, logins ? (r.ip ?? '') : subject(r)]),
-          empty: 'مفيش سجلات',
+          empty: 'لا توجد سجلات',
         },
       ],
     };
@@ -180,7 +180,7 @@ export default function AuditLogPage() {
         <TextField label="إلى" type="date" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
         {!logins && (
           <div className="sm:col-span-2 lg:col-span-5">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند أو اللي عمل التعديل" />
+            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند أو من أجرى التعديل" />
           </div>
         )}
       </div>

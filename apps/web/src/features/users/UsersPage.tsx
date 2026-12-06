@@ -71,7 +71,7 @@ function ExtraRoles({
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-semibold">أدوار إضافية</legend>
-      <p className="text-xs text-muted">لو الموظف بيشتغل أكتر من شغلانة، صلاحيات الأدوار كلها بتتجمع.</p>
+      <p className="text-xs text-muted">إذا كان الموظف يشغل أكثر من دور، تُجمع صلاحيات جميع أدواره.</p>
       <div className="flex flex-wrap gap-2">
         {choices.map((r) => {
           const on = value.includes(r.id);
@@ -105,7 +105,7 @@ function CreateUserDrawer({ open, onClose }: { open: boolean; onClose: () => voi
   const mainRoleId = useWatch({ control, name: 'roleId' });
   const { data: candidates = [], isLoading } = useCandidates(accountType, open);
   const create = useAction(usersApi.create, {
-    success: 'اتعمل الحساب',
+    success: 'تم إنشاء الحساب',
     invalidate: [userKeys.all, ['users', 'candidates']],
   });
 
@@ -160,7 +160,7 @@ function CreateUserDrawer({ open, onClose }: { open: boolean; onClose: () => voi
         </div>
         <SelectField
           label={accountType === 'EMPLOYEE' ? 'الموظف' : 'المستخلص'}
-          placeholder={isLoading ? 'جاري التحميل...' : candidates.length ? 'اختار...' : 'مفيش حد من غير حساب'}
+          placeholder={isLoading ? 'جارٍ التحميل...' : candidates.length ? 'اختر...' : 'لا يوجد أحد بدون حساب'}
           options={candidates.map((c) => ({
             value: c.id,
             label: c.code ? `${c.fullName} (${c.code})` : c.fullName,
@@ -220,7 +220,7 @@ function EditUserDrawer({ user, onClose }: { user: User | null; onClose: () => v
   // nobody changes their own roles
   const self = user?.id === me?.id;
   const update = useAction((form: UserChanges) => usersApi.update(user!.id, form), {
-    success: 'اتحفظت التعديلات',
+    success: 'تم حفظ التعديلات',
     invalidate: [userKeys.all],
   });
 
@@ -259,7 +259,7 @@ function EditUserDrawer({ user, onClose }: { user: User | null; onClose: () => v
           {...register('roleId')}
         />
         {self ? (
-          <p className="text-xs text-muted">مينفعش تغيّر أدوارك بنفسك، أي تغيير في الدور مش هيتحفظ.</p>
+          <p className="text-xs text-muted">لا يمكنك تغيير أدوارك بنفسك، ولن يُحفظ أي تغيير في الدور.</p>
         ) : (
           <Controller
             control={control}
@@ -287,7 +287,7 @@ function ResetPasswordDrawer({ user, onClose }: { user: User | null; onClose: ()
     resolver: zodResolver(schema),
   });
   const action = useAction((password: string) => usersApi.resetPassword(user!.id, password), {
-    success: 'اتغيرت كلمة السر، والجلسة الحالية للحساب اتقفلت',
+    success: 'تم تغيير كلمة السر، وأُغلقت الجلسة الحالية للحساب',
   });
   useEffect(() => {
     if (user) reset({ password: '' });
@@ -345,11 +345,11 @@ export default function UsersPage() {
     invalidate: [userKeys.all],
   });
   const remove = useAction((id: number) => usersApi.remove(id), {
-    success: 'اتمسح الحساب',
+    success: 'تم حذف الحساب',
     invalidate: [userKeys.all, ['users', 'candidates']],
   });
 
-  const unlock = useAction((id: number) => usersApi.unlock(id), { success: 'اتفك قفل الحساب', invalidate: [userKeys.all] });
+  const unlock = useAction((id: number) => usersApi.unlock(id), { success: 'تم فك قفل الحساب', invalidate: [userKeys.all] });
   // the CEO's and the head manager's accounts: the CEO's to change
   const isCeo = useIsCeo();
   const guarded = (u: User) =>
@@ -364,7 +364,7 @@ export default function UsersPage() {
     filters: filterWords([['بحث', search && `«${search}»`]]),
     summary: [
       { label: 'عدد الحسابات', value: String(rows?.length ?? 0) },
-      { label: 'الشغالة', value: String(rows?.filter((u) => u.isActive).length ?? 0) },
+      { label: 'النشطة', value: String(rows?.filter((u) => u.isActive).length ?? 0) },
     ],
     sections: [
       {
@@ -380,9 +380,9 @@ export default function UsersPage() {
           u.email,
           [u.role.name, ...u.extraRoles.map((r) => r.role.name)].join('، '),
           u.lastLoginAt,
-          u.isActive ? 'شغال' : 'موقوف',
+          u.isActive ? 'نشط' : 'موقوف',
         ]),
-        empty: 'مفيش حسابات',
+        empty: 'لا توجد حسابات',
       },
     ],
   });
@@ -427,10 +427,10 @@ export default function UsersPage() {
             disabled={u.id === me?.id || guarded(u) || setActive.isPending}
             onChange={(isActive) => setActive.mutateAsync({ id: u.id, isActive }).catch(toastError)}
           />
-          <span className={`text-xs ${u.isActive ? 'text-success' : 'text-muted'}`}>{u.isActive ? 'شغال' : 'موقوف'}</span>
+          <span className={`text-xs ${u.isActive ? 'text-success' : 'text-muted'}`}>{u.isActive ? 'نشط' : 'موقوف'}</span>
           {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
-            <span title={`مقفول لحد ${new Date(u.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}`}>
-              <Badge tone="danger">مقفول (كلمة سر غلط)</Badge>
+            <span title={`مقفل حتى ${new Date(u.lockedUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}`}>
+              <Badge tone="danger">مقفل (كلمة سر خاطئة)</Badge>
             </span>
           )}
         </div>
@@ -479,7 +479,7 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader
-        title="المستخدمين"
+        title="المستخدمون"
         actions={
           <>
             <ReportButton build={report} disabled={!users} />
@@ -492,7 +492,7 @@ export default function UsersPage() {
       <div className="mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="بحث بالاسم أو الإيميل أو الدور" />
       </div>
-      <DataTable columns={columns} rows={paged.items} rowKey={(u) => u.id} loading={isLoading} error={error} empty="مفيش حسابات" />
+      <DataTable columns={columns} rows={paged.items} rowKey={(u) => u.id} loading={isLoading} error={error} empty="لا توجد حسابات" />
       <div className="mt-4">
         <Pagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onChange={paged.setPage} onPageSizeChange={paged.setPageSize} />
       </div>
@@ -505,7 +505,7 @@ export default function UsersPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف الحساب"
-        message={`حساب ${deleting?.email} هيتقفل ويتمسح. الموظف أو المستخلص نفسه هيفضل، وتقدر تعمله حساب جديد بعدين.`}
+        message={`سيُغلق حساب ${deleting?.email} ويُحذف. يبقى الموظف أو المستخلص نفسه، ويمكنك إنشاء حساب جديد له لاحقاً.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}

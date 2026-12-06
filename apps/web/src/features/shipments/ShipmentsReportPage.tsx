@@ -97,7 +97,7 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
                 </span>
               ))
             ) : (
-              <span>كل الشحنات (من غير فلتر)</span>
+              <span>كل الشحنات (بدون فلتر)</span>
             )}
           </div>
         </div>
@@ -169,7 +169,7 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
           {report.items.length === 0 && (
             <tr>
               <td colSpan={REPORT_COLUMNS.length} className="border px-2 py-4 text-center" style={{ borderColor: LINE }}>
-                مفيش شحنات بالفلتر ده
+                لا توجد شحنات مطابقة لهذا الفلتر
               </td>
             </tr>
           )}

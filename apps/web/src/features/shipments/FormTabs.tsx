@@ -30,7 +30,7 @@ export function FormTabs<K extends string>({
             {t.label}
             {t.count !== undefined && t.count > 0 && <span className="rounded-full bg-gold/15 px-1.5 text-xs text-gold">{t.count}</span>}
             {!!errorCounts?.get(t.key) && (
-              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white" aria-label={`${errorCounts.get(t.key)} خانة محتاجة تتصلح`}>
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white" aria-label={`${errorCounts.get(t.key)} خانة تحتاج إلى تصحيح`}>
                 {errorCounts.get(t.key)}
               </span>
             )}

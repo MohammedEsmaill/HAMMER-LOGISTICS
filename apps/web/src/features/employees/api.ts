@@ -11,7 +11,7 @@ export const DEPARTMENTS: Record<Department, string> = {
   OPERATION: 'OPERATION',
   NAFEZA: 'NAFEZA',
   ACCOUNTS: 'الحسابات',
-  AGENTS: 'مندوبين التوكيلات',
+  AGENTS: 'مندوبو التوكيلات',
 };
 
 export interface Employee {

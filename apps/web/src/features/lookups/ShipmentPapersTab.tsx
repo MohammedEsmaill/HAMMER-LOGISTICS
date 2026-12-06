@@ -10,8 +10,8 @@ import { toastError } from '@/lib/mutations';
 import { DOCUMENT_SECTIONS, documentTypesApi, useDocumentTypes, type DocumentSection, type DocumentType } from '../shipments/api';
 
 const DIRECTIONS = [
-  { value: 'IMPORT', label: 'وارد بس' },
-  { value: 'EXPORT', label: 'صادر بس' },
+  { value: 'IMPORT', label: 'وارد فقط' },
+  { value: 'EXPORT', label: 'صادر فقط' },
 ];
 
 /**
@@ -74,8 +74,8 @@ export function ShipmentPapersTab() {
                   إجباري
                 </label>
                 <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={t.isActive} label={`${t.name} شغال`} disabled={!manage} onChange={(isActive) => update(t, { isActive })} />
-                  شغال
+                  <Switch checked={t.isActive} label={`${t.name} نشط`} disabled={!manage} onChange={(isActive) => update(t, { isActive })} />
+                  نشط
                 </label>
               </div>
             ))}

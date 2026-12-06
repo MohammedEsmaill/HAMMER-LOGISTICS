@@ -36,13 +36,13 @@ export function WorkplacePicker({ value, onChange }: { value: Workplaces; onChan
   };
   return (
     <div className="space-y-2">
-      <ComboField label="جهة التخليص" placeholder="اختار ميناء أو منطقة حرة" options={options} value="" onChange={add} />
+      <ComboField label="جهة التخليص" placeholder="اختر ميناءً أو منطقة حرة" options={options} value="" onChange={add} />
       {chosen.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {chosen.map((c) => (
             <span key={c.key} className="flex items-center gap-1 rounded-full border border-gold/40 bg-gold/10 py-1 ps-3 pe-1 text-sm">
               {c.label}
-              <button type="button" onClick={() => remove(c.key)} className="focus-ring grid size-6 place-items-center rounded-full text-muted hover:text-danger" aria-label={`شيل ${c.label}`}>
+              <button type="button" onClick={() => remove(c.key)} className="focus-ring grid size-6 place-items-center rounded-full text-muted hover:text-danger" aria-label={`إزالة ${c.label}`}>
                 <X className="size-3.5" />
               </button>
             </span>

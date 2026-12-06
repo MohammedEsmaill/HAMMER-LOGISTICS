@@ -53,7 +53,7 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
       };
       return shipmentsApi.updateBasic(shipment.id, { ...body, ...cleared, version: shipment.version });
     },
-    'اتحفظت بيانات الشحنة',
+    'تم حفظ بيانات الشحنة',
   );
 
   useEffect(() => {
@@ -116,7 +116,7 @@ function NotesCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: bool
   const save = useShipmentAction(
     shipment.id,
     () => shipmentsApi.updateNotes(shipment.id, { version: shipment.version, notes: notes.trim() || null }),
-    'اتحفظت الملاحظات',
+    'تم حفظ الملاحظات',
   );
   if (!editable && !shipment.notes) return null;
   const changed = notes.trim() !== (shipment.notes ?? '');
@@ -130,12 +130,12 @@ function NotesCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: bool
             maxLength={2000}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="أي حاجة تخص الشحنة: طلبات العميل، مشاكل، اتفاقات..."
+            placeholder="أي ملاحظات تخص الشحنة: طلبات العميل، مشكلات، اتفاقات..."
             className="w-full rounded-xl border border-line bg-surface-2 p-3 outline-none focus:border-gold"
           />
           {save.error ? <ErrorBox error={save.error} /> : null}
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted">بتطلع في آخر «طباعة بيانات الشحنة».</span>
+            <span className="text-xs text-muted">تظهر في نهاية «طباعة بيانات الشحنة».</span>
             <Button disabled={!changed} loading={save.isPending} onClick={() => save.mutate(undefined)}>
               حفظ
             </Button>
@@ -159,12 +159,12 @@ function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: 
   const save = useShipmentAction(
     shipment.id,
     () => shipmentsApi.updateOperation(shipment.id, { version: shipment.version, vesselName: vesselName.trim() || null, eta: eta || null }),
-    'اتحفظت بيانات التشغيل',
+    'تم حفظ بيانات التشغيل',
   );
   const reassign = useShipmentAction(
     shipment.id,
     () => shipmentsApi.reassign(shipment.id, { version: shipment.version, operationEmployeeId: Number(employee) }),
-    'اتغير موظف الأوبريشن',
+    'تم تغيير موظف الأوبريشن',
   );
 
   useEffect(() => {
@@ -230,7 +230,7 @@ function TransportSupplierField({ shipment, editable }: { shipment: Shipment; ed
   const set = useShipmentAction(
     shipment.id,
     (transportSupplierId: number | null) => shipmentsApi.updateOperation(shipment.id, { version: shipment.version, transportSupplierId }),
-    'اتغير مورد النقل',
+    'تم تغيير مورد النقل',
   );
   const current = shipment.transportSupplier;
   if (!editable)
@@ -249,7 +249,7 @@ function TransportSupplierField({ shipment, editable }: { shipment: Shipment; ed
         disabled={set.isPending}
         onChange={(e) => set.mutate(e.target.value ? Number(e.target.value) : null)}
       />
-      {!current && <p className="text-xs text-warning">مفيش قانون بيختار مورد للشحنة دي: اختار واحد</p>}
+      {!current && <p className="text-xs text-warning">لا توجد قاعدة تحدد مورداً لهذه الشحنة: اختر مورداً</p>}
     </div>
   );
 }

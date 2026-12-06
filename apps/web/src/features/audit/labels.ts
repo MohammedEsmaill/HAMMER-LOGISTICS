@@ -113,7 +113,7 @@ export const FIELDS: Record<string, string> = {
   leaveDate: 'تاريخ ترك العمل',
   basicSalary: 'المرتب الأساسي',
   roleId: 'الدور',
-  isActive: 'شغال',
+  isActive: 'نشط',
   permissions: 'الصلاحيات',
   fileNo: 'رقم الملف',
   clientId: 'العميل',

@@ -98,7 +98,7 @@ function PermissionChecklist({
                   <span className="flex-1 text-sm">{entry.label}</span>
                   {(isHead ? locked : entry.ceoOnly || entry.moderatorOnly) && (
                     <span className="flex items-center gap-1 text-xs text-muted">
-                      <Lock className="size-3" /> {isHead ? 'للـ CEO بس' : entry.ceoOnly ? 'للـ CEO بس' : 'للـ CEO والموديريتور بس'}
+                      <Lock className="size-3" /> {isHead ? 'للمدير التنفيذي فقط' : entry.ceoOnly ? 'للمدير التنفيذي فقط' : 'للمدير التنفيذي والموديريتور فقط'}
                     </span>
                   )}
                 </label>
@@ -123,7 +123,7 @@ function RoleDrawer({ role, open, onClose }: { role: Role | null; open: boolean;
   });
   const save = useAction(
     (form: Form) => (role ? rolesApi.update(role.id, form) : rolesApi.create(form)),
-    { success: role ? 'اتحفظت صلاحيات الدور' : 'اتضاف الدور', invalidate: [roleKeys.all] },
+    { success: role ? 'تم حفظ صلاحيات الدور' : 'تمت إضافة الدور', invalidate: [roleKeys.all] },
   );
   const { reset } = save;
   useEffect(() => {
@@ -155,7 +155,7 @@ function RoleDrawer({ role, open, onClose }: { role: Role | null; open: boolean;
         <TextField
           label="اسم الدور"
           readOnly={role?.name === 'MODERATOR' || role?.name === HEAD_MANAGER_ROLE}
-          title={role?.name === 'MODERATOR' || role?.name === HEAD_MANAGER_ROLE ? 'اسم الدور ده مبيتغيرش' : undefined}
+          title={role?.name === 'MODERATOR' || role?.name === HEAD_MANAGER_ROLE ? 'لا يمكن تغيير اسم هذا الدور' : undefined}
           error={formState.errors.name?.message}
           {...register('name')}
         />
@@ -180,7 +180,7 @@ export default function RolesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<Role | null>(null);
   const remove = useAction((id: number) => rolesApi.remove(id), {
-    success: 'اتمسح الدور',
+    success: 'تم حذف الدور',
     invalidate: [roleKeys.all],
   });
 
@@ -255,7 +255,7 @@ export default function RolesPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف الدور"
-        message={`هتمسح دور "${deleting?.name}". الحذف مش مسموح لو فيه مستخدمين على الدور.`}
+        message={`سيُحذف دور "${deleting?.name}". لا يُسمح بالحذف إذا كان هناك مستخدمون على هذا الدور.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}

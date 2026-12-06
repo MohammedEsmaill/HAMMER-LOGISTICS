@@ -39,7 +39,7 @@ const pricesSchema = z.object(
 
 const dataSchema = z.object({
   fullName: z.string().trim().min(3, 'الاسم 3 حروف على الأقل').max(120),
-  phone: z.string().trim().min(1, 'اكتب التليفون').max(20),
+  phone: z.string().trim().min(1, 'أدخل رقم الهاتف').max(20),
   nationalId,
   notes: optionalText(1000),
 });
@@ -76,7 +76,7 @@ function CreateClearerDrawer({ open, onClose }: { open: boolean; onClose: () => 
   const [places, setPlaces] = useState<Workplaces>({ portIds: [], freeZoneIds: [] });
   const create = useAction(
     (form: z.output<typeof createSchema>) => clearersApi.create({ ...form, ...places }),
-    { success: 'اتضاف المستخلص', invalidate: [clearerKeys.all] },
+    { success: 'تمت إضافة المستخلص', invalidate: [clearerKeys.all] },
   );
   useEffect(() => {
     if (open) {
@@ -135,10 +135,10 @@ function EditClearerDrawer({ clearer, onClose }: { clearer: Clearer | null; onCl
   const [places, setPlaces] = useState<Workplaces>({ portIds: [], freeZoneIds: [] });
   const saveData = useAction(
     (form: z.output<typeof dataSchema>) => clearersApi.update(clearer!.id, { ...form, ...places }),
-    { success: 'اتحفظت البيانات', invalidate: [clearerKeys.all] },
+    { success: 'تم حفظ البيانات', invalidate: [clearerKeys.all] },
   );
   const savePrices = useAction((prices: Prices) => clearersApi.updatePrices(clearer!.id, prices), {
-    success: 'اتحفظت الأسعار',
+    success: 'تم حفظ الأسعار',
     invalidate: [clearerKeys.all],
   });
 
@@ -234,7 +234,7 @@ export default function ClearersPage() {
   const setActive = useAction((c: { id: number; isActive: boolean }) => clearersApi.update(c.id, { isActive: c.isActive }), {
     invalidate: [clearerKeys.all],
   });
-  const remove = useAction((id: number) => clearersApi.remove(id), { success: 'اتمسح المستخلص', invalidate: [clearerKeys.all] });
+  const remove = useAction((id: number) => clearersApi.remove(id), { success: 'تم حذف المستخلص', invalidate: [clearerKeys.all] });
 
   const report = async (): Promise<TableReport> => {
     const { items, truncated } = await allPages((p, size) =>
@@ -255,7 +255,7 @@ export default function ClearersPage() {
       ]),
       summary: [
         { label: 'عدد المستخلصين', value: String(items.length) },
-        { label: 'الشغالين', value: String(items.filter((c) => c.isActive).length) },
+        { label: 'النشطون', value: String(items.filter((c) => c.isActive).length) },
       ],
       truncated,
       sections: [
@@ -270,9 +270,9 @@ export default function ClearersPage() {
             c.fullName,
             [...c.ports.map((x) => x.name), ...c.freeZones.map((z) => z.name)].join('، '),
             ...PRICE_FIELDS.map((f) => c[f.key]),
-            c.isActive ? 'شغال' : 'موقوف',
+            c.isActive ? 'نشط' : 'موقوف',
           ]),
-          empty: 'مفيش مستخلصين',
+          empty: 'لا يوجد مستخلصون',
         },
       ],
     };
@@ -334,7 +334,7 @@ export default function ClearersPage() {
   return (
     <>
       <PageHeader
-        title="المستخلصين"
+        title="المستخلصون"
         actions={
           <>
             <ReportButton build={report} />
@@ -364,7 +364,7 @@ export default function ClearersPage() {
           />
         </div>
       </FilterBar>
-      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="مفيش مستخلصين" onRowClick={setEditing} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="لا يوجد مستخلصون" onRowClick={setEditing} />
       <div className="mt-4">
         <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0} onChange={(p) => setList({ page: p })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
       </div>
@@ -373,7 +373,7 @@ export default function ClearersPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف المستخلص"
-        message={`هتمسح ${deleting?.fullName} وحساب الدخول بتاعه. الحذف مش مسموح لو عليه شحنات شغالة.`}
+        message={`سيُحذف ${deleting?.fullName} وحساب الدخول الخاص به. لا يُسمح بالحذف إذا كانت عليه شحنات قيد التشغيل.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}

@@ -47,7 +47,7 @@ export function TransportItemsTab() {
     setProblem('');
   };
   const save = async () => {
-    if (name.trim().length < 2) return setProblem('اكتب اسم البند');
+    if (name.trim().length < 2) return setProblem('أدخل اسم البند');
     const ok = await run(() => transportApi.saveReceiptItem(editing === 'new' ? null : editing!.id, { name: name.trim() }));
     if (ok) setEditing(null);
   };
@@ -64,19 +64,19 @@ export function TransportItemsTab() {
       <div className="card max-w-2xl divide-y divide-line">
         <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-muted">
           <span>البند</span>
-          <span>مش بيتحمّل على العميل</span>
+          <span>لا يُحمَّل على العميل</span>
         </div>
-        {items.length === 0 && <EmptyState compact text="مفيش بنود لسه" />}
+        {items.length === 0 && <EmptyState compact text="لا توجد بنود بعد" />}
         {items.map((i) => (
           <div key={i.id} className={`flex items-center justify-between gap-2 px-4 py-2.5 ${i.isActive ? '' : 'opacity-50'}`}>
             <span className="flex items-center gap-2">
               {i.name}
-              {i.notBillable && <Badge tone="gold">مش على العميل</Badge>}
+              {i.notBillable && <Badge tone="gold">لا يُحمَّل على العميل</Badge>}
               {!i.isActive && <Badge tone="muted">موقوف</Badge>}
             </span>
             <span className="flex items-center gap-1">
               <Switch
-                label={`${i.name} مش بيتحمّل على العميل`}
+                label={`${i.name} لا يُحمَّل على العميل`}
                 checked={i.notBillable}
                 disabled={!manage || busy}
                 onChange={(v) => run(() => transportApi.saveReceiptItem(i.id, { name: i.name, notBillable: v }))}
@@ -95,11 +95,11 @@ export function TransportItemsTab() {
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted">الأسماء بس، والسعر بيتكتب في كل فاتورة. البنود المتعلّم عليها بتتقيّد على «إكراميات تخليص».</p>
+      <p className="text-xs text-muted">الأسماء فقط، ويُكتب السعر في كل فاتورة. البنود المحددة تُقيَّد على «إكراميات تخليص».</p>
       <ConfirmDialog
         open={!!deleting}
         title="مسح بند"
-        message={`هتمسح «${deleting?.name}». لو اتسجل في فاتورة قبل كده بيتوقف بس ومش بيتمسح.`}
+        message={`سيُحذف «${deleting?.name}». إذا سبق تسجيله في فاتورة فسيُوقف فقط ولن يُحذف.`}
         confirmLabel="مسح"
         onConfirm={async () => {
           await transportApi.removeReceiptItem(deleting!.id);

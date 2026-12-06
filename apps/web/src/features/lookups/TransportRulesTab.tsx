@@ -52,7 +52,7 @@ export function TransportRulesTab() {
       return next;
     });
   const save = async () => {
-    if (rules.some((r) => !r.supplierId)) return toast.error('اختار المورد في كل سطر');
+    if (rules.some((r) => !r.supplierId)) return toast.error('اختر المورد في كل سطر');
     setBusy(true);
     try {
       await api.put('/transport-rules', {
@@ -65,7 +65,7 @@ export function TransportRulesTab() {
         })),
       });
       await qc.invalidateQueries({ queryKey: ['transport-rules'] });
-      toast.success('اتحفظت قوانين مورد النقل');
+      toast.success('تم حفظ قوانين مورد النقل');
     } catch (e) {
       toastError(e);
     } finally {
@@ -75,7 +75,7 @@ export function TransportRulesTab() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted">بالترتيب: أول سطر ينطبق على الشحنة هو اللي بيختار المورد. «أي» يعني أي قيمة.</p>
+      <p className="text-sm text-muted">بالترتيب: أول سطر ينطبق على الشحنة هو الذي يحدد المورد. «أي» تعني أي قيمة.</p>
       {rules.map((r, i) => (
         <div key={i} className="card grid items-end gap-3 p-3 sm:grid-cols-[3rem_repeat(4,minmax(0,1fr))_minmax(0,1.6fr)_auto]">
           <div className="pb-3 text-center font-bold text-gold">{i + 1}</div>
@@ -135,7 +135,7 @@ export function TransportRulesTab() {
               <IconButton label="لتحت" onClick={() => i < rules.length - 1 && move(i, 1)}>
                 <ArrowDown className="size-4" />
               </IconButton>
-              <IconButton label="شيل السطر" tone="danger" onClick={() => setRules((rs) => rs.filter((_, j) => j !== i))}>
+              <IconButton label="حذف السطر" tone="danger" onClick={() => setRules((rs) => rs.filter((_, j) => j !== i))}>
                 <Trash2 className="size-4" />
               </IconButton>
             </div>

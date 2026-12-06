@@ -56,8 +56,8 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
 
   const label = shipment.stages.find((s) => s.stage === to)?.label;
   const submit = () => {
-    if (occurredAt && new Date(occurredAt) > new Date()) return setProblem('التاريخ مينفعش يبقى في المستقبل');
-    if (override && reason.trim().length < 3) return setProblem('اكتب سبب النقل رغم البيانات الناقصة');
+    if (occurredAt && new Date(occurredAt) > new Date()) return setProblem('لا يمكن أن يكون التاريخ في المستقبل');
+    if (override && reason.trim().length < 3) return setProblem('أدخل سبب النقل رغم البيانات الناقصة');
     setProblem('');
     move.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -66,7 +66,7 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
     <Drawer
       open={!!target}
       onClose={onClose}
-      title={backward ? `رجوع لـ «${target?.label}»` : `نقل الشحنة لـ «${target?.label}»`}
+      title={backward ? `الرجوع إلى «${target?.label}»` : `نقل الشحنة إلى «${target?.label}»`}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -85,7 +85,7 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
           </p>
         )}
         <TextField
-          label="حصلت إمتى؟ (اختياري)"
+          label="تاريخ الحدوث (اختياري)"
           type="datetime-local"
           max={nowLocal()}
           value={occurredAt}
@@ -94,11 +94,11 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
         {isTop && !backward && to === last && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={override} onChange={(e) => setOverride(e.target.checked)} />
-            انقل حتى لو بيانات النافذة ناقصة (اكتب السبب)
+            انقل حتى لو كانت بيانات النافذة ناقصة (أدخل السبب)
           </label>
         )}
         <TextField
-          label={backward ? 'السبب (يفضل تكتبه)' : override ? 'السبب' : 'ملاحظة (اختياري)'}
+          label={backward ? 'السبب (يُفضّل إدخاله)' : override ? 'السبب' : 'ملاحظة (اختياري)'}
           maxLength={500}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
@@ -140,14 +140,14 @@ export function StageSelect({ shipment }: { shipment: Shipment }) {
           </div>
           <div className="mt-1 text-xs text-muted">
             المرحلة {current + 1} من {shipment.stages.length}
-            {next && ` · الجاية: ${next.label}`}
+            {next && ` · التالية: ${next.label}`}
           </div>
         </div>
         {movable && (
           <div className="w-full sm:w-72">
             <SelectField
               label="تغيير المرحلة"
-              placeholder="اختار المرحلة"
+              placeholder="اختر المرحلة"
               value=""
               options={shipment.stages.map((s, i) => ({
                 value: s.stage,

@@ -45,7 +45,7 @@ export default function ShipmentsPage() {
       import('./shipments-report-excel'),
       import('./ShipmentsReportPage'),
     ]);
-    if (!company) throw new Error('بيانات الشركة لسه بتحمّل');
+    if (!company) throw new Error('بيانات الشركة قيد التحميل');
     await downloadShipmentsExcel(report, company, filterLabels(filters, declarants.find((d) => d.id === q.declarantId)?.name));
   };
   const reportParams = new URLSearchParams(
@@ -162,7 +162,7 @@ export default function ShipmentsPage() {
         rowKey={(s) => s.id}
         loading={isLoading}
         error={error}
-        empty="مفيش شحنات"
+        empty="لا توجد شحنات"
         onRowClick={(s) => navigate(`/shipments/${s.id}`)}
       />
       <div className="mt-4">

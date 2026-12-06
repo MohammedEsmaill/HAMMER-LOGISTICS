@@ -68,8 +68,8 @@ const TYPE_OPTIONS = [
   { value: 'ASSET', label: 'الأصول الثابتة' },
   { value: 'CARD', label: 'إيصالات الفيزا' },
   { value: 'PERMIT_COPY', label: 'نسخ السماح' },
-  { value: 'TRANSPORT_CLAIM', label: 'فواتير موردين النقل' },
-  { value: 'TRANSPORT', label: 'الصرف لموردين النقل' },
+  { value: 'TRANSPORT_CLAIM', label: 'فواتير موردي النقل' },
+  { value: 'TRANSPORT', label: 'الصرف لموردي النقل' },
 ];
 
 type Tab = 'waiting' | 'rejected' | 'approved' | 'all';

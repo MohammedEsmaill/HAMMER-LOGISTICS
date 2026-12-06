@@ -49,7 +49,7 @@ export function SignatureDrawer({ user, onClose }: { user: User | null; onClose:
     try {
       if (value.trim()) await api.put(`/users/${user.id}/signature`, { name: value.trim() });
       else await api.delete(`/users/${user.id}/signature`);
-      toast.success('اتحفظ التوقيع');
+      toast.success('تم حفظ التوقيع');
       await queryClient.invalidateQueries({ queryKey: userKeys.all });
       onClose();
     } catch (e) {
@@ -64,7 +64,7 @@ export function SignatureDrawer({ user, onClose }: { user: User | null; onClose:
       open={!!user}
       onClose={onClose}
       title={`توقيع ${name}`}
-      subtitle="الاسم ده بيتكتب بخط الرقعة في خانة الخطوة اللي عملها على الفواتير (إصدار، مراجعة، اعتماد)."
+      subtitle="يُكتب هذا الاسم بخط الرقعة في خانة الخطوة التي قام بها على الفواتير (إصدار، مراجعة، اعتماد)."
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -92,9 +92,9 @@ export function SignatureDrawer({ user, onClose }: { user: User | null; onClose:
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted">اكتبه بالعربي عشان يطلع بخط الرقعة. لو فاضي، اسم الموظف هو اللي بيتكتب.</p>
+        <p className="text-xs text-muted">اكتبه بالعربية ليظهر بخط الرقعة. إذا تُرك فارغاً، يُكتب اسم الموظف.</p>
         <div className="space-y-2">
-          <div className="text-sm font-semibold">هيظهر كده على الفاتورة</div>
+          <div className="text-sm font-semibold">سيظهر هكذا على الفاتورة</div>
           <SignaturePreview signature={shown} name={name} title="اعتماد" />
         </div>
       </div>

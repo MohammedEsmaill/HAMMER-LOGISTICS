@@ -21,7 +21,7 @@ export async function downloadShipmentsExcel(report: ShipmentsReport, company: C
     company,
     title,
     `${summary.count} شحنة · ${boxes} حاوية${boxes ? ` (${containersText(summary.containers)})` : ''} · ${summary.packages} طرد · ${Number(summary.weight)} كجم`,
-    [filters.length ? `الفلاتر: ${filters.join(' · ')}` : 'كل الشحنات (من غير فلتر)', new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })],
+    [filters.length ? `الفلاتر: ${filters.join(' · ')}` : 'كل الشحنات (بدون فلتر)', new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })],
     logo,
   );
   const cols: Col[] = REPORT_COLUMNS.map((header, i) => ({ header, width: WIDTHS[i] }));

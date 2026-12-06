@@ -82,16 +82,16 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
       }
       return shipmentsApi.updateCustoms(shipment.id, body as { version: number });
     },
-    'اتحفظت بيانات النافذة',
+    'تم حفظ بيانات النافذة',
   );
 
   const submit = () => {
     const today = new Date().toISOString().slice(0, 10);
     const future = changedFields.find((f) => !notDate(f) && (values[f] ?? '') > today);
-    if (future) return setProblem(`${CUSTOMS_LABELS[future]} مينفعش يبقى في المستقبل`);
+    if (future) return setProblem(`${CUSTOMS_LABELS[future]} لا يمكن أن يكون في المستقبل`);
     const badDays = changedFields.find((f) => isNumber(f) && values[f] && !/^\d{1,3}$/.test(values[f]!.trim()));
     if (badDays) return setProblem(`${CUSTOMS_LABELS[badDays]}: رقم أيام من 0 لـ 365`);
-    if ((values.certificateNo ?? '').length > 40) return setProblem('رقم الشهادة 40 حرف بالكتير');
+    if ((values.certificateNo ?? '').length > 40) return setProblem('رقم الشهادة 40 حرفاً كحد أقصى');
     setProblem('');
     save.mutate(undefined);
   };
@@ -128,7 +128,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
             <SelectField
               key={f}
               label={CUSTOMS_LABELS[f]}
-              placeholder={port ? `ساحات ${port.name}` : 'اختار الساحة'}
+              placeholder={port ? `ساحات ${port.name}` : 'اختر الساحة'}
               options={yards.map((y) => ({ value: y.id, label: y.name }))}
               value={values[f] ?? ''}
               onChange={set(f)}
@@ -137,7 +137,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
             <SelectField
               key={f}
               label={CUSTOMS_LABELS[f]}
-              placeholder="اختار مقدم البيان"
+              placeholder="اختر مقدم البيان"
               options={declarants.map((d) => ({ value: d.id, label: d.name }))}
               value={values[f] ?? ''}
               onChange={set(f)}
@@ -164,7 +164,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
       {hasInspection && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={noInspection} onChange={(e) => setNoInspection(e.target.checked)} />
-          من غير معاينة (تاريخ المعاينة مش مطلوب قبل {shipment.direction === 'IMPORT' ? 'الصرف' : 'الشحن'})
+          بدون معاينة (تاريخ المعاينة غير مطلوب قبل {shipment.direction === 'IMPORT' ? 'الصرف' : 'الشحن'})
         </label>
       )}
       {problem && (
@@ -174,7 +174,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
       )}
       {save.error ? <ErrorBox error={save.error} /> : null}
       <div className="flex items-center justify-end gap-3">
-        {changed.length > 0 && <span className="text-sm text-muted">{changed.length} تعديل مش محفوظ</span>}
+        {changed.length > 0 && <span className="text-sm text-muted">{changed.length} تعديل غير محفوظ</span>}
         <Button
           variant="ghost"
           disabled={!changed.length}

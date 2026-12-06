@@ -4,20 +4,20 @@ import { isValidContainerNumber, normaliseContainerNumber, type TypeRules } from
 
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
 const id = z.preprocess(blank, z.coerce.number().int().positive().optional());
-const text = (max: number) => z.string().trim().max(max, `${max} حرف بالكتير`).optional().default('');
+const text = (max: number) => z.string().trim().max(max, `${max} حرفاً كحد أقصى`).optional().default('');
 /** Bill / booking numbers: upper case, no spaces (as the API stores them). */
 const reference = z
   .string()
   .optional()
   .default('')
   .transform((v) => v.toUpperCase().replace(/\s+/g, ''))
-  .pipe(z.string().max(40, '40 حرف بالكتير'));
+  .pipe(z.string().max(40, '40 حرفاً كحد أقصى'));
 const weight = z.preprocess(
   blank,
   z.coerce
-    .number({ invalid_type_error: 'اكتب رقم' })
-    .min(0, 'مينفعش يبقى بالسالب')
-    .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, '3 أرقام عشرية بالكتير')
+    .number({ invalid_type_error: 'أدخل رقم' })
+    .min(0, 'لا يمكن أن يكون سالباً')
+    .refine((v) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, '3 أرقام عشرية كحد أقصى')
     .optional(),
 );
 
@@ -27,7 +27,7 @@ const containerSchema = z.object({
     .optional()
     .default('')
     .transform((v) => normaliseContainerNumber(v)),
-  type: z.enum(['HQ20', 'HQ40', 'LCL'], { errorMap: () => ({ message: 'اختار النوع' }) }),
+  type: z.enum(['HQ20', 'HQ40', 'LCL'], { errorMap: () => ({ message: 'اختر النوع' }) }),
   weight,
 });
 
@@ -41,7 +41,7 @@ const baseSchema = z.object({
   commodity: text(500),
   customsRegime: z.preprocess(blank, z.enum(['FINAL', 'TEMPORARY']).optional()),
   notificationDate: z.string().optional().default(''),
-  packagesCount: z.preprocess(blank, z.coerce.number({ invalid_type_error: 'اكتب رقم' }).int('رقم صحيح').min(1, '1 على الأقل').optional()),
+  packagesCount: z.preprocess(blank, z.coerce.number({ invalid_type_error: 'أدخل رقم' }).int('رقم صحيح').min(1, '1 على الأقل').optional()),
   totalWeight: weight,
   carrierId: id,
   loadingPortId: id,
@@ -73,44 +73,44 @@ export function shipmentSchema(rules: TypeRules) {
       if (value === undefined || value === '') fail([field], message);
     };
 
-    required('clientId', 'اختار العميل');
-    required('factoryId', 'اختار المصنع');
-    required('clearerId', 'اختار المستخلص');
-    required('countryId', 'اختار الدولة');
-    if (v.foreignPartyName.length < 2) fail(['foreignPartyName'], 'حرفين على الأقل');
-    if (v.consignee.length < 2) fail(['consignee'], 'حرفين على الأقل');
-    if (v.commodity.length < 2) fail(['commodity'], 'اكتب نوع البضاعة');
-    required('packagesCount', 'اكتب عدد الطرود');
-    if (v.notificationDate && new Date(v.notificationDate) > new Date()) fail(['notificationDate'], 'مينفعش يبقى في المستقبل');
+    required('clientId', 'اختر العميل');
+    required('factoryId', 'اختر المصنع');
+    required('clearerId', 'اختر المستخلص');
+    required('countryId', 'اختر الدولة');
+    if (v.foreignPartyName.length < 2) fail(['foreignPartyName'], 'حرفان على الأقل');
+    if (v.consignee.length < 2) fail(['consignee'], 'حرفان على الأقل');
+    if (v.commodity.length < 2) fail(['commodity'], 'أدخل نوع البضاعة');
+    required('packagesCount', 'أدخل عدد الطرود');
+    if (v.notificationDate && new Date(v.notificationDate) > new Date()) fail(['notificationDate'], 'لا يمكن أن يكون في المستقبل');
 
-    if (rules.customsRegime) required('customsRegime', 'اختار نهائي أو سماح مؤقت');
-    if (rules.carrierKind) required('carrierId', rules.carrierKind === 'SEA' ? 'اختار الخط الملاحي' : 'اختار شركة الطيران');
+    if (rules.customsRegime) required('customsRegime', 'اختر نهائي أو سماح مؤقت');
+    if (rules.carrierKind) required('carrierId', rules.carrierKind === 'SEA' ? 'اختر الخط الملاحي' : 'اختر شركة الطيران');
     if (rules.route) {
-      required('loadingPortId', 'اختار ميناء الشحن');
-      required('dischargePortId', 'اختار ميناء الوصول');
+      required('loadingPortId', 'اختر ميناء الشحن');
+      required('dischargePortId', 'اختر ميناء الوصول');
     }
-    if (rules.freeZone) required('freeZoneId', 'اختار المنطقة الحرة');
+    if (rules.freeZone) required('freeZoneId', 'اختر المنطقة الحرة');
     if (rules.reference && !/^[0-9]{19}$/.test(v.referenceNumber)) {
-      fail(['referenceNumber'], `${rules.reference} لازم يكون 19 رقم`);
+      fail(['referenceNumber'], `يجب أن يتكون ${rules.reference} من 19 رقماً`);
     }
-    if (rules.masterBill === 'required' && !v.mblNumber) fail(['mblNumber'], 'اكتب رقم الـ MB/L');
-    if (rules.masterBill !== 'none' && v.hblNumber && !v.mblNumber) fail(['mblNumber'], 'لو فيه HB/L لازم يبقى فيه MB/L');
+    if (rules.masterBill === 'required' && !v.mblNumber) fail(['mblNumber'], 'أدخل رقم الـ MB/L');
+    if (rules.masterBill !== 'none' && v.hblNumber && !v.mblNumber) fail(['mblNumber'], 'عند إدخال HB/L يجب إدخال MB/L');
 
     if (!rules.containers) {
-      required('totalWeight', 'اكتب الوزن الكلي');
+      required('totalWeight', 'أدخل الوزن الكلي');
       return;
     }
-    required('loadType', 'اختار FCL أو LCL');
-    if (v.containers.length === 0) fail(['containers'], 'ضيف حاوية واحدة على الأقل');
-    if (v.loadType === 'LCL' && v.containers.length > 1) fail(['containers'], 'شحنة LCL ليها حاوية واحدة بس');
+    required('loadType', 'اختر FCL أو LCL');
+    if (v.containers.length === 0) fail(['containers'], 'أضف حاوية واحدة على الأقل');
+    if (v.loadType === 'LCL' && v.containers.length > 1) fail(['containers'], 'شحنة LCL لها حاوية واحدة فقط');
     const seen = new Set<string>();
     v.containers.forEach((c, i) => {
-      if (c.weight === undefined) fail(['containers', i, 'weight'], 'اكتب الوزن');
-      if (v.loadType === 'LCL' && c.type !== 'LCL') fail(['containers', i, 'type'], 'النوع في LCL لازم يبقى LCL');
-      if (v.loadType === 'FCL' && c.type === 'LCL') fail(['containers', i, 'type'], 'في FCL اختار 20HQ أو 40HQ');
+      if (c.weight === undefined) fail(['containers', i, 'weight'], 'أدخل الوزن');
+      if (v.loadType === 'LCL' && c.type !== 'LCL') fail(['containers', i, 'type'], 'يجب أن يكون النوع في LCL هو LCL');
+      if (v.loadType === 'FCL' && c.type === 'LCL') fail(['containers', i, 'type'], 'في FCL اختر 20HQ أو 40HQ');
       if (v.loadType === 'FCL' && !c.containerNo) fail(['containers', i, 'containerNo'], 'رقم الحاوية مطلوب في FCL');
       if (c.containerNo && !isValidContainerNumber(c.containerNo)) {
-        fail(['containers', i, 'containerNo'], 'رقم غير صحيح (4 حروف + 7 أرقام، ورقم التحقق مش مظبوط)');
+        fail(['containers', i, 'containerNo'], 'رقم غير صحيح (4 حروف + 7 أرقام، ورقم التحقق غير مطابق)');
       }
       if (c.containerNo && seen.has(c.containerNo)) fail(['containers', i, 'containerNo'], 'الرقم متكرر');
       seen.add(c.containerNo);

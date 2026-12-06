@@ -44,25 +44,25 @@ const notAfterToday = (v: string) => {
 
 const schema = z
   .object({
-    code: z.string().trim().min(1, 'اكتب رقم البصمة').max(20, '20 حرف بالكتير'),
+    code: z.string().trim().min(1, 'أدخل رقم البصمة').max(20, '20 حرفاً كحد أقصى'),
     fullName: z.string().trim().min(3, 'الاسم 3 حروف على الأقل').max(120),
     nationalId,
     // the WhatsApp alerts mention the operation employee by this number
-    phone: z.string().trim().regex(/^(\+?20|0)1[0125]\d{8}$/, 'اكتب موبايل مصري صحيح (زي 01012345678)'),
+    phone: z.string().trim().regex(/^(\+?20|0)1[0125]\d{8}$/, 'أدخل رقم محمول مصرياً صحيحاً (مثل 01012345678)'),
     address: optionalText(255),
     department: z.enum(Object.keys(DEPARTMENTS) as [Department, ...Department[]], {
-      errorMap: () => ({ message: 'اختار القسم' }),
+      errorMap: () => ({ message: 'اختر القسم' }),
     }),
-    jobTitle: z.string().trim().min(1, 'اكتب المسمى الوظيفي').max(80),
-    hireDate: z.string().min(1, 'اختار تاريخ التعيين').refine(notAfterToday, 'تاريخ التعيين مينفعش يبقى بعد النهاردة'),
+    jobTitle: z.string().trim().min(1, 'أدخل المسمى الوظيفي').max(80),
+    hireDate: z.string().min(1, 'اختر تاريخ التعيين').refine(notAfterToday, 'لا يمكن أن يكون تاريخ التعيين بعد اليوم'),
     basicSalary: money.optional(),
     status: z.enum(['ACTIVE', 'LEFT']),
-    leaveDate: z.string().optional().refine((v) => !v || notAfterToday(v), 'تاريخ ترك العمل مينفعش يبقى بعد النهاردة'),
+    leaveDate: z.string().optional().refine((v) => !v || notAfterToday(v), 'لا يمكن أن يكون تاريخ ترك العمل بعد اليوم'),
     notes: optionalText(1000),
   })
   .refine((v) => v.status !== 'LEFT' || !!v.leaveDate, {
     path: ['leaveDate'],
-    message: 'اكتب تاريخ ترك العمل',
+    message: 'أدخل تاريخ ترك العمل',
   });
 type Form = z.input<typeof schema>;
 type Parsed = z.output<typeof schema>;
@@ -117,14 +117,14 @@ function EmployeeDrawer({
         leaveDate: s === 'LEFT' ? leaveDate : null,
       });
       if (result.handover && (result.handover.clients || result.handover.activeShipments)) {
-        toast.warning('الموظف ساب الشغل وحسابه اتقفل', {
-          description: `لسه مسؤول عن ${result.handover.clients} عميل و${result.handover.activeShipments} شحنة شغالة. الـ CEO لازم ينقلهم لموظف تاني.`,
+        toast.warning('الموظف ترك العمل وحسابه اتقفل', {
+          description: `ما زال مسؤولاً عن ${result.handover.clients} عميل و${result.handover.activeShipments} شحنة قيد التشغيل. يجب أن ينقلها المدير التنفيذي إلى موظف آخر.`,
           duration: 12000,
         });
       }
       return result;
     },
-    { success: employee ? 'اتحفظت بيانات الموظف' : 'اتضاف الموظف', invalidate: [employeeKeys.all] },
+    { success: employee ? 'تم حفظ بيانات الموظف' : 'تمت إضافة الموظف', invalidate: [employeeKeys.all] },
   );
 
   return (
@@ -165,8 +165,8 @@ function EmployeeDrawer({
             <SelectField
               label="الحالة"
               options={[
-                { value: 'ACTIVE', label: 'شغال' },
-                { value: 'LEFT', label: 'ساب الشغل' },
+                { value: 'ACTIVE', label: 'نشط' },
+                { value: 'LEFT', label: 'ترك العمل' },
               ]}
               {...register('status')}
             />
@@ -178,7 +178,7 @@ function EmployeeDrawer({
         <TextField label="ملاحظات" className="sm:col-span-2" error={formState.errors.notes?.message} {...register('notes')} />
         {status === 'LEFT' && employee?.status === 'ACTIVE' && (
           <p className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-warning sm:col-span-2">
-            حساب الدخول بتاعه هيتقفل في نفس اللحظة.
+            سيُغلق حساب الدخول الخاص به في الحال.
           </p>
         )}
         {save.error ? (
@@ -205,7 +205,7 @@ export default function EmployeesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<Employee | null>(null);
   const remove = useAction((id: number) => employeesApi.remove(id), {
-    success: 'اتمسح الموظف',
+    success: 'تم حذف الموظف',
     invalidate: [employeeKeys.all],
   });
 
@@ -221,7 +221,7 @@ export default function EmployeesPage() {
       title: 'تقرير الموظفين',
       filters: filterWords([
         ['القسم', query.department && DEPARTMENTS[query.department]],
-        ['الحالة', query.status && (query.status === 'ACTIVE' ? 'شغال' : 'ساب الشغل')],
+        ['الحالة', query.status && (query.status === 'ACTIVE' ? 'نشط' : 'ترك العمل')],
         ['بحث', query.search && `«${query.search}»`],
       ]),
       summary: [{ label: 'عدد الموظفين', value: String(items.length) }],
@@ -244,10 +244,10 @@ export default function EmployeesPage() {
             DEPARTMENTS[e.department],
             e.hireDate,
             ...(salaries ? [e.basicSalary ?? null] : []),
-            e.status === 'ACTIVE' ? 'شغال' : 'ساب الشغل',
+            e.status === 'ACTIVE' ? 'نشط' : 'ترك العمل',
           ]),
           totals: salaries ? [['', 'الإجمالي', '', '', '', sumOf(items, (e) => e.basicSalary), '']] : undefined,
-          empty: 'مفيش موظفين بالبحث ده',
+          empty: 'لا يوجد موظفون مطابقون للبحث',
         },
       ],
     };
@@ -272,7 +272,7 @@ export default function EmployeesPage() {
       : []),
     {
       header: 'الحالة',
-      cell: (e) => <Badge tone={e.status === 'ACTIVE' ? 'success' : 'danger'}>{e.status === 'ACTIVE' ? 'شغال' : 'ساب الشغل'}</Badge>,
+      cell: (e) => <Badge tone={e.status === 'ACTIVE' ? 'success' : 'danger'}>{e.status === 'ACTIVE' ? 'نشط' : 'ترك العمل'}</Badge>,
     },
     {
       header: '',
@@ -293,7 +293,7 @@ export default function EmployeesPage() {
   return (
     <>
       <PageHeader
-        title="الموظفين"
+        title="الموظفون"
         actions={
           <>
             <ReportButton build={report} />
@@ -326,10 +326,10 @@ export default function EmployeesPage() {
         >
           <option value="">كل الحالات</option>
           <option value="ACTIVE">شغال</option>
-          <option value="LEFT">ساب الشغل</option>
+          <option value="LEFT">ترك العمل</option>
         </select>
       </div>
-      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="مفيش موظفين بالبحث ده" onRowClick={open} minWidth={900} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(e) => e.id} loading={isLoading} error={error} empty="لا يوجد موظفون مطابقون للبحث" onRowClick={open} minWidth={900} />
       <div className="mt-4">
         <Pagination page={query.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => setList({ page })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
       </div>
@@ -338,7 +338,7 @@ export default function EmployeesPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف الموظف"
-        message={`هتمسح ${deleting?.fullName} وحساب الدخول بتاعه. الحذف مش مسموح لو لسه مسؤول عن عملاء أو شحنات.`}
+        message={`سيُحذف ${deleting?.fullName} وحساب الدخول الخاص به. لا يُسمح بالحذف إذا كان ما زال مسؤولاً عن عملاء أو شحنات.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}

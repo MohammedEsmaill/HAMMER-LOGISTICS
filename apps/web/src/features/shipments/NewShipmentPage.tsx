@@ -124,13 +124,13 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
   const onInvalid = (errors: FieldErrors<ShipmentFormIn>) => {
     const total = errorPaths(errors).length;
     focusFirstInvalid();
-    toast.error(`فيه ${total} خانة ناقصة أو غلط، راجع الخانات اللي باللون الأحمر`);
+    toast.error(`هناك ${total} خانة ناقصة أو خاطئة، راجع الخانات المميزة باللون الأحمر`);
   };
   const onValid = async (v: ShipmentFormOut) => {
     try {
       const shipment = await save.mutateAsync(v);
       queryClient.setQueryData(shipmentKeys.one(shipment.id), shipment);
-      toast.success(`اتسجلت الشحنة ${shipment.fileNo}`);
+      toast.success(`تم تسجيل الشحنة ${shipment.fileNo}`);
       navigate(`/shipments/${shipment.id}`, { replace: true });
     } catch {
       // shown in the ErrorBox
@@ -159,7 +159,7 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
             {body[k]}
           </Section>
         ))}
-        <p className="text-sm text-muted">المستندات (الفواتير والبوليصة) بتترفع من صفحة الشحنة بعد التسجيل.</p>
+        <p className="text-sm text-muted">تُرفع المستندات (الفواتير والبوليصة) من صفحة الشحنة بعد التسجيل.</p>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </div>
 
@@ -184,7 +184,7 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
         </div>
 
         <nav className="card p-4" aria-label="أقسام الفورم">
-          <div className="mb-2 text-xs text-muted">الأقسام · دوس على أي قسم يوديك عليه</div>
+          <div className="mb-2 text-xs text-muted">الأقسام · اضغط على أي قسم للانتقال إليه</div>
           {sections.map((k, i) => {
             const n = missing.get(k) ?? 0;
             return (
@@ -268,7 +268,7 @@ function NextFileNo() {
   });
   if (!data?.fileNo) return null;
   return (
-    <div className="text-xs whitespace-nowrap text-muted" title="الرقم النهائي بيتحدد وقت الحفظ">
+    <div className="text-xs whitespace-nowrap text-muted" title="يتحدد الرقم النهائي عند الحفظ">
       رقم الملف المتوقع{' '}
       <b dir="ltr" className="text-gold">
         {data.fileNo}

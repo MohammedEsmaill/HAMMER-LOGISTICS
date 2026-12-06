@@ -108,7 +108,7 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
         name="factoryId"
         label="المصنع"
         disabled={!clientId}
-        placeholder={clientId ? 'اختار المصنع' : 'اختار العميل الأول'}
+        placeholder={clientId ? 'اختر المصنع' : 'اختر العميل أولاً'}
         options={factories.map((f) => ({ value: f.id, label: `${f.name} (${f.taxNumber})` }))}
       />
       <Combo form={form} name="clearerId" label="المستخلص" options={clearerOptions} />
@@ -279,7 +279,7 @@ export function ContainerFields({ form }: { form: ShipmentForm }) {
             {...register(`containers.${i}.weight`)}
           />
           <div className="sm:mt-8">
-            <IconButton label={`شيل الحاوية ${i + 1}`} tone="danger" onClick={() => containers.remove(i)}>
+            <IconButton label={`إزالة الحاوية ${i + 1}`} tone="danger" onClick={() => containers.remove(i)}>
               <Trash2 className="size-4" />
             </IconButton>
           </div>

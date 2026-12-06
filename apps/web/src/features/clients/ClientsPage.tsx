@@ -49,8 +49,8 @@ const optionalQuote = z.preprocess((v) => (v === '' || v === undefined ? 0 : v),
 const factorySchema = z.object({
   name: z.string().trim().min(2, 'اسم المصنع حرفين على الأقل').max(150),
   taxNumber,
-  commercialRegister: z.string().trim().min(1, 'اكتب السجل التجاري').max(50),
-  address: z.string().trim().min(1, 'اكتب العنوان').max(255),
+  commercialRegister: z.string().trim().min(1, 'أدخل السجل التجاري').max(50),
+  address: z.string().trim().min(1, 'أدخل العنوان').max(255),
   quoteFinalBase: optionalQuote,
   quoteTemporaryBase: optionalQuote,
   quoteImportExtraContainer: optionalQuote,
@@ -112,11 +112,11 @@ const clientSchema = z.object({
   openingUsdSide: z.enum(['OWED', 'AHEAD']),
   openingDate: z.string(),
   factories: z.array(factorySchema),
-}).refine((f) => !(f.openingEgp || f.openingUsd) || !!f.openingDate, { path: ['openingDate'], message: 'اكتب تاريخ الرصيد السابق' });
+}).refine((f) => !(f.openingEgp || f.openingUsd) || !!f.openingDate, { path: ['openingDate'], message: 'أدخل تاريخ الرصيد السابق' });
 
 const SIDES = [
   { value: 'OWED', label: 'عليه (مديونية)' },
-  { value: 'AHEAD', label: 'ليه (دفع مقدم)' },
+  { value: 'AHEAD', label: 'له (دفع مقدم)' },
 ];
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 
@@ -157,7 +157,7 @@ function ClientFormDrawer({
       // factories are edited one by one on an existing client
       return client ? clientsApi.update(client.id, body) : clientsApi.create({ ...body, factories: newFactories });
     },
-    { success: client ? 'اتحفظت بيانات العميل' : 'اتضاف العميل', invalidate: [clientKeys.all] },
+    { success: client ? 'تم حفظ بيانات العميل' : 'تمت إضافة العميل', invalidate: [clientKeys.all] },
   );
 
   useEffect(() => {
@@ -232,14 +232,14 @@ function ClientFormDrawer({
           />
           <SelectField
             label="محاسب العميل (اختياري)"
-            placeholder="من غير محاسب"
+            placeholder="بدون محاسب"
             className="sm:col-span-2"
             options={accountants.map((e) => ({ value: e.id, label: e.fullName }))}
             {...register('accountantEmployeeId')}
           />
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
             <input type="checkbox" className="size-4 accent-[var(--gold-2)]" {...register('scanRegisters')} />
-            الـ SCAN يسجل شحناته (زي WAY OUT)
+            يسجّل الـ SCAN شحناته (مثل WAY OUT)
           </label>
         </section>
 
@@ -253,7 +253,7 @@ function ClientFormDrawer({
               <SelectField label="الدولار" options={SIDES} {...register('openingUsdSide')} />
               <TextField label="بتاريخ" type="date" max={today()} error={errors.openingDate?.message} {...register('openingDate')} />
             </fieldset>
-            {!openingEditable && <p className="text-xs text-muted">تعديله للمدير التنفيذي بس</p>}
+            {!openingEditable && <p className="text-xs text-muted">يعدّله المدير التنفيذي فقط</p>}
           </section>
         )}
 
@@ -306,7 +306,7 @@ function FactoryDrawer({
   const { register, handleSubmit, reset, formState } = useForm<z.input<typeof factorySchema>>({ resolver: zodResolver(factorySchema) });
   const save = useAction(
     (form: z.output<typeof factorySchema>) => (factory ? clientsApi.updateFactory(factory.id, form) : clientsApi.addFactory(clientId, form)),
-    { success: factory ? 'اتحفظ المصنع' : 'اتضاف المصنع', invalidate: [clientKeys.all] },
+    { success: factory ? 'تم حفظ المصنع' : 'تمت إضافة المصنع', invalidate: [clientKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
@@ -349,8 +349,8 @@ function FactoryDrawer({
         <label className="flex items-start gap-3 rounded-xl border border-line p-3">
           <input type="checkbox" className="mt-1 size-4 accent-[var(--gold)]" {...register('invoicesWithVat')} />
           <span>
-            <b>فواتير المصنع ده بالضريبة</b>
-            <span className="block text-xs text-muted">فاتورة النقل TRUCKING وفاتورة التخليص CLEARANCE. من غير ✓ يطلعوا من غير ضريبة. فاتورة STATEMENT دايماً من غير ضريبة.</span>
+            <b>فواتير هذا المصنع بالضريبة</b>
+            <span className="block text-xs text-muted">فاتورة النقل TRUCKING وفاتورة التخليص CLEARANCE. بدون ✓ تصدران بدون ضريبة. فاتورة STATEMENT دائماً بدون ضريبة.</span>
           </span>
         </label>
         {save.error ? <ErrorBox error={save.error} /> : null}
@@ -378,7 +378,7 @@ function ClientDetailsDrawer({
   const [factoryOpen, setFactoryOpen] = useState(false);
   const [deleting, setDeleting] = useState<Factory | null>(null);
   const removeFactory = useAction((id: number) => clientsApi.removeFactory(id), {
-    success: 'اتمسح المصنع',
+    success: 'تم حذف المصنع',
     invalidate: [clientKeys.all],
   });
 
@@ -495,7 +495,7 @@ function ClientDetailsDrawer({
                     )}
                   </div>
                 ))}
-                {client.factories?.length === 0 && <EmptyState compact text="مفيش مصانع لسه." />}
+                {client.factories?.length === 0 && <EmptyState compact text="لا توجد مصانع بعد." />}
               </div>
             </section>
 
@@ -512,7 +512,7 @@ function ClientDetailsDrawer({
       <ConfirmDialog
         open={!!deleting}
         title="حذف المصنع"
-        message={`هتمسح ${deleting?.name}. الحذف مش مسموح لو عليه شحنات شغالة.`}
+        message={`سيُحذف ${deleting?.name}. لا يُسمح بالحذف إذا كانت عليه شحنات قيد التشغيل.`}
         confirmLabel="حذف"
         onConfirm={() => removeFactory.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}
@@ -531,7 +531,7 @@ export default function ClientsPage() {
   const [editing, setEditing] = useState<Client | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState<Client | null>(null);
-  const remove = useAction((id: number) => clientsApi.remove(id), { success: 'اتمسح العميل ومصانعه', invalidate: [clientKeys.all] });
+  const remove = useAction((id: number) => clientsApi.remove(id), { success: 'تم حذف العميل ومصانعه', invalidate: [clientKeys.all] });
 
   const openForm = (client: Client | null) => {
     setEditing(client);
@@ -565,7 +565,7 @@ export default function ClientsPage() {
             c.accountantEmployee?.fullName ?? '',
             c._count?.factories ?? 0,
           ]),
-          empty: 'مفيش عملاء',
+          empty: 'لا يوجد عملاء',
         },
       ],
     };
@@ -640,7 +640,7 @@ export default function ClientsPage() {
           placeholder="بحث بالاسم أو الموبايل أو الإيميل"
         />
       </div>
-      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="مفيش عملاء" onRowClick={(c) => setViewing(c.id)} />
+      <DataTable columns={columns} rows={data?.items} rowKey={(c) => c.id} loading={isLoading} error={error} empty="لا يوجد عملاء" onRowClick={(c) => setViewing(c.id)} />
       <div className="mt-4">
         <Pagination page={page} pageSize={pageSize} total={data?.total ?? 0} onChange={(p) => setList({ page: p })} onPageSizeChange={(n) => (setPageSize(n), setList({ page: 1 }))} />
       </div>
@@ -656,7 +656,7 @@ export default function ClientsPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف العميل"
-        message={`هتمسح ${deleting?.name} وكل مصانعه. الحذف مش مسموح لو عليه شحنات شغالة.`}
+        message={`سيُحذف ${deleting?.name} وجميع مصانعه. لا يُسمح بالحذف إذا كانت عليه شحنات قيد التشغيل.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}

@@ -39,7 +39,7 @@ export function ExpenseItemsTab() {
     setProblem('');
   };
   const save = async () => {
-    if (name.trim().length < 2) return setProblem('اكتب اسم البند');
+    if (name.trim().length < 2) return setProblem('أدخل اسم البند');
     setBusy(true);
     try {
       if (editing === 'new') await api.post('/finance/expenses/types', { name: name.trim() });
@@ -65,7 +65,7 @@ export function ExpenseItemsTab() {
         </div>
       )}
       <div className="card max-w-2xl divide-y divide-line">
-        {sorted.length === 0 && <EmptyState compact text="مفيش بنود لسه" />}
+        {sorted.length === 0 && <EmptyState compact text="لا توجد بنود بعد" />}
         {sorted.map((i) => (
           <div key={i.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
             <span>{i.name}</span>
@@ -85,7 +85,7 @@ export function ExpenseItemsTab() {
       <ConfirmDialog
         open={!!deleting}
         title="مسح بند"
-        message={`هتمسح «${deleting?.name}». لو اتسجل عليه مصروف المسح هيترفض.`}
+        message={`سيُحذف «${deleting?.name}». سيُرفض الحذف إذا سُجّل عليه مصروف.`}
         confirmLabel="مسح"
         onConfirm={async () => {
           await api.delete(`/finance/expenses/types/${deleting!.id}`);

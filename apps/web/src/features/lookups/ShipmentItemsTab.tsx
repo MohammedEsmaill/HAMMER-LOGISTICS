@@ -46,17 +46,17 @@ export function ShipmentItemsTab() {
       <div className="card max-w-2xl divide-y divide-line">
         <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-muted">
           <span>البند</span>
-          <span>مش بيتحمّل على العميل</span>
+          <span>لا يُحمَّل على العميل</span>
         </div>
-        {shown.length === 0 && <EmptyState compact text="مفيش بنود" />}
+        {shown.length === 0 && <EmptyState compact text="لا توجد بنود" />}
         {shown.map((i) => (
           <div key={i.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
             <span className="flex items-center gap-2">
               {i.name}
-              {i.notBillable && <Badge tone="gold">مش على العميل</Badge>}
+              {i.notBillable && <Badge tone="gold">لا يُحمَّل على العميل</Badge>}
             </span>
             <Switch
-              label={`${i.name} مش بيتحمّل على العميل`}
+              label={`${i.name} لا يُحمَّل على العميل`}
               checked={i.notBillable}
               disabled={!manage || busy === i.id}
               onChange={(v) => toggle(i.id, v)}
@@ -64,7 +64,7 @@ export function ShipmentItemsTab() {
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted">البنود المتعلّم عليها بتتقيّد على حساب «إكراميات تخليص».</p>
+      <p className="text-xs text-muted">البنود المحددة تُقيَّد على حساب «إكراميات تخليص».</p>
     </div>
   );
 }

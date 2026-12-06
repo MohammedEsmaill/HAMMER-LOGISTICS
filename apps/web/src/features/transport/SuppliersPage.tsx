@@ -40,7 +40,7 @@ export default function TransportSuppliersPage() {
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: transportKeys.all }), queryClient.invalidateQueries({ queryKey: lookupKeys.all })]);
 
   const report = (): TableReport => ({
-    title: 'أرصدة موردين النقل',
+    title: 'أرصدة موردي النقل',
     filters: [],
     signatures: true,
     sections: [
@@ -55,7 +55,7 @@ export default function TransportSuppliersPage() {
   return (
     <>
       <PageHeader
-        title="موردين النقل"
+        title="موردو النقل"
         actions={
           <>
             <ReportButton build={report} disabled={!data.length} />
@@ -248,11 +248,11 @@ export function TransportSupplierPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/transport-suppliers" className="focus-ring grid size-10 place-items-center rounded-xl border border-line text-muted hover:text-gold" aria-label="رجوع لموردين النقل">
+          <Link to="/transport-suppliers" className="focus-ring grid size-10 place-items-center rounded-xl border border-line text-muted hover:text-gold" aria-label="العودة إلى موردي النقل">
             <ArrowRight className="size-5" />
           </Link>
           <div>
-            <div className="text-sm text-muted">موردين النقل</div>
+            <div className="text-sm text-muted">موردو النقل</div>
             <h1 className="text-2xl font-bold">{data.supplier.name}</h1>
           </div>
         </div>

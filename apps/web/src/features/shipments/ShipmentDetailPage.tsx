@@ -30,7 +30,7 @@ const dateTime = (iso: string) => new Intl.DateTimeFormat(AR, { dateStyle: 'medi
 
 function HistoryTab({ shipment }: { shipment: Shipment }) {
   const entries = [...shipment.stageHistory].reverse();
-  if (!entries.length) return <EmptyState compact text="لسه مفيش حركة." />;
+  if (!entries.length) return <EmptyState compact text="لا توجد حركة بعد." />;
   return (
     <ol className="relative space-y-4 border-s border-line ps-6">
       {entries.map((e, i) => (
@@ -49,7 +49,7 @@ function HistoryTab({ shipment }: { shipment: Shipment }) {
           </div>
           <div className="text-xs text-muted">
             {dateTime(e.at)}
-            {e.recordedAt && e.recordedAt.slice(0, 16) !== e.at.slice(0, 16) && ` · اتسجلت ${dateTime(e.recordedAt)}`}
+            {e.recordedAt && e.recordedAt.slice(0, 16) !== e.at.slice(0, 16) && ` · سُجّلت ${dateTime(e.recordedAt)}`}
           </div>
           {e.reason && <p className="mt-1 text-sm">{e.reason}</p>}
         </li>
@@ -65,7 +65,7 @@ export default function ShipmentDetailPage() {
   const { can, canAny } = useAuth();
 
   if (!Number.isInteger(id) || id < 1 || (error instanceof ApiError && error.status === 404)) {
-    return <NotFoundPage message="الشحنة دي مش موجودة أو مش من الشحنات اللي تقدر تشوفها." />;
+    return <NotFoundPage message="هذه الشحنة غير موجودة أو ليست ضمن الشحنات المتاحة لك." />;
   }
   if (isLoading) {
     return (

@@ -158,7 +158,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
                 <>
                   <Group title="النقل" />
                   <Line label="فاتورة النقل (TRUCKING)" value={money(p.revenue.trucking)} />
-                  <Line label="فواتير موردين النقل" value={minus(p.cost.transport)} tone="text-danger" />
+                  <Line label="فواتير موردي النقل" value={minus(p.cost.transport)} tone="text-danger" />
                   <Line label="ربح النقل" value={money(p.truckingProfit)} tone={signed(p.truckingProfit)} bold />
                 </>
               )}

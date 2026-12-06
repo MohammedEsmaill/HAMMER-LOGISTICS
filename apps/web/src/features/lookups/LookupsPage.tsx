@@ -80,7 +80,7 @@ const KIND_OPTIONS = Object.entries(KINDS).map(([value, label]) => ({ value, lab
 const optionalId = z.preprocess((v) => (v === '' || v == null ? undefined : v), z.coerce.number().int().positive().optional());
 
 const formSchema = z.object({
-  name: z.string().trim().min(2, 'الاسم حرفين على الأقل').max(150),
+  name: z.string().trim().min(2, 'الاسم حرفان على الأقل').max(150),
   kind: z.enum(['SEA', 'AIR']).optional(),
   code: z
     .string()
@@ -136,7 +136,7 @@ function LookupFormDrawer({
             typeof lookupsApi.create
           >[1]);
     },
-    { success: isNew ? 'اتضافت للقائمة' : 'اتحفظ التعديل', invalidate: [lookupKeys.all] },
+    { success: isNew ? 'تمت الإضافة إلى القائمة' : 'تم حفظ التعديل', invalidate: [lookupKeys.all] },
   );
 
   useEffect(() => {
@@ -157,7 +157,7 @@ function LookupFormDrawer({
 
   const submit = (f: FormOut) => {
     // the per-list rules that the shared schema cannot express
-    if (tab === 'ports' && isNew && !f.countryId) return setError('countryId', { message: 'اختار الدولة' });
+    if (tab === 'ports' && isNew && !f.countryId) return setError('countryId', { message: 'اختر الدولة' });
     return save.mutateAsync(f).then(onClose).catch(() => undefined);
   };
   const errors = formState.errors;
@@ -185,7 +185,7 @@ function LookupFormDrawer({
             label="النوع"
             options={KIND_OPTIONS}
             disabled={!isNew}
-            title={isNew ? undefined : 'النوع مبيتغيرش بعد الإضافة'}
+            title={isNew ? undefined : 'لا يمكن تغيير النوع بعد الإضافة'}
             {...register('kind')}
           />
         )}
@@ -204,7 +204,7 @@ function LookupFormDrawer({
             {isNew && (
               <SelectField
                 label="الدولة"
-                placeholder="اختار الدولة"
+                placeholder="اختر الدولة"
                 options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} · ${c.nameEn}`, code: c.code }))}
                 error={errors.countryId?.message}
                 {...register('countryId')}
@@ -225,7 +225,7 @@ function LookupFormDrawer({
         {tab === 'storage-yards' && (
           <SelectField
             label={kind === 'AIR' ? 'المطار' : 'الميناء'}
-            placeholder="من غير تحديد"
+            placeholder="بدون تحديد"
             options={egyptPorts.map((p) => ({ value: p.id, label: p.name }))}
             error={errors.portId?.message}
             {...register('portId')}
@@ -269,7 +269,7 @@ export default function LookupsPage() {
 
   const remove = useAction(
     (row: Row) => (tab === 'ports' ? lookupsApi.removePort(row.id) : lookupsApi.remove(tab as SimpleLookup, row.id)),
-    { success: 'اتمسحت من القائمة', invalidate: [lookupKeys.all] },
+    { success: 'تم الحذف من القائمة', invalidate: [lookupKeys.all] },
   );
 
   const rows = useMemo(() => {
@@ -341,7 +341,7 @@ export default function LookupsPage() {
   const countryColumns: Column<Country>[] = [
     { header: 'الكود', className: 'w-0', cell: (c) => <span dir="ltr">{c.code}</span> },
     { header: 'الاسم', cell: (c) => <span className="font-semibold">{c.nameAr}</span> },
-    { header: 'بالإنجليزي', cell: (c) => <span dir="ltr">{c.nameEn}</span> },
+    { header: 'بالإنجليزية', cell: (c) => <span dir="ltr">{c.nameEn}</span> },
   ];
 
   return (
@@ -430,9 +430,9 @@ export default function LookupsPage() {
       </FilterBar>
 
       {tab === 'countries' ? (
-        <DataTable columns={countryColumns} rows={paged.items as Country[] | undefined} rowKey={(c) => c.id} loading={isLoading} error={error} empty="مفيش نتايج" />
+        <DataTable columns={countryColumns} rows={paged.items as Country[] | undefined} rowKey={(c) => c.id} loading={isLoading} error={error} empty="لا توجد نتائج" />
       ) : (
-        <DataTable columns={columns[tab as LookupTab]} rows={paged.items as Row[] | undefined} rowKey={(r) => r.id} loading={isLoading} error={error} empty="مفيش نتايج" />
+        <DataTable columns={columns[tab as LookupTab]} rows={paged.items as Row[] | undefined} rowKey={(r) => r.id} loading={isLoading} error={error} empty="لا توجد نتائج" />
       )}
       <div className="mt-4">
         {paged.total > paged.pageSize ? (
@@ -449,7 +449,7 @@ export default function LookupsPage() {
       <ConfirmDialog
         open={!!deleting}
         title="حذف من القائمة"
-        message={`هتمسح «${deleting?.name}». لو مستخدم في أي شحنة الحذف هيترفض.`}
+        message={`سيُحذف «${deleting?.name}». سيُرفض الحذف إذا كان مستخدماً في أي شحنة.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!)}
         onClose={() => setDeleting(null)}

@@ -47,7 +47,7 @@ async function openDocument(e: MouseEvent<HTMLAnchorElement>, url: string) {
     setTimeout(() => URL.revokeObjectURL(link), 60_000);
   } catch {
     tab?.close();
-    toast.error('الملف مش متاح دلوقتي، جرّب تاني');
+    toast.error('الملف غير متاح حالياً، حاول مرة أخرى');
   }
 }
 const sizeLabel = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -59,7 +59,7 @@ const SECTIONS: { key: DocumentSection; icon: LucideIcon }[] = [
   { key: 'SCANS', icon: Images },
 ];
 
-const countLabel = (n: number) => (n === 0 ? 'فاضية' : n === 1 ? 'ملف' : n === 2 ? 'ملفين' : n <= 10 ? `${n} ملفات` : `${n} ملف`);
+const countLabel = (n: number) => (n === 0 ? 'فارغة' : n === 1 ? 'ملف' : n === 2 ? 'ملفان' : n <= 10 ? `${n} ملفات` : `${n} ملف`);
 
 function SectionChips({ value, onChange }: { value: DocumentSection | ''; onChange: (s: DocumentSection) => void }) {
   return (
@@ -97,9 +97,9 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   const remove = useShipmentAction(
     shipment.id,
     (id: number) => shipmentsApi.removeDocument(shipment.id, id).then((r) => (void qc.invalidateQueries({ queryKey: ['shipments', 'checklist', shipment.id] }), r)),
-    'اتمسح المستند',
+    'تم حذف المستند',
   );
-  const move = useShipmentAction(shipment.id, (to: DocumentSection) => shipmentsApi.moveDocument(shipment.id, moving!.id, to), 'اتنقل الملف');
+  const move = useShipmentAction(shipment.id, (to: DocumentSection) => shipmentsApi.moveDocument(shipment.id, moving!.id, to), 'تم نقل الملف');
   const shown = shipment.documents.filter((d) => d.section === section);
 
   return (
@@ -108,7 +108,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
         <div className={`rounded-2xl border p-3 ${missing.length ? 'border-warning/50 bg-warning/5' : 'border-success/40 bg-success/5'}`}>
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
             {missing.length ? <AlertTriangle className="size-4 text-warning" /> : <CheckCircle2 className="size-4 text-success" />}
-            {missing.length ? `مستندات إجبارية ناقصة (${missing.length}): الفواتير مش هتتصدر قبلها` : 'المستندات الإجبارية كاملة'}
+            {missing.length ? `مستندات إجبارية ناقصة (${missing.length}): لن تصدر الفواتير قبل استكمالها` : 'المستندات الإجبارية كاملة'}
           </div>
           <div className="flex flex-wrap gap-2">
             {checklist.map((c) =>
@@ -173,7 +173,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
         )}
       </div>
 
-      {shown.length === 0 && <EmptyState compact text="مفيش ملفات في الخانة دي." />}
+      {shown.length === 0 && <EmptyState compact text="لا توجد ملفات في هذه الخانة." />}
       <div className="grid gap-2 sm:grid-cols-2">
         {shown.map((d) => (
           <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line p-3">
@@ -198,7 +198,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
               <ExternalLink className="size-4" />
             </a>
             {can('shipments.documents.upload') && mineDoc(d) && (
-              <IconButton label={`نقل ${d.name} لخانة تانية`} onClick={() => setMoving(d)}>
+              <IconButton label={`نقل ${d.name} إلى خانة أخرى`} onClick={() => setMoving(d)}>
                 <FolderInput className="size-4" />
               </IconButton>
             )}
@@ -224,7 +224,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
       <ConfirmDialog
         open={!!deleting}
         title="حذف المستند"
-        message={`هتمسح «${deleting?.name}» من الشحنة.`}
+        message={`سيُحذف «${deleting?.name}» من الشحنة.`}
         confirmLabel="حذف"
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}
@@ -290,7 +290,7 @@ function UploadDrawer({
     const bad: string[] = [];
     for (const f of Array.from(files)) {
       if (!isAccepted(f)) bad.push(`${f.name}: المسموح PDF أو صورة`);
-      else if (f.size > MAX_BYTES) bad.push(`${f.name}: ${sizeLabel(f.size)} والحد 10 MB`);
+      else if (f.size > MAX_BYTES) bad.push(`${f.name}: ${sizeLabel(f.size)} والحد الأقصى 10 MB`);
       else
         next.push({
           key: `${f.name}-${f.size}-${Math.random()}`,
@@ -308,9 +308,9 @@ function UploadDrawer({
 
   const submit = async () => {
     const waiting = rows.filter((r) => r.state !== 'done');
-    if (!waiting.length) return setProblem('اختار ملف أو أكتر');
-    if (waiting.some((r) => r.type === '')) return setProblem('اختار نوع كل ملف');
-    if (waiting.some((r) => r.type === OTHER && r.name.trim().length < 2)) return setProblem('اكتب اسم كل ملف «أخرى»');
+    if (!waiting.length) return setProblem('اختر ملفاً أو أكثر');
+    if (waiting.some((r) => r.type === '')) return setProblem('اختر نوع كل ملف');
+    if (waiting.some((r) => r.type === OTHER && r.name.trim().length < 2)) return setProblem('أدخل اسم كل ملف «أخرى»');
     setProblem('');
     setBusy(true);
     let last: DocumentSection | null = null;
@@ -326,14 +326,14 @@ function UploadDrawer({
         patch(r.key, { state: 'done', error: undefined });
       } catch (e) {
         failed = true;
-        patch(r.key, { state: 'failed', error: e instanceof Error ? e.message : 'ما اترفعش' });
+        patch(r.key, { state: 'failed', error: e instanceof Error ? e.message : 'لم يُرفع' });
       }
     }
     setBusy(false);
     await qc.invalidateQueries({ queryKey: shipmentKeys.one(shipment.id) });
     void qc.invalidateQueries({ queryKey: ['shipments', 'checklist', shipment.id] });
     if (last) {
-      toast.success('اترفعت الملفات');
+      toast.success('تم رفع الملفات');
       onUploaded(last);
     }
     if (!failed && last) onClose();
@@ -381,7 +381,7 @@ function UploadDrawer({
           }`}
         >
           <UploadCloud className="size-8 text-gold" />
-          <span className="text-muted">PDF أو صورة · 10 MB للملف · كذا ملف مرة واحدة</span>
+          <span className="text-muted">PDF أو صورة · 10 MB للملف · عدة ملفات دفعة واحدة</span>
           <input
             ref={input}
             type="file"
@@ -402,9 +402,9 @@ function UploadDrawer({
               <span className="min-w-0 flex-1 truncate font-semibold">{r.file.name}</span>
               <span className="text-muted">{sizeLabel(r.file.size)}</span>
               {r.state === 'done' ? (
-                <span className="text-success">اترفع</span>
+                <span className="text-success">تم الرفع</span>
               ) : (
-                <IconButton label={`شيل ${r.file.name}`} tone="danger" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                <IconButton label={`إزالة ${r.file.name}`} tone="danger" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               )}
@@ -413,7 +413,7 @@ function UploadDrawer({
               <>
                 <SelectField
                   label="نوع المستند"
-                  options={[...typeOptions, { value: OTHER, label: 'أخرى (اكتب الاسم)' }]}
+                  options={[...typeOptions, { value: OTHER, label: 'أخرى (أدخل الاسم)' }]}
                   value={r.type}
                   onChange={(e) => patch(r.key, { type: e.target.value === OTHER ? OTHER : e.target.value ? Number(e.target.value) : '' })}
                 />
