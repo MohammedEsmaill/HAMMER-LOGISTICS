@@ -13,7 +13,7 @@ export const signatureSize = (text: string, base = 26) => Math.max(14, Math.min(
  * The signature as a PNG (for the Excel file, which cannot carry the font): the name in
  * Ruqaa, slightly slanted, on a transparent background.
  */
-export async function signatureImage(text: string): Promise<string> {
+export async function signatureImage(text: string): Promise<{ url: string; width: number; height: number }> {
   const size = 64;
   await document.fonts.load(`700 ${size}px 'Aref Ruqaa Ink'`, text).catch(() => undefined);
   await document.fonts.load(`700 ${size}px 'Aref Ruqaa'`, text).catch(() => undefined);
@@ -32,5 +32,5 @@ export async function signatureImage(text: string): Promise<string> {
   ctx.textBaseline = 'middle';
   ctx.direction = 'rtl';
   ctx.fillText(text, 0, 0);
-  return canvas.toDataURL('image/png');
+  return { url: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height };
 }
