@@ -10,6 +10,7 @@ import { useClearerOptions } from '../shipments/api';
 import { financeKeys, money, today } from './api';
 import type { PickedShipment } from './CustodyDrawers';
 import { useEditable } from './finance-helpers';
+import { useClearerStatement } from './ClearerLedger';
 import { ApprovalTrail } from './MovementDrawers';
 import { PERMIT_COPY_PRICE, PERMIT_COPY_TIP, permitApi, type PermitCopy } from './permit-api';
 
@@ -94,6 +95,13 @@ export function PermitCopyDrawer({
 
   const shipment = copy?.shipment ?? forShipment;
   const total = (Number(amount) || 0) + (Number(tip) || 0);
+  // a permit-copy clearer: the copy comes off his custody balance
+  const picked = clearers.find((c) => c.id === clearerId);
+  const permit = !!picked?.permitCopiesOnly;
+  const { data: st } = useClearerStatement(open && permit && clearerId ? clearerId : null);
+  // his balance below zero is the custody he holds; an edited copy is in it already
+  const held = st ? -Number(st.position.balance) + (copy ? Number(copy.amount) + Number(copy.tip) : 0) : null;
+  const left = held === null ? null : held - total;
   return (
     <Drawer
       open={open}
@@ -104,7 +112,7 @@ export function PermitCopyDrawer({
         editable && (
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm text-muted">
-              على مستحقات المستخلص: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+              {permit ? 'من رصيد العهدة' : 'على مستحقات المستخلص'}: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
             </div>
             <div className="flex gap-2">
               {copy && copy.approvalStatus !== 'APPROVED' && (
@@ -141,6 +149,12 @@ export function PermitCopyDrawer({
             <TextField label="قيمة النسخة" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="الإكرامية" dir="ltr" inputMode="decimal" value={tip} error={problems.tip} onChange={(e) => setTip(e.target.value.replace(/[^\d.]/g, ''))} />
           </div>
+          {permit && held !== null && left !== null && (
+            <p className="rounded-xl border border-warning/40 bg-warning/5 p-3 text-sm">
+              تُخصم من رصيد عهدة {picked?.fullName}: <b dir="ltr">{money(Math.max(0, held), 'EGP')}</b> ← <b dir="ltr">{money(Math.max(0, left), 'EGP')}</b>
+              {left < 0 && <span className="block text-xs text-danger">النسخة أكبر من رصيد العهدة: يُضاف {money(-left, 'EGP')} إلى مستحقاته</span>}
+            </p>
+          )}
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {remove.error ? <ErrorBox error={remove.error} /> : null}

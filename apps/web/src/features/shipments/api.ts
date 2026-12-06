@@ -299,6 +299,8 @@ export interface ClearerOption {
   /** جهة التخليص */
   portIds: number[];
   freeZoneIds: number[];
+  /** a permit-copy clearer: picked on the permit copies, not as a shipment's clearer */
+  permitCopiesOnly?: boolean;
 }
 
 export const useClearerOptions = () =>

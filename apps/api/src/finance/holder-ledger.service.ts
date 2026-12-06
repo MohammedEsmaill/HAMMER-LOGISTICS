@@ -55,6 +55,7 @@ export class HolderLedgerService {
         openingBalance: true,
         openingDate: true,
         createdAt: true,
+        permitCopiesOnly: true,
       },
     });
     if (!clearer) throw new NotFoundException('المستخلص غير موجود');
@@ -206,7 +207,8 @@ export class HolderLedgerService {
       lines.push({
         date: p.paymentDate,
         kind: 'PAYMENT',
-        description: 'سداد للمستخلص',
+        // a permit-copy clearer's custody: his copies come off it
+        description: p.kind === 'CUSTODY' ? 'عهدة نسخ سماح' : 'سداد للمستخلص',
         detail: [
           p.account.name,
           p.transferRef ? `تحويل ${p.transferRef}` : null,
@@ -249,7 +251,12 @@ export class HolderLedgerService {
       ...copies.map((c) => c.shipmentId),
     ]).size;
     return {
-      holder: { type: 'CLEARER', id: clearer.id, name: clearer.fullName },
+      holder: {
+        type: 'CLEARER',
+        id: clearer.id,
+        name: clearer.fullName,
+        permitCopiesOnly: clearer.permitCopiesOnly,
+      },
       opening: { balance: clearer.openingBalance, date: clearer.openingDate },
       position: {
         openCount: open.length,
@@ -279,7 +286,15 @@ export class HolderLedgerService {
         cash: fee.plus(cash),
         card,
         settled: fee.plus(cash).plus(card),
-        paid: sum(payments.map((p) => p.amount)),
+        paid: sum(
+          payments.filter((p) => p.kind !== 'CUSTODY').map((p) => p.amount),
+        ),
+        // a permit-copy clearer: the custodies given, and his copies' total
+        custodies: sum(
+          payments.filter((p) => p.kind === 'CUSTODY').map((p) => p.amount),
+        ),
+        copies: sum(copies.map((c) => c.amount.plus(c.tip))),
+        copiesCount: copies.length,
         lastPaid,
         // what the settled operations left owed to him: their differences and the copies
         settledDues: sum(settlements.map((t) => t.difference)).plus(

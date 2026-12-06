@@ -33,7 +33,8 @@ import type { ClearerTotals } from './custody-api';
 
 /** The clearer's account, as the office's sheet: his balance, his open custodies, the net. */
 export interface ClearerStatement {
-  holder: { type: 'CLEARER'; id: number; name: string };
+  /** permitCopiesOnly: works on permit copies only, a custody balance his copies come off */
+  holder: { type: 'CLEARER'; id: number; name: string; permitCopiesOnly?: boolean };
   opening: { balance: string; date: string | null };
   position: ClearerPosition;
   operations: { total: number; settled: number };
@@ -83,16 +84,25 @@ const abs = (v: string | number) => money(Math.abs(Number(v)), 'EGP');
 export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
   title: `كشف حساب المستخلص ${st.holder.name}`,
   filters: [],
-  summary: [
-    {
-      label: `إجمالي العهد المفتوحة (${st.position.openCount})`,
-      value: money(st.position.openTotal, 'EGP'),
-    },
-    {
-      label: 'المستحقات',
-      value: `${money(st.position.balance, 'EGP')} ${sideOf(st.position.balance)}`,
-    },
-  ],
+  summary: st.holder.permitCopiesOnly
+    ? [
+        // a permit-copy clearer: his custodies, his copies, and what is left either way
+        { label: 'إجمالي العهد المصروفة', value: money(st.totals?.custodies ?? 0, 'EGP') },
+        { label: `نسخ السماح المصفّاة (${st.totals?.copiesCount ?? 0})`, value: money(st.totals?.copies ?? 0, 'EGP') },
+        Number(st.position.balance) <= 0
+          ? { label: 'رصيد العهدة المتبقي معه', value: abs(st.position.balance) }
+          : { label: 'مستحقات له', value: abs(st.position.balance) },
+      ]
+    : [
+        {
+          label: `إجمالي العهد المفتوحة (${st.position.openCount})`,
+          value: money(st.position.openTotal, 'EGP'),
+        },
+        {
+          label: 'المستحقات',
+          value: `${money(st.position.balance, 'EGP')} ${sideOf(st.position.balance)}`,
+        },
+      ],
   signatures: true,
   sections: [
     {
@@ -103,7 +113,7 @@ export const clearerStatementReport = (st: ClearerStatement): TableReport => ({
         { header: 'المرجع', width: 13 },
         { header: 'دائن', kind: 'money' },
         { header: 'مدين', kind: 'money' },
-        { header: 'المستحقات', kind: 'money' },
+        { header: st.holder.permitCopiesOnly ? 'الرصيد' : 'المستحقات', kind: 'money' },
       ],
       rows: st.lines.map((l) => [l.date, [l.description, l.detail].filter(Boolean).join(' · '), l.reference, Number(l.credit) || null, Number(l.debit) || null, l.balance]),
       empty: 'لا توجد حركات بعد',
@@ -130,7 +140,8 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
   const { can } = useAuth();
   const top = useIsTopManager();
   const [settling, setSettling] = useState<number | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState<false | 'PAYMENT' | 'CUSTODY'>(false);
+  const permit = !!st.holder.permitCopiesOnly;
   const [opening, setOpening] = useState(false);
   const [sending, setSending] = useState(false);
   const { user } = useAuth();
@@ -187,7 +198,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         ),
     },
     {
-      header: 'المستحقات',
+      header: permit ? 'الرصيد' : 'المستحقات',
       cell: (l) => (
         <span className="whitespace-nowrap">
           <b dir="ltr" className={dueTone(l.balance)}>{money(l.balance, 'EGP')}</b>
@@ -229,12 +240,26 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       {!!st.waiting && (
         <p className="rounded-xl bg-surface-2 p-3 text-sm text-muted">{`هناك ${st.waiting} تصفية قيد المراجعة: ستظهر هنا وتُحتسب في مستحقاتك فور اعتمادها.`}</p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لم تُصفَّ بعد" />
-        <Figure label="المستحقات" value={money(b, 'EGP')} hint={sideOf(b)} tone={dueTone(b)} />
-      </div>
+      {permit ? (
+        // a permit-copy clearer: his custodies make a balance his copies come off
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Figure label="إجمالي العهد المصروفة" value={money(st.totals?.custodies ?? 0, 'EGP')} />
+          <Figure label={`نسخ السماح المصفّاة (${st.totals?.copiesCount ?? 0})`} value={money(st.totals?.copies ?? 0, 'EGP')} hint="النسخ والإكراميات" />
+          {b <= 0 ? (
+            <Figure label="رصيد العهدة المتبقي معه" value={abs(b)} hint="عليه للشركة" tone="text-success" />
+          ) : (
+            <Figure label="مستحقات له" value={abs(b)} hint="تجاوزت النسخ العهد: تُصرف له من «سداد مستحقات»" tone="text-danger" />
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Figure label={`إجمالي العهد المفتوحة (${st.position.openCount})`} value={money(st.position.openTotal, 'EGP')} hint="لم تُصفَّ بعد" />
+          <Figure label="المستحقات" value={money(b, 'EGP')} hint={sideOf(b)} tone={dueTone(b)} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>
+          {permit ? <span className="me-2 rounded-full border border-gold/40 px-2 py-0.5 text-xs text-gold">نسخ السماح</span> : null}
           {st.operations.total} شحنة · {st.operations.settled} تمت تصفيتها
           {Number(st.opening.balance) !== 0 &&
             ` · رصيد افتتاحي ${abs(st.opening.balance)} ${sideOf(st.opening.balance)}${st.opening.date ? ` (${formatDate(st.opening.date)})` : ''}`}
@@ -249,9 +274,14 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
             <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSending(true)}>
               <MessageCircle className="size-4" /> أرسل الكشف على واتساب
             </Button>
+            {mayPay && permit && (
+              <Button className="h-9 px-3 text-sm" onClick={() => setPaying('CUSTODY')}>
+                <HandCoins className="size-4" /> صرف عهدة
+              </Button>
+            )}
             {mayPay && (
-              <Button className="h-9 px-3 text-sm" onClick={() => setPaying(true)}>
-                <HandCoins className="size-4" /> سداد للمستخلص
+              <Button variant={permit ? 'ghost' : 'primary'} className="h-9 px-3 text-sm" onClick={() => setPaying('PAYMENT')}>
+                <HandCoins className="size-4" /> {permit ? 'سداد مستحقات' : 'سداد للمستخلص'}
               </Button>
             )}
           </div>
@@ -278,10 +308,13 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
         />
       </section>
 
-      <section className="space-y-2">
-        <h3 className="font-semibold text-gold">العهد المفتوحة</h3>
-        <DataTable columns={openCols} rows={st.openCustodies} rowKey={(c) => c.id} empty="لا توجد عهد مفتوحة" onRowClick={office ? (c) => setSettling(c.shipmentId) : undefined} />
-      </section>
+      {/* a permit-copy clearer's custodies are on no shipment: they are in the balance */}
+      {!permit && (
+        <section className="space-y-2">
+          <h3 className="font-semibold text-gold">العهد المفتوحة</h3>
+          <DataTable columns={openCols} rows={st.openCustodies} rowKey={(c) => c.id} empty="لا توجد عهد مفتوحة" onRowClick={office ? (c) => setSettling(c.shipmentId) : undefined} />
+        </section>
+      )}
 
       {st.cards.length > 0 && (
         <section className="space-y-2">
@@ -301,7 +334,7 @@ export function ClearerStatementView({ st, office = false }: { st: ClearerStatem
       {office && (
         <>
           <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
-          <ClearerPaymentDrawer clearer={{ id: st.holder.id, fullName: st.holder.name }} payment={null} open={paying} onClose={() => setPaying(false)} />
+          <ClearerPaymentDrawer clearer={{ id: st.holder.id, fullName: st.holder.name }} payment={null} kind={paying || 'PAYMENT'} open={!!paying} onClose={() => setPaying(false)} />
           <OpeningDrawer st={st} open={opening} onClose={() => setOpening(false)} />
         </>
       )}
@@ -390,15 +423,20 @@ function OpeningDrawer({ st, open, onClose }: { st: ClearerStatement; open: bool
 export function ClearerPaymentDrawer({
   clearer,
   payment,
+  kind: asked = 'PAYMENT',
   open,
   onClose,
 }: {
   clearer?: { id: number; fullName: string };
   payment: FeePayment | null;
+  /** CUSTODY: a permit-copy clearer's custody (his copies come off it) */
+  kind?: 'PAYMENT' | 'CUSTODY';
   open: boolean;
   onClose: () => void;
 }) {
   const { can } = useAuth();
+  const kind = payment?.kind ?? asked;
+  const custody = kind === 'CUSTODY';
   const cash = can('finance.fees.pay');
   const editable = useEditable(payment, cash ? 'finance.fees.pay' : 'finance.bank.record');
   const { data: accounts = [] } = useAccounts();
@@ -430,6 +468,7 @@ export function ClearerPaymentDrawer({
             ...(source?.type === 'BANK' ? { ...bankPaymentBody(pay), transferRef: pay.reference.trim() } : {}),
           })
         : custodyApi.payClearer({
+            kind,
             clearerId: who!.id,
             amount: Number(amount),
             accountId: Number(accountId),
@@ -439,7 +478,7 @@ export function ClearerPaymentDrawer({
             notes: notes.trim() || undefined,
           }),
     {
-      success: payment ? 'تم حفظ السداد' : 'تم تسجيل السداد للمستخلص',
+      success: payment ? 'تم حفظ التعديل' : custody ? 'تم تسجيل العهدة' : 'تم تسجيل السداد للمستخلص',
       invalidate: [financeKeys.all],
     },
   );
@@ -480,7 +519,7 @@ export function ClearerPaymentDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      title={payment ? `سداد للمستخلص FP-${payment.id}` : 'سداد للمستخلص'}
+      title={custody ? (payment ? `عهدة نسخ سماح FP-${payment.id}` : 'صرف عهدة نسخ سماح') : payment ? `سداد للمستخلص FP-${payment.id}` : 'سداد للمستخلص'}
       subtitle={who?.fullName}
       footer={
         editable && (
@@ -489,7 +528,7 @@ export function ClearerPaymentDrawer({
               إلغاء
             </Button>
             <Button form="clearer-pay-form" type="submit" loading={save.isPending}>
-              {payment ? 'حفظ التعديل' : 'سداد'}
+              {payment ? 'حفظ التعديل' : custody ? 'صرف العهدة' : 'سداد'}
             </Button>
           </div>
         )
@@ -508,7 +547,20 @@ export function ClearerPaymentDrawer({
               onChange={(v) => setClearerId(v === '' ? '' : Number(v))}
             />
           )}
-          {balance !== null && (
+          {balance !== null && custody && (
+            // his custody balance: what he holds of ours (his balance below zero)
+            <p className="rounded-xl bg-surface-2 p-3 text-sm">
+              رصيد العهدة: <b dir="ltr">{money(Math.max(0, -balance), 'EGP')}</b>
+              {!payment && Number(amount) > 0 && (
+                <>
+                  {' '}
+                  ← بعد العهدة <b dir="ltr">{money(Math.max(0, Number(amount) - balance), 'EGP')}</b>
+                </>
+              )}
+              {balance > 0 && <span className="block text-xs text-muted">له مستحقات {money(balance, 'EGP')}: تُخصم من العهدة أولاً</span>}
+            </p>
+          )}
+          {balance !== null && !custody && (
             <p className="rounded-xl bg-surface-2 p-3 text-sm">
               المستحقات: <b dir="ltr" className={dueTone(balance)}>{money(balance, 'EGP')}</b>
               {!payment && Number(amount) > 0 && (

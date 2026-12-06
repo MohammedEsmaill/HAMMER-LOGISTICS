@@ -53,6 +53,7 @@ const CLEARER_SELECT = {
   exportExtraContainer: true,
   isActive: true,
   notes: true,
+  permitCopiesOnly: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.ClearerSelect;
@@ -125,6 +126,7 @@ export class ClearersService {
       select: {
         id: true,
         fullName: true,
+        permitCopiesOnly: true,
         ports: { select: { portId: true } },
         freeZones: { select: { freeZoneId: true } },
       },
@@ -133,6 +135,8 @@ export class ClearersService {
     return rows.map((c) => ({
       id: c.id,
       fullName: c.fullName,
+      // a permit-copy clearer is picked on the permit copies, not on a shipment
+      permitCopiesOnly: c.permitCopiesOnly,
       portIds: c.ports.map((p) => p.portId),
       freeZoneIds: c.freeZones.map((z) => z.freeZoneId),
     }));
@@ -196,6 +200,7 @@ export class ClearersService {
           nationalId: encrypt(dto.nationalId),
           nationalIdHash: hashOf(dto.nationalId),
           notes: dto.notes,
+          permitCopiesOnly: dto.permitCopiesOnly ?? false,
           ...prices,
         },
         select: { id: true },

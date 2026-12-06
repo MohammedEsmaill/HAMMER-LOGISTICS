@@ -81,7 +81,13 @@ export class ShipmentValidator {
           select: { id: true },
         }),
         tx.clearer.findFirst({
-          where: { id: dto.clearerId, deletedAt: null, isActive: true },
+          // a permit-copy clearer works on the permit copies, not as a shipment's clearer
+          where: {
+            id: dto.clearerId,
+            deletedAt: null,
+            isActive: true,
+            permitCopiesOnly: false,
+          },
           select: { id: true },
         }),
         tx.country.findUnique({ where: { id: dto.countryId } }),

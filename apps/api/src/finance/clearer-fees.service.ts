@@ -430,6 +430,11 @@ export class ClearerFeesService {
         where: { id: dto.clearerId, deletedAt: null },
       });
       if (!clearer) throw new BadRequestException('المستخلص غير موجود');
+      // a custody goes to a permit-copy clearer only: his copies come off it
+      if (dto.kind === 'CUSTODY' && !clearer.permitCopiesOnly)
+        throw new BadRequestException(
+          'عهدة نسخ السماح لمستخلص نسخ السماح فقط؛ عهد المستخلص العادي تُصرف على الشحنة',
+        );
       const amount = decimal(dto.amount);
       // cash from the EGP box, or a transfer from an EGP bank into the clearer's own account
       const box = dto.accountId
@@ -450,6 +455,7 @@ export class ClearerFeesService {
       });
       const payment = await tx.clearerFeePayment.create({
         data: {
+          kind: dto.kind ?? 'PAYMENT',
           clearerId: clearer.id,
           amount,
           accountId: box.id,

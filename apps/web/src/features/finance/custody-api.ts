@@ -111,6 +111,8 @@ export interface FeePayment extends Approval, BankPaid {
   id: number;
   /** سداد للمستخلص: a lump sum off his balance */
   clearer: { id: number; fullName: string };
+  /** CUSTODY: a permit-copy clearer's custody */
+  kind?: 'PAYMENT' | 'CUSTODY';
   /** old payments only (before the Dec 2026 sheet) */
   fee: { id: number; clearer: { id: number; fullName: string }; shipment: { id: number; fileNo: string } } | null;
   amount: string;
@@ -172,6 +174,10 @@ export interface ClearerTotals {
   paid: string;
   lastPaid: string | null;
   settledDues: string;
+  /** a permit-copy clearer: the custodies given, and his copies (with their tips) */
+  custodies?: string;
+  copies?: string;
+  copiesCount?: number;
 }
 
 export interface Holders {
@@ -310,6 +316,8 @@ export const custodyApi = {
   }) => api.post<FeePayment>('/finance/clearer-fees/payments', input),
   /** سداد للمستخلص: a lump sum off his balance */
   payClearer: (input: {
+    /** CUSTODY: a permit-copy clearer's custody, his copies come off it */
+    kind?: 'PAYMENT' | 'CUSTODY';
     clearerId: number;
     amount: number;
     accountId: number;

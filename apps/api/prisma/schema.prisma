@@ -328,6 +328,9 @@ model Clearer {
   openingBalance       Decimal   @default(0) @map("opening_balance") @db.Decimal(14, 2)
   openingDate          DateTime? @map("opening_date") @db.Date
   notes                String?
+  /// works on permit copies only: takes custodies off any shipment, kept as a balance
+  /// that each permit copy he settles comes off (the office's «عمرو السيد» sheet)
+  permitCopiesOnly     Boolean   @default(false) @map("permit_copies_only")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
   deletedAt            DateTime? @map("deleted_at")
@@ -1498,8 +1501,16 @@ model ClearerFeeAdjustment {
 
 /// A fee payment to the clearer, from the EGP cash box; installments allowed.
 /// سداد للمستخلص: a sum paid to a clearer on his account (it lowers his balance).
+/// What money paid out to a clearer is: his dues paid, or a custody (a permit-copy
+/// clearer's balance, which his copies come off).
+enum ClearerPaymentKind {
+  PAYMENT
+  CUSTODY
+}
+
 model ClearerFeePayment {
   id            Int                @id @default(autoincrement())
+  kind          ClearerPaymentKind @default(PAYMENT)
   /// the old per-shipment fees (before Dec 2026); a payment now is on the clearer's account
   feeId         Int?               @map("fee_id")
   clearerId     Int                @map("clearer_id")

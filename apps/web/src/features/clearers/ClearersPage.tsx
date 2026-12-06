@@ -42,6 +42,8 @@ const dataSchema = z.object({
   phone: z.string().trim().min(1, 'أدخل رقم الهاتف').max(20),
   nationalId,
   notes: optionalText(1000),
+  // works on permit copies only: a custody balance his copies come off
+  permitCopiesOnly: z.boolean().default(false),
 });
 
 const createSchema = dataSchema.merge(pricesSchema);
@@ -117,6 +119,13 @@ function CreateClearerDrawer({ open, onClose }: { open: boolean; onClose: () => 
             <WorkplacePicker value={places} onChange={setPlaces} />
           </div>
           <TextField label="ملاحظات" className="sm:col-span-2" {...register('notes')} />
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
+            <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" {...register('permitCopiesOnly')} />
+            <span>
+              <b>مستخلص نسخ السماح</b>
+              <span className="block text-xs text-muted">يأخذ عهدة ليست على شحنة، وكل نسخة سماح يصفّيها تُخصم من رصيد عهدته. لا يُختار مستخلصاً على الشحنات.</span>
+            </span>
+          </label>
         </section>
         <section>
           <h3 className="mb-3 font-semibold text-gold">أسعار الأتعاب</h3>
@@ -150,6 +159,7 @@ function EditClearerDrawer({ clearer, onClose }: { clearer: Clearer | null; onCl
       phone: clearer.phone,
       nationalId: clearer.nationalId,
       notes: clearer.notes ?? '',
+      permitCopiesOnly: clearer.permitCopiesOnly,
     });
     setPlaces({ portIds: clearer.ports.map((p) => p.id), freeZoneIds: clearer.freeZones.map((z) => z.id) });
     pricesForm.reset(Object.fromEntries(PRICE_FIELDS.map((f) => [f.key, clearer[f.key]])));
@@ -201,6 +211,13 @@ function EditClearerDrawer({ clearer, onClose }: { clearer: Clearer | null; onCl
             <WorkplacePicker value={places} onChange={setPlaces} />
           </div>
           <TextField label="ملاحظات" className="sm:col-span-2" {...dataForm.register('notes')} />
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
+            <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" {...dataForm.register('permitCopiesOnly')} />
+            <span>
+              <b>مستخلص نسخ السماح</b>
+              <span className="block text-xs text-muted">يأخذ عهدة ليست على شحنة، وكل نسخة سماح يصفّيها تُخصم من رصيد عهدته. لا يُختار مستخلصاً على الشحنات.</span>
+            </span>
+          </label>
           {saveData.error ? (
             <div className="sm:col-span-2">
               <ErrorBox error={saveData.error} />

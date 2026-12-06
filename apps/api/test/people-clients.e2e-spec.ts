@@ -259,6 +259,7 @@ describe('Employees, clearers, clients (e2e)', () => {
       expect(res.body).toContainEqual({
         id: expect.any(Number),
         fullName: 'CLEARER ONE',
+        permitCopiesOnly: false,
         portIds: expect.any(Array),
         freeZoneIds: expect.any(Array),
       });

@@ -22,6 +22,8 @@ export interface Clearer extends Record<PriceKey, string> {
   freeZones: { id: number; name: string }[];
   isActive: boolean;
   notes: string | null;
+  /** works on permit copies only: a custody balance his copies come off */
+  permitCopiesOnly: boolean;
 }
 
 export type Prices = Record<PriceKey, number>;

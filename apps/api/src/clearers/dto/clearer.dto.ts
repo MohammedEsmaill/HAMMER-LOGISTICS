@@ -69,6 +69,11 @@ export class CreateClearerDto {
   @MaxLength(1000)
   notes?: string;
 
+  /** works on permit copies only: a custody balance his copies come off */
+  @IsOptional()
+  @IsBoolean()
+  permitCopiesOnly?: boolean;
+
   // fee prices: the CEO enters them with the clearer
   @Money()
   importFinalBase!: number;
@@ -128,6 +133,11 @@ export class UpdateClearerDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  /** works on permit copies only: a custody balance his copies come off */
+  @IsOptional()
+  @IsBoolean()
+  permitCopiesOnly?: boolean;
 }
 
 export class ClearersQueryDto extends ListQueryDto {

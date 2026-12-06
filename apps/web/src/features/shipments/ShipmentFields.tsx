@@ -88,6 +88,8 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
     'zone' in place ? !!place.zone && c.freeZoneIds.includes(place.zone) : !!place.port && c.portIds.includes(place.port);
   // everyone stays pickable; who works at the shipment's place comes first
   const clearerOptions = [...clearers]
+    // a permit-copy clearer is picked on the permit copies, not as a shipment's clearer
+    .filter((c) => !c.permitCopiesOnly || c.id === Number(form.getValues('clearerId')))
     .sort((a, b) => Number(works(b)) - Number(works(a)))
     .map((c) => ({ value: c.id, label: works(c) ? `${c.fullName} ✓` : c.fullName }));
 

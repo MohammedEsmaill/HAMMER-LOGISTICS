@@ -5,6 +5,7 @@ import {
   CustodyPurpose,
   CustodyStatus,
   ReceiptKind,
+  ClearerPaymentKind,
 } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -243,6 +244,11 @@ export class PayFeeDto extends BankPaymentDto {
   @IsInt()
   @Min(1)
   clearerId!: number;
+
+  /** CUSTODY: a permit-copy clearer's custody (his copies come off it); PAYMENT by default */
+  @IsOptional()
+  @IsEnum(ClearerPaymentKind)
+  kind?: ClearerPaymentKind;
 
   @PositiveMoney()
   amount!: number;

@@ -447,10 +447,27 @@ export class ApprovalService {
       this.prisma.$queryRaw<{ total: bigint }[]>`
         SELECT count(*) AS "total" FROM "financial_operations_v" v ${filter}`,
     ]);
+    // a payment to a permit-copy clearer that is his custody shows as one
+    const feeIds = rows
+      .filter((r) => r.type === 'FEE_PAYMENT')
+      .map((r) => r.id);
+    const custodyPayments = new Set(
+      feeIds.length
+        ? (
+            await this.prisma.clearerFeePayment.findMany({
+              where: { id: { in: feeIds }, kind: 'CUSTODY' },
+              select: { id: true },
+            })
+          ).map((p) => p.id)
+        : [],
+    );
     return {
       items: rows.map((r) => ({
         type: r.type,
-        typeLabel: APPROVABLE[r.type].label,
+        typeLabel:
+          r.type === 'FEE_PAYMENT' && custodyPayments.has(r.id)
+            ? 'عهدة نسخ سماح'
+            : APPROVABLE[r.type].label,
         party: r.party,
         fileNo: r.file_no,
         id: r.id,
