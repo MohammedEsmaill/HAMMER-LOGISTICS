@@ -625,6 +625,8 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
         .get(`/api/finance/shipment-accounts/${second}`)
         .expect(200)
     ).body;
+    // the drawer shows no VAT for this factory
+    expect(fresh.withVat).toBe(false);
     const done = await ctx
       .api(clientAccountant)
       .post(`/api/finance/shipment-accounts/${second}/finish`, {

@@ -107,6 +107,8 @@ export interface ShipmentAccountView {
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string; tips: string }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
+  /** the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not */
+  withVat: boolean;
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */

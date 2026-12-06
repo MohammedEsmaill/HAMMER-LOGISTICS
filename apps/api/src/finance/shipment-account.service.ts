@@ -415,6 +415,8 @@ export class ShipmentAccountService {
         .map((c) => c.custodyNo),
       draft,
       clearanceQuote: clearance,
+      // the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not
+      withVat: shipment.factory.invoicesWithVat,
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
       trucking: await this.truckingSummary(shipmentId),

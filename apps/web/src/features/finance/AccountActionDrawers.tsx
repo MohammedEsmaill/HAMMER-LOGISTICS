@@ -84,7 +84,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   }, [open]);
 
   const truckingSub = trucking ? Number(truckingAmount || 0) : 0;
-  const truckingVat = Math.round(truckingSub * 14) / 100;
+  const truckingVat = view.withVat ? Math.round(truckingSub * 14) / 100 : 0;
   const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,7 +109,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
       },
     );
   };
-  const vat = Math.round(clearance * 10) / 100;
+  const vat = view.withVat ? Math.round(clearance * 10) / 100 : 0;
 
   return (
     <Drawer
@@ -177,7 +177,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
               <span dir="ltr">{money(clearance)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted">VAT 10%</span>
+              <span className="text-muted">{view.withVat ? 'VAT 10%' : 'VAT (بدون ضريبة)'}</span>
               <span dir="ltr">{money(vat)}</span>
             </div>
             <div className="flex justify-between font-bold">
@@ -214,7 +214,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
                 <span dir="ltr">{money(truckingSub)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted">VAT 14%</span>
+                <span className="text-muted">{view.withVat ? 'VAT 14%' : 'VAT (بدون ضريبة)'}</span>
                 <span dir="ltr">{money(truckingVat)}</span>
               </div>
               {Number(wht) > 0 && (
