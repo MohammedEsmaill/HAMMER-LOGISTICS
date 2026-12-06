@@ -11,7 +11,7 @@ import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
 import { toastError, useAction } from '@/lib/mutations';
 import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount } from './api';
-import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, useShipmentSearch, type Purpose } from './custody-api';
+import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, useShipmentSearch, type Custody, type Purpose } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -95,6 +95,7 @@ function BankFields({
   accountLabel = 'حُوِّل من',
   withCharges = true,
   transferOnly = false,
+  noReference = false,
 }: {
   banks: MoneyAccount[];
   accountId: number | '';
@@ -110,6 +111,8 @@ function BankFields({
   withCharges?: boolean;
   /** paid by bank transfer only (a shipping line takes no cheques) */
   transferOnly?: boolean;
+  /** known by another number (a shipping line's receipt): no reference asked */
+  noReference?: boolean;
 }) {
   return (
     <>
@@ -139,7 +142,7 @@ function BankFields({
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="الرقم المرجعي" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+        {!noReference && <TextField label="الرقم المرجعي" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
         {withCharges && setCharges && method !== 'CHEQUE' && (
           <TextField label="مصاريف بنكية" dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />
         )}
@@ -193,10 +196,14 @@ function CashFields({ box, amount, setAmount, date, setDate, notes, setNotes, pr
 }
 
 /** 1 · A transfer to a shipping line: a custody on the shipment, settled onto its account. */
-export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
   const queryClient = useQueryClient();
   const { data: accounts = [] } = useAccounts();
-  const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.isActive);
+  const editing = !!custody;
+  // an edit keeps the bank it was paid from; its balance counts what it paid already
+  const banks = accounts
+    .filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && (editing ? a.id === custody.sourceAccount.id : a.isActive))
+    .map((a) => (editing ? { ...a, balance: String(Number(a.balance) + Number(custody.amount) + Number(custody.bankCharges ?? 0)) } : a));
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
   const { data: agencies = [] } = useBeneficiaries({ kind: 'SHIPPING_AGENCY' }, open);
@@ -206,6 +213,7 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
   const [accountId, setAccountId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
   const [reference, setReference] = useState('');
+  const [receiptNo, setReceiptNo] = useState('');
   const [amount, setAmount] = useState('');
   const [charges, setCharges] = useState('');
   const [date, setDate] = useState(today());
@@ -217,36 +225,50 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
 
   useEffect(() => {
     if (!open) return;
-    setShipmentId('');
-    setBeneficiaryId('');
-    setPurpose('');
-    setAccountId('');
+    setShipmentId(custody?.shipment.id ?? '');
+    setBeneficiaryId(custody?.beneficiary?.id ?? '');
+    setPurpose(custody?.purpose ?? '');
+    setAccountId(custody?.sourceAccount.id ?? '');
     setMethod('TRANSFER');
     setReference('');
-    setAmount('');
-    setCharges('');
-    setDate(today());
-    setNotes('');
+    setReceiptNo(custody?.items?.find((i) => i.receiptNo)?.receiptNo ?? '');
+    setAmount(custody ? String(Number(custody.amount)) : '');
+    setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
+    setDate(custody?.issueDate.slice(0, 10) ?? today());
+    setNotes(custody?.notes ?? '');
     setAdding(false);
     setProblems({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
   const save = useAction(
     () =>
-      custodyApi.issue({
+      custody
+        ? custodyApi.updateIssue(custody.id, {
+            version: custody.version,
+            shipmentId: Number(shipmentId),
+            beneficiaryId: Number(beneficiaryId),
+            purpose: purpose as Purpose,
+            receiptNo: receiptNo.trim(),
+            bankCharges: Number(charges || 0),
+            amount: Number(amount),
+            ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
+            notes: notes.trim() || null,
+          })
+        : custodyApi.issue({
         shipmentId: Number(shipmentId),
         holderType: 'BANK_TRANSFER',
         purpose: purpose as Purpose,
         bankAccountId: Number(accountId),
         beneficiaryId: Number(beneficiaryId),
-        paymentMethod: method,
-        transferRef: reference.trim(),
+        paymentMethod: 'TRANSFER',
+        receiptNo: receiptNo.trim(),
         bankCharges: Number(charges || 0),
         amount: Number(amount),
         issueDate: date,
         notes: notes.trim() || undefined,
       }),
-    { success: 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
+    { success: editing ? 'تم حفظ التعديل' : 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
   const addAgency = async () => {
@@ -270,19 +292,25 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
     if (!shipmentId) p.shipment = 'اختر الشحنة';
     if (!beneficiaryId) p.beneficiary = 'اختر التوكيل';
     if (!purpose) p.purpose = 'اختر الغرض';
-    bankProblems(p, account, reference, amount, charges);
+    bankProblems(p, account, 'NONE', amount, charges);
+    if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
   };
 
   return (
-    <Shell open={open} onClose={onClose} title="تحويل لخط ملاحي" saving={save.isPending} submitLabel="سجّل التحويل" formId="ship-form">
+    <Shell open={open} onClose={onClose} title={editing ? `تعديل التحويل ${custody.custodyNo}` : 'تحويل لخط ملاحي'} saving={save.isPending} submitLabel={editing ? 'احفظ التعديل' : 'سجّل التحويل'} formId="ship-form">
       <form id="ship-form" noValidate onSubmit={submit} className="space-y-4">
         <ComboField
           label="الشحنة"
           placeholder="رقم الملف أو البوليصة أو العميل"
-          options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` }))}
+          options={[
+            ...(custody && !shipments?.items.some((s) => s.id === custody.shipment.id)
+              ? [{ value: custody.shipment.id, label: `${custody.shipment.fileNo} · ${custody.shipment.client.name}` }]
+              : []),
+            ...(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` })),
+          ]}
           value={shipmentId}
           onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
           onQueryChange={setSearch}
@@ -336,10 +364,12 @@ export function ShippingLineDrawer({ open, onClose }: { open: boolean; onClose: 
           setCharges={setCharges}
           problems={problems}
           transferOnly
+          noReference
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-          <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+          <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+          <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </form>

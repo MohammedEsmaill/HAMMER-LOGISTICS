@@ -502,13 +502,29 @@ export class ApprovalService {
           ).map((p) => p.id)
         : [],
     );
+    // a transfer to a shipping line is kept with the custodies, but is not one
+    const custodyIds = rows
+      .filter((r) => r.type === 'CUSTODY')
+      .map((r) => r.id);
+    const directTransfers = new Set(
+      custodyIds.length
+        ? (
+            await this.prisma.custody.findMany({
+              where: { id: { in: custodyIds }, directTransfer: true },
+              select: { id: true },
+            })
+          ).map((c) => c.id)
+        : [],
+    );
     return {
       items: rows.map((r) => ({
         type: r.type,
         typeLabel:
           r.type === 'FEE_PAYMENT' && custodyPayments.has(r.id)
             ? 'عهدة نسخ سماح'
-            : APPROVABLE[r.type].label,
+            : r.type === 'CUSTODY' && directTransfers.has(r.id)
+              ? 'تحويل لخط ملاحي'
+              : APPROVABLE[r.type].label,
         party: r.party,
         fileNo: r.file_no,
         id: r.id,

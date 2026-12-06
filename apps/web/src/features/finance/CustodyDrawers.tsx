@@ -33,7 +33,8 @@ import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { BeneficiaryPicker } from './BeneficiaryPicker';
 import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
-import { accountOptions } from './finance-helpers';
+import { accountOptions, useEditable } from './finance-helpers';
+import { ShippingLineDrawer } from './AccountantForms';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const validAmount = (v: number | string) => v !== '' && Number(v) > 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
@@ -72,9 +73,10 @@ export function IssueCustodyDrawer({
   const banks = accounts.filter((a) => a.type === 'BANK' && a.isActive);
   // cash custodies are the treasury manager's; the accountant pays by bank only
   const cash = can('finance.custody.manage');
-  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => cash || h === 'BANK_TRANSFER' || h === 'CLEARER');
+  // a transfer to a shipping line has its own form (the journal's «تحويل لخط ملاحي»)
+  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => h !== 'BANK_TRANSFER' && (cash || h === 'CLEARER'));
   const [shipmentId, setShipmentId] = useState<number | ''>('');
-  const initialHolder: HolderType = holder ?? (cash ? 'AGENT' : 'BANK_TRANSFER');
+  const initialHolder: HolderType = holder ?? (cash ? 'AGENT' : 'CLEARER');
   const [holderType, setHolderType] = useState<HolderType>(initialHolder);
   const [clearerByBank, setClearerByBank] = useState(!cash);
   const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
@@ -339,6 +341,10 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
   const [extraPay, setExtraPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
 
   const settled = custody?.status === 'SETTLED';
+  // a transfer to a shipping line is closed when recorded: edited from its own form
+  const closedTransfer = !!custody?.directTransfer && !custody.cancelledAt;
+  const canEditTransfer = useEditable(closedTransfer ? custody : null, 'finance.custody.manage') && closedTransfer;
+  const [editingTransfer, setEditingTransfer] = useState(false);
   // the first settlement: any accountant; after that, whoever settled it until approval
   const isSettler = !settled || custody?.settledBy?.id === user?.id || can('finance.approved.edit');
   const canSettle =
@@ -346,6 +352,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
     !custody.cancelledAt &&
     // a clearer's custodies are settled together, by the shipment's settlement
     !isClearer &&
+    !closedTransfer &&
     // the treasury manager settles the bank transfers only
     (can('finance.custody.settle') || can('finance.approved.edit') || (can('finance.custody.manage') && custody.holderType === 'BANK_TRANSFER')) &&
     (custody.approvalStatus === 'APPROVED' ? can('finance.approved.edit') : isSettler);
@@ -478,7 +485,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       open={!!custodyId}
       onClose={onClose}
       width="max-w-3xl"
-      title={`عهدة ${custody.custodyNo}`}
+      title={`${custody.directTransfer ? 'تحويل لخط ملاحي' : 'عهدة'} ${custody.custodyNo}`}
       footer={
         editing && (
           <div className="flex justify-end gap-2">
@@ -512,9 +519,9 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               hint={isClearer ? `ملف ${custody.shipment.fileNo}` : `من ${custody.sourceAccount.name}`}
             />
           )}
-          <Info label="مبلغ العهدة" value={money(custody.amount, cur)} hint={formatDate(custody.issueDate)} ltr />
+          <Info label={closedTransfer ? 'المبلغ' : 'مبلغ العهدة'} value={money(custody.amount, cur)} hint={formatDate(custody.issueDate)} ltr />
         </div>
-        {settled && !editing && (
+        {settled && !editing && !closedTransfer && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Info label="المصروف" value={money(custody.spentAmount, cur)} ltr />
             {Number(custody.returnedAmount) > 0 && <Info label="رجع للخزنة" value={money(custody.returnedAmount, cur)} ltr tone="text-success" />}
@@ -685,7 +692,12 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           settled && (
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-gold">بنود التصفية · {formatDate(custody.settlementDate)}</h3>
+                <h3 className="font-semibold text-gold">{closedTransfer ? 'البند' : `بنود التصفية · ${formatDate(custody.settlementDate)}`}</h3>
+                {canEditTransfer && (
+                  <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setEditingTransfer(true)}>
+                    تعديل
+                  </Button>
+                )}
                 {canSettle && (
                   <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setEditing(true)}>
                     تعديل التصفية
@@ -736,6 +748,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
         {settled || isClearer ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">تُعتمد بعد التصفية</Badge>}
       </div>
       <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
+      {closedTransfer && <ShippingLineDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />}
     </Drawer>
   );
 }

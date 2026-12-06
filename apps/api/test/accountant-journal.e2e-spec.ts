@@ -54,7 +54,7 @@ describe("The accountant's journal (e2e)", () => {
       bankAccountId: bank,
       beneficiaryId: agency.body.id,
       paymentMethod: 'TRANSFER',
-      transferRef: 'FT2633100045',
+      receiptNo: '5521-26',
       amount: 18500,
     };
     // the old purposes are no longer offered
@@ -67,21 +67,21 @@ describe("The accountant's journal (e2e)", () => {
       .expect(400);
     expect(cheque.body.message).toContain('بشيك');
     const res = await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'DO_AMENDMENT' }).expect(201);
-    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purpose: 'DO_AMENDMENT', status: 'OPEN' });
+    // closed on its receipt: nothing to settle
+    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purpose: 'DO_AMENDMENT', status: 'SETTLED', transferRef: null });
     transferId = res.body.id;
   });
 
-  it('the treasury manager settles a bank transfer, not an agent\'s custody', async () => {
+  it('the recorder edits the transfer until it is reviewed; the treasury manager does not settle an agent\'s custody', async () => {
     const treasury = (await ctx.userWithRole('7312', 'TREASURY_MANAGER', 'ACCOUNTS')).token;
     const version = async (id: number) => (await ctx.api(treasury).get(`/api/finance/custodies/${id}`).expect(200)).body.version;
-    const settled = await ctx
-      .api(treasury)
-      .post(`/api/finance/custodies/${transferId}/settlement`, {
-        version: await version(transferId),
-        items: [{ expenseType: 'رسوم صرف', amount: 18500, receiptNo: '9201' }],
-      })
-      .expect(201);
-    expect(settled.body.status).toBe('SETTLED');
+    const auditor = (await ctx.userWithRole('7314', 'GENERAL_AUDITOR', 'ACCOUNTS')).token;
+    // a day later, still unreviewed: its recorder edits it
+    await ctx.prisma.custody.update({ where: { id: transferId! }, data: { createdAt: new Date(Date.now() - 2 * 86400000) } });
+    await ctx.api(accountant).patch(`/api/finance/custodies/${transferId}`, { version: await version(transferId), receiptNo: '5522-26' }).expect(200);
+    await ctx.api(auditor).post(`/api/finance/approvals/CUSTODY/${transferId}/review`, { version: await version(transferId) }).expect(201);
+    const locked = await ctx.api(accountant).patch(`/api/finance/custodies/${transferId}`, { version: await version(transferId), amount: 18000 }).expect(403);
+    expect(locked.body.message).toContain('فك الاعتماد');
     // an agent's custody stays the accountant's to settle
     const agent = await ctx.userWithRole('7313', 'AGENT', 'AGENTS');
     const cash = await ctx.prisma.moneyAccount.findFirstOrThrow({ where: { type: 'CASH', currency: 'EGP' } });

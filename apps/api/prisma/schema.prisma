@@ -1284,6 +1284,9 @@ model Custody {
   sourceAccountId    Int                @map("source_account_id")
   beneficiaryId      Int?               @map("beneficiary_id") // BANK_TRANSFER: the external account paid
   transferRef        String?            @map("transfer_ref") // the bank transfer / cheque reference
+  /// A transfer to a shipping line (TL26-0001): an ordinary bank transfer, not a custody;
+  /// its amount and bank charges are billed to the client on its receipt.
+  directTransfer     Boolean            @default(false) @map("direct_transfer")
   /// Paid from a bank: by transfer or cheque (null when paid in cash).
   paymentMethod      BankPaymentMethod? @map("payment_method")
   /// The bank's charges on this payment, taken from the same account with it.

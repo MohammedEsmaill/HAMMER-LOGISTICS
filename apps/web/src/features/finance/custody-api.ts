@@ -67,6 +67,8 @@ export interface Custody extends Approval, BankPaid {
   sourceAccount: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: Currency };
   beneficiary: { id: number; name: string; kind: string; bankName: string; accountNumber: string } | null;
   transferRef: string | null;
+  /** a transfer to a shipping line (TL…): an ordinary bank transfer billed to the client, not a custody */
+  directTransfer?: boolean;
   currency: Currency;
   amount: string;
   extraAmount: string;
@@ -272,6 +274,8 @@ export const custodyApi = {
     bankAccountId?: number;
     beneficiaryId?: number;
     transferRef?: string;
+    /** a transfer to a shipping line: the agency's receipt it pays */
+    receiptNo?: string;
     paymentMethod?: BankPaymentMethod;
     bankCharges?: number;
     amount: number;
@@ -287,6 +291,8 @@ export const custodyApi = {
     input: {
       version: number;
       shipmentId?: number;
+      beneficiaryId?: number;
+      receiptNo?: string;
       amount?: number;
       purpose?: Purpose;
       issueDate?: string;

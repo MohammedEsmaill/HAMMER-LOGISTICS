@@ -115,7 +115,8 @@ export function JournalTable({
       header: 'المعاملة',
       cell: (r) => (
         <div className="whitespace-nowrap">
-          <div className="font-semibold">{JOURNAL_TYPES[r.type].label}</div>
+          {/* a transfer to a shipping line (TL…) is kept with the custodies, but is not one */}
+          <div className="font-semibold">{r.type === 'CUSTODY' && r.ref.startsWith('TL') ? 'تحويل لخط ملاحي' : JOURNAL_TYPES[r.type].label}</div>
           <div className="text-xs text-muted" dir="ltr">
             {r.ref}
           </div>

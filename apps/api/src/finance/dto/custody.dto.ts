@@ -78,6 +78,15 @@ export class IssueCustodyDto extends BankPaymentDto {
   @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
 
+  /** A transfer to a shipping line: the receipt of the agency's invoice it pays (digits and dashes). */
+  @IsOptional()
+  @Trim()
+  @Matches(/^[0-9]+(-[0-9]+)*$/, {
+    message: 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)',
+  })
+  @MaxLength(30)
+  receiptNo?: string;
+
   @PositiveMoney()
   amount!: number;
 
@@ -105,10 +114,25 @@ export class UpdateIssueDto extends BankPaymentDto {
   @Min(1)
   shipmentId?: number;
 
+  /** A transfer to a shipping line: the agency it was paid to */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number;
+
   @IsOptional()
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,40}$/, { message: 'رقم التحويل حروف وأرقام فقط' })
   transferRef?: string;
+
+  /** A transfer to a shipping line: the receipt of the agency's invoice it pays (digits and dashes). */
+  @IsOptional()
+  @Trim()
+  @Matches(/^[0-9]+(-[0-9]+)*$/, {
+    message: 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)',
+  })
+  @MaxLength(30)
+  receiptNo?: string;
 
   @IsOptional()
   @PositiveMoney()

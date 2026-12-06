@@ -143,6 +143,17 @@ export interface DuplicateReceipt {
  * the cash box (or paid straight from a bank), settled once with its items: the rest
  * comes back, or a clearer's overspend is paid out; the balances move at both times.
  */
+/** A transfer's item is named by its purpose. */
+const PURPOSE_LABELS: Record<CustodyPurpose, string> = {
+  UNLOADING: 'تفريغ',
+  DO_AMENDMENT: 'تعديل إذن',
+  GUARD: 'حراسة',
+  FINE: 'غرامة',
+  RELEASE: 'صرف',
+  STORAGE: 'أرضيات',
+  CLEARANCE: 'تخليص',
+};
+
 interface ResolvedItem {
   expenseTypeId: number;
   settlementItemId: number | null;
@@ -167,6 +178,8 @@ export class CustodiesService {
     const term = q.search?.trim().toUpperCase().replace(/\s+/g, '');
     const amount = q.search ? Number(q.search.replace(/,/g, '')) : NaN;
     const where: Prisma.CustodyWhereInput = {
+      // a transfer to a shipping line is not a custody
+      directTransfer: false,
       shipmentId: q.shipmentId,
       status: q.status,
       holderType: q.holderType,
@@ -341,14 +354,23 @@ export class CustodiesService {
         throw new BadRequestException(
           'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
         );
+      // a transfer to a shipping line pays one receipt of the agency's: it is closed on it
+      if (dto.holderType === 'BANK_TRANSFER' && !dto.receiptNo)
+        throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
       const bank = bankPayment(account, {
         paymentMethod: dto.paymentMethod,
         bankCharges: dto.bankCharges,
         reference: dto.transferRef,
+        referenceOptional: dto.holderType === 'BANK_TRANSFER',
       });
       const custody = await tx.custody.create({
         data: {
-          custodyNo: await nextCustodyNo(tx),
+          custodyNo: await nextCustodyNo(
+            tx,
+            undefined,
+            dto.holderType === 'BANK_TRANSFER' ? 'TL' : 'CU',
+          ),
+          directTransfer: dto.holderType === 'BANK_TRANSFER',
           shipmentId: shipment.id,
           holderType: dto.holderType,
           ...holder,
@@ -367,6 +389,8 @@ export class CustodiesService {
         },
       });
       if (!custody.prior) await this.postIssue(tx, custody, actor.id);
+      if (custody.holderType === 'BANK_TRANSFER')
+        await this.closeTransfer(tx, custody, dto.receiptNo!);
       // the clearer is told on his own WhatsApp
       if (custody.holderType === 'CLEARER' && !custody.prior)
         await custodyMessage(
@@ -396,17 +420,26 @@ export class CustodiesService {
       const before = await tx.custody.findUniqueOrThrow({ where: { id } });
       if (before.cancelledAt)
         throw new BadRequestException('تم إلغاء هذه العهدة');
-      if (before.status !== 'OPEN') {
+      // a transfer to a shipping line is closed when recorded: it is edited as it is
+      const transfer = before.directTransfer;
+      if (before.status !== 'OPEN' && !transfer) {
         throw new BadRequestException(
           'تمت تصفية العهدة، عدّل التصفية بدلاً من الصرف',
         );
       }
-      // the treasury manager; else who recorded it from the bank, the same day, unreviewed
-      if (!can(actor, 'finance.custody.manage')) {
-        assertCanEdit(actor, before);
-      }
+      // the treasury manager; else who recorded it, until the next step acts on it
+      const { resetApproval } = can(actor, 'finance.custody.manage')
+        ? { resetApproval: false }
+        : assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.issueDate);
       const shipmentId = await this.movedShipment(tx, before, dto.shipmentId);
+      if (dto.beneficiaryId !== undefined) {
+        if (!transfer)
+          throw new BadRequestException(
+            'يُغيَّر التوكيل في التحويل لخط ملاحي فقط',
+          );
+        await payableBeneficiary(tx, dto.beneficiaryId);
+      }
       const rule = HOLDERS[before.holderType];
       if (before.holderType === 'CLEARER') dto.purpose = undefined;
       if (
@@ -435,6 +468,7 @@ export class CustodiesService {
           dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
         reference:
           dto.transferRef !== undefined ? dto.transferRef : before.transferRef,
+        referenceOptional: transfer,
       });
       const moneyChanged =
         !amount.equals(before.amount) ||
@@ -448,9 +482,16 @@ export class CustodiesService {
           amount,
           issueDate,
           shipmentId,
-          // another shipment carries the cost now: it is approved again
-          ...(shipmentId !== before.shipmentId ? APPROVAL_RESET : {}),
+          // a closed transfer: its one item is the whole amount
+          ...(transfer && before.status === 'SETTLED'
+            ? { spentAmount: amount, settlementDate: issueDate }
+            : {}),
+          // another shipment carries the cost now, or a rejected one is sent again
+          ...(shipmentId !== before.shipmentId || resetApproval
+            ? APPROVAL_RESET
+            : {}),
           purpose: dto.purpose,
+          beneficiaryId: dto.beneficiaryId,
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
           bankCharges: bank.bankCharges,
@@ -459,6 +500,19 @@ export class CustodiesService {
       });
       if (moneyChanged && !after.prior)
         await this.postIssue(tx, after, actor.id);
+      if (transfer && !before.cancelledAt) {
+        const receipt =
+          dto.receiptNo ??
+          (
+            await tx.custodyItem.findFirst({
+              where: { custodyId: id, receiptNo: { not: null } },
+              orderBy: { lineNo: 'asc' },
+            })
+          )?.receiptNo;
+        if (!receipt)
+          throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
+        await this.closeTransfer(tx, after, receipt);
+      }
       await this.audit.log(
         {
           userId: actor.id,
@@ -854,6 +908,48 @@ export class CustodiesService {
   }
 
   /** The issue line, and the bank's charges as a second line on the same account. */
+  /**
+   * A transfer to a shipping line pays one receipt of the agency's: it is closed when
+   * recorded, its one item (the purpose, the amount with the bank's charges, the receipt)
+   * on the client's statement.
+   */
+  private async closeTransfer(tx: Tx, c: Custody, receiptNo: string) {
+    const agency = c.beneficiaryId
+      ? await tx.beneficiary.findUnique({ where: { id: c.beneficiaryId } })
+      : null;
+    const name = c.purpose ? PURPOSE_LABELS[c.purpose] : 'تحويل لخط ملاحي';
+    const type = await tx.expenseType.upsert({
+      where: { scope_name: { scope: 'SHIPMENT', name } },
+      update: {},
+      create: { scope: 'SHIPMENT', name },
+    });
+    await tx.custodyItem.deleteMany({ where: { custodyId: c.id } });
+    await this.createItems(tx, c.id, [
+      {
+        expenseTypeId: type.id,
+        settlementItemId: null,
+        quantity: 1,
+        // the client pays it with the bank's charges, on one line
+        amount: c.amount.plus(c.bankCharges),
+        receiptNo,
+        receiptKind: 'PAYMENT_RECEIPT',
+        description: agency?.name ?? null,
+      },
+    ]);
+    await tx.custody.update({
+      where: { id: c.id },
+      data: {
+        status: 'SETTLED',
+        spentAmount: c.amount,
+        extraAmount: ZERO,
+        returnedAmount: ZERO,
+        keptAmount: ZERO,
+        settlementDate: c.issueDate,
+        settledById: c.createdById,
+      },
+    });
+  }
+
   private async postIssue(tx: Tx, c: Custody, actorId: number) {
     const line = {
       accountId: c.sourceAccountId,

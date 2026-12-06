@@ -2,13 +2,18 @@ import { InternalServerErrorException } from '@nestjs/common';
 import { Tx } from '../prisma/prisma.service';
 
 /** Custody numbers CU26-0001 … CU26-9999; the counter starts again each (Cairo) year. */
-export async function nextCustodyNo(tx: Tx, now = new Date()): Promise<string> {
+export async function nextCustodyNo(
+  tx: Tx,
+  now = new Date(),
+  /** CU: a custody; TL: a transfer to a shipping line */
+  prefix: 'CU' | 'TL' = 'CU',
+): Promise<string> {
   const yy = new Intl.DateTimeFormat('en', {
     year: '2-digit',
     timeZone: 'Africa/Cairo',
   }).format(now);
   const [{ value }] = await tx.$queryRaw<{ value: number }[]>`
-    INSERT INTO "sequences" ("key", "value") VALUES (${`custody_no:${yy}`}, 1)
+    INSERT INTO "sequences" ("key", "value") VALUES (${`${prefix === 'CU' ? 'custody_no' : 'transfer_no'}:${yy}`}, 1)
     ON CONFLICT ("key") DO UPDATE SET "value" = "sequences"."value" + 1
     RETURNING "value"`;
   if (value > 9999) {
@@ -16,5 +21,5 @@ export async function nextCustodyNo(tx: Tx, now = new Date()): Promise<string> {
       'تم الوصول إلى آخر رقم عهدة متاح لهذه السنة',
     );
   }
-  return `CU${yy}-${String(value).padStart(4, '0')}`;
+  return `${prefix}${yy}-${String(value).padStart(4, '0')}`;
 }

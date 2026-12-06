@@ -46,6 +46,8 @@ export function bankPayment(
     paymentMethod?: BankPaymentMethod | null;
     bankCharges?: number | Prisma.Decimal | null;
     reference?: string | null;
+    /** a transfer to a shipping line is known by its receipt: no reference asked */
+    referenceOptional?: boolean;
   },
 ): BankPayment {
   const charges =
@@ -70,6 +72,8 @@ export function bankPayment(
     throw new BadRequestException('ليس للشيك مصاريف بنكية، المصاريف على التحويل فقط');
   }
   if (!input.reference) {
+    if (input.referenceOptional && input.paymentMethod === 'TRANSFER')
+      return { paymentMethod: input.paymentMethod, bankCharges: decimal(charges.toNumber()), reference: null };
     throw new BadRequestException(
       input.paymentMethod === 'CHEQUE'
         ? 'اكتب رقم الشيك'

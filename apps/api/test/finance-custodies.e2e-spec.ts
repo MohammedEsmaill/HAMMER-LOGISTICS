@@ -348,40 +348,72 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         .expect(400);
     });
 
-    it('a bank transfer is spent exactly', async () => {
+    it('a transfer to a shipping line is closed on its receipt, no settlement', async () => {
+      const body = {
+        shipmentId,
+        holderType: 'BANK_TRANSFER',
+        bankAccountId: bankEgp,
+        beneficiaryId: agencyId,
+        paymentMethod: 'TRANSFER',
+        purpose: 'GUARD',
+        bankCharges: 25,
+        amount: 2500,
+      };
+      const missing = await ctx
+        .api(treasury)
+        .post('/api/finance/custodies', body)
+        .expect(400);
+      expect(missing.body.message).toContain('رقم إيصال');
+      // no transfer reference asked
       const res = await ctx
         .api(treasury)
-        .post('/api/finance/custodies', {
-          shipmentId,
-          holderType: 'BANK_TRANSFER',
-          bankAccountId: bankEgp,
-          beneficiaryId: agencyId,
-          paymentMethod: 'TRANSFER',
-          transferRef: 'trf-9921',
-          amount: 2500,
-        })
+        .post('/api/finance/custodies', { ...body, receiptNo: '7001' })
         .expect(201);
       expect(res.body.beneficiary.name).toBe('توكيل ميرسك');
-      expect(res.body.transferRef).toBe('TRF-9921');
-      await ctx
-        .api(accountant)
-        .post(`/api/finance/custodies/${res.body.id}/settlement`, {
+      expect(res.body.transferRef).toBeNull();
+      expect(res.body.status).toBe('SETTLED');
+      expect(res.body.directTransfer).toBe(true);
+      // its own numbers: not a custody
+      expect(res.body.custodyNo).toMatch(/^TL\d{2}-\d{4}$/);
+      expect(res.body.spentAmount).toBe('2500');
+      const items = await ctx.prisma.custodyItem.findMany({
+        where: { custodyId: res.body.id },
+        include: { expenseType: true },
+      });
+      expect(
+        items.map((i) => [i.expenseType.name, Number(i.amount), i.receiptNo]),
+      // the client pays it with the bank's charges, on one line
+      ).toEqual([['حراسة', 2525, '7001']]);
+      // and it is not listed with the custodies
+      const custodies = (
+        await ctx
+          .api(treasury)
+          .get('/api/finance/custodies')
+          .query({ shipmentId, pageSize: 100 })
+          .expect(200)
+      ).body.items;
+      expect(
+        custodies.some((c: { id: number }) => c.id === res.body.id),
+      ).toBe(false);
+      expect(await balance(bankEgp)).toBe(47475);
+
+      // edited before review: the item follows it
+      const edited = await ctx
+        .api(treasury)
+        .patch(`/api/finance/custodies/${res.body.id}`, {
           version: res.body.version,
-          items: [
-            { expenseType: 'رسوم جمركية', amount: 2400, receiptNo: '7001' },
-          ],
+          amount: 2000,
+          receiptNo: '7002',
         })
-        .expect(400);
-      await ctx
-        .api(accountant)
-        .post(`/api/finance/custodies/${res.body.id}/settlement`, {
-          version: res.body.version,
-          items: [
-            { expenseType: 'رسوم جمركية', amount: 2500, receiptNo: '7001' },
-          ],
-        })
-        .expect(201);
-      expect(await balance(bankEgp)).toBe(47500);
+        .expect(200);
+      expect(edited.body.status).toBe('SETTLED');
+      const after = await ctx.prisma.custodyItem.findMany({
+        where: { custodyId: res.body.id },
+      });
+      expect(after.map((i) => [Number(i.amount), i.receiptNo])).toEqual([
+        [2025, '7002'],
+      ]);
+      expect(await balance(bankEgp)).toBe(47975);
     });
   });
 
