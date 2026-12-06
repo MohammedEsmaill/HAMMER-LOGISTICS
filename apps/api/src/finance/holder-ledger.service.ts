@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ApprovalStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { OPEN_CLEARER_CUSTODY_DAYS } from '../notifications/notifications.service';
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -521,6 +522,155 @@ export class HolderLedgerService {
    * The clearers' reports: open custodies (now), and in a period: the settlements,
    * what their cards paid, and the settlement lines by item.
    */
+  /**
+   * إحصائيات المستخلصين: per clearer over a period, the shipments given to him (by their
+   * registration), the settlements saved (by their date, the rejected left out), the days
+   * from the first custody to the settlement, the fees and the net differences; and the
+   * custodies open now for more than OPEN_CLEARER_CUSTODY_DAYS.
+   */
+  async clearerStats(q: { from?: Date; to?: Date }) {
+    const day = 86400000;
+    const range =
+      q.from || q.to
+        ? { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) }
+        : undefined;
+    // «to» is a date: the shipments registered all that day count
+    const createdRange =
+      q.from || q.to
+        ? {
+            ...(q.from ? { gte: q.from } : {}),
+            ...(q.to ? { lt: new Date(q.to.getTime() + day) } : {}),
+          }
+        : undefined;
+    const today = new Date();
+    const lateBefore = new Date(
+      Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+        OPEN_CLEARER_CUSTODY_DAYS * day,
+    );
+    const [clearers, shipments, settlements, late] = await Promise.all([
+      this.prisma.clearer.findMany({
+        select: { id: true, fullName: true },
+        orderBy: { fullName: 'asc' },
+      }),
+      this.prisma.shipment.findMany({
+        where: createdRange ? { createdAt: createdRange } : {},
+        select: {
+          id: true,
+          clearerId: true,
+          containersCount: true,
+          clearerSettlement: { select: { status: true, approvalStatus: true } },
+        },
+      }),
+      this.prisma.clearerSettlement.findMany({
+        where: {
+          status: 'SAVED',
+          approvalStatus: { not: 'REJECTED' },
+          ...(range ? { settlementDate: range } : {}),
+        },
+        select: {
+          clearerId: true,
+          settlementDate: true,
+          fee: true,
+          difference: true,
+          shipment: {
+            select: {
+              custodies: {
+                where: { holderType: 'CLEARER', cancelledAt: null },
+                select: { issueDate: true },
+                orderBy: { issueDate: 'asc' },
+                take: 1,
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.custody.findMany({
+        where: {
+          holderType: 'CLEARER',
+          status: 'OPEN',
+          cancelledAt: null,
+          issueDate: { lte: lateBefore },
+        },
+        select: {
+          id: true,
+          custodyNo: true,
+          clearerId: true,
+          issueDate: true,
+          amount: true,
+          shipment: { select: { id: true, fileNo: true } },
+        },
+        orderBy: { issueDate: 'asc' },
+      }),
+    ]);
+    const settledOf = (s: (typeof shipments)[number]) =>
+      s.clearerSettlement?.status === 'SAVED' &&
+      s.clearerSettlement.approvalStatus !== 'REJECTED';
+    const daysOf = (t: (typeof settlements)[number]) => {
+      const first = t.shipment.custodies[0]?.issueDate;
+      return first
+        ? Math.max(
+            0,
+            Math.round((t.settlementDate.getTime() - first.getTime()) / day),
+          )
+        : null;
+    };
+    const avg = (xs: number[]) =>
+      xs.length
+        ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10
+        : null;
+    const rows = clearers
+      .map((c) => {
+        const own = shipments.filter((s) => s.clearerId === c.id);
+        const done = settlements.filter((t) => t.clearerId === c.id);
+        const days = done.map(daysOf).filter((d): d is number => d !== null);
+        const lateHere = late.filter((l) => l.clearerId === c.id);
+        return {
+          clearerId: c.id,
+          clearer: c.fullName,
+          shipments: own.length,
+          containers: own.reduce((t, s) => t + (s.containersCount ?? 0), 0),
+          settlements: done.length,
+          avgDays: avg(days),
+          late: lateHere.length,
+          fees: done.reduce((t, x) => t.plus(x.fee), ZERO),
+          difference: done.reduce((t, x) => t.plus(x.difference), ZERO),
+        };
+      })
+      .filter((r) => r.shipments || r.settlements || r.late)
+      // the slowest to settle first
+      .sort((a, b) => (b.avgDays ?? -1) - (a.avgDays ?? -1));
+    const allDays = settlements
+      .map(daysOf)
+      .filter((d): d is number => d !== null);
+    const name = new Map(clearers.map((c) => [c.id, c.fullName]));
+    return {
+      lateDays: OPEN_CLEARER_CUSTODY_DAYS,
+      totals: {
+        shipments: shipments.filter((s) => s.clearerId).length,
+        containers: shipments.reduce((t, s) => t + (s.containersCount ?? 0), 0),
+        unsettled: shipments.filter((s) => !settledOf(s)).length,
+        settlements: settlements.length,
+        avgDays: avg(allDays),
+        late: late.length,
+        lateAmount: late.reduce((t, l) => t.plus(l.amount), ZERO),
+        fees: settlements.reduce((t, x) => t.plus(x.fee), ZERO),
+        difference: settlements.reduce((t, x) => t.plus(x.difference), ZERO),
+      },
+      rows,
+      late: late.map((l) => ({
+        id: l.id,
+        custodyNo: l.custodyNo,
+        clearerId: l.clearerId,
+        clearer: l.clearerId ? (name.get(l.clearerId) ?? '') : '',
+        shipmentId: l.shipment.id,
+        fileNo: l.shipment.fileNo,
+        issueDate: l.issueDate,
+        days: Math.floor((today.getTime() - l.issueDate.getTime()) / day),
+        amount: l.amount,
+      })),
+    };
+  }
+
   async clearerReport(
     kind: 'open' | 'settlements' | 'cards' | 'items' | 'dues',
     q: { from?: Date; to?: Date; clearerId?: number },

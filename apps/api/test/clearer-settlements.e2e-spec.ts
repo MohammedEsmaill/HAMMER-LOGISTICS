@@ -872,6 +872,40 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .expect(403);
   });
 
+  it("the clearers' statistics: shipments, settlements, days to settle, late custodies", async () => {
+    const stats = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/ledgers/clearer-stats')
+        .expect(200)
+    ).body;
+    expect(stats.lateDays).toBe(20);
+    expect(stats.totals.settlements).toBeGreaterThan(0);
+    expect(stats.rows.length).toBeGreaterThan(0);
+    const row = stats.rows.find((r: { settlements: number }) => r.settlements);
+    expect(row.shipments).toBeGreaterThan(0);
+    expect(typeof row.avgDays === 'number' || row.avgDays === null).toBe(true);
+    expect(
+      stats.rows.reduce(
+        (t: number, r: { settlements: number }) => t + r.settlements,
+        0,
+      ),
+    ).toBe(stats.totals.settlements);
+    // a period with nothing in it
+    const none = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get('/api/finance/ledgers/clearer-stats?from=2000-01-01&to=2000-01-31')
+        .expect(200)
+    ).body;
+    expect(none.totals.settlements).toBe(0);
+    expect(none.totals.shipments).toBe(0);
+    await ctx
+      .api(clearerToken)
+      .get('/api/finance/ledgers/clearer-stats')
+      .expect(403);
+  });
+
   it('a shipment account finishes once settled, or marked «no settlement»', async () => {
     const id = await register();
     const acc = await ctx

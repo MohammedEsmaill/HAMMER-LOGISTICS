@@ -14,12 +14,13 @@ import { useHolders, useStatement, type Holders, type HolderTotals, type Stateme
 import { StatementTable } from './LedgerDrawers';
 import { ClearerReports, ClearerStatementView, clearerStatementReport, useClearerStatement } from './ClearerLedger';
 import { dueTone, sideOf } from './settlement-api';
+import { ClearerStats } from './ClearerStats';
 
-type Tab = 'clearers' | 'agents' | 'way-out';
+type Tab = 'clearers' | 'agents' | 'way-out' | 'stats';
 
 type HolderRow = { id: number; name: string } & HolderTotals;
 
-const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصون', agents: 'المندوبون', 'way-out': 'إيداع دولاري' };
+const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصون', agents: 'المندوبون', 'way-out': 'إيداع دولاري', stats: 'إحصائيات المستخلصين' };
 
 /** The holders of a tab, as on screen. */
 const holdersReport = (tab: Tab, rows: HolderRow[], currency: 'EGP' | 'USD'): TableReport => ({
@@ -323,7 +324,8 @@ export default function LedgersPage() {
       <PageHeader
         title="كشوف الحساب"
         actions={
-          data && (
+          data &&
+          tab !== 'stats' && (
             <ReportButton
               build={() =>
                 tab === 'way-out'
@@ -342,6 +344,7 @@ export default function LedgersPage() {
             { key: 'clearers', label: 'المستخلصون', count: data?.clearers.length },
             { key: 'agents', label: 'المندوبون', count: data?.agents.length },
             { key: 'way-out', label: 'إيداع دولاري' },
+            { key: 'stats', label: 'إحصائيات المستخلصين' },
           ]}
           active={tab}
           onChange={setTab}
@@ -356,6 +359,7 @@ export default function LedgersPage() {
           <ClearerReports />
         </>
       )}
+      {tab === 'stats' && <ClearerStats onOpenClearer={(id) => setOpen({ kind: 'clearers', id })} />}
       {data && tab === 'agents' && <HolderList rows={data.agents} currency="EGP" onOpen={(id) => setOpen({ kind: 'agents', id })} />}
       {data && tab === 'way-out' &&
         (data.wayOut ? (

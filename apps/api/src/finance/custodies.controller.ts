@@ -234,6 +234,13 @@ export class LedgersController {
     return this.ledgers.holders();
   }
 
+  /** إحصائيات المستخلصين over a period, and the custodies late now. */
+  @Get('clearer-stats')
+  @RequirePermissions('finance.ledgers.view')
+  clearerStats(@Query() q: ClearerReportQueryDto) {
+    return this.ledgers.clearerStats(q);
+  }
+
   /** The clearers' reports (open custodies, settlements, card payments, lines by item). */
   @Get('clearer-reports/:kind')
   @RequirePermissions('finance.ledgers.view')
