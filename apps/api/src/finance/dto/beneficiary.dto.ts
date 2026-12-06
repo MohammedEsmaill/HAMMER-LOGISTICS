@@ -47,10 +47,12 @@ export class CreateBeneficiaryDto {
   @IsEnum(Currency)
   currency?: Currency;
 
-  /** a shipping agency may be added by its name alone; every other kind needs its bank */
+  /** a shipping agency or a representative may be added by name alone; the rest need a bank */
   @ValidateIf(
     (o: CreateBeneficiaryDto) =>
-      o.kind !== 'SHIPPING_AGENCY' || !!o.bankName || !!o.accountNumber,
+      (o.kind !== 'SHIPPING_AGENCY' && o.kind !== 'AGENCY_REP') ||
+      !!o.bankName ||
+      !!o.accountNumber,
   )
   @Trim()
   @IsString()
@@ -60,7 +62,9 @@ export class CreateBeneficiaryDto {
 
   @ValidateIf(
     (o: CreateBeneficiaryDto) =>
-      o.kind !== 'SHIPPING_AGENCY' || !!o.bankName || !!o.accountNumber,
+      (o.kind !== 'SHIPPING_AGENCY' && o.kind !== 'AGENCY_REP') ||
+      !!o.bankName ||
+      !!o.accountNumber,
   )
   @Trim()
   @AccountNumber()

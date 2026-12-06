@@ -26,7 +26,9 @@ export function BeneficiaryPicker({
 }) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const { data: list = [] } = useBeneficiaries({ clearerId: clearer?.id });
+  // a representative is a name only: no account to pay into
+  const { data: all = [] } = useBeneficiaries({ clearerId: clearer?.id });
+  const list = all.filter((b) => b.kind !== 'AGENCY_REP');
   const [adding, setAdding] = useState(false);
   const [f, setF] = useState({ name: '', kind: 'SHIPPING_AGENCY' as BeneficiaryKind, bankName: '', accountNumber: '' });
   const [problem, setProblem] = useState('');

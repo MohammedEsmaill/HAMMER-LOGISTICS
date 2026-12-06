@@ -96,6 +96,7 @@ function BankFields({
   withCharges = true,
   transferOnly = false,
   noReference = false,
+  chargesLabel = 'مصاريف بنكية',
 }: {
   banks: MoneyAccount[];
   accountId: number | '';
@@ -113,6 +114,7 @@ function BankFields({
   transferOnly?: boolean;
   /** known by another number (a shipping line's receipt): no reference asked */
   noReference?: boolean;
+  chargesLabel?: string;
 }) {
   return (
     <>
@@ -144,7 +146,7 @@ function BankFields({
       <div className="grid gap-3 sm:grid-cols-2">
         {!noReference && <TextField label="الرقم المرجعي" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
         {withCharges && setCharges && method !== 'CHEQUE' && (
-          <TextField label="مصاريف بنكية" dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />
+          <TextField label={chargesLabel} dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />
         )}
       </div>
     </>
@@ -195,9 +197,86 @@ function CashFields({ box, amount, setAmount, date, setDate, notes, setNotes, pr
   );
 }
 
-/** 1 · A transfer to a shipping line: a custody on the shipment, settled onto its account. */
-export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
+/** A list kept by name only (the shipping agencies, their representatives), searched, added on the spot. */
+function NameOnlyPicker({
+  open,
+  kind,
+  label,
+  placeholder,
+  nameLabel,
+  addLabel,
+  value,
+  onChange,
+  error,
+}: {
+  open: boolean;
+  kind: 'SHIPPING_AGENCY' | 'AGENCY_REP';
+  label: string;
+  placeholder: string;
+  nameLabel: string;
+  addLabel: string;
+  value: number | '';
+  onChange: (v: number | '') => void;
+  error?: string;
+}) {
   const queryClient = useQueryClient();
+  const { data: rows = [] } = useBeneficiaries({ kind }, open);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setAdding(false);
+    setName('');
+    setProblem('');
+  }, [open]);
+  const add = async () => {
+    if (name.trim().length < 2) return setProblem(`أدخل ${nameLabel}`);
+    try {
+      const created = await beneficiariesApi.create({ kind, name: name.trim() });
+      await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
+      onChange(created.id);
+      setAdding(false);
+      setName('');
+      setProblem('');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <ComboField
+        label={label}
+        placeholder={placeholder}
+        options={rows.map((b) => ({ value: b.id, label: b.bankName ? `${b.name} · ${b.bankName} ${b.accountNumber ?? ''}` : b.name }))}
+        value={value}
+        onChange={(v) => onChange(v === '' ? '' : Number(v))}
+        error={error}
+      />
+      {adding ? (
+        <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
+          <TextField label={nameLabel} value={name} onChange={(e) => setName(e.target.value)} />
+          {problem && <p className="text-xs text-danger">{problem}</p>}
+          <div className="flex gap-2">
+            <Button type="button" onClick={add}>
+              إضافة
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+              رجوع
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding(true)}>
+          <Plus className="size-4" /> {addLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 1 · A transfer to a shipping line: a bank transfer on the agency's receipt, by bank or the representative's visa. */
+export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
   const { data: accounts = [] } = useAccounts();
   const editing = !!custody;
   // an edit keeps the bank it was paid from; its balance counts what it paid already
@@ -206,7 +285,6 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     .map((a) => (editing ? { ...a, balance: String(Number(a.balance) + Number(custody.amount) + Number(custody.bankCharges ?? 0)) } : a));
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
-  const { data: agencies = [] } = useBeneficiaries({ kind: 'SHIPPING_AGENCY' }, open);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
   const [purpose, setPurpose] = useState<Purpose | ''>('');
@@ -218,8 +296,9 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   const [charges, setCharges] = useState('');
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [agency, setAgency] = useState({ name: '', bankName: '', accountNumber: '' });
+  // paid by bank to the agency, or through the agencies' representative's visa
+  const [viaRep, setViaRep] = useState(false);
+  const [repId, setRepId] = useState<number | ''>('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const account = banks.find((a) => a.id === accountId);
 
@@ -236,7 +315,8 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
     setDate(custody?.issueDate.slice(0, 10) ?? today());
     setNotes(custody?.notes ?? '');
-    setAdding(false);
+    setViaRep(!!custody?.rep);
+    setRepId(custody?.rep?.id ?? '');
     setProblems({});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
@@ -248,6 +328,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             version: custody.version,
             shipmentId: Number(shipmentId),
             beneficiaryId: Number(beneficiaryId),
+            repId: viaRep ? Number(repId) : null,
             purpose: purpose as Purpose,
             receiptNo: receiptNo.trim(),
             bankCharges: Number(charges || 0),
@@ -262,6 +343,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         bankAccountId: Number(accountId),
         beneficiaryId: Number(beneficiaryId),
         paymentMethod: 'TRANSFER',
+        repId: viaRep ? Number(repId) : undefined,
         receiptNo: receiptNo.trim(),
         bankCharges: Number(charges || 0),
         amount: Number(amount),
@@ -271,26 +353,12 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     { success: editing ? 'تم حفظ التعديل' : 'تم تسجيل التحويل', invalidate: [financeKeys.all] },
   );
 
-  const addAgency = async () => {
-    // the agency's name is enough: the transfer names it
-    if (agency.name.trim().length < 2) return setProblems({ ...problems, agency: 'أدخل اسم التوكيل' });
-    try {
-      const created = await beneficiariesApi.create({ kind: 'SHIPPING_AGENCY', name: agency.name.trim() });
-      await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
-      setBeneficiaryId(created.id);
-      setAdding(false);
-      setAgency({ name: '', bankName: '', accountNumber: '' });
-      setProblems({});
-    } catch (e) {
-      toastError(e);
-    }
-  };
-
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
     if (!shipmentId) p.shipment = 'اختر الشحنة';
     if (!beneficiaryId) p.beneficiary = 'اختر التوكيل';
+    if (viaRep && !repId) p.rep = 'اختر المندوب';
     if (!purpose) p.purpose = 'اختر الغرض';
     bankProblems(p, account, 'NONE', amount, charges);
     if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
@@ -316,34 +384,17 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           onQueryChange={setSearch}
           error={problems.shipment}
         />
-        <div className="space-y-2">
-          <ComboField
-            label="الخط الملاحي / التوكيل المستفيد"
-            placeholder="اختر التوكيل"
-            options={agencies.map((b) => ({ value: b.id, label: b.bankName ? `${b.name} · ${b.bankName} ${b.accountNumber ?? ''}` : b.name }))}
-            value={beneficiaryId}
-            onChange={(v) => setBeneficiaryId(v === '' ? '' : Number(v))}
-            error={problems.beneficiary}
-          />
-          {adding ? (
-            <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
-              <TextField label="اسم التوكيل" value={agency.name} onChange={(e) => setAgency({ ...agency, name: e.target.value })} />
-              {problems.agency && <p className="text-xs text-danger">{problems.agency}</p>}
-              <div className="flex gap-2">
-                <Button type="button" onClick={addAgency}>
-                  إضافة
-                </Button>
-                <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
-                  رجوع
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding(true)}>
-              <Plus className="size-4" /> توكيل جديد
-            </button>
-          )}
-        </div>
+        <NameOnlyPicker
+          open={open}
+          kind="SHIPPING_AGENCY"
+          label="الخط الملاحي / التوكيل المستفيد"
+          placeholder="اختر التوكيل"
+          nameLabel="اسم التوكيل"
+          addLabel="توكيل جديد"
+          value={beneficiaryId}
+          onChange={setBeneficiaryId}
+          error={problems.beneficiary}
+        />
         <Field label="الغرض">
           <Segment<Purpose | ''>
             value={purpose}
@@ -352,6 +403,29 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           />
           {problems.purpose && <p className="mt-1 text-xs text-danger">{problems.purpose}</p>}
         </Field>
+        <Field label="طريقة السداد">
+          <Segment<'BANK' | 'REP'>
+            value={viaRep ? 'REP' : 'BANK'}
+            options={[
+              ['BANK', 'تحويل بنكي للتوكيل'],
+              ['REP', 'فيزا مندوب التوكيلات'],
+            ]}
+            onChange={(v) => setViaRep(v === 'REP')}
+          />
+        </Field>
+        {viaRep && (
+          <NameOnlyPicker
+            open={open}
+            kind="AGENCY_REP"
+            label="المندوب"
+            placeholder="اختر المندوب"
+            nameLabel="اسم المندوب"
+            addLabel="مندوب جديد"
+            value={repId}
+            onChange={setRepId}
+            error={problems.rep}
+          />
+        )}
         <BankFields
           banks={banks}
           accountId={accountId}
@@ -362,6 +436,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           setReference={setReference}
           charges={charges}
           setCharges={setCharges}
+          chargesLabel="عمولة البنك"
           problems={problems}
           transferOnly
           noReference

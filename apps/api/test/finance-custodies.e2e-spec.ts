@@ -415,6 +415,54 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
       ]);
       expect(await balance(bankEgp)).toBe(47975);
     });
+
+    it('paid through the agencies\' representative\'s visa: a name only, the same transfer', async () => {
+      const rep = (
+        await ctx
+          .api(treasury)
+          .post('/api/finance/beneficiaries', {
+            name: 'محمود علي',
+            kind: 'AGENCY_REP',
+          })
+          .expect(201)
+      ).body;
+      expect(rep.bankName).toBeNull();
+      const body = {
+        shipmentId,
+        holderType: 'BANK_TRANSFER',
+        bankAccountId: bankEgp,
+        beneficiaryId: agencyId,
+        paymentMethod: 'TRANSFER',
+        purpose: 'FINE',
+        bankCharges: 30,
+        amount: 1000,
+        receiptNo: '7101',
+      };
+      // the agency is no representative
+      await ctx
+        .api(treasury)
+        .post('/api/finance/custodies', { ...body, repId: agencyId })
+        .expect(400);
+      const res = await ctx
+        .api(treasury)
+        .post('/api/finance/custodies', { ...body, repId: rep.id })
+        .expect(201);
+      expect(res.body.rep).toEqual({ id: rep.id, name: 'محمود علي' });
+      expect(res.body.status).toBe('SETTLED');
+      const items = await ctx.prisma.custodyItem.findMany({
+        where: { custodyId: res.body.id },
+      });
+      expect(items.map((i) => Number(i.amount))).toEqual([1030]);
+      // changed to a bank transfer to the agency
+      const edited = await ctx
+        .api(treasury)
+        .patch(`/api/finance/custodies/${res.body.id}`, {
+          version: res.body.version,
+          repId: null,
+        })
+        .expect(200);
+      expect(edited.body.rep).toBeNull();
+    });
   });
 
   describe('one clearer custody per shipment: moving it, cancelling it', () => {

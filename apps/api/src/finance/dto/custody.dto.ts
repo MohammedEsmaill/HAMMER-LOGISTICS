@@ -87,6 +87,12 @@ export class IssueCustodyDto extends BankPaymentDto {
   @MaxLength(30)
   receiptNo?: string;
 
+  /** A transfer to a shipping line paid by the agencies' representative's visa: who */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  repId?: number;
+
   @PositiveMoney()
   amount!: number;
 
@@ -133,6 +139,13 @@ export class UpdateIssueDto extends BankPaymentDto {
   })
   @MaxLength(30)
   receiptNo?: string;
+
+  /** A transfer to a shipping line: paid by the representative's visa (null: by bank to the agency) */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  repId?: number | null;
 
   @IsOptional()
   @PositiveMoney()

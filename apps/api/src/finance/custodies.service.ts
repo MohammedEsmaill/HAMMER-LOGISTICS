@@ -128,6 +128,7 @@ const INCLUDE = {
       accountNumber: true,
     },
   },
+  rep: { select: { id: true, name: true } },
   settledBy: { select: { id: true, email: true } },
   computedFee: { select: { id: true, amount: true } },
 } as const;
@@ -357,6 +358,13 @@ export class CustodiesService {
       // a transfer to a shipping line pays one receipt of the agency's: it is closed on it
       if (dto.holderType === 'BANK_TRANSFER' && !dto.receiptNo)
         throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
+      if (dto.repId !== undefined) {
+        if (dto.holderType !== 'BANK_TRANSFER')
+          throw new BadRequestException(
+            'السداد بفيزا المندوب للتحويل لخط ملاحي فقط',
+          );
+        await this.assertRep(tx, dto.repId);
+      }
       const bank = bankPayment(account, {
         paymentMethod: dto.paymentMethod,
         bankCharges: dto.bankCharges,
@@ -371,6 +379,7 @@ export class CustodiesService {
             dto.holderType === 'BANK_TRANSFER' ? 'TL' : 'CU',
           ),
           directTransfer: dto.holderType === 'BANK_TRANSFER',
+          repId: dto.repId ?? null,
           shipmentId: shipment.id,
           holderType: dto.holderType,
           ...holder,
@@ -433,6 +442,13 @@ export class CustodiesService {
         : assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.issueDate);
       const shipmentId = await this.movedShipment(tx, before, dto.shipmentId);
+      if (dto.repId !== undefined && dto.repId !== null) {
+        if (!transfer)
+          throw new BadRequestException(
+            'السداد بفيزا المندوب للتحويل لخط ملاحي فقط',
+          );
+        await this.assertRep(tx, dto.repId);
+      }
       if (dto.beneficiaryId !== undefined) {
         if (!transfer)
           throw new BadRequestException(
@@ -492,6 +508,7 @@ export class CustodiesService {
             : {}),
           purpose: dto.purpose,
           beneficiaryId: dto.beneficiaryId,
+          repId: transfer ? dto.repId : undefined,
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
           bankCharges: bank.bankCharges,
@@ -948,6 +965,14 @@ export class CustodiesService {
         settledById: c.createdById,
       },
     });
+  }
+
+  /** The agencies' representative a transfer is paid through (by his visa). */
+  private async assertRep(tx: Tx, id: number) {
+    const rep = await tx.beneficiary.findUnique({ where: { id } });
+    if (!rep || rep.kind !== 'AGENCY_REP')
+      throw new BadRequestException('اختر مندوب التوكيلات');
+    if (!rep.isActive) throw new BadRequestException(`${rep.name} موقوف`);
   }
 
   private async postIssue(tx: Tx, c: Custody, actorId: number) {

@@ -510,7 +510,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               value={custody.beneficiary.name}
               hint={`من ${custody.sourceAccount.name}${custody.beneficiary.bankName ? ` · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber ?? ''}` : ''}${
                 custody.transferRef ? ` · ${custody.paymentMethod === 'CHEQUE' ? 'شيك' : 'تحويل'} ${custody.transferRef}` : ''
-              }${Number(custody.bankCharges ?? 0) > 0 ? ` · مصاريف بنكية ${money(custody.bankCharges, cur)}` : ''}`}
+              }${custody.rep ? ` · بفيزا المندوب ${custody.rep.name}` : ''}${Number(custody.bankCharges ?? 0) > 0 ? ` · ${custody.directTransfer ? 'عمولة البنك' : 'مصاريف بنكية'} ${money(custody.bankCharges, cur)}` : ''}`}
             />
           ) : (
             <Info

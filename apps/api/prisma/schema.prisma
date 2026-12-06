@@ -128,6 +128,8 @@ enum CustodyStatus {
 /// Who an external bank account belongs to.
 enum BeneficiaryKind {
   SHIPPING_AGENCY
+  /// a shipping agencies' representative: pays a line with his visa (a name only)
+  AGENCY_REP
   CLEARER
   OTHER
   /// a sister company's or an owner's own bank account (internal accounts)
@@ -1287,6 +1289,8 @@ model Custody {
   /// A transfer to a shipping line (TL26-0001): an ordinary bank transfer, not a custody;
   /// its amount and bank charges are billed to the client on its receipt.
   directTransfer     Boolean            @default(false) @map("direct_transfer")
+  /// A transfer to a shipping line paid through the agencies' representative's visa
+  repId              Int?               @map("rep_id")
   /// Paid from a bank: by transfer or cheque (null when paid in cash).
   paymentMethod      BankPaymentMethod? @map("payment_method")
   /// The bank's charges on this payment, taken from the same account with it.
@@ -1337,6 +1341,7 @@ model Custody {
   clearer       Clearer?           @relation(fields: [clearerId], references: [id], onDelete: Restrict)
   sourceAccount MoneyAccount       @relation(fields: [sourceAccountId, currency], references: [id, currency], onDelete: Restrict)
   beneficiary   Beneficiary?       @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  rep           Beneficiary?       @relation("CustodyRep", fields: [repId], references: [id], onDelete: Restrict)
   settledBy     User?              @relation("CustodySettledBy", fields: [settledById], references: [id], onDelete: Restrict)
   cancelledBy   User?              @relation("CustodyCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
   items         CustodyItem[]
@@ -1593,6 +1598,7 @@ model Beneficiary {
   partyPaid   PartyMovement[]
   createdBy   User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   custodies   Custody[]
+  repCustodies Custody[]   @relation("CustodyRep")
   feePayments ClearerFeePayment[]
 
   @@unique([bankName, accountNumber])

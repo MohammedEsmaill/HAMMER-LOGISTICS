@@ -69,6 +69,8 @@ export interface Custody extends Approval, BankPaid {
   transferRef: string | null;
   /** a transfer to a shipping line (TL…): an ordinary bank transfer billed to the client, not a custody */
   directTransfer?: boolean;
+  /** paid through the agencies' representative's visa */
+  rep?: { id: number; name: string } | null;
   currency: Currency;
   amount: string;
   extraAmount: string;
@@ -276,6 +278,7 @@ export const custodyApi = {
     transferRef?: string;
     /** a transfer to a shipping line: the agency's receipt it pays */
     receiptNo?: string;
+    repId?: number;
     paymentMethod?: BankPaymentMethod;
     bankCharges?: number;
     amount: number;
@@ -292,6 +295,7 @@ export const custodyApi = {
       version: number;
       shipmentId?: number;
       beneficiaryId?: number;
+      repId?: number | null;
       receiptNo?: string;
       amount?: number;
       purpose?: Purpose;
@@ -357,9 +361,10 @@ export const custodyApi = {
   adjustFee: (input: { feeId: number; amount: number; notes: string }) => api.post<Fee>('/finance/clearer-fees/adjustments', input),
 };
 
-export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'CLEARER' | 'OTHER' | 'PARTY';
+export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'AGENCY_REP' | 'CLEARER' | 'OTHER' | 'PARTY';
 export const BENEFICIARY_KINDS: Record<BeneficiaryKind, string> = {
   SHIPPING_AGENCY: 'توكيل ملاحي',
+  AGENCY_REP: 'مندوب التوكيلات',
   CLEARER: 'مستخلص',
   OTHER: 'جهة أخرى',
   PARTY: 'حساب داخلي',
