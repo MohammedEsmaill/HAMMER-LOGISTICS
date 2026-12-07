@@ -610,6 +610,42 @@ const KG = /(\d[\d.,]*(?:\s?[.,]\s?\d+)*)\s*[-:(]?\s*(?:KGS?|KGM|KILOS?)\b/;
 /** «KGS 14,168.520»: the unit printed before the figure */
 const KG_BEFORE = /\b(?:KGS?|KGM)\s*[:\n ]\s*(\d[\d.,]*\d)\b/;
 
+/**
+ * A container's weight printed bare under the «GROSS WEIGHT» column (the unit only in the
+ * column's heading): the figure on its line, or the two below it, nearest that column.
+ */
+function weightUnderHeader(lines: Line[], n: number): number | null {
+  const line = lines[n];
+  let head: { x: number } | null = null;
+  for (let i = n - 1; i >= 0 && lines[i].page === line.page; i--) {
+    const ws = lines[i].words;
+    const g = ws.findIndex(
+      (w, j) =>
+        /^GROSS/i.test(w.text) &&
+        /^(WEIGHT|WT|WGT|MASS)/i.test(ws[j + 1]?.text ?? ''),
+    );
+    if (g >= 0) {
+      head = { x: (ws[g].x0 + ws[g + 1].x1) / 2 };
+      break;
+    }
+  }
+  if (!head) return null;
+  const rows = [line, lines[n + 1], lines[n + 2]].filter(
+    (l) => l && l.page === line.page,
+  );
+  let best: { d: number; v: number } | null = null;
+  for (const l of rows)
+    for (const w of l.words) {
+      if (!/^\d[\d.,]*\d$/.test(w.text)) continue;
+      const v = parseNumber(w.text);
+      const d = Math.abs((w.x0 + w.x1) / 2 - head.x);
+      // a container holds from a few hundred kilos to some thirty tonnes
+      if (!(v >= 100 && v <= 40000) || d > 0.06) continue;
+      if (!best || d < best.d) best = { d, v };
+    }
+  return best?.v ?? null;
+}
+
 /** Containers anywhere on the bill: a number that passes its check digit, with what follows it. */
 function findContainers(lines: Line[]): FoundContainer[] {
   const out = new Map<string, FoundContainer>();
@@ -657,12 +693,15 @@ function findContainers(lines: Line[]): FoundContainer[] {
           near,
         ) ?? /^\s*\/\s*([A-Z]{0,4}\d{5,10}[A-Z]{0,3})\b/.exec(after);
       const kg = KG.exec(near);
+      const weight = kg
+        ? parseNumber(kg[1]) || null
+        : weightUnderHeader(lines, n);
       out.set(hit.no, {
         containerNo: hit.no,
         repaired: hit.repaired,
         type: containerType(near),
         seal: seal && seal[1] !== hit.no ? seal[1] : null,
-        weight: kg ? parseNumber(kg[1]) || null : null,
+        weight,
         page: line.page,
         box: line.box,
       });

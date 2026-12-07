@@ -103,6 +103,28 @@ describe('B/L extraction', () => {
     ]);
   });
 
+  it('a weight printed bare under the «GROSS WEIGHT» column is the container’s', () => {
+    const got = extract(
+      [
+        page([
+          ['DESCRIPTION OF GOODS', 0.3, 0.3],
+          ['GROSS WEIGHT', 0.72, 0.3],
+          ['TARE', 0.85, 0.3],
+          ['KGS', 0.75, 0.32],
+          ['TSTU1234568 1 x 40HC 1120 BAGS', 0.02, 0.34],
+          ['28056.000', 0.73, 0.34],
+          ['3810', 0.84, 0.34],
+        ]),
+      ],
+      [],
+      true,
+    );
+    expect(got.containers[0]).toMatchObject({
+      containerNo: 'TSTU1234568',
+      weight: 28056,
+    });
+  });
+
   it('a template places a field where the bill prints no label', () => {
     const t: BlTemplate[] = [
       {
