@@ -12,7 +12,6 @@ import { Spinner } from '@/components/ui/Spinner';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { ApiError } from '@/lib/api-error';
 import { ShipmentAuditTab } from '../audit/ShipmentAuditTab';
-import { ShipmentProfitTab } from '../finance/ShipmentProfitTab';
 import { useShipment, type Shipment } from './api';
 import { CustomsTab } from './CustomsTab';
 import { DocumentsTab } from './DocumentsTab';
@@ -24,7 +23,7 @@ import { SHIPMENT_TYPES, STAGE_LABELS } from './rules';
 import { StageSelect } from './StagePanel';
 import { TransportTab } from '../transport/TransportTab';
 
-type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'profit' | 'audit' | 'mine';
+type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'audit' | 'mine';
 
 const dateTime = (iso: string) => new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -63,6 +62,7 @@ export default function ShipmentDetailPage() {
   const { data: shipment, isLoading, error, refetch, isFetching } = useShipment(id);
   const [tab, setTab] = useState<Tab>('overview');
   const { can, canAny } = useAuth();
+  const clearer = useIsClearer();
 
   if (!Number.isInteger(id) || id < 1 || (error instanceof ApiError && error.status === 404)) {
     return <NotFoundPage message="هذه الشحنة غير موجودة أو ليست ضمن الشحنات المتاحة لك." />;
@@ -79,15 +79,12 @@ export default function ShipmentDetailPage() {
   const rules = SHIPMENT_TYPES[shipment.kind];
   const Icon = MODE_ICONS[shipment.mode];
   const finished = shipment.currentStage === shipment.stages.at(-1)?.stage;
-  const clearer = useIsClearer();
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'overview', label: 'البيانات' },
     { key: 'customs', label: 'النافذة', count: shipment.inspections.length || undefined },
     { key: 'documents', label: 'المستندات', count: shipment.documents.length },
     ...(shipment.direction === 'IMPORT' && shipment.mode === 'SEA' ? [{ key: 'transport' as const, label: 'النقل', count: shipment.containers.length || undefined }] : []),
     { key: 'history', label: 'سجل المراحل' },
-    // the CEO, the accounts manager and financial relations
-    ...(can('finance.profit.view') ? [{ key: 'profit' as const, label: 'الربحية' }] : []),
     ...(clearer ? [{ key: 'mine' as const, label: 'حسابي على الشحنة' }] : []),
     ...(can('audit.view') ? [{ key: 'audit' as const, label: 'السجل' }] : []),
   ];
@@ -159,7 +156,6 @@ export default function ShipmentDetailPage() {
             )}
             {tab === 'documents' && <DocumentsTab shipment={shipment} />}
             {tab === 'history' && <HistoryTab shipment={shipment} />}
-            {tab === 'profit' && <ShipmentProfitTab shipmentId={shipment.id} />}
             {tab === 'audit' && <ShipmentAuditTab shipmentId={shipment.id} />}
             {tab === 'mine' && <MyShipmentAccount shipmentId={shipment.id} />}
           </motion.div>

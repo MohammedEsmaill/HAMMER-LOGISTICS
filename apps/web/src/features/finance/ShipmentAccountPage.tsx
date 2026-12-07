@@ -18,7 +18,7 @@ import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAcc
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { ClearanceTab } from './ClearanceTab';
-import { useShipmentProfit } from './ShipmentProfitTab';
+import { ShipmentProfitTab, useShipmentProfit } from './ShipmentProfitTab';
 import { useShipment, type Shipment } from '../shipments/api';
 import { OverviewTab } from '../shipments/OverviewTab';
 import { InspectionsTab } from '../shipments/InspectionsTab';
@@ -27,7 +27,7 @@ import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
 import { TransportTab } from '../transport/TransportTab';
 import { transportApi } from '../transport/api';
 
-type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'documents';
+type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'profit' | 'documents';
 
 function useApply(shipmentId: number) {
   const queryClient = useQueryClient();
@@ -547,14 +547,21 @@ function Chip({ label, children, ltr }: { label: string; children: React.ReactNo
 const containersText = (c: { HQ40: number; HQ20: number; LCL: number }) =>
   [c.HQ40 && `${c.HQ40} × 40HQ`, c.HQ20 && `${c.HQ20} × 20`, c.LCL && `${c.LCL} LCL`].filter(Boolean).join(' · ');
 
-function Figure({ label, value, tone }: { label: string; value: string; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface-2/60 p-3">
+function Figure({ label, value, tone, onClick }: { label: string; value: string; tone?: string; onClick?: () => void }) {
+  const body = (
+    <>
       <div className="text-xs text-muted">{label}</div>
       <div className={`text-lg font-bold ${tone ?? ''}`} dir="ltr" style={{ textAlign: 'right' }}>
         {value}
       </div>
-    </div>
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="focus-ring rounded-xl border border-line bg-surface-2/60 p-3 text-start transition hover:border-gold/50">
+      {body}
+    </button>
+  ) : (
+    <div className="rounded-xl border border-line bg-surface-2/60 p-3">{body}</div>
   );
 }
 
@@ -601,6 +608,8 @@ export default function ShipmentAccountPage() {
     { key: 'transport', label: 'النقل' },
     { key: 'statement', label: 'كشف العميل' },
     { key: 'invoices', label: 'فواتير العميل', count: invoices || undefined },
+    // the CEO, the accounts manager and financial relations
+    ...(seesMoney ? [{ key: 'profit' as const, label: 'الربحية' }] : []),
   ];
   const tabs = billing ? allTabs : allTabs.filter((t) => t.key !== 'statement' && t.key !== 'invoices');
 
@@ -666,6 +675,7 @@ export default function ShipmentAccountPage() {
             label={profit?.status === 'FINAL' ? 'الربح' : 'الربح المتوقع'}
             value={egpProfit ? money(egpProfit.net, 'EGP') : '—'}
             tone={egpProfit && Number(egpProfit.net) < 0 ? 'text-danger' : 'text-success'}
+            onClick={() => setTab('profit')}
           />
         )}
       </div>
@@ -698,6 +708,7 @@ export default function ShipmentAccountPage() {
             )}
           </div>
         )}
+        {tab === 'profit' && seesMoney && <ShipmentProfitTab shipmentId={id} />}
         {tab === 'documents' && (shipment ? <DocumentsTab shipment={shipment} /> : <Spinner className="size-6" />)}
       </div>
 
