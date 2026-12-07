@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import request from 'supertest';
+import { shipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
 /** A one-page bill as text, the words where a printed bill puts them (y from the top). */
@@ -125,5 +126,34 @@ describe('Reading a bill of lading, and its templates (e2e)', () => {
     const one = list.body.find((t: { carrier: string }) => t.carrier === 'ONE');
     expect(one.taught).toEqual(['consignee']);
     expect(one.fields.mblNumber.pattern).toBe('^ONEY[A-Z0-9]{8,}$');
+  });
+
+  it('the factory: by the importer tax number in the ACID, else by the nearest name', async () => {
+    const fx = await shipmentFixtures(ctx, '77', '77');
+    await ctx.prisma.factory.update({
+      where: { id: fx.ids.factoryA },
+      data: { taxNumber: '123456789' },
+    });
+    let r = await read(tester).expect(201);
+    expect(r.body.matches).toMatchObject({
+      factoryId: fx.ids.factoryA,
+      clientId: fx.ids.clientA,
+      factoryBy: 'tax',
+    });
+
+    await ctx.prisma.factory.update({
+      where: { id: fx.ids.factoryA },
+      data: { taxNumber: '877000001' },
+    });
+    await ctx.prisma.factory.update({
+      where: { id: fx.ids.factoryB },
+      data: { name: 'Nile Garments Co.' },
+    });
+    r = await read(tester).expect(201);
+    expect(r.body.matches).toMatchObject({
+      factoryId: fx.ids.factoryB,
+      clientId: fx.ids.clientB,
+      factoryBy: 'name',
+    });
   });
 });

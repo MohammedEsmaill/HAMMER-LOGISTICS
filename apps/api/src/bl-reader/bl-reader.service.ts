@@ -23,6 +23,59 @@ export const MAX_BL_BYTES = 15 * 1024 * 1024;
 
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/** Words every company name carries, of no help telling one from another. */
+const NAME_NOISE = new Set(
+  'CO COMPANY CORP LTD LIMITED SAE S A E SA INC LLC FOR THE OF AND EGYPT EGYPTIAN GROUP FACTORY FACTORIES'.split(
+    ' ',
+  ),
+);
+/** The trade's own words (ready-made garments, textiles): shared by most of the clients. */
+const TRADE_WORDS = new Set(
+  'GARMENT GARMENTS READY MADE READYMADE CLOTHES CLOTHING TEXTILE TEXTILES INDUSTRIES INDUSTRY MANUFACTURING TRADE TRADING IMPORT EXPORT'.split(
+    ' ',
+  ),
+);
+/** A company's name for comparing: its own words, the common ones left out. */
+const nameKey = (s: string) => {
+  const words = s
+    .toUpperCase()
+    .replace(/&/g, ' AND ')
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !NAME_NOISE.has(w));
+  const own = words.filter((w) => !TRADE_WORDS.has(w));
+  return (own.length ? own : words).join(' ');
+};
+const bigrams = (s: string) => {
+  const t = s.replace(/ /g, '');
+  const out: string[] = [];
+  for (let i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2));
+  return out;
+};
+/** How near two company names are, 0 to 1: «A&B GARMENT S.A.E» and «A AND B GARMENTS» near 1. */
+export function nameScore(a: string, b: string): number {
+  const x = nameKey(a);
+  const y = nameKey(b);
+  if (!x || !y) return 0;
+  if (x.replace(/ /g, '') === y.replace(/ /g, '')) return 1;
+  // one name the other's beginning: «NILESTAR» in «NILESTAR READY MADE CLOTHES»
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (short.length >= 5 && (long + ' ').startsWith(short + ' ')) return 0.9;
+  const p = bigrams(x);
+  const q = bigrams(y);
+  if (!p.length || !q.length) return 0;
+  const pool = [...q];
+  let hit = 0;
+  for (const g of p) {
+    const i = pool.indexOf(g);
+    if (i >= 0) {
+      hit++;
+      pool.splice(i, 1);
+    }
+  }
+  return (2 * hit) / (p.length + q.length);
+}
+
 interface Choice {
   id: number;
   name: string;
@@ -268,6 +321,47 @@ export class BlReaderService {
     return `data:image/jpeg;base64,${(await canvas.encode('jpeg', 72)).toString('base64')}`;
   }
 
+  /**
+   * The importer's factory: by its tax number (printed on the bill, or the first nine digits
+   * of the ACID, which are the importer's), else the factory whose name is nearest the
+   * consignee's. Among a client's factories sharing one tax number, the nearest name.
+   */
+  private async factoryOf(fields: Partial<Record<FieldKey, Found>>) {
+    const all = await this.prisma.factory.findMany({
+      where: { deletedAt: null, client: { deletedAt: null } },
+      select: {
+        id: true,
+        name: true,
+        taxNumber: true,
+        clientId: true,
+        client: { select: { name: true } },
+      },
+    });
+    const consignee = fields.consignee?.value ?? '';
+    const taxes = [
+      fields.taxNumber?.value,
+      fields.referenceNumber?.value.slice(0, 9),
+    ].filter((t): t is string => !!t && /^\d{9}$/.test(t));
+    for (const tax of taxes) {
+      const same = all.filter((f) => f.taxNumber.replace(/\D/g, '') === tax);
+      if (same.length) {
+        const best = [...same].sort(
+          (a, b) => nameScore(consignee, b.name) - nameScore(consignee, a.name),
+        )[0];
+        return { ...best, by: 'tax' as const };
+      }
+    }
+    if (!consignee) return null;
+    const scored = all
+      .map((f) => ({ f, score: nameScore(consignee, f.name) }))
+      .sort((a, b) => b.score - a.score);
+    const top = scored[0];
+    // near enough, and clearly nearer than the next one
+    if (!top || top.score < 0.75) return null;
+    if (scored[1] && scored[1].score > top.score - 0.05) return null;
+    return { ...top.f, by: 'name' as const };
+  }
+
   /** The read names, as the system's own records (the employee confirms each). */
   private async match(
     carrier: string | null,
@@ -300,22 +394,7 @@ export class BlReaderService {
     const carrierRow = best(carriers, carrier);
     const loading = best(ports, fields.loadingPort?.value);
     const discharge = best(ports, fields.dischargePort?.value);
-    const tax = fields.taxNumber?.value;
-    const factory = tax
-      ? await this.prisma.factory.findFirst({
-          where: {
-            taxNumber: {
-              in: [tax, tax.replace(/(\d{3})(\d{3})(\d{3})/, '$1-$2-$3')],
-            },
-          },
-          select: {
-            id: true,
-            name: true,
-            clientId: true,
-            client: { select: { name: true } },
-          },
-        })
-      : null;
+    const factory = await this.factoryOf(fields);
     return {
       carrierId: carrierRow?.id ?? null,
       loadingPortId: loading?.id ?? null,
@@ -326,6 +405,8 @@ export class BlReaderService {
       factoryName: factory?.name ?? null,
       clientId: factory?.clientId ?? null,
       clientName: factory?.client.name ?? null,
+      // by its tax number (sure), or by the nearest name (to be checked)
+      factoryBy: factory?.by ?? null,
     };
   }
 }

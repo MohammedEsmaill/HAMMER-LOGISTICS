@@ -340,12 +340,35 @@ function isLabelRow(text: string) {
 const NOT_A_NUMBER =
   /^(NO|NUMBER|BOOKING|BILL|LADING|PAGE|ORIGINAL|COPY|DRAFT|FREIGHT)$/;
 
+/** The fields known by their shape, not their words: read from a template's box by it. */
+const SHAPED: Partial<Record<FieldKey, (text: string) => string | null>> = {
+  totalWeight: (t) => {
+    const m = /\d[\d.,]*\d|\d/.exec(t);
+    const n = m ? parseNumber(m[0]) : NaN;
+    return n > 0 ? String(n) : null;
+  },
+  packagesCount: (t) => /\d[\d,]*/.exec(t)?.[0].replace(/,/g, '') ?? null,
+  taxNumber: (t) =>
+    /\d{3}[- ]?\d{3}[- ]?\d{3}/.exec(t)?.[0].replace(/\D/g, '') ?? null,
+  referenceNumber: (t) => /\d{19}/.exec(t.replace(/[\s-]/g, ''))?.[0] ?? null,
+  loadType: (t) =>
+    /\bLCL\b/i.test(t) ? 'LCL' : /\bFCL\b/i.test(t) ? 'FCL' : null,
+};
+
 /** The value of a field from the lines read in its area. */
 function clean(
   key: FieldKey,
   given: { text: string; words: Word[] }[],
   pattern?: RegExp,
 ) {
+  const shaped = SHAPED[key];
+  if (shaped) {
+    const text = given.map((r) => r.text).join(' ');
+    const value = shaped(text.toUpperCase());
+    return value
+      ? { value, words: given.flatMap((r) => r.words), voyage: null }
+      : null;
+  }
   const rows = given
     .map((r) => {
       // the labels' words dropped from a row; a row of only labels dropped whole
@@ -606,7 +629,8 @@ export function parseNumber(raw: string): number {
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
 }
-const KG = /(\d[\d.,]*(?:\s?[.,]\s?\d+)*)\s*[-:(]?\s*(?:KGS?|KGM|KILOS?)\b/;
+const KG =
+  /(?<![A-Z0-9-])(\d[\d.,]*(?:\s?[.,]\s?\d+)*)\s*[-:(]?\s*(?:KGS?|KGM|KILOS?)\b/;
 /** «KGS 14,168.520»: the unit printed before the figure */
 const KG_BEFORE = /\b(?:KGS?|KGM)\s*[:\n ]\s*(\d[\d.,]*\d)\b/;
 
@@ -943,6 +967,16 @@ export function extract(
   else if (/\bFCL\b/.test(all) || containers.length)
     put('loadType', 'FCL', null, 0, false);
 
+  // a template's box for a field otherwise found by its shape (the weight, the count …)
+  for (const [key, rule] of Object.entries(template?.fields ?? {}) as [
+    FieldKey,
+    FieldRule,
+  ][]) {
+    if (!SHAPED[key] || !rule?.box) continue;
+    const got = clean(key, area(lines, rule.page ?? 0, rule.box));
+    if (got) put(key, got.value, got.words, rule.page ?? 0);
+  }
+
   // the goods: after «said to contain» when the bill says it
   const stc = lines.findIndex((l) =>
     /SAID\s+TO\s+CONTAIN|S\.?T\.?C\b/i.test(l.text),
@@ -967,10 +1001,47 @@ export function extract(
       );
   }
 
+  // the containers' own weights add up to the gross weight: a total read apart from them that
+  // disagrees is a misread one; one container without its weight carries the whole
+  const parts = containers.map((c) => c.weight ?? 0);
+  if (containers.length && parts.every((w) => w > 0)) {
+    const sum = Math.round(parts.reduce((a, b) => a + b, 0) * 1000) / 1000;
+    const total = Number(fields.totalWeight?.value);
+    if (!total || Math.abs(total - sum) > sum * 0.02)
+      put('totalWeight', String(sum), null, 0, false);
+  } else if (containers.length === 1 && fields.totalWeight)
+    containers[0].weight = Number(fields.totalWeight.value) || null;
+
+  if (fields.commodity) {
+    const goods = tidyGoods(fields.commodity.value);
+    if (goods) fields.commodity.value = goods;
+    else delete fields.commodity;
+  }
+
   return {
     carrier: template?.carrier ?? null,
     fields,
     containers,
     packagesUnit,
   };
+}
+
+/**
+ * The goods as read, without what sits beside them on the bill (their weight, an HS code, a
+ * leading «NAME:»); none when what was read is the bill's small print, not goods.
+ */
+export function tidyGoods(raw: string): string | null {
+  const v = raw
+    .replace(/^\s*(?:NAME|GOODS|COMMODITY|DESCRIPTION)\s*:\s*/i, '')
+    .replace(/^\s*OF\s+/i, '')
+    .replace(/\s*\b(?:HS|HTS|H\.S\.?)\s*CODE\b.*$/i, '')
+    .replace(/\s*\d[\d.,]*\s*(?:KGS?|CBM)\b.*$/i, '')
+    .replace(/\s+KGS?$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const junk =
+    /\b(?:STATED|SAID|STOW|COUNT|LASH|GROSS|WEIGHT|MEASUREMENT|FREE\s+DAYS|ATTACHED|TAX|SHIPPER|CONTAINER)\b|\b[A-Z]{4}\s?\d{6,7}\b|\d'|\|/i;
+  if (v.length < 3 || /^\W/.test(v) || junk.test(v)) return null;
+  if (new RegExp(`^\\d[\\d,]*\\s*(?:${UNITS})$`, 'i').test(v)) return null;
+  return v;
 }

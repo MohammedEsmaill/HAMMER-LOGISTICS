@@ -58,6 +58,7 @@ export const DEFAULT_TEMPLATES: BlTemplate[] = [
     fields: {
       mblNumber: { pattern: '^COSU\\d{8,}$' },
       consignee: at([0.07, 0.175, 0.5, 0.188]),
+      dischargePort: at([0.07, 0.362, 0.166, 0.377]),
     },
   },
   {
@@ -89,6 +90,8 @@ export const DEFAULT_TEMPLATES: BlTemplate[] = [
       voyageNo: at([0.3, 0.361, 0.45, 0.378]),
       loadingPort: at([0.03, 0.407, 0.36, 0.423]),
       dischargePort: at([0.03, 0.449, 0.36, 0.465]),
+      // the gross weight bare in its column, its unit on the line below
+      totalWeight: at([0.84, 0.5, 0.95, 0.519]),
     },
   },
   {
@@ -191,8 +194,9 @@ export const DEFAULT_TEMPLATES: BlTemplate[] = [
   },
   {
     carrier: 'KITA LOGISTICS',
-    detect: [],
-    fields: { shipper: { labels: ['CONSIGNOR'], dir: 'right', w: 0.4 } },
+    // its own heading is a picture: known by the way it numbers its bills («BL-No: SE.26.…»)
+    detect: ['BL-NO: SE.'],
+    fields: { shipper: at([0.06, 0.053, 0.42, 0.064]) },
   },
   {
     carrier: 'MCL',

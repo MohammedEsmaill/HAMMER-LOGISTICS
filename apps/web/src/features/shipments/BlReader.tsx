@@ -31,6 +31,8 @@ export interface BlResult {
     countryId: number | null;
     factoryId: number | null;
     clientId: number | null;
+    /** the factory by its tax number (sure), or by the nearest name (to be checked) */
+    factoryBy: 'tax' | 'name' | null;
   };
   pages: string[];
 }
@@ -86,10 +88,12 @@ export function applyBl(form: ShipmentForm, rules: TypeRules, r: BlResult): { ma
   }
   // the origin from the loading port's country: likely, not certain
   set('countryId', m.countryId, 'review');
-  // the factory by the tax number printed on the bill; its client with it
+  // the factory by the importer's tax number (on the bill or in the ACID), else by the nearest
+  // name to the consignee's: then to be checked; its client with it
   if (m.factoryId && m.clientId) {
-    set('clientId', m.clientId, 'ok');
-    set('factoryId', m.factoryId, 'ok', r.fields.taxNumber);
+    const mark: Mark = m.factoryBy === 'tax' ? 'ok' : 'review';
+    set('clientId', m.clientId, mark);
+    set('factoryId', m.factoryId, mark, m.factoryBy === 'tax' ? (r.fields.taxNumber ?? r.fields.referenceNumber) : r.fields.consignee);
   }
   if (rules.containers && r.containers.length) {
     const lcl = r.fields.loadType?.value === 'LCL';
