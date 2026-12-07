@@ -377,7 +377,7 @@ function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
   const span = 8;
   const sheet = head(wb.addWorksheet(one ? 'العميل' : 'العملاء'), span);
   if (report.client) sheet.heading(`العميل: ${report.client.name}`);
-  if (report.open > 0) sheet.heading(`شحنات غير مُقفلة: ${report.open}`);
+  if (report.open > 0) sheet.heading(`شحنات تحت التشغيل: ${report.open}`);
   const pct = (m: number | null) => (m === null ? null : m);
   for (const c of report.currencies) {
     const label = CURRENCIES[c.currency].label;
@@ -403,7 +403,7 @@ function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
         [
           { header: 'م', width: 6 },
           { header: 'العميل', width: 30 },
-          { header: 'الشحنات المُقفلة', width: 14 },
+          { header: 'الشحنات', width: 14 },
           { header: 'الإيرادات', width: 16, money: true },
           { header: 'التكاليف', width: 16, money: true },
           { header: 'مجمل الربح', width: 16, money: true },

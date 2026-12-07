@@ -498,7 +498,7 @@ function ClientsBody({ report }: { report: ClientsReport }) {
       )}
       {report.open > 0 && (
         <div className="mt-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: '#b45309', color: '#b45309' }}>
-          شحنات غير مُقفلة: {report.open}
+          شحنات تحت التشغيل: {report.open}
         </div>
       )}
       {report.currencies.map((c) => {
@@ -545,7 +545,7 @@ function ClientsBody({ report }: { report: ClientsReport }) {
               </Table>
             ) : (
               <Table
-                head={['م', 'العميل', 'الشحنات المُقفلة', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
+                head={['م', 'العميل', 'الشحنات', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
                 foot={
                   <TotalRow
                     cells={[

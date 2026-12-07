@@ -82,7 +82,7 @@ export function ClientProfitTab({ clientId }: { clientId: number }) {
       {error ? <ErrorBox error={error} /> : null}
       {report && report.open > 0 && (
         <div className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-warning">
-          شحنات غير مُقفلة: <b>{report.open}</b>
+          شحنات تحت التشغيل: <b>{report.open}</b>
         </div>
       )}
       {report &&
@@ -93,7 +93,7 @@ export function ClientProfitTab({ clientId }: { clientId: number }) {
             <section key={c.currency} className="space-y-3">
               {report.currencies.length > 1 && <h3 className="font-semibold text-gold">بال{CURRENCIES[c.currency].label}</h3>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <Figure label="الشحنات المُقفلة" value={String(c.totals.shipments)} />
+                <Figure label="الشحنات" value={String(c.totals.shipments)} />
                 <Figure label="الإيرادات" value={money(c.totals.revenue, c.currency)} />
                 <Figure label="التكاليف" value={money(c.totals.cost, c.currency)} className="text-danger" />
                 <Figure label="مجمل الربح" value={money(c.totals.net, c.currency)} className={Number(c.totals.net) < 0 ? 'text-danger' : 'text-gold'} strong />
