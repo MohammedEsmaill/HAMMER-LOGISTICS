@@ -103,6 +103,54 @@ export class ClientsService {
     });
   }
 
+  /** Whether the user may register a shipment for the client in this direction. */
+  async mayRegisterFor(
+    actor: AuthUser,
+    clientId: number,
+    direction?: Direction,
+  ) {
+    const scope = isScanOnly(actor)
+      ? { scanRegisters: true }
+      : !can(actor, 'shipments.view.all') &&
+          actor.accountType === 'EMPLOYEE' &&
+          actor.employeeId
+        ? operationClientWhere(actor.employeeId, direction)
+        : {};
+    const hit = await this.prisma.client.findFirst({
+      where: { id: clientId, deletedAt: null, ...scope },
+      select: { id: true },
+    });
+    return !!hit;
+  }
+
+  /**
+   * The factory of an ACID: its first nine digits are the importer's tax number. With its
+   * client, and whether the user may register a shipment for that client.
+   */
+  async byAcid(actor: AuthUser, acid: string, direction?: Direction) {
+    const taxNumber = acid.slice(0, 9);
+    const factory = await this.prisma.factory.findFirst({
+      where: { taxNumber, deletedAt: null, client: { deletedAt: null } },
+      select: {
+        id: true,
+        name: true,
+        clientId: true,
+        client: { select: { name: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+    if (!factory) return { taxNumber, found: false as const };
+    return {
+      taxNumber,
+      found: true as const,
+      factoryId: factory.id,
+      factoryName: factory.name,
+      clientId: factory.clientId,
+      clientName: factory.client.name,
+      allowed: await this.mayRegisterFor(actor, factory.clientId, direction),
+    };
+  }
+
   async list(actor: AuthUser, query: ClientsQueryDto): Promise<Page<unknown>> {
     const where: Prisma.ClientWhereInput = {
       deletedAt: null,

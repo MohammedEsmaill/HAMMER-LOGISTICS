@@ -32,6 +32,7 @@ const CLIENT_PICKERS = [
 ] as const;
 import { ClientsService } from './clients.service';
 import {
+  ClientByAcidQueryDto,
   ClientOptionsQueryDto,
   ClientsQueryDto,
   CreateClientDto,
@@ -49,6 +50,13 @@ export class ClientsController {
   @RequireAnyPermission(...CLIENT_PICKERS)
   options(@CurrentUser() actor: AuthUser, @Query() q: ClientOptionsQueryDto) {
     return this.clients.options(actor, q.direction);
+  }
+
+  /** The factory and client of an ACID (its first nine digits: the importer's tax number). */
+  @Get('by-acid')
+  @RequireAnyPermission('shipments.create', 'shipments.basic.update')
+  byAcid(@CurrentUser() actor: AuthUser, @Query() q: ClientByAcidQueryDto) {
+    return this.clients.byAcid(actor, q.acid, q.direction);
   }
 
   @Get()

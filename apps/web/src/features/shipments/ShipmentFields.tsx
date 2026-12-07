@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
 import { Controller, useFieldArray, useWatch, type FieldPath, type UseFormReturn } from 'react-hook-form';
 import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
@@ -8,7 +9,7 @@ import { TextField } from '@/components/ui/TextField';
 import { useFieldMarks } from '@/components/ui/field-mark';
 import { formatMoney } from '@/lib/format';
 import { useCountries, useLookup, usePorts } from '../lookups/api';
-import { useClearerOptions, useClientOptions, useFactories } from './api';
+import { useAcidMatch, useClearerOptions, useClientOptions, useFactories } from './api';
 import { CONTAINER_TYPES, partyLabels, REGIMES, type TypeRules } from './rules';
 import type { ShipmentFormIn, ShipmentFormOut } from './shipment-form';
 
@@ -178,14 +179,17 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
         <Combo form={form} name="freeZoneId" label="المنطقة الحرة (المنفذ الجمركي)" options={freeZones.map((z) => ({ value: z.id, label: z.name }))} />
       )}
       {rules.reference && (
-        <TextField
-          label={`${rules.reference} (الرقم التعريفي)`}
-          dir="ltr"
-          inputMode="numeric"
-          maxLength={19}
-          error={errorAt(form, 'referenceNumber')}
-          mark={marks['referenceNumber']} {...register('referenceNumber')}
-        />
+        <div>
+          <TextField
+            label={`${rules.reference} (الرقم التعريفي)`}
+            dir="ltr"
+            inputMode="numeric"
+            maxLength={19}
+            error={errorAt(form, 'referenceNumber')}
+            mark={marks['referenceNumber']} {...register('referenceNumber')}
+          />
+          {rules.reference === 'ACID' && <AcidMatch form={form} rules={rules} />}
+        </div>
       )}
       {rules.masterBill !== 'none' && (
         <>
@@ -216,6 +220,53 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The ACID's first nine digits are the importer's tax number: its factory and client filled
+ * in (when the form has none yet, and the user works on that client), or offered.
+ */
+function AcidMatch({ form, rules }: { form: ShipmentForm; rules: TypeRules }) {
+  const [acid, clientId, factoryId] = useWatch({ control: form.control, name: ['referenceNumber', 'clientId', 'factoryId'] });
+  const valid = /^\d{19}$/.test(String(acid ?? ''));
+  const { data } = useAcidMatch(valid ? String(acid) : null, rules.direction);
+  const same = !!data?.found && Number(clientId) === data.clientId && Number(factoryId) === data.factoryId;
+  const take = () => {
+    if (!data?.found) return;
+    form.setValue('clientId', data.clientId as never, { shouldDirty: true });
+    form.setValue('factoryId', data.factoryId as never, { shouldDirty: true });
+  };
+  useEffect(() => {
+    if (!data?.found || !data.allowed) return;
+    const client = Number(form.getValues('clientId'));
+    if (!client) take();
+    else if (client === data.clientId && !Number(form.getValues('factoryId'))) form.setValue('factoryId', data.factoryId as never, { shouldDirty: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  if (!valid || !data) return null;
+  if (!data.found)
+    return <p className="mt-1 text-xs text-muted">لا يوجد مصنع مسجَّل بالرقم الضريبي {data.taxNumber}: اختر العميل والمصنع يدوياً.</p>;
+  if (!data.allowed)
+    return (
+      <p className="mt-1 text-xs text-danger">
+        الـ ACID يخص مصنع «{data.factoryName}» للعميل «{data.clientName}»، وهذا العميل ليس من عملائك في {rules.direction === 'IMPORT' ? 'الاستيراد' : 'التصدير'}: لا يمكنك تسجيل شحنته.
+      </p>
+    );
+  if (same)
+    return (
+      <p className="mt-1 text-xs text-success">
+        ✓ المصنع «{data.factoryName}» · العميل «{data.clientName}» (من الرقم الضريبي {data.taxNumber})
+      </p>
+    );
+  return (
+    <p className="mt-1 text-xs text-warning">
+      الـ ACID يخص مصنع «{data.factoryName}» للعميل «{data.clientName}».{' '}
+      <button type="button" className="focus-ring rounded font-semibold underline" onClick={take}>
+        استبدال
+      </button>
+    </p>
   );
 }
 

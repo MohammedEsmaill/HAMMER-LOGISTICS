@@ -363,6 +363,16 @@ export class UpdateClientDto {
 
 export class ClientsQueryDto extends ListQueryDto {}
 
+/** «من الـ ACID»: the shipment's ACID, and the direction it is registered in. */
+export class ClientByAcidQueryDto {
+  @Matches(/^\d{19}$/, { message: 'الـ ACID 19 رقماً' })
+  acid!: string;
+
+  @IsOptional()
+  @IsEnum(Direction)
+  direction?: Direction;
+}
+
 export class ClientOptionsQueryDto {
   /** Narrows an operation employee's clients to one direction (registration). */
   @IsOptional()

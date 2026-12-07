@@ -51,7 +51,7 @@ export const readBl = (file: File, carrier?: string) => {
  * Puts what the bill says into the form: each value marked as sure (the PDF's own text, a
  * check digit, a record matched) or to be checked; the rest is left for the employee.
  */
-export function applyBl(form: ShipmentForm, rules: TypeRules, r: BlResult): { marks: Record<string, Mark>; sources: Sources; filled: number } {
+export function applyBl(form: ShipmentForm, rules: TypeRules, r: BlResult, mayClient: (id: number) => boolean): { marks: Record<string, Mark>; sources: Sources; filled: number } {
   const marks: Record<string, Mark> = {};
   const sources: Sources = {};
   const set = (name: string, value: unknown, mark: Mark, from?: { page: number; box: Box }) => {
@@ -89,8 +89,8 @@ export function applyBl(form: ShipmentForm, rules: TypeRules, r: BlResult): { ma
   // the origin from the loading port's country: likely, not certain
   set('countryId', m.countryId, 'review');
   // the factory by the importer's tax number (on the bill or in the ACID), else by the nearest
-  // name to the consignee's: then to be checked; its client with it
-  if (m.factoryId && m.clientId) {
+  // name to the consignee's: then to be checked; its client with it, when the user works on it
+  if (m.factoryId && m.clientId && mayClient(m.clientId)) {
     const mark: Mark = m.factoryBy === 'tax' ? 'ok' : 'review';
     set('clientId', m.clientId, mark);
     set('factoryId', m.factoryId, mark, m.factoryBy === 'tax' ? (r.fields.taxNumber ?? r.fields.referenceNumber) : r.fields.consignee);

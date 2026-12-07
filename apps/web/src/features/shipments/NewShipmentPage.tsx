@@ -117,8 +117,10 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
   const [bl, setBl] = useState<{ result: BlResult; file: File; marks: Record<string, Mark>; sources: Sources; filled: number } | null>(null);
   const [focused, setFocused] = useState('');
   const { data: docTypes = [] } = useDocumentTypes();
+  // the clients the user registers shipments for: the bill's client is filled only if one of them
+  const { data: myClients = [] } = useClientOptions(rules.direction);
   const readBill = (result: BlResult, file: File) => {
-    const applied = applyBl(form, rules, result);
+    const applied = applyBl(form, rules, result, (id) => myClients.some((c) => c.id === id));
     setBl({ result, file, ...applied });
     toast.success(`مُلئت ${applied.filled} خانة من البوليصة، راجعها قبل التسجيل`);
   };

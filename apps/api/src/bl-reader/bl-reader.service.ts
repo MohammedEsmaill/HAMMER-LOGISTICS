@@ -322,8 +322,8 @@ export class BlReaderService {
   }
 
   /**
-   * The importer's factory: by its tax number (printed on the bill, or the first nine digits
-   * of the ACID, which are the importer's), else the factory whose name is nearest the
+   * The importer's factory: by its tax number (the first nine digits of the ACID, which are
+   * the importer's; else the one printed on the bill), else the factory whose name is nearest the
    * consignee's. Among a client's factories sharing one tax number, the nearest name.
    */
   private async factoryOf(fields: Partial<Record<FieldKey, Found>>) {
@@ -338,9 +338,10 @@ export class BlReaderService {
       },
     });
     const consignee = fields.consignee?.value ?? '';
+    // the ACID's first: the tax number printed may be the shipper's, or misread
     const taxes = [
-      fields.taxNumber?.value,
       fields.referenceNumber?.value.slice(0, 9),
+      fields.taxNumber?.value,
     ].filter((t): t is string => !!t && /^\d{9}$/.test(t));
     for (const tax of taxes) {
       const same = all.filter((f) => f.taxNumber.replace(/\D/g, '') === tax);

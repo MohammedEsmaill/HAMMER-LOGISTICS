@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import request from 'supertest';
-import { shipmentFixtures } from './fixtures';
+import { shipmentFixtures, type ShipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
 /** A one-page bill as text, the words where a printed bill puts them (y from the top). */
@@ -43,7 +43,7 @@ describe('Reading a bill of lading, and its templates (e2e)', () => {
 
   beforeAll(async () => {
     ctx = await createTestContext();
-    tester = (await ctx.userWithRole('7705', 'TESTER', 'OPERATION')).token;
+    tester = (await ctx.userWithRole('6805', 'TESTER', 'OPERATION')).token;
     pdf = await bill(LINES);
   });
   afterAll(() => closeTestContext(ctx));
@@ -128,8 +128,10 @@ describe('Reading a bill of lading, and its templates (e2e)', () => {
     expect(one.fields.mblNumber.pattern).toBe('^ONEY[A-Z0-9]{8,}$');
   });
 
+  let fx: ShipmentFixtures;
+
   it('the factory: by the importer tax number in the ACID, else by the nearest name', async () => {
-    const fx = await shipmentFixtures(ctx, '77', '77');
+    fx = await shipmentFixtures(ctx, '68', '68');
     await ctx.prisma.factory.update({
       where: { id: fx.ids.factoryA },
       data: { taxNumber: '123456789' },
@@ -143,7 +145,7 @@ describe('Reading a bill of lading, and its templates (e2e)', () => {
 
     await ctx.prisma.factory.update({
       where: { id: fx.ids.factoryA },
-      data: { taxNumber: '877000001' },
+      data: { taxNumber: '868000009' },
     });
     await ctx.prisma.factory.update({
       where: { id: fx.ids.factoryB },
@@ -155,5 +157,41 @@ describe('Reading a bill of lading, and its templates (e2e)', () => {
       clientId: fx.ids.clientB,
       factoryBy: 'name',
     });
+  });
+
+  it('an ACID typed by hand: its factory and client, and whether the user works on that client', async () => {
+    await ctx.prisma.factory.update({
+      where: { id: fx.ids.factoryA },
+      data: { taxNumber: '123456789' },
+    });
+    const ask = (token: string, acid: string) =>
+      ctx.api(token).get(`/api/clients/by-acid?acid=${acid}&direction=IMPORT`);
+    const acid = '1234567890123456789';
+    const mine = await ask(fx.tokens.opsA, acid).expect(200);
+    expect(mine.body).toMatchObject({
+      found: true,
+      taxNumber: '123456789',
+      factoryId: fx.ids.factoryA,
+      clientId: fx.ids.clientA,
+      allowed: true,
+    });
+    // another operation employee's client: known, but not theirs to register
+    const theirs = await ask(fx.tokens.opsB, acid).expect(200);
+    expect(theirs.body).toMatchObject({
+      clientId: fx.ids.clientA,
+      allowed: false,
+    });
+    // and the registration itself refuses it
+    await ctx
+      .api(fx.tokens.opsB)
+      .post(
+        '/api/shipments',
+        fx.seaImport({ referenceNumber: '1234567890123456701' }),
+      )
+      .expect(403);
+    const none = await ask(fx.tokens.opsA, '9990000000000000001').expect(200);
+    expect(none.body).toEqual({ taxNumber: '999000000', found: false });
+    await ask(fx.tokens.opsA, '12345').expect(400);
+    await ask(fx.tokens.nafeza, acid).expect(403);
   });
 });

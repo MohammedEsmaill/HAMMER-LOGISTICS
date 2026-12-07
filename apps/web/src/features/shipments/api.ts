@@ -285,6 +285,18 @@ export const useClientOptions = (direction?: 'IMPORT' | 'EXPORT') =>
     staleTime: 5 * 60_000,
   });
 
+export type AcidMatch =
+  | { taxNumber: string; found: false }
+  | { taxNumber: string; found: true; factoryId: number; factoryName: string; clientId: number; clientName: string; allowed: boolean };
+/** The factory and client of an ACID (its first nine digits: the importer's tax number). */
+export const useAcidMatch = (acid: string | null, direction: 'IMPORT' | 'EXPORT') =>
+  useQuery({
+    queryKey: ['clients', 'by-acid', acid, direction],
+    queryFn: () => api.get<AcidMatch>('/clients/by-acid', { acid: acid!, direction }),
+    enabled: !!acid,
+    staleTime: 60_000,
+  });
+
 export const useFactories = (clientId: number | undefined) =>
   useQuery({
     queryKey: ['clients', 'factory-options', clientId],
