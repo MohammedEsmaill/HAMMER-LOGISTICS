@@ -1,15 +1,17 @@
+import type { Permission } from '@/auth/permissions';
 import { personName } from '@/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { financeKeys, STATUS, type ApprovalStatus, type Currency, type ExpenseCategory, type MoneyAccount } from './api';
 import { FLOWS, JOURNAL_TYPES, journalParams, type Flow, type JournalRow, type JournalTotals, type JournalType } from './journal-api';
 
-export type ReportKind = 'journal' | 'accounts' | 'expenses';
+export type ReportKind = 'journal' | 'accounts' | 'expenses' | 'clients';
 
 export const REPORT_KINDS: Record<ReportKind, { title: string; hint: string }> = {
   journal: { title: 'تقرير اليوميات', hint: 'كل المعاملات في الفترة، وملخصها بالنوع والعملة' },
   accounts: { title: 'تقرير الخزن والحسابات البنكية', hint: 'رصيد أول المدة والوارد والمنصرف ورصيد آخر المدة لكل حساب، وحركته' },
   expenses: { title: 'تقرير المصاريف العمومية', hint: 'إجمالي كل بند مصروف في الفترة، وكل مصروف بالتفصيل' },
+  clients: { title: 'أرباح وخسائر العملاء', hint: 'ربح كل عميل من شحناته المنتهي حسابها في الفترة، ثم المصاريف العامة' },
 };
 
 /** What a report is asked for: the period and the journal filters. */
@@ -25,6 +27,8 @@ export interface ReportQuery {
   search?: string;
   /** the journal report's cash and bank balances: the whole period, or day by day */
   balances?: 'period' | 'day' | '';
+  /** the clients' profit: one client, or all of them */
+  clientId?: number | '';
 }
 
 interface ReportHead {
@@ -103,12 +107,54 @@ export interface AccountsReport extends ReportHead {
   accounts: AccountSection[];
 }
 
-export type Report = JournalReport | ExpensesReport | AccountsReport;
+/** One client's (or all the clients') figures in one currency. */
+export interface ProfitFigures {
+  shipments: number;
+  revenue: string;
+  cost: string;
+  net: string;
+  margin: number | null;
+}
+
+export interface ClientsReport extends ReportHead {
+  kind: 'clients';
+  client: { id: number; name: string } | null;
+  /** the client's (or all the clients') shipments left out: their account not finished */
+  open: number;
+  currencies: {
+    currency: Currency;
+    totals: ProfitFigures;
+    clients: (ProfitFigures & { clientId: number; name: string; open: number; share: number | null })[];
+    shipments: {
+      shipmentId: number;
+      fileNo: string;
+      bl: string | null;
+      finishedAt: string;
+      containers: number;
+      revenue: string;
+      cost: string;
+      net: string;
+      margin: number | null;
+    }[];
+    /** all the clients: the company's own expenses of the period, and what is left */
+    general: { lines: { code: string; name: string; amount: string }[]; total: string } | null;
+    companyNet: string | null;
+  }[];
+}
+
+export type Report = JournalReport | ExpensesReport | AccountsReport | ClientsReport;
+
+/** Who may ask for a report: the clients' profit is for the profit's holders only. */
+export const reportAllowed = (kind: ReportKind, can: (p: Permission) => boolean) =>
+  can(kind === 'clients' ? 'finance.profit.view' : 'finance.journal.view');
 
 export const useReport = (kind: ReportKind, q: ReportQuery | null) =>
   useQuery({
     queryKey: [...financeKeys.all, 'report', kind, q] as const,
-    queryFn: () => api.get<Report>(`/finance/journal/reports/${kind}`, journalParams(q!)),
+    queryFn: () =>
+      kind === 'clients'
+        ? api.get<Report>('/finance/clients/profit', { from: q!.from, to: q!.to, ...(q!.clientId ? { clientId: q!.clientId } : {}) })
+        : api.get<Report>(`/finance/journal/reports/${kind}`, journalParams(q!)),
     enabled: !!q,
   });
 
@@ -135,6 +181,7 @@ export function readReportSearch(params: URLSearchParams): ReportQuery | null {
     createdBy: params.get('createdBy') ? Number(params.get('createdBy')) : '',
     search: params.get('search') ?? '',
     balances: (params.get('balances') as 'period' | 'day' | null) ?? '',
+    clientId: params.get('clientId') ? Number(params.get('clientId')) : '',
   };
 }
 

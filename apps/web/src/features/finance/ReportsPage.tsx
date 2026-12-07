@@ -1,4 +1,4 @@
-import { BookOpenText, FileSpreadsheet, Landmark, Printer, Receipt, type LucideIcon } from 'lucide-react';
+import { BookOpenText, FileSpreadsheet, Landmark, Printer, Receipt, TrendingUp, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -11,11 +11,12 @@ import { toastError } from '@/lib/mutations';
 import { useCompany } from './account-api';
 import { CURRENCIES, STATUS, useAccounts, type ApprovalStatus, type Currency } from './api';
 import { defaultPeriodValue, JOURNAL_TYPES, PERIOD_KINDS, periodRange, type JournalType, type PeriodKind } from './journal-api';
-import { describeFilters, REPORT_KINDS, reportSearch, useReport, type ReportKind, type ReportQuery } from './report-api';
+import { describeFilters, REPORT_KINDS, reportAllowed, reportSearch, useReport, type ReportKind, type ReportQuery } from './report-api';
+import { useClientOptions } from '../shipments/api';
 import { ReportDocument } from './ReportDocument';
 import { downloadReportExcel } from './report-excel';
 
-const ICONS: Record<ReportKind, LucideIcon> = { journal: BookOpenText, accounts: Landmark, expenses: Receipt };
+const ICONS: Record<ReportKind, LucideIcon> = { journal: BookOpenText, accounts: Landmark, expenses: Receipt, clients: TrendingUp };
 
 const thisYear = new Date().getFullYear();
 const YEARS = Array.from({ length: 6 }, (_, i) => String(thisYear - i));
@@ -25,14 +26,17 @@ const YEARS = Array.from({ length: 6 }, (_, i) => String(thisYear - i));
  * see it on the company's letterhead, then print it as PDF or download it as Excel.
  */
 export default function ReportsPage() {
-  const { user, canAny } = useAuth();
+  const { user, can, canAny } = useAuth();
+  const kinds = (Object.keys(REPORT_KINDS) as ReportKind[]).filter((k) => reportAllowed(k, can));
   const salaryData = canAny('finance.payroll.manage', 'finance.approve');
   const { data: accounts = [] } = useAccounts();
   const { data: company } = useCompany();
-  const [kind, setKind] = useState<ReportKind>('journal');
+  const [kind, setKind] = useState<ReportKind>(kinds[0] ?? 'journal');
   const [period, setPeriod] = useState<PeriodKind>('month');
   const [value, setValue] = useState(defaultPeriodValue('month'));
   const [rangeTo, setRangeTo] = useState('');
+  const [clientId, setClientId] = useState<number | ''>('');
+  const { data: clients = [] } = useClientOptions(undefined, kind === 'clients');
   const [types, setTypes] = useState<JournalType[]>([]);
   const [accountId, setAccountId] = useState<number | ''>('');
   const [currency, setCurrency] = useState<Currency | ''>('');
@@ -63,6 +67,7 @@ export default function ReportsPage() {
         currency,
         status: kind === 'accounts' ? '' : status,
         balances: kind === 'journal' && range.from !== range.to ? balancesBy : '',
+        clientId: kind === 'clients' ? clientId : '',
       },
     });
   };
@@ -83,8 +88,8 @@ export default function ReportsPage() {
     <>
       <PageHeader title="التقارير" />
 
-      <div className="grid gap-3 md:grid-cols-3">
-        {(Object.keys(REPORT_KINDS) as ReportKind[]).map((k) => {
+      <div className={`grid gap-3 ${kinds.length > 3 ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-3'}`}>
+        {kinds.map((k) => {
           const Icon = ICONS[k];
           const on = k === kind;
           return (
@@ -137,6 +142,17 @@ export default function ReportsPage() {
               <TextField label="إلى" type="date" className="w-44" value={rangeTo} min={value} onChange={(e) => setRangeTo(e.target.value)} />
             </>
           )}
+          {kind === 'clients' ? (
+            <SelectField
+              label="العميل"
+              className="w-72"
+              placeholder="كل العملاء (تقرير مجمع)"
+              options={clients.map((c) => ({ value: c.id, label: c.name }))}
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : '')}
+            />
+          ) : (
+          <>
           <SelectField
             label="الخزنة / الحساب"
             className="w-56"
@@ -163,7 +179,12 @@ export default function ReportsPage() {
               onChange={(e) => setStatus(e.target.value as ApprovalStatus | '')}
             />
           )}
+          </>
+          )}
         </div>
+        {kind === 'clients' && (
+          <p className="text-sm text-muted">الشحنات التي أُنهي حسابها في الفترة فقط، كل عملة وحدها. التقرير المجمع ينتهي بالمصاريف العامة للفترة وصافي ربح الشركة.</p>
+        )}
         {kind === 'journal' && (
           <MultiSelect
             label="نوع المعاملة"

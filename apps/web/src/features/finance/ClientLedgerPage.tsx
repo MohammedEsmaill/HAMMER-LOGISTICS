@@ -15,10 +15,11 @@ import { formatDate } from '@/lib/format';
 import { FormTabs } from '../shipments/FormTabs';
 import { lineFile, useClientLedger, useCompany, type ClientAccount, type LedgerLine, type LedgerPeriod } from './account-api';
 import { CollectionDrawer } from './AccountActionDrawers';
+import { ClientProfitTab } from './ClientProfitTab';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { downloadClientStatementExcel } from './client-statement-excel';
 
-type View = 'statement' | 'shipments' | 'pending';
+type View = 'statement' | 'shipments' | 'pending' | 'profit';
 
 /** A signed balance: owed by the client, or (in brackets) owed to them. */
 function balanceText(v: string | number, c: Currency) {
@@ -310,6 +311,8 @@ export default function ClientLedgerPage() {
                 { key: 'statement', label: 'كشف الحساب' },
                 { key: 'shipments', label: 'حسب الشحنة', count: a.shipments.length },
                 { key: 'pending', label: 'قيد المراجعة', count: a.pending.length || undefined },
+                // the CEO, the accounts manager and financial relations
+                ...(can('finance.profit.view') ? [{ key: 'profit' as const, label: 'الأرباح والخسائر' }] : []),
               ]}
               active={view}
               onChange={setView}
@@ -353,6 +356,7 @@ export default function ClientLedgerPage() {
               />
             ))}
           {view === 'shipments' && <Shipments a={a} />}
+          {view === 'profit' && <ClientProfitTab clientId={id} />}
           {view === 'pending' && (a.pending.length ? <Lines lines={a.pending} currency={a.currency} /> : <EmptyState compact text="لا توجد مستندات قيد المراجعة" />)}
         </>
       )}

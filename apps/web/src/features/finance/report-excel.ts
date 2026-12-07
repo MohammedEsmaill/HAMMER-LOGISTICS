@@ -4,7 +4,7 @@ import type { Workbook, Worksheet } from 'exceljs';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, STATUS, type Currency } from './api';
 import { JOURNAL_TYPES, type JournalRow, type JournalTotals } from './journal-api';
-import { REPORT_KINDS, type AccountsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { REPORT_KINDS, type AccountsReport, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 
 const INK = 'FF141414';
 const GOLD = 'FFD4A73C';
@@ -371,6 +371,65 @@ function accountsSheets(wb: Workbook, report: AccountsReport, head: Head) {
 
 type Head = (ws: Worksheet, span: number) => SheetWriter;
 
+/** The clients' profit: one client's shipments, or a line per client then the company's. */
+function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
+  const one = !!report.client;
+  const span = one ? 8 : 9;
+  const sheet = head(wb.addWorksheet(one ? 'العميل' : 'العملاء'), span);
+  if (report.client) sheet.heading(`العميل: ${report.client.name}`);
+  if (report.open > 0) sheet.heading(`${report.open} شحنة تحت التشغيل أو لم يُقفَل حسابها بعد: لا تدخل في هذا التقرير`);
+  const pct = (m: number | null) => (m === null ? null : m);
+  for (const c of report.currencies) {
+    const label = CURRENCIES[c.currency].label;
+    sheet.heading(one ? `شحنات العميل (${label})` : `أرباح العملاء (${label})`);
+    if (one) {
+      sheet.table(
+        [
+          { header: 'الملف', width: 14 },
+          { header: 'البوليصة', width: 20 },
+          { header: 'انتهى الحساب', width: 14, date: true },
+          { header: 'الحاويات', width: 10 },
+          { header: 'الإيراد', width: 16, money: true },
+          { header: 'التكلفة', width: 16, money: true },
+          { header: 'صافي الربح', width: 16, money: true },
+          { header: 'الهامش %', width: 10 },
+        ],
+        c.shipments.map((r) => [r.fileNo, r.bl, new Date(r.finishedAt), r.containers, n(r.revenue), n(r.cost), n(r.net), pct(r.margin)]),
+        [[`الإجمالي · ${c.totals.shipments} شحنة`, null, null, null, n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin)]],
+        [null, null, null, null, null, null, 'in', null],
+      );
+    } else {
+      sheet.table(
+        [
+          { header: '#', width: 6 },
+          { header: 'العميل', width: 30 },
+          { header: 'الشحنات', width: 10 },
+          { header: 'تحت التشغيل', width: 12 },
+          { header: 'الإيراد', width: 16, money: true },
+          { header: 'التكلفة', width: 16, money: true },
+          { header: 'صافي الربح', width: 16, money: true },
+          { header: 'الهامش %', width: 10 },
+          { header: 'من إجمالي الربح %', width: 14 },
+        ],
+        c.clients.map((r, i) => [i + 1, r.name, r.shipments, r.open, n(r.revenue), n(r.cost), n(r.net), pct(r.margin), r.share]),
+        [[null, `الإجمالي · ${c.clients.length} عميل`, c.totals.shipments, c.clients.reduce((t, x) => t + x.open, 0), n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin), null]],
+        [null, null, null, null, null, null, 'in', null, null],
+      );
+    }
+    if (c.general) {
+      sheet.table(
+        [
+          { header: 'البيان', width: 30 },
+          { header: 'المبلغ', width: 18, money: true },
+        ],
+        [['إجمالي ربح الشحنات', n(c.totals.net)], ...c.general.lines.map((l) => [`− ${l.name}`, -n(l.amount)] as Cell[])],
+        [['صافي ربح الشركة', n(c.companyNet ?? 0)]],
+      );
+    }
+  }
+  sheet.signatures();
+}
+
 export async function logoImage(wb: Workbook): Promise<number | null> {
   try {
     const blob = await (await fetch('/logo-full.png')).blob();
@@ -393,7 +452,7 @@ export async function downloadReportExcel(report: Report, company: CompanySettin
   wb.creator = company.name;
   wb.created = new Date();
   const logo = await logoImage(wb);
-  const title = REPORT_KINDS[report.kind].title;
+  const title = report.kind === 'clients' && report.client ? `أرباح وخسائر العميل ${report.client.name}` : REPORT_KINDS[report.kind].title;
   const period = `الفترة: من ${report.from.slice(0, 10)} إلى ${report.to.slice(0, 10)}`;
   const meta = [
     ...(filters.length ? [filters.join('  ·  ')] : []),
@@ -411,6 +470,7 @@ export async function downloadReportExcel(report: Report, company: CompanySettin
 
   if (report.kind === 'journal') journalSheets(wb, report, head);
   else if (report.kind === 'expenses') expensesSheets(wb, report, head);
+  else if (report.kind === 'clients') clientsSheets(wb, report, head);
   else accountsSheets(wb, report, head);
 
   const buffer = await wb.xlsx.writeBuffer();

@@ -161,7 +161,7 @@ export const NAV: NavItem[] = [
     label: 'التقارير',
     icon: FileBarChart,
     group: 'finance',
-    any: ['finance.journal.view'],
+    any: ['finance.journal.view', 'finance.profit.view'],
   },
   { to: '/clients', label: 'العملاء والمصانع', icon: Building2, group: 'admin', any: ['clients.view'] },
   { to: '/employees', label: 'الموظفون', icon: Users, group: 'admin', any: ['employees.manage'] },

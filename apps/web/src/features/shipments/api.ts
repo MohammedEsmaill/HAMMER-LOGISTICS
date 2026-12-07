@@ -278,11 +278,12 @@ export const useShipment = (id: number) =>
 
 // pickers for the registration form; short-lived cache (they change with the admin screens)
 /** With a direction, an operation employee gets only their clients for it. */
-export const useClientOptions = (direction?: 'IMPORT' | 'EXPORT') =>
+export const useClientOptions = (direction?: 'IMPORT' | 'EXPORT', enabled = true) =>
   useQuery({
     queryKey: ['clients', 'options', direction ?? 'all'],
     queryFn: () => api.get<Named[]>('/clients/options', { direction }),
     staleTime: 5 * 60_000,
+    enabled,
   });
 
 export type AcidMatch =

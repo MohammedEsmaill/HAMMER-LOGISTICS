@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Body,
   Controller,
@@ -21,6 +22,7 @@ import { CollectionsService } from './collections.service';
 import {
   AccountsQueryDto,
   ClientLedgerQueryDto,
+  ClientProfitQueryDto,
   CreateCollectionDto,
   ExtraLineDto,
   TaxSerialDto,
@@ -32,6 +34,7 @@ import {
 } from './dto/shipment-account.dto';
 import { ShipmentAccountService } from './shipment-account.service';
 import { ShipmentProfitService } from './shipment-profit.service';
+import { ClientProfitService } from './client-profit.service';
 
 /** The client's side of a shipment: its statement, invoices and collections. */
 const BILLING = [
@@ -251,7 +254,19 @@ export class CollectionsController {
 
 @Controller('finance/clients')
 export class ClientLedgerController {
-  constructor(private readonly ledger: ClientLedgerService) {}
+  constructor(
+    private readonly ledger: ClientLedgerService,
+    private readonly profit: ClientProfitService,
+  ) {}
+
+  /** «أرباح وخسائر العملاء»: one client's shipments, or a line per client (and the company's). */
+  @Get('profit')
+  @RequirePermissions('finance.profit.view')
+  profitOf(@Query() q: ClientProfitQueryDto) {
+    if (q.from > q.to)
+      throw new BadRequestException('بداية الفترة بعد نهايتها');
+    return this.profit.report(q.from, q.to, q.clientId);
+  }
 
   @Get('balances')
   @RequirePermissions('finance.client-ledger.view')

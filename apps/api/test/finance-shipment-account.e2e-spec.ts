@@ -489,6 +489,81 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     expect(egp.billed).toBe('12050.00'); // 3800 + 8250 with VAT
   });
 
+  it('the client profit and loss: the finished accounts of the period, one client or all', async () => {
+    const one = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/shipment-accounts/${shipmentId}/profit`)
+      .expect(200);
+    const egp = one.body.currencies.find(
+      (c: { currency: string }) => c.currency === 'EGP',
+    );
+    const account = await ctx.prisma.shipmentAccount.findUniqueOrThrow({
+      where: { shipmentId },
+    });
+    const day = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Cairo',
+    }).format(account.finishedAt!);
+    const period = `from=${day}&to=${day}`;
+
+    const mine = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/clients/profit?${period}&clientId=${fx.ids.clientA}`)
+      .expect(200);
+    const pound = mine.body.currencies.find(
+      (c: { currency: string }) => c.currency === 'EGP',
+    );
+    expect(pound.shipments).toEqual([
+      expect.objectContaining({ shipmentId, fileNo, net: egp.net }),
+    ]);
+    expect(pound.totals).toMatchObject({ shipments: 1, net: egp.net });
+    expect(pound.general).toBeNull();
+    // the client's other shipments, their accounts not finished: told, not counted
+    expect(mine.body.open).toBe(
+      await ctx.prisma.shipment.count({
+        where: {
+          clientId: fx.ids.clientA,
+          NOT: { account: { status: 'FINISHED' } },
+        },
+      }),
+    );
+
+    const all = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/clients/profit?${period}`)
+      .expect(200);
+    const total = all.body.currencies.find(
+      (c: { currency: string }) => c.currency === 'EGP',
+    );
+    expect(total.clients).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ clientId: fx.ids.clientA, net: egp.net }),
+      ]),
+    );
+    expect(total.shipments).toEqual([]);
+    // then the company's own expenses, and what is left
+    expect(Number(total.companyNet)).toBeCloseTo(
+      Number(total.totals.net) - Number(total.general.total),
+    );
+
+    // another day: nothing finished in it
+    const none = await ctx
+      .api(ctx.ceoToken)
+      .get(
+        `/api/finance/clients/profit?from=2020-01-01&to=2020-01-31&clientId=${fx.ids.clientA}`,
+      )
+      .expect(200);
+    expect(none.body.currencies[0].totals.shipments).toBe(0);
+    // the profit is for its holders only
+    await ctx
+      .api(accountant)
+      .get(`/api/finance/clients/profit?${period}`)
+      .expect(403);
+    await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/clients/profit?from=2026-02-01&to=2026-01-01')
+      .expect(400);
+  });
+
   it('lets the client accountant give a VAT invoice its tax serial, once in the system, even after the approval', async () => {
     const view = (await account()).body;
     const clearance = view.invoices.find(

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { JOURNAL_TYPES, type JournalRow, type JournalTotals } from './journal-api';
-import { REPORT_KINDS, type AccountsReport, type BalanceRow, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { REPORT_KINDS, type AccountsReport, type BalanceRow, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 import { dayTitle } from './journal-api';
 
 const INK = '#141414';
@@ -482,6 +482,141 @@ function AccountsGroup({
   );
 }
 
+const pct = (m: number | null) => (m === null ? '—' : `${m}%`);
+const toneOf = (v: string) => (Number(v) < 0 ? 'out' : 'in');
+
+/** The clients' profit and loss: one client's shipments, or a line per client and the company's. */
+function ClientsBody({ report }: { report: ClientsReport }) {
+  const one = !!report.client;
+  let n = 0;
+  return (
+    <>
+      {one && (
+        <div className="mt-3 text-[14px]">
+          العميل: <b>{report.client!.name}</b>
+        </div>
+      )}
+      <div className="mt-2 text-[11px]" style={{ color: '#555' }}>
+        الشحنات التي أُنهي حسابها في الفترة (الربح نهائي من الفواتير، بدون الضريبة) · كل عملة وحدها بدون تحويل
+      </div>
+      {report.open > 0 && (
+        <div className="mt-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: '#b45309', color: '#b45309' }}>
+          {report.open} شحنة {one ? 'لهذا العميل' : 'للعملاء'} تحت التشغيل أو لم يُقفَل حسابها بعد: لا تدخل في هذا التقرير.
+        </div>
+      )}
+      {report.currencies.map((c) => {
+        const label = CURRENCIES[c.currency].label;
+        return (
+          <Fragment key={c.currency}>
+            <SectionTitle n={++n}>{one ? `شحنات العميل (${label})` : `أرباح العملاء (${label})`}</SectionTitle>
+            {c.totals.shipments === 0 ? (
+              <div className="text-[12px]" style={{ color: '#555' }}>
+                لا توجد شحنات أُنهي حسابها في الفترة.
+              </div>
+            ) : one ? (
+              <Table
+                head={['الملف', 'البوليصة', 'انتهى الحساب', 'الحاويات', 'الإيراد', 'التكلفة', 'صافي الربح', 'الهامش']}
+                foot={
+                  <TotalRow
+                    cells={[
+                      <Td key="l" strong className="whitespace-nowrap">
+                        الإجمالي · {c.totals.shipments} شحنة
+                      </Td>,
+                      <Td key="a" />,
+                      <Td key="b" />,
+                      <Td key="c" />,
+                      <Td key="r" ltr strong>{num(c.totals.revenue)}</Td>,
+                      <Td key="k" ltr strong>{num(c.totals.cost)}</Td>,
+                      <Td key="n" ltr strong tone={toneOf(c.totals.net)}>{num(c.totals.net)}</Td>,
+                      <Td key="m" ltr strong>{pct(c.totals.margin)}</Td>,
+                    ]}
+                  />
+                }
+              >
+                {c.shipments.map((r) => (
+                  <tr key={r.shipmentId} style={{ background: Number(r.net) < 0 ? '#fdf0f0' : undefined }}>
+                    <Td ltr>{r.fileNo}</Td>
+                    <Td ltr>{r.bl ?? '—'}</Td>
+                    <Td>{day(r.finishedAt)}</Td>
+                    <Td ltr>{r.containers}</Td>
+                    <Td ltr>{num(r.revenue)}</Td>
+                    <Td ltr>{num(r.cost)}</Td>
+                    <Td ltr strong tone={toneOf(r.net)}>{num(r.net)}</Td>
+                    <Td ltr>{pct(r.margin)}</Td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <Table
+                head={['#', 'العميل', 'الشحنات', 'تحت التشغيل', 'الإيراد', 'التكلفة', 'صافي الربح', 'الهامش', 'من إجمالي الربح']}
+                foot={
+                  <TotalRow
+                    cells={[
+                      <Td key="i" />,
+                      <Td key="l" strong className="whitespace-nowrap">
+                        الإجمالي · {c.clients.length} عميل
+                      </Td>,
+                      <Td key="s" ltr strong>{c.totals.shipments}</Td>,
+                      <Td key="o" ltr strong>{c.clients.reduce((t, x) => t + x.open, 0)}</Td>,
+                      <Td key="r" ltr strong>{num(c.totals.revenue)}</Td>,
+                      <Td key="k" ltr strong>{num(c.totals.cost)}</Td>,
+                      <Td key="n" ltr strong tone={toneOf(c.totals.net)}>{num(c.totals.net)}</Td>,
+                      <Td key="m" ltr strong>{pct(c.totals.margin)}</Td>,
+                      <Td key="p" />,
+                    ]}
+                  />
+                }
+              >
+                {c.clients.map((r, i) => (
+                  <tr key={r.clientId} style={{ background: Number(r.net) < 0 ? '#fdf0f0' : undefined }}>
+                    <Td ltr>{i + 1}</Td>
+                    <Td strong>{r.name}</Td>
+                    <Td ltr>{r.shipments}</Td>
+                    <Td ltr>{r.open || '—'}</Td>
+                    <Td ltr>{num(r.revenue)}</Td>
+                    <Td ltr>{num(r.cost)}</Td>
+                    <Td ltr strong tone={toneOf(r.net)}>{num(r.net)}</Td>
+                    <Td ltr>{pct(r.margin)}</Td>
+                    <Td ltr>{r.share === null ? '—' : `${r.share}%`}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+            {c.general && (
+              <table className="mt-3 w-[60%] border-collapse text-[12px]" style={{ color: INK, breakInside: 'avoid' }}>
+                <tbody>
+                  <tr>
+                    <Td strong>إجمالي ربح الشحنات</Td>
+                    <Td ltr strong tone={toneOf(c.totals.net)}>{num(c.totals.net)}</Td>
+                  </tr>
+                  {c.general.lines.map((l) => (
+                    <tr key={l.code}>
+                      <Td>− {l.name}</Td>
+                      <Td ltr tone="out">{num(l.amount)}</Td>
+                    </tr>
+                  ))}
+                  {c.general.lines.length === 0 && (
+                    <tr>
+                      <Td>− المصاريف العامة</Td>
+                      <Td ltr>{num(0)}</Td>
+                    </tr>
+                  )}
+                  <TotalRow
+                    cells={[
+                      <Td key="l" strong>صافي ربح الشركة</Td>,
+                      <Td key="v" ltr strong tone={toneOf(c.companyNet ?? '0')}>{num(c.companyNet ?? '0')}</Td>,
+                    ]}
+                  />
+                </tbody>
+              </table>
+            )}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
 /**
  * A finance report on the company's letterhead (A4, right to left): the company, the
  * report and its period, the summary, the detail, then the signatures.
@@ -520,7 +655,7 @@ export function ReportDocument({
       <div className="mt-5 flex items-end justify-between gap-4">
         <div>
           <h1 className="text-[22px] font-extrabold" style={{ color: INK }}>
-            {REPORT_KINDS[report.kind].title}
+            {report.kind === 'clients' && report.client ? `أرباح وخسائر العميل` : REPORT_KINDS[report.kind].title}
           </h1>
           <div className="mt-1 text-[13px]">
             الفترة: من <b>{day(report.from)}</b> إلى <b>{day(report.to)}</b>
@@ -543,6 +678,7 @@ export function ReportDocument({
       {report.kind === 'journal' && <JournalBody report={report} />}
       {report.kind === 'expenses' && <ExpensesBody report={report} />}
       {report.kind === 'accounts' && <AccountsBody report={report} />}
+      {report.kind === 'clients' && <ClientsBody report={report} />}
 
       <table className="mt-10 w-full border-collapse text-center text-[12px]" style={{ breakInside: 'avoid' }}>
         <thead>

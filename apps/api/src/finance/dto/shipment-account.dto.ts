@@ -321,6 +321,23 @@ export class ClientLedgerQueryDto {
   to?: Date;
 }
 
+/** «أرباح وخسائر العملاء»: the period (the accounts finished in it), and one client or all. */
+export class ClientProfitQueryDto {
+  @Type(() => Date)
+  @IsDate()
+  from!: Date;
+
+  @Type(() => Date)
+  @IsDate()
+  to!: Date;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  clientId?: number;
+}
+
 /** The e-invoice serial of a VAT invoice; empty takes it off. */
 export class TaxSerialDto {
   @IsOptional()

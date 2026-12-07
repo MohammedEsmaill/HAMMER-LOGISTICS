@@ -206,7 +206,7 @@ export const router = createBrowserRouter([
     path: '/print/reports/:kind',
     element: (
       <RequireAuth>
-        <RequirePermission any={['finance.journal.view']}>
+        <RequirePermission any={['finance.journal.view', 'finance.profit.view']}>
           <Suspense fallback={null}>
             <ReportPrintPage />
           </Suspense>

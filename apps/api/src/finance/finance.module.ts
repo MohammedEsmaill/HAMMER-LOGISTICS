@@ -19,6 +19,7 @@ import {
 } from './shipment-account.controller';
 import { ShipmentAccountService } from './shipment-account.service';
 import { ShipmentProfitService } from './shipment-profit.service';
+import { ClientProfitService } from './client-profit.service';
 import {
   BeneficiariesController,
   ClearerFeesController,
@@ -122,6 +123,7 @@ import { AttachmentsService } from './attachments.service';
     BeneficiariesService,
     ShipmentAccountService,
     ShipmentProfitService,
+    ClientProfitService,
     CollectionsService,
     ClientLedgerService,
     JournalService,
