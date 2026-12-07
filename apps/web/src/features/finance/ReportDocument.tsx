@@ -545,7 +545,7 @@ function ClientsBody({ report }: { report: ClientsReport }) {
               </Table>
             ) : (
               <Table
-                head={['م', 'العميل', 'الشحنات المُقفلة', 'غير المُقفلة', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
+                head={['م', 'العميل', 'الشحنات المُقفلة', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
                 foot={
                   <TotalRow
                     cells={[
@@ -554,7 +554,6 @@ function ClientsBody({ report }: { report: ClientsReport }) {
                         الإجمالي
                       </Td>,
                       <Td key="s" ltr strong>{c.totals.shipments}</Td>,
-                      <Td key="o" ltr strong>{c.clients.reduce((t, x) => t + x.open, 0)}</Td>,
                       <Td key="r" ltr strong>{num(c.totals.revenue)}</Td>,
                       <Td key="k" ltr strong>{num(c.totals.cost)}</Td>,
                       <Td key="n" ltr strong tone={toneOf(c.totals.net)}>{num(c.totals.net)}</Td>,
@@ -569,7 +568,6 @@ function ClientsBody({ report }: { report: ClientsReport }) {
                     <Td ltr>{i + 1}</Td>
                     <Td strong>{r.name}</Td>
                     <Td ltr>{r.shipments}</Td>
-                    <Td ltr>{r.open || '—'}</Td>
                     <Td ltr>{num(r.revenue)}</Td>
                     <Td ltr>{num(r.cost)}</Td>
                     <Td ltr strong tone={toneOf(r.net)}>{num(r.net)}</Td>

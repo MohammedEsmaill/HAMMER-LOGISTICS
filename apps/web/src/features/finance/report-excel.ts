@@ -374,7 +374,7 @@ type Head = (ws: Worksheet, span: number) => SheetWriter;
 /** The clients' profit: one client's shipments, or a line per client then the company's. */
 function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
   const one = !!report.client;
-  const span = one ? 8 : 9;
+  const span = 8;
   const sheet = head(wb.addWorksheet(one ? 'العميل' : 'العملاء'), span);
   if (report.client) sheet.heading(`العميل: ${report.client.name}`);
   if (report.open > 0) sheet.heading(`شحنات غير مُقفلة: ${report.open}`);
@@ -404,16 +404,15 @@ function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
           { header: 'م', width: 6 },
           { header: 'العميل', width: 30 },
           { header: 'الشحنات المُقفلة', width: 14 },
-          { header: 'غير المُقفلة', width: 12 },
           { header: 'الإيرادات', width: 16, money: true },
           { header: 'التكاليف', width: 16, money: true },
           { header: 'مجمل الربح', width: 16, money: true },
           { header: 'الهامش %', width: 10 },
           { header: 'نسبة المساهمة %', width: 14 },
         ],
-        c.clients.map((r, i) => [i + 1, r.name, r.shipments, r.open, n(r.revenue), n(r.cost), n(r.net), pct(r.margin), r.share]),
-        [[null, 'الإجمالي', c.totals.shipments, c.clients.reduce((t, x) => t + x.open, 0), n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin), null]],
-        [null, null, null, null, null, null, 'in', null, null],
+        c.clients.map((r, i) => [i + 1, r.name, r.shipments, n(r.revenue), n(r.cost), n(r.net), pct(r.margin), r.share]),
+        [[null, 'الإجمالي', c.totals.shipments, n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin), null]],
+        [null, null, null, null, null, 'in', null, null],
       );
     }
     if (c.general) {
