@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CheckCheck, ClipboardCheck, FileWarning, Package, Ship } from 'lucide-react';
+import { AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CheckCheck, ClipboardCheck, FileWarning, Landmark, Package, Ship } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -16,15 +16,18 @@ const ICONS: Record<Kind, typeof Package> = {
   SHIPMENT_ETA_PASSED: CalendarClock,
   DOCUMENT_EXPIRY: FileWarning,
   CUSTODY_OPEN: Briefcase,
+  FREE_DAYS_ENDING: CalendarClock,
+  DEPOSIT_AWAITING: Landmark,
 };
 /** Alerts that need doing something soon show in red. */
-const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN'];
+const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN', 'DEPOSIT_AWAITING'];
 
 /** Whose step each status waits for, in words. */
 const STEP: Record<string, string> = {
   PENDING: 'بانتظار المراجعة',
   REVIEWED: 'بانتظار الاعتماد',
   MANAGER_APPROVED: 'بانتظار الاعتماد',
+  AWAITING_DEPOSIT: 'بانتظار تأكيد الإيداع',
 };
 
 function ago(iso: string) {
@@ -171,7 +174,7 @@ export function Bell() {
                   {groups.map((g) => (
                     <button
                       key={g.type}
-                      onClick={() => go(`/approvals?waiting=1&type=${g.type}`)}
+                      onClick={() => go(g.type === 'DEPOSIT' ? '/journal?deposits=1' : `/approvals?waiting=1&type=${g.type}`)}
                       className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-start hover:bg-surface-2"
                     >
                       <ClipboardCheck className="size-5 shrink-0 text-gold" />

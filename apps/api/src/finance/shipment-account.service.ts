@@ -372,7 +372,10 @@ export class ShipmentAccountService {
               approvalStatus: true,
             },
           },
-          collections: { select: { currency: true, amount: true } },
+          collections: {
+            where: { depositStatus: 'DEPOSITED' },
+            select: { currency: true, amount: true },
+          },
           cardPayments: { select: { amount: true, commission: true } },
           permitCopies: {
             where: { approvalStatus: { not: 'REJECTED' } },
@@ -471,7 +474,7 @@ export class ShipmentAccountService {
           orderBy: { id: 'desc' },
         }),
         this.prisma.collection.findMany({
-          where: { shipmentId },
+          where: { shipmentId, depositStatus: 'DEPOSITED' },
           include: {
             account: { select: { id: true, name: true, type: true } },
             createdBy: { select: { id: true, email: true } },

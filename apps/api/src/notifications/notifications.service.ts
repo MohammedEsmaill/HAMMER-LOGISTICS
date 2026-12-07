@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { ListQueryDto, Page, pageArgs } from '../common/dto/list-query.dto';
 import { todayCairo } from '../finance/money';
+import { depositAlert } from '../finance/collections.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StageHistoryEntry } from '../shipments/stage-history';
 import {
@@ -40,6 +41,8 @@ export const STUCK_HOURS = 48;
 export const OPEN_CUSTODY_DAYS = 5;
 /** A clearer's custody waits for the shipment's settlement: late after 20 days. */
 export const OPEN_CLEARER_CUSTODY_DAYS = 20;
+/** A transfer or a cheque not confirmed in the account after this many days: reminded daily. */
+export const DEPOSIT_REMIND_DAYS = 2;
 /** How long a custody may stay open before it is late, by who holds it. */
 export const lateAfter = (holderType: string) =>
   holderType === 'CLEARER' ? OPEN_CLEARER_CUSTODY_DAYS : OPEN_CUSTODY_DAYS;
@@ -254,6 +257,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.etaPassed(now);
       await this.stuck(now);
       await this.openCustodies(now);
+      await this.awaitingDeposits(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
@@ -602,6 +606,40 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       });
     }
     return late;
+  }
+
+  /**
+   * Transfers and cheques whose deposit is not confirmed two days after they were
+   * recorded: a reminder each morning to the accounts manager and financial relations.
+   */
+  async awaitingDeposits(now = new Date()): Promise<number> {
+    const today = todayCairo(now);
+    const late = await this.prisma.collection.findMany({
+      where: {
+        depositStatus: 'AWAITING',
+        approvalStatus: { not: 'REJECTED' },
+        collectionDate: {
+          lte: new Date(today.getTime() - DEPOSIT_REMIND_DAYS * DAY_MS),
+        },
+      },
+      select: { id: true, collectionDate: true },
+    });
+    if (!late.length) return 0;
+    const confirmers = await this.inbox.usersWith(
+      this.prisma,
+      'finance.collections.deposit',
+    );
+    const day = today.toISOString().slice(0, 10);
+    for (const c of late) {
+      const age = Math.round(
+        (today.getTime() - c.collectionDate.getTime()) / DAY_MS,
+      );
+      await this.inbox.forUsers(this.prisma, confirmers, {
+        ...(await depositAlert(this.prisma, c.id, age)),
+        key: `DEPOSIT_AWAITING:${c.id}:${day}`,
+      });
+    }
+    return late.length;
   }
 
   /**

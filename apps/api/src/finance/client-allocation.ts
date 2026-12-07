@@ -100,7 +100,12 @@ export async function clientAccount(tx: Tx, clientId: number) {
       },
     }),
     tx.collection.findMany({
-      where: { clientId, approvalStatus: { not: 'REJECTED' } },
+      // the money in the account: a transfer or a cheque once its deposit is confirmed
+      where: {
+        clientId,
+        approvalStatus: { not: 'REJECTED' },
+        depositStatus: 'DEPOSITED',
+      },
       select: { shipmentId: true, currency: true, amount: true },
       orderBy: [{ collectionDate: 'asc' }, { id: 'asc' }],
     }),

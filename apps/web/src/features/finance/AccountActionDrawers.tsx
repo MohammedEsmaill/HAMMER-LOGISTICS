@@ -7,12 +7,14 @@ import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
-import { IconButton } from '@/components/ui/misc';
+import { Badge, IconButton } from '@/components/ui/misc';
+import { formatDate } from '@/lib/format';
+import { DepositButtons } from './DepositActions';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, useClientLedger, type ClientAccount, type Collection, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, useClientLedger, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
@@ -340,7 +342,10 @@ export function CollectionDrawer({
   const owner = client ?? (ledger ? { id: ledger.client.id, name: ledger.client.name, accounts: ledger.currencies } : undefined);
   const [currency, setCurrency] = useState<Currency>('EGP');
   const bankOnly = useBankOnly('finance.collections.manage');
-  const [method, setMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
+  const [method, setMethod] = useState<CollectionMethod>('CASH');
+  const [deposited, setDeposited] = useState(false);
+  const [chequeNo, setChequeNo] = useState('');
+  const [chequeDue, setChequeDue] = useState('');
   const [bankId, setBankId] = useState<number | ''>('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
@@ -359,16 +364,19 @@ export function CollectionDrawer({
             collectionDate: date,
             reference: reference.trim() || null,
             notes: notes.trim() || null,
+            ...(collection.method === 'CHEQUE' ? { chequeNo: chequeNo.trim() || null, chequeDueDate: chequeDue || null } : {}),
           })
         : accountApi.collect({
             clientId: client?.id ?? Number(clientId),
             currency,
             amount: Number(amount),
             method,
-            bankAccountId: method === 'TRANSFER' ? Number(bankId) : undefined,
+            bankAccountId: method !== 'CASH' ? Number(bankId) : undefined,
             collectionDate: date,
             reference: reference.trim() || undefined,
             notes: notes.trim() || undefined,
+            ...(method !== 'CASH' ? { deposited } : {}),
+            ...(method === 'CHEQUE' ? { chequeNo: chequeNo.trim(), chequeDueDate: chequeDue || undefined } : {}),
           }),
     { success: collection ? 'تم حفظ التحصيل' : 'تم تسجيل التحصيل', invalidate: [financeKeys.all] },
   );
@@ -385,6 +393,9 @@ export function CollectionDrawer({
     setDate(collection?.collectionDate.slice(0, 10) ?? today());
     setReference(collection?.reference ?? '');
     setNotes(collection?.notes ?? '');
+    setDeposited(false);
+    setChequeNo(collection?.chequeNo ?? '');
+    setChequeDue(collection?.chequeDueDate?.slice(0, 10) ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, collection]);
 
@@ -393,7 +404,8 @@ export function CollectionDrawer({
     const n = Number(amount);
     if (!collection && !client && !clientId) return setProblem('اختر العميل');
     if (!(n > 0) || !ok(amount)) return setProblem('أدخل مبلغاً صحيحاً');
-    if (!collection && method === 'TRANSFER' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
+    if (!collection && method !== 'CASH' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
+    if (method === 'CHEQUE' && !chequeNo.trim() && !collection) return setProblem('اكتب رقم الشيك');
     if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -422,6 +434,26 @@ export function CollectionDrawer({
         )
       }
     >
+      {collection && collection.method !== 'CASH' && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 text-sm">
+          {collection.depositStatus === 'AWAITING' && <Badge tone="warning">بانتظار الإيداع</Badge>}
+          {collection.depositStatus === 'BOUNCED' && (
+            <Badge tone="danger">ارتد{collection.bounceReason ? `: ${collection.bounceReason}` : ''}</Badge>
+          )}
+          {collection.depositStatus === 'DEPOSITED' && (
+            <Badge tone="success">✓ أُودِع{collection.depositDate ? ` ${formatDate(collection.depositDate)}` : ''}</Badge>
+          )}
+          <span className="flex-1" />
+          {collection.depositStatus !== 'BOUNCED' && (
+            <DepositButtons
+              compact
+              doc={{ id: collection.id, version: collection.version, text: `${collection.client?.name ?? ''} · ${money(collection.amount, collection.currency)}` }}
+              status={collection.depositStatus}
+              byId={collection.depositedById}
+            />
+          )}
+        </div>
+      )}
       <form id="collection-form" noValidate onSubmit={submit} className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
           {!collection && (
@@ -447,12 +479,13 @@ export function CollectionDrawer({
                 label="الطريقة"
                 options={[
                   ...(bankOnly ? [] : [{ value: 'CASH', label: 'كاش (للخزنة)' }]),
-                  { value: 'TRANSFER', label: 'تحويل (لحساب بنكي)' },
+                  { value: 'TRANSFER', label: 'تحويل بنكي' },
+                  { value: 'CHEQUE', label: 'إيداع شيك' },
                 ]}
                 value={method}
-                onChange={(e) => setMethod(e.target.value as 'CASH' | 'TRANSFER')}
+                onChange={(e) => setMethod(e.target.value as CollectionMethod)}
               />
-              {method === 'TRANSFER' && (
+              {method !== 'CASH' && (
                 <SelectField
                   label="الحساب البنكي"
                   options={banks.map((b) => ({ value: b.id, label: b.name }))}
@@ -465,7 +498,19 @@ export function CollectionDrawer({
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
           {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) ستبقى دفعة مقدمة على حساب العميل</p>}
           <EntryDate label="التاريخ" type="date" editing={!!collection} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          {(collection ? collection.method : method) === 'CHEQUE' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField label="رقم الشيك" dir="ltr" value={chequeNo} maxLength={30} onChange={(e) => setChequeNo(e.target.value)} />
+              <TextField label="تاريخ استحقاق الشيك" type="date" value={chequeDue} onChange={(e) => setChequeDue(e.target.value)} />
+            </div>
+          )}
           <TextField label="المرجع (اختياري)" dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} />
+          {!collection && method !== 'CASH' && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 text-sm">
+              <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={deposited} onChange={(e) => setDeposited(e.target.checked)} />
+              <b>أُودِع في الحساب</b>
+            </label>
+          )}
           <TextField label="ملاحظات (إذا كان هناك خصم فاكتبه هنا)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}

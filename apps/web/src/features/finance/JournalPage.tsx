@@ -35,6 +35,7 @@ import {
 } from './journal-api';
 import { dayTitle, openJournalReport } from './journal-api';
 import { JournalArchive } from './JournalArchive';
+import { DepositButtons, DepositsPanel } from './DepositActions';
 import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
@@ -154,7 +155,25 @@ export function JournalTable({
         </b>
       ),
     },
-    { header: 'الحالة', cell: (r) => <Badge tone={STATUS[r.approvalStatus].tone}>{STATUS[r.approvalStatus].label}</Badge> },
+    {
+      header: 'الحالة',
+      cell: (r) => (
+        <div className="flex flex-col items-start gap-1">
+          <Badge tone={STATUS[r.approvalStatus].tone}>{STATUS[r.approvalStatus].label}</Badge>
+          {r.deposit?.status === 'AWAITING' && <Badge tone="warning">بانتظار الإيداع</Badge>}
+          {r.deposit?.status === 'BOUNCED' && <Badge tone="danger">ارتد</Badge>}
+          {r.deposit?.status === 'DEPOSITED' && r.deposit.byId && r.deposit.date && <Badge tone="success">✓ أُودِع {formatDate(r.deposit.date)}</Badge>}
+          {r.deposit && r.deposit.status !== 'BOUNCED' && (
+            <DepositButtons
+              compact
+              doc={{ id: r.id, version: r.deposit.version, text: `${r.counterparty ?? ''} · ${r.description} · ${money(r.amount, r.currency)}` }}
+              status={r.deposit.status}
+              byId={r.deposit.byId}
+            />
+          )}
+        </div>
+      ),
+    },
     { header: 'سجّلها', cell: (r) => <span className="text-sm text-muted">{personName(r.createdBy)}</span> },
   ];
   return <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.type}-${r.id}`} loading={loading} error={error} empty={empty} onRowClick={onOpen} />;
@@ -239,6 +258,8 @@ export default function JournalPage() {
           layoutId="journal-view"
         />
       </div>
+
+      <DepositsPanel />
 
       {view === 'archive' ? (
         <JournalArchive onOpen={setOpen} initialDay={params.get('day')} />

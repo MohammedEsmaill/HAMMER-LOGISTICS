@@ -23,6 +23,9 @@ import {
   AccountsQueryDto,
   ClientLedgerQueryDto,
   ClientProfitQueryDto,
+  BounceCollectionDto,
+  CollectionVersionDto,
+  DepositCollectionDto,
   CreateCollectionDto,
   ExtraLineDto,
   TaxSerialDto,
@@ -216,6 +219,47 @@ export class CollectionsController {
     private readonly collections: CollectionsService,
     private readonly accounts: ShipmentAccountService,
   ) {}
+
+  /** The transfers and cheques waiting for their deposit to be confirmed. */
+  @Get('awaiting')
+  @RequireAnyPermission(
+    'finance.collections.deposit',
+    'finance.collections.manage',
+  )
+  awaiting() {
+    return this.collections.awaiting();
+  }
+
+  /** «تأكيد الإيداع»: the accounts manager and financial relations. */
+  @Post(':id/deposit')
+  @RequirePermissions('finance.collections.deposit')
+  deposit(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DepositCollectionDto,
+  ) {
+    return this.collections.deposit(actor, id, dto);
+  }
+
+  @Post(':id/undeposit')
+  @RequirePermissions('finance.collections.deposit')
+  undeposit(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CollectionVersionDto,
+  ) {
+    return this.collections.undeposit(actor, id, dto.version);
+  }
+
+  @Post(':id/bounce')
+  @RequirePermissions('finance.collections.deposit')
+  bounce(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: BounceCollectionDto,
+  ) {
+    return this.collections.bounce(actor, id, dto);
+  }
 
   @Get(':id')
   @RequireAnyPermission(

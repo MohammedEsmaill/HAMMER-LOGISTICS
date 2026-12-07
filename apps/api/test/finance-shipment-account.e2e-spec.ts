@@ -682,6 +682,8 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         method: 'TRANSFER',
         bankAccountId: bankEgp,
         reference: 'TRX-1',
+        // already in the account: it counts at once
+        deposited: true,
       })
       .expect(201);
     expect((await account()).body.account.paymentStatus).toBe('PARTIAL'); // the dollars are still owed

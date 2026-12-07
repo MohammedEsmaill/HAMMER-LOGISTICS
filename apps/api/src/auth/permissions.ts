@@ -51,6 +51,7 @@ export const PERMISSIONS = {
   'finance.statement.manage':
     'كشف حساب الشحنة: إنهاؤه وإصدار فواتير العميل وطباعتها',
   'finance.collections.manage': 'تسجيل التحصيل من العملاء',
+  'finance.collections.deposit': 'تأكيد إيداع التحويلات والشيكات في الحساب',
   'finance.client-ledger.view': 'كشوف حساب العملاء',
   'finance.profit.view':
     'ربحية الشحنات (الإيراد والتكلفة وصافي الربح لكل شحنة)',

@@ -213,6 +213,23 @@ export class CreateCollectionDto {
   @IsString()
   @MaxLength(500)
   notes?: string;
+
+  /** A transfer or a cheque already in the account; without it, it waits for confirmation. */
+  @IsOptional()
+  @IsBoolean()
+  deposited?: boolean;
+
+  /** CHEQUE: its number and the day it is due. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(30)
+  chequeNo?: string;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  chequeDueDate?: Date;
 }
 
 export class UpdateCollectionDto {
@@ -240,6 +257,48 @@ export class UpdateCollectionDto {
   @IsString()
   @MaxLength(500)
   notes?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(30)
+  chequeNo?: string | null;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  chequeDueDate?: Date | null;
+}
+
+/** «تأكيد الإيداع»: the day the transfer or the cheque reached the account. */
+export class DepositCollectionDto {
+  @IsInt()
+  @Min(0)
+  version!: number;
+
+  @Type(() => Date)
+  @IsDate()
+  depositDate!: Date;
+}
+
+/** «ارتد / لم يُودَع»: why the cheque or the transfer never reached the account. */
+export class BounceCollectionDto {
+  @IsInt()
+  @Min(0)
+  version!: number;
+
+  @Trim()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason!: string;
+}
+
+/** Undoing a confirmation (only who confirmed it). */
+export class CollectionVersionDto {
+  @IsInt()
+  @Min(0)
+  version!: number;
 }
 
 export class AccountsQueryDto extends ListQueryDto {

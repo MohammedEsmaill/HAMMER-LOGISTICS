@@ -78,14 +78,24 @@ export interface DraftLine {
   expenseType?: string;
 }
 
+export type CollectionMethod = 'CASH' | 'TRANSFER' | 'CHEQUE';
+export type DepositStatus = 'DEPOSITED' | 'AWAITING' | 'BOUNCED';
+
 export interface Collection extends Approval {
   id: number;
   currency: Currency;
   amount: string;
-  method: 'CASH' | 'TRANSFER';
+  method: CollectionMethod;
   collectionDate: string;
   reference: string | null;
   notes: string | null;
+  chequeNo: string | null;
+  chequeDueDate: string | null;
+  /** a transfer or a cheque: in the balances once it reached the account */
+  depositStatus: DepositStatus;
+  depositDate: string | null;
+  depositedById: number | null;
+  bounceReason: string | null;
   account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD' };
   client?: { id: number; name: string };
   shipment?: { id: number; fileNo: string } | null;
@@ -353,13 +363,23 @@ export const accountApi = {
     clientId?: number;
     currency: Currency;
     amount: number;
-    method: 'CASH' | 'TRANSFER';
+    method: CollectionMethod;
     bankAccountId?: number;
     collectionDate?: string;
     reference?: string;
     notes?: string;
+    deposited?: boolean;
+    chequeNo?: string;
+    chequeDueDate?: string;
   }) => api.post<Collection>('/finance/collections', input),
-  updateCollection: (id: number, input: { version: number; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null }) =>
+  /** «تأكيد الإيداع» and its undoing, «ارتد / لم يُودَع»: the accounts manager and financial relations */
+  deposit: (id: number, version: number, depositDate: string) => api.post<Collection>(`/finance/collections/${id}/deposit`, { version, depositDate }),
+  undeposit: (id: number, version: number) => api.post<Collection>(`/finance/collections/${id}/undeposit`, { version }),
+  bounce: (id: number, version: number, reason: string) => api.post<Collection>(`/finance/collections/${id}/bounce`, { version, reason }),
+  updateCollection: (
+    id: number,
+    input: { version: number; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null; chequeNo?: string | null; chequeDueDate?: string | null },
+  ) =>
     api.patch<Collection>(`/finance/collections/${id}`, input),
   updateCompany: (input: Partial<CompanySettings>) => api.patch<CompanySettings>('/settings/company', input),
 };

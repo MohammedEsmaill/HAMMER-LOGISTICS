@@ -48,6 +48,8 @@ export interface JournalRow {
   approvalStatus: ApprovalStatus;
   createdBy: { id: number; email: string };
   createdAt: string;
+  /** a collection by transfer or cheque: whether it reached the account */
+  deposit?: { status: 'DEPOSITED' | 'AWAITING' | 'BOUNCED'; date: string | null; byId: number | null; version: number } | null;
 }
 
 export interface JournalTotals {

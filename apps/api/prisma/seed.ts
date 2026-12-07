@@ -473,6 +473,14 @@ const GRANTS: {
     id: 'shipment-notes',
     roles: { OPERATION: ['shipments.notes'], NAFEZA: ['shipments.notes'] },
   },
+  {
+    // Dec 2026: confirming that a client's transfer or cheque reached the account
+    id: 'collections-deposit',
+    roles: {
+      ACCOUNTS_MANAGER: ['finance.collections.deposit'],
+      FINANCIAL_RELATIONS: ['finance.collections.deposit'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

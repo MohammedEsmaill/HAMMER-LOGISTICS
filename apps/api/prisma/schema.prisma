@@ -165,6 +165,16 @@ enum InvoiceType {
 enum CollectionMethod {
   CASH
   TRANSFER
+  /// a cheque deposited at the bank
+  CHEQUE
+}
+
+/// A transfer or a cheque: in the client's balance and the bank's once it reached the account
+enum DepositStatus {
+  DEPOSITED
+  AWAITING
+  /// the cheque bounced (or the transfer never came): out of the balances for good
+  BOUNCED
 }
 
 enum FeeAdjustmentReason {
@@ -470,6 +480,8 @@ model User {
   managedCollections        Collection[]           @relation("CollectionManagerBy")
   approvedCollections       Collection[]           @relation("CollectionApprovedBy")
   rejectedCollections       Collection[]           @relation("CollectionRejectedBy")
+  depositedCollections      Collection[]           @relation("CollectionDepositedBy")
+  bouncedCollections        Collection[]           @relation("CollectionBouncedBy")
   createdPartyMovements     PartyMovement[]        @relation("PartyMovementCreatedBy")
   reviewedPartyMovements    PartyMovement[]        @relation("PartyMovementReviewedBy")
   managedPartyMovements     PartyMovement[]        @relation("PartyMovementManagerBy")
@@ -1073,15 +1085,15 @@ model Transfer {
 
 /// Funding, bank charges and corrections on one account; the reason is required.
 model OtherMovement {
-  id           Int               @id @default(autoincrement())
-  accountId    Int               @map("account_id")
-  kind         OtherMovementKind
-  direction    MoneyDirection
-  amount       Decimal           @db.Decimal(14, 2)
-  reason       String
-  movementDate DateTime          @map("movement_date") @db.Date
+  id            Int               @id @default(autoincrement())
+  accountId     Int               @map("account_id")
+  kind          OtherMovementKind
+  direction     MoneyDirection
+  amount        Decimal           @db.Decimal(14, 2)
+  reason        String
+  movementDate  DateTime          @map("movement_date") @db.Date
   /// INTEREST OUT: the owner's bank account it went to
-  beneficiaryId Int?             @map("beneficiary_id")
+  beneficiaryId Int?              @map("beneficiary_id")
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1098,14 +1110,14 @@ model OtherMovement {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  account    MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  beneficiary Beneficiary?   @relation("OtherBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
-  movements  MoneyMovement[]
-  createdBy  User            @relation("OtherCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy User?           @relation("OtherReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy  User?           @relation("OtherManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy User?           @relation("OtherApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy User?           @relation("OtherRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  account     MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary?    @relation("OtherBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  movements   MoneyMovement[]
+  createdBy   User            @relation("OtherCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?           @relation("OtherReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?           @relation("OtherManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?           @relation("OtherApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?           @relation("OtherRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([approvalStatus])
   @@map("other_movements")
@@ -1599,14 +1611,14 @@ model Beneficiary {
   createdAt     DateTime        @default(now()) @map("created_at")
   updatedAt     DateTime        @updatedAt @map("updated_at")
 
-  clearer     Clearer?            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
-  party       InternalParty?      @relation(fields: [partyId], references: [id], onDelete: Restrict)
-  partyPaid   PartyMovement[]
-  createdBy   User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  custodies   Custody[]
-  repCustodies Custody[]   @relation("CustodyRep")
-  otherMovements OtherMovement[] @relation("OtherBeneficiary")
-  feePayments ClearerFeePayment[]
+  clearer        Clearer?            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  party          InternalParty?      @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  partyPaid      PartyMovement[]
+  createdBy      User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  custodies      Custody[]
+  repCustodies   Custody[]           @relation("CustodyRep")
+  otherMovements OtherMovement[]     @relation("OtherBeneficiary")
+  feePayments    ClearerFeePayment[]
 
   @@unique([bankName, accountNumber])
   @@map("beneficiaries")
@@ -1768,6 +1780,18 @@ model Collection {
   collectionDate DateTime         @map("collection_date") @db.Date
   reference      String?
   notes          String?
+  chequeNo       String?          @map("cheque_no")
+  chequeDueDate  DateTime?        @map("cheque_due_date") @db.Date
+
+  /// awaiting: recorded in the journal, not in the client's balance nor the bank's yet
+  depositStatus DepositStatus @default(DEPOSITED) @map("deposit_status")
+  /// the day the money reached the account (its movement's date)
+  depositDate   DateTime?     @map("deposit_date") @db.Date
+  depositedById Int?          @map("deposited_by")
+  depositedAt   DateTime?     @map("deposited_at")
+  bounceReason  String?       @map("bounce_reason")
+  bouncedById   Int?          @map("bounced_by")
+  bouncedAt     DateTime?     @map("bounced_at")
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1784,18 +1808,21 @@ model Collection {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  client     Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  shipment   Shipment?       @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  account    MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
-  movements  MoneyMovement[]
-  createdBy  User            @relation("CollectionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy User?           @relation("CollectionReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy  User?           @relation("CollectionManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy User?           @relation("CollectionApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy User?           @relation("CollectionRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  depositedBy User?           @relation("CollectionDepositedBy", fields: [depositedById], references: [id], onDelete: Restrict)
+  bouncedBy   User?           @relation("CollectionBouncedBy", fields: [bouncedById], references: [id], onDelete: Restrict)
+  client      Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  shipment    Shipment?       @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
+  movements   MoneyMovement[]
+  createdBy   User            @relation("CollectionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?           @relation("CollectionReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?           @relation("CollectionManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?           @relation("CollectionApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?           @relation("CollectionRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([clientId])
   @@index([shipmentId])
+  @@index([depositStatus])
   @@map("collections")
 }
 
@@ -1965,6 +1992,7 @@ enum InboxKind {
   DOCUMENT_EXPIRY
   CUSTODY_OPEN
   FREE_DAYS_ENDING
+  DEPOSIT_AWAITING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

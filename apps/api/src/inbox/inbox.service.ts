@@ -5,10 +5,11 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InboxKind } from '@prisma/client';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, can } from '../auth/auth-user';
 import { teamFor } from '../clients/operation-team';
 import { ApprovalService } from '../finance/approvals/approval.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { alertUsers, usersWithPermission } from './alert-users';
 
 /** Alerts older than this are dropped. */
 const KEEP_DAYS = 60;
@@ -96,50 +97,22 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  /**
-   * The active users whose own roles (main or extra) hold this permission. The CEO's
-   * all-powerful role is left out: its alerts would be everyone's.
-   */
-  async usersWith(
-    db: Tx | PrismaService,
-    permission: string,
-  ): Promise<number[]> {
-    const role = { isSystem: false, permissions: { has: permission } };
-    const users = await db.user.findMany({
-      where: {
-        deletedAt: null,
-        isActive: true,
-        OR: [{ role }, { extraRoles: { some: { role } } }],
-      },
-      select: { id: true },
-    });
-    return users.map((u) => u.id);
+  /** The active users whose own roles hold this permission (not the CEO's). */
+  usersWith(db: Tx | PrismaService, permission: string): Promise<number[]> {
+    return usersWithPermission(db, permission);
   }
 
   /** One alert to each of these users, once per key. */
-  async forUsers(
+  forUsers(
     db: Tx | PrismaService,
     userIds: number[],
     alert: ShipmentAlert & { link: string; shipmentId?: number },
   ) {
-    const users = [...new Set(userIds)].filter((u) => u !== alert.exceptUserId);
-    if (!users.length) return;
-    await db.inboxItem.createMany({
-      data: users.map((userId) => ({
-        userId,
-        kind: alert.kind,
-        title: alert.title,
-        body: alert.body,
-        link: alert.link,
-        dedupeKey: alert.key,
-        shipmentId: alert.shipmentId,
-      })),
-      skipDuplicates: true,
-    });
+    return alertUsers(db, userIds, alert);
   }
 
   async list(actor: AuthUser) {
-    const [items, unread, waiting] = await Promise.all([
+    const [items, unread, approvals] = await Promise.all([
       this.prisma.inboxItem.findMany({
         where: { userId: actor.id },
         orderBy: { id: 'desc' },
@@ -159,6 +132,28 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       }),
       this.approvals.waiting(actor),
     ]);
+    const waiting: {
+      type: string;
+      label: string;
+      status: string;
+      count: number;
+    }[] = [...approvals];
+    // the transfers and cheques whose deposit waits for them to confirm it
+    if (can(actor, 'finance.collections.deposit')) {
+      const count = await this.prisma.collection.count({
+        where: {
+          depositStatus: 'AWAITING',
+          approvalStatus: { not: 'REJECTED' },
+        },
+      });
+      if (count)
+        waiting.push({
+          type: 'DEPOSIT',
+          label: 'تأكيد إيداع التحويلات والشيكات',
+          status: 'AWAITING_DEPOSIT',
+          count,
+        });
+    }
     return { waiting, items, unread };
   }
 

@@ -22,6 +22,13 @@ export interface JournalRow {
   approvalStatus: string;
   createdBy: { id: number; email: string; name: string };
   createdAt: Date;
+  /** a collection by transfer or cheque: whether it reached the account */
+  deposit: {
+    status: 'DEPOSITED' | 'AWAITING' | 'BOUNCED';
+    date: Date | null;
+    byId: number | null;
+    version: number;
+  } | null;
 }
 
 /** Money in and out of the filtered operations, per currency (transfers move, they add nothing). */
@@ -52,6 +59,11 @@ interface RawRow {
   created_email: string;
   created_name: string;
   created_at: Date;
+  deposit_status: 'DEPOSITED' | 'AWAITING' | 'BOUNCED' | null;
+  deposit_date: Date | null;
+  deposited_by: number | null;
+  deposit_version: number | null;
+  collection_method: string | null;
 }
 
 /** At most this many rows go into one report or export. */
@@ -197,8 +209,10 @@ export class JournalService {
       ? Prisma.sql`j."operation_date" ASC, j."created_at" ASC`
       : Prisma.sql`j."operation_date" DESC, j."created_at" DESC`;
     const raw = await this.prisma.$queryRaw<RawRow[]>`
-      SELECT j.*, fa."name" AS from_name, ta."name" AS to_name, u."email" AS created_email, COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS created_name
+      SELECT j.*, fa."name" AS from_name, ta."name" AS to_name, u."email" AS created_email, COALESCE(ue."full_name", uc."full_name", split_part(u."email", '@', 1)) AS created_name,
+             cl."deposit_status"::text AS deposit_status, cl."deposit_date", cl."deposited_by", cl."version" AS deposit_version, cl."method"::text AS collection_method
         FROM "journal_v" j
+        LEFT JOIN "collections" cl ON j."type" = 'COLLECTION' AND cl."id" = j."id"
         LEFT JOIN "money_accounts" fa ON fa."id" = j."from_account_id"
         LEFT JOIN "money_accounts" ta ON ta."id" = j."to_account_id"
         JOIN "users" u ON u."id" = j."created_by"
@@ -230,6 +244,16 @@ export class JournalService {
         name: r.created_name,
       },
       createdAt: r.created_at,
+      // cash is in the box as it comes; a transfer or a cheque once deposited
+      deposit:
+        r.deposit_status && r.collection_method !== 'CASH'
+          ? {
+              status: r.deposit_status,
+              date: r.deposit_date,
+              byId: r.deposited_by,
+              version: r.deposit_version ?? 0,
+            }
+          : null,
     }));
   }
 

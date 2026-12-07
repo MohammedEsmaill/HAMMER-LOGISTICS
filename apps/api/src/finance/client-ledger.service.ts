@@ -27,6 +27,7 @@ const INVOICE_LABEL: Record<InvoiceType, string> = {
 const COLLECTION_LABEL: Record<CollectionMethod, string> = {
   CASH: 'تحصيل نقدي',
   TRANSFER: 'تحويل بنكي',
+  CHEQUE: 'شيك',
 };
 
 interface Item {
@@ -46,6 +47,8 @@ interface Item {
   currency: Currency;
   clientId: number;
   accountStatus: ShipmentAccountStatus | null;
+  /** a transfer or a cheque not in the account yet: not in the balance */
+  awaiting?: boolean;
 }
 
 export interface ClientLedgerQuery {
@@ -55,15 +58,16 @@ export interface ClientLedgerQuery {
 
 /**
  * What makes the balance: an invoice once the accounts manager approved it; a collection
- * from when it is recorded (the money is in); the opening balance.
+ * once the money is in the account; the opening balance.
  */
 const approved = (i: Item) =>
-  i.collectionId !== null || i.approvalStatus === 'APPROVED';
-/** Invoices still under review: listed apart, for the record. */
+  i.collectionId !== null ? !i.awaiting : i.approvalStatus === 'APPROVED';
+/** Invoices under review, and transfers and cheques not deposited yet: listed apart. */
 const pending = (i: Item) =>
-  i.invoiceId !== null &&
-  i.approvalStatus !== 'APPROVED' &&
-  i.approvalStatus !== 'REJECTED';
+  (i.collectionId !== null && !!i.awaiting) ||
+  (i.invoiceId !== null &&
+    i.approvalStatus !== 'APPROVED' &&
+    i.approvalStatus !== 'REJECTED');
 const sum = (items: Item[], k: 'debit' | 'credit') =>
   items.reduce((t, i) => t.plus(i[k]), ZERO);
 const byDate = (a: Item, b: Item) =>
@@ -124,6 +128,8 @@ export class ClientLedgerService {
       this.prisma.collection.findMany({
         where: {
           approvalStatus: { not: 'REJECTED' },
+          // a bounced cheque never paid anything
+          depositStatus: { not: 'BOUNCED' },
           ...(clientId ? { clientId } : {}),
         },
         select: {
@@ -133,6 +139,9 @@ export class ClientLedgerService {
           amount: true,
           method: true,
           collectionDate: true,
+          depositStatus: true,
+          depositDate: true,
+          chequeNo: true,
           reference: true,
           approvalStatus: true,
           shipment: {
@@ -164,9 +173,14 @@ export class ClientLedgerService {
       })),
       ...collections.map((c) => ({
         kind: c.method,
-        label: COLLECTION_LABEL[c.method],
-        ref: c.reference,
-        date: c.collectionDate,
+        label:
+          c.depositStatus === 'AWAITING'
+            ? `${COLLECTION_LABEL[c.method]} · بانتظار الإيداع`
+            : COLLECTION_LABEL[c.method],
+        ref: c.chequeNo ?? c.reference,
+        // in the account from the day it was deposited
+        date: c.depositDate ?? c.collectionDate,
+        awaiting: c.depositStatus === 'AWAITING',
         shipmentId: c.shipment?.id ?? null,
         fileNo: c.shipment?.fileNo ?? null,
         invoiceId: null,
