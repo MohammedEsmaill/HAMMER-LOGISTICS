@@ -496,31 +496,28 @@ function ClientsBody({ report }: { report: ClientsReport }) {
           العميل: <b>{report.client!.name}</b>
         </div>
       )}
-      <div className="mt-2 text-[11px]" style={{ color: '#555' }}>
-        الشحنات التي أُنهي حسابها في الفترة (الربح نهائي من الفواتير، بدون الضريبة) · كل عملة وحدها بدون تحويل
-      </div>
       {report.open > 0 && (
         <div className="mt-2 rounded border px-2 py-1 text-[11px]" style={{ borderColor: '#b45309', color: '#b45309' }}>
-          {report.open} شحنة {one ? 'لهذا العميل' : 'للعملاء'} تحت التشغيل أو لم يُقفَل حسابها بعد: لا تدخل في هذا التقرير.
+          شحنات غير مُقفلة: {report.open}
         </div>
       )}
       {report.currencies.map((c) => {
         const label = CURRENCIES[c.currency].label;
         return (
           <Fragment key={c.currency}>
-            <SectionTitle n={++n}>{one ? `شحنات العميل (${label})` : `أرباح العملاء (${label})`}</SectionTitle>
+            <SectionTitle n={++n}>{one ? `شحنات العميل — ${label}` : `أرباح العملاء — ${label}`}</SectionTitle>
             {c.totals.shipments === 0 ? (
               <div className="text-[12px]" style={{ color: '#555' }}>
-                لا توجد شحنات أُنهي حسابها في الفترة.
+                لا توجد شحنات مُقفلة في الفترة.
               </div>
             ) : one ? (
               <Table
-                head={['الملف', 'البوليصة', 'انتهى الحساب', 'الحاويات', 'الإيراد', 'التكلفة', 'صافي الربح', 'الهامش']}
+                head={['رقم الملف', 'البوليصة', 'تاريخ الإقفال', 'الحاويات', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش']}
                 foot={
                   <TotalRow
                     cells={[
                       <Td key="l" strong className="whitespace-nowrap">
-                        الإجمالي · {c.totals.shipments} شحنة
+                        الإجمالي
                       </Td>,
                       <Td key="a" />,
                       <Td key="b" />,
@@ -548,13 +545,13 @@ function ClientsBody({ report }: { report: ClientsReport }) {
               </Table>
             ) : (
               <Table
-                head={['#', 'العميل', 'الشحنات', 'تحت التشغيل', 'الإيراد', 'التكلفة', 'صافي الربح', 'الهامش', 'من إجمالي الربح']}
+                head={['م', 'العميل', 'الشحنات المُقفلة', 'غير المُقفلة', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
                 foot={
                   <TotalRow
                     cells={[
                       <Td key="i" />,
                       <Td key="l" strong className="whitespace-nowrap">
-                        الإجمالي · {c.clients.length} عميل
+                        الإجمالي
                       </Td>,
                       <Td key="s" ltr strong>{c.totals.shipments}</Td>,
                       <Td key="o" ltr strong>{c.clients.reduce((t, x) => t + x.open, 0)}</Td>,
@@ -586,24 +583,24 @@ function ClientsBody({ report }: { report: ClientsReport }) {
               <table className="mt-3 w-[60%] border-collapse text-[12px]" style={{ color: INK, breakInside: 'avoid' }}>
                 <tbody>
                   <tr>
-                    <Td strong>إجمالي ربح الشحنات</Td>
+                    <Td strong>مجمل الربح</Td>
                     <Td ltr strong tone={toneOf(c.totals.net)}>{num(c.totals.net)}</Td>
                   </tr>
                   {c.general.lines.map((l) => (
                     <tr key={l.code}>
-                      <Td>− {l.name}</Td>
+                      <Td>يُخصم: {l.name}</Td>
                       <Td ltr tone="out">{num(l.amount)}</Td>
                     </tr>
                   ))}
                   {c.general.lines.length === 0 && (
                     <tr>
-                      <Td>− المصاريف العامة</Td>
+                      <Td>يُخصم: المصروفات العمومية والإدارية</Td>
                       <Td ltr>{num(0)}</Td>
                     </tr>
                   )}
                   <TotalRow
                     cells={[
-                      <Td key="l" strong>صافي ربح الشركة</Td>,
+                      <Td key="l" strong>صافي الربح</Td>,
                       <Td key="v" ltr strong tone={toneOf(c.companyNet ?? '0')}>{num(c.companyNet ?? '0')}</Td>,
                     ]}
                   />

@@ -182,9 +182,6 @@ export default function ReportsPage() {
           </>
           )}
         </div>
-        {kind === 'clients' && (
-          <p className="text-sm text-muted">الشحنات التي أُنهي حسابها في الفترة فقط، كل عملة وحدها. التقرير المجمع ينتهي بالمصاريف العامة للفترة وصافي ربح الشركة.</p>
-        )}
         {kind === 'journal' && (
           <MultiSelect
             label="نوع المعاملة"

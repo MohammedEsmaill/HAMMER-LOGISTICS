@@ -82,28 +82,28 @@ export function ClientProfitTab({ clientId }: { clientId: number }) {
       {error ? <ErrorBox error={error} /> : null}
       {report && report.open > 0 && (
         <div className="rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-warning">
-          <b>{report.open}</b> شحنة لهذا العميل تحت التشغيل أو لم يُقفَل حسابها بعد: لا تدخل في هذا التقرير حتى يُقفَل حسابها.
+          شحنات غير مُقفلة: <b>{report.open}</b>
         </div>
       )}
       {report &&
         report.currencies.map((c) =>
           c.totals.shipments === 0 ? (
-            report.currencies.length === 1 && <EmptyState key={c.currency} compact text="لا توجد شحنات أُنهي حسابها في هذه الفترة" />
+            report.currencies.length === 1 && <EmptyState key={c.currency} compact text="لا توجد شحنات مُقفلة في الفترة" />
           ) : (
             <section key={c.currency} className="space-y-3">
               {report.currencies.length > 1 && <h3 className="font-semibold text-gold">بال{CURRENCIES[c.currency].label}</h3>}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <Figure label="عدد الشحنات" value={String(c.totals.shipments)} />
-                <Figure label="الإيراد (بدون الضريبة)" value={money(c.totals.revenue, c.currency)} />
-                <Figure label="التكلفة" value={money(c.totals.cost, c.currency)} className="text-danger" />
-                <Figure label="صافي الربح" value={money(c.totals.net, c.currency)} className={Number(c.totals.net) < 0 ? 'text-danger' : 'text-gold'} strong />
-                <Figure label="الهامش" value={pct(c.totals.margin)} className={tone(c.totals.net)} />
+                <Figure label="الشحنات المُقفلة" value={String(c.totals.shipments)} />
+                <Figure label="الإيرادات" value={money(c.totals.revenue, c.currency)} />
+                <Figure label="التكاليف" value={money(c.totals.cost, c.currency)} className="text-danger" />
+                <Figure label="مجمل الربح" value={money(c.totals.net, c.currency)} className={Number(c.totals.net) < 0 ? 'text-danger' : 'text-gold'} strong />
+                <Figure label="هامش مجمل الربح" value={pct(c.totals.margin)} className={tone(c.totals.net)} />
               </div>
               <div className="card overflow-x-auto p-0">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-muted">
-                      {['الملف', 'البوليصة', 'انتهى الحساب', 'الحاويات', 'الإيراد', 'التكلفة', 'صافي الربح', 'الهامش'].map((h) => (
+                      {['رقم الملف', 'البوليصة', 'تاريخ الإقفال', 'الحاويات', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش'].map((h) => (
                         <th key={h} className="px-3 py-2.5 text-start font-semibold whitespace-nowrap">
                           {h}
                         </th>
@@ -135,7 +135,7 @@ export function ClientProfitTab({ clientId }: { clientId: number }) {
                   <tfoot>
                     <tr className="border-t border-gold/50 bg-gold/8 font-bold">
                       <td className="px-3 py-2.5" colSpan={4}>
-                        الإجمالي · {c.totals.shipments} شحنة
+                        الإجمالي
                       </td>
                       <Num v={c.totals.revenue} />
                       <Num v={c.totals.cost} />

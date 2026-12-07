@@ -11,7 +11,7 @@ export const REPORT_KINDS: Record<ReportKind, { title: string; hint: string }> =
   journal: { title: 'تقرير اليوميات', hint: 'كل المعاملات في الفترة، وملخصها بالنوع والعملة' },
   accounts: { title: 'تقرير الخزن والحسابات البنكية', hint: 'رصيد أول المدة والوارد والمنصرف ورصيد آخر المدة لكل حساب، وحركته' },
   expenses: { title: 'تقرير المصاريف العمومية', hint: 'إجمالي كل بند مصروف في الفترة، وكل مصروف بالتفصيل' },
-  clients: { title: 'أرباح وخسائر العملاء', hint: 'ربح كل عميل من شحناته المنتهي حسابها في الفترة، ثم المصاريف العامة' },
+  clients: { title: 'أرباح وخسائر العملاء', hint: 'الإيرادات والتكاليف ومجمل الربح لكل عميل، وصافي الربح' },
 };
 
 /** What a report is asked for: the period and the journal filters. */

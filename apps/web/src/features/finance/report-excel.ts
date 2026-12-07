@@ -377,42 +377,42 @@ function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
   const span = one ? 8 : 9;
   const sheet = head(wb.addWorksheet(one ? 'العميل' : 'العملاء'), span);
   if (report.client) sheet.heading(`العميل: ${report.client.name}`);
-  if (report.open > 0) sheet.heading(`${report.open} شحنة تحت التشغيل أو لم يُقفَل حسابها بعد: لا تدخل في هذا التقرير`);
+  if (report.open > 0) sheet.heading(`شحنات غير مُقفلة: ${report.open}`);
   const pct = (m: number | null) => (m === null ? null : m);
   for (const c of report.currencies) {
     const label = CURRENCIES[c.currency].label;
-    sheet.heading(one ? `شحنات العميل (${label})` : `أرباح العملاء (${label})`);
+    sheet.heading(one ? `شحنات العميل — ${label}` : `أرباح العملاء — ${label}`);
     if (one) {
       sheet.table(
         [
-          { header: 'الملف', width: 14 },
+          { header: 'رقم الملف', width: 14 },
           { header: 'البوليصة', width: 20 },
-          { header: 'انتهى الحساب', width: 14, date: true },
+          { header: 'تاريخ الإقفال', width: 14, date: true },
           { header: 'الحاويات', width: 10 },
-          { header: 'الإيراد', width: 16, money: true },
-          { header: 'التكلفة', width: 16, money: true },
-          { header: 'صافي الربح', width: 16, money: true },
+          { header: 'الإيرادات', width: 16, money: true },
+          { header: 'التكاليف', width: 16, money: true },
+          { header: 'مجمل الربح', width: 16, money: true },
           { header: 'الهامش %', width: 10 },
         ],
         c.shipments.map((r) => [r.fileNo, r.bl, new Date(r.finishedAt), r.containers, n(r.revenue), n(r.cost), n(r.net), pct(r.margin)]),
-        [[`الإجمالي · ${c.totals.shipments} شحنة`, null, null, null, n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin)]],
+        [['الإجمالي', null, null, null, n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin)]],
         [null, null, null, null, null, null, 'in', null],
       );
     } else {
       sheet.table(
         [
-          { header: '#', width: 6 },
+          { header: 'م', width: 6 },
           { header: 'العميل', width: 30 },
-          { header: 'الشحنات', width: 10 },
-          { header: 'تحت التشغيل', width: 12 },
-          { header: 'الإيراد', width: 16, money: true },
-          { header: 'التكلفة', width: 16, money: true },
-          { header: 'صافي الربح', width: 16, money: true },
+          { header: 'الشحنات المُقفلة', width: 14 },
+          { header: 'غير المُقفلة', width: 12 },
+          { header: 'الإيرادات', width: 16, money: true },
+          { header: 'التكاليف', width: 16, money: true },
+          { header: 'مجمل الربح', width: 16, money: true },
           { header: 'الهامش %', width: 10 },
-          { header: 'من إجمالي الربح %', width: 14 },
+          { header: 'نسبة المساهمة %', width: 14 },
         ],
         c.clients.map((r, i) => [i + 1, r.name, r.shipments, r.open, n(r.revenue), n(r.cost), n(r.net), pct(r.margin), r.share]),
-        [[null, `الإجمالي · ${c.clients.length} عميل`, c.totals.shipments, c.clients.reduce((t, x) => t + x.open, 0), n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin), null]],
+        [[null, 'الإجمالي', c.totals.shipments, c.clients.reduce((t, x) => t + x.open, 0), n(c.totals.revenue), n(c.totals.cost), n(c.totals.net), pct(c.totals.margin), null]],
         [null, null, null, null, null, null, 'in', null, null],
       );
     }
@@ -422,8 +422,8 @@ function clientsSheets(wb: Workbook, report: ClientsReport, head: Head) {
           { header: 'البيان', width: 30 },
           { header: 'المبلغ', width: 18, money: true },
         ],
-        [['إجمالي ربح الشحنات', n(c.totals.net)], ...c.general.lines.map((l) => [`− ${l.name}`, -n(l.amount)] as Cell[])],
-        [['صافي ربح الشركة', n(c.companyNet ?? 0)]],
+        [['مجمل الربح', n(c.totals.net)], ...c.general.lines.map((l) => [`يُخصم: ${l.name}`, -n(l.amount)] as Cell[])],
+        [['صافي الربح', n(c.companyNet ?? 0)]],
       );
     }
   }
