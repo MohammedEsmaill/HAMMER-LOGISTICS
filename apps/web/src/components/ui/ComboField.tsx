@@ -1,4 +1,5 @@
 import { foldText, westernDigits } from '@/lib/search';
+import { MarkChip, markBorder, type Mark } from './field-mark';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -18,6 +19,8 @@ interface ComboFieldProps {
   empty?: string;
   /** For server-side search: called with what the user types. */
   onQueryChange?: (query: string) => void;
+  /** filled from a document: read surely, or to be checked by eye */
+  mark?: Mark;
 }
 
 const MAX_SHOWN = 80;
@@ -37,6 +40,7 @@ export function ComboField({
   onBlur,
   error,
   placeholder = 'اختر...',
+  mark,
   disabled,
   className = '',
   empty = 'لا توجد نتائج',
@@ -116,6 +120,7 @@ export function ComboField({
     <div ref={root} className={`relative ${className}`}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-muted">
         {label}
+        <MarkChip mark={mark} />
       </label>
       <button
         id={id}
@@ -132,7 +137,7 @@ export function ComboField({
             openList();
           }
         }}
-        className={`flex h-12 w-full items-center gap-2 rounded-xl border bg-surface-2 ps-3 pe-3 text-start outline-none focus:border-gold disabled:opacity-60 ${error ? 'border-danger' : open ? 'border-gold' : 'border-line'}`}
+        className={`flex h-12 w-full items-center gap-2 rounded-xl border bg-surface-2 ps-3 pe-3 text-start outline-none focus:border-gold disabled:opacity-60 ${error ? 'border-danger' : open ? 'border-gold' : markBorder(mark)}`}
       >
         <span className={`min-w-0 flex-1 truncate ${selected ? 'text-ink' : 'text-muted'}`}>{selected?.label ?? placeholder}</span>
         <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />

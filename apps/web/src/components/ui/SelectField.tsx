@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type SelectHTMLAttributes } from 'react';
 import { ComboField } from './ComboField';
+import type { Mark } from './field-mark';
 
 export interface Option {
   value: string | number;
@@ -14,6 +15,7 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   options: Option[];
   error?: string;
   placeholder?: string;
+  mark?: Mark;
 }
 
 /**
@@ -22,7 +24,7 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
  * side as it was: `register()`, `value` + `onChange(e)` and `e.target.value` all work.
  */
 export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(function SelectField(
-  { label, options, error, placeholder = 'اختر...', className = '', value, defaultValue, onChange, onBlur, disabled, name, required },
+  { label, options, error, placeholder = 'اختر...', className = '', value, defaultValue, onChange, onBlur, disabled, name, required, mark },
   ref,
 ) {
   const native = useRef<HTMLSelectElement | null>(null);
@@ -73,6 +75,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(funct
         error={error}
         placeholder={placeholder}
         disabled={disabled}
+        mark={mark}
       />
       <select
         ref={setRef}

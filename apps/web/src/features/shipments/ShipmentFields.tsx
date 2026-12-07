@@ -5,6 +5,7 @@ import { ComboField } from '@/components/ui/ComboField';
 import { IconButton } from '@/components/ui/misc';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
+import { useFieldMarks } from '@/components/ui/field-mark';
 import { formatMoney } from '@/lib/format';
 import { useCountries, useLookup, usePorts } from '../lookups/api';
 import { useClearerOptions, useClientOptions, useFactories } from './api';
@@ -42,6 +43,7 @@ function Combo({
   disabled?: boolean;
   onPicked?: () => void;
 }) {
+  const marks = useFieldMarks();
   return (
     <Controller
       control={form.control}
@@ -59,6 +61,7 @@ function Combo({
           placeholder={placeholder}
           disabled={disabled}
           error={errorAt(form, name)}
+          mark={marks[name]}
         />
       )}
     />
@@ -73,6 +76,7 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
   const parties = part !== 'goods';
   const goods = part !== 'parties';
   const { register } = form;
+  const marks = useFieldMarks();
   const labels = partyLabels(rules.direction);
   const clientId = useWatch({ control: form.control, name: 'clientId' });
   const { data: clients = [] } = useClientOptions(rules.direction);
@@ -115,18 +119,18 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
       />
       <Combo form={form} name="clearerId" label="المستخلص" options={clearerOptions} />
       <Combo form={form} name="countryId" label={labels.country} options={countries.map((c) => ({ value: c.id, label: `${c.nameAr} · ${c.nameEn}`, code: c.code }))} />
-      <TextField label={labels.foreignParty} error={errorAt(form, 'foreignPartyName')} {...register('foreignPartyName')} />
-      <TextField label={labels.consignee} error={errorAt(form, 'consignee')} {...register('consignee')} />
+      <TextField label={labels.foreignParty} error={errorAt(form, 'foreignPartyName')} mark={marks['foreignPartyName']} {...register('foreignPartyName')} />
+      <TextField label={labels.consignee} error={errorAt(form, 'consignee')} mark={marks['consignee']} {...register('consignee')} />
         </>
       )}
       {goods && (
         <>
-      <TextField label="نوع البضاعة" className="sm:col-span-2" error={errorAt(form, 'commodity')} {...register('commodity')} />
+      <TextField label="نوع البضاعة" className="sm:col-span-2" error={errorAt(form, 'commodity')} mark={marks['commodity']} {...register('commodity')} />
       {rules.customsRegime && (
-        <SelectField label="النظام الجمركي" options={REGIME_OPTIONS} error={errorAt(form, 'customsRegime')} {...register('customsRegime')} />
+        <SelectField label="النظام الجمركي" options={REGIME_OPTIONS} error={errorAt(form, 'customsRegime')} mark={marks['customsRegime']} {...register('customsRegime')} />
       )}
-      <TextField label="تاريخ الإخطار" type="date" error={errorAt(form, 'notificationDate')} {...register('notificationDate')} />
-      <TextField label="عدد الطرود" type="number" min={1} dir="ltr" error={errorAt(form, 'packagesCount')} {...register('packagesCount')} />
+      <TextField label="تاريخ الإخطار" type="date" error={errorAt(form, 'notificationDate')} mark={marks['notificationDate']} {...register('notificationDate')} />
+      <TextField label="عدد الطرود" type="number" min={1} dir="ltr" error={errorAt(form, 'packagesCount')} mark={marks['packagesCount']} {...register('packagesCount')} />
       {!rules.containers && (
         <TextField
           label="الوزن الكلي (كجم)"
@@ -135,7 +139,7 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
           min={0}
           dir="ltr"
           error={errorAt(form, 'totalWeight')}
-          {...register('totalWeight')}
+          mark={marks['totalWeight']} {...register('totalWeight')}
         />
       )}
         </>
@@ -146,6 +150,7 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
 
 export function ShippingFields({ form, rules, withOperation }: { form: ShipmentForm; rules: TypeRules; withOperation: boolean }) {
   const { register } = form;
+  const marks = useFieldMarks();
   const { data: loading = [] } = usePorts(rules.route?.loading ?? {});
   const { data: discharge = [] } = usePorts(rules.route?.discharge ?? {});
   const { data: carriers = [] } = useLookup('carriers', { kind: rules.carrierKind ?? undefined });
@@ -179,7 +184,7 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
           inputMode="numeric"
           maxLength={19}
           error={errorAt(form, 'referenceNumber')}
-          {...register('referenceNumber')}
+          mark={marks['referenceNumber']} {...register('referenceNumber')}
         />
       )}
       {rules.masterBill !== 'none' && (
@@ -188,26 +193,26 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
             label={`${air ? 'MAWB' : 'MB/L'}${rules.masterBill === 'optional' ? ' (اختياري)' : ''}`}
             dir="ltr"
             error={errorAt(form, 'mblNumber')}
-            {...register('mblNumber')}
+            mark={marks['mblNumber']} {...register('mblNumber')}
           />
           <TextField
             label={`${air ? 'HAWB' : 'HB/L'} (اختياري)`}
             dir="ltr"
             error={errorAt(form, 'hblNumber')}
-            {...register('hblNumber')}
+            mark={marks['hblNumber']} {...register('hblNumber')}
           />
         </>
       )}
       {rules.voyageAndBooking && (
         <>
-          <TextField label={air ? 'رقم الرحلة' : 'رقم الرحلة (Voyage)'} dir="ltr" error={errorAt(form, 'voyageNo')} {...register('voyageNo')} />
-          <TextField label="رقم الحجز (Booking)" dir="ltr" error={errorAt(form, 'bookingNo')} {...register('bookingNo')} />
+          <TextField label={air ? 'رقم الرحلة' : 'رقم الرحلة (Voyage)'} dir="ltr" error={errorAt(form, 'voyageNo')} mark={marks['voyageNo']} {...register('voyageNo')} />
+          <TextField label="رقم الحجز (Booking)" dir="ltr" error={errorAt(form, 'bookingNo')} mark={marks['bookingNo']} {...register('bookingNo')} />
         </>
       )}
       {withOperation && rules.route && (
         <>
-          <TextField label={air ? 'رقم الطائرة / الرحلة (اختياري)' : 'اسم المركب (اختياري)'} error={errorAt(form, 'vesselName')} {...register('vesselName')} />
-          <TextField label="تاريخ الوصول المتوقع ETA (اختياري)" type="date" allowFuture error={errorAt(form, 'eta')} {...register('eta')} />
+          <TextField label={air ? 'رقم الطائرة / الرحلة (اختياري)' : 'اسم المركب (اختياري)'} error={errorAt(form, 'vesselName')} mark={marks['vesselName']} {...register('vesselName')} />
+          <TextField label="تاريخ الوصول المتوقع ETA (اختياري)" type="date" allowFuture error={errorAt(form, 'eta')} mark={marks['eta']} {...register('eta')} />
         </>
       )}
     </div>
@@ -216,6 +221,7 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
 
 export function ContainerFields({ form }: { form: ShipmentForm }) {
   const { register, control } = form;
+  const marks = useFieldMarks();
   const containers = useFieldArray({ control, name: 'containers' });
   const loadType = useWatch({ control, name: 'loadType' });
   const rows = useWatch({ control, name: 'containers' }) ?? [];
@@ -236,6 +242,7 @@ export function ContainerFields({ form }: { form: ShipmentForm }) {
               { value: 'LCL', label: 'LCL (مجمّع)' },
             ]}
             error={errorAt(form, 'loadType')}
+            mark={marks['loadType']}
             {...register('loadType', {
               onChange: (e: { target: { value: string } }) => {
                 // LCL is one LCL container; FCL starts with one 40HQ
@@ -263,13 +270,13 @@ export function ContainerFields({ form }: { form: ShipmentForm }) {
             placeholder="MSKU1234565"
             maxLength={13}
             error={errorAt(form, `containers.${i}.containerNo`)}
-            {...register(`containers.${i}.containerNo`)}
+            mark={marks[`containers.${i}.containerNo`]} {...register(`containers.${i}.containerNo`)}
           />
           <SelectField
             label="النوع"
             options={CONTAINER_OPTIONS.map((o) => ({ ...o, disabled: lcl ? o.value !== 'LCL' : o.value === 'LCL' }))}
             error={errorAt(form, `containers.${i}.type`)}
-            {...register(`containers.${i}.type`)}
+            mark={marks[`containers.${i}.type`]} {...register(`containers.${i}.type`)}
           />
           <TextField
             label="الوزن (كجم)"
@@ -278,7 +285,7 @@ export function ContainerFields({ form }: { form: ShipmentForm }) {
             min={0}
             dir="ltr"
             error={errorAt(form, `containers.${i}.weight`)}
-            {...register(`containers.${i}.weight`)}
+            mark={marks[`containers.${i}.weight`]} {...register(`containers.${i}.weight`)}
           />
           <div className="sm:mt-8">
             <IconButton label={`إزالة الحاوية ${i + 1}`} tone="danger" onClick={() => containers.remove(i)}>

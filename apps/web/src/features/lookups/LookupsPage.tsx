@@ -3,6 +3,7 @@ import { ShipmentItemsTab } from './ShipmentItemsTab';
 import { TransportItemsTab } from './TransportItemsTab';
 import { ShipmentPapersTab } from './ShipmentPapersTab';
 import { TransportRulesTab } from './TransportRulesTab';
+import { BlTemplatesTab } from './BlTemplatesTab';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion } from 'motion/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -40,7 +41,7 @@ import {
 } from './api';
 import { matchesText } from '@/lib/search';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -61,6 +62,7 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'expense-items', label: 'بنود المصروفات' },
   { key: 'shipment-items', label: 'بنود الشحنة' },
   { key: 'transport-items', label: 'بنود النقل' },
+  { key: 'bl-templates', label: 'قوالب البوالص' },
 ];
 
 const SINGULAR: Record<LookupTab, string> = {
@@ -239,7 +241,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-items';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates';
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -393,6 +395,8 @@ export default function LookupsPage() {
         <ShipmentPapersTab />
       ) : tab === 'transport-rules' ? (
         <TransportRulesTab />
+      ) : tab === 'bl-templates' ? (
+        <BlTemplatesTab />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

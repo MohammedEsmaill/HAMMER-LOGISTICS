@@ -2669,3 +2669,17 @@ model TransportClaimItem {
   @@index([itemId])
   @@map("transport_claim_items")
 }
+
+/// A carrier's bill of lading as the office taught the reader (settings, «قوالب البوالص»): the
+/// words that tell it, and where its fields sit. It takes the place of the built-in template
+/// of the same carrier (src/bl-reader/templates.ts), field by field.
+model BlTemplate {
+  carrier     String   @id
+  detect      String[] @default([])
+  /// { mblNumber: { box: [x0, y0, x1, y1], page: 0 }, … } (shares of the page)
+  fields      Json     @default("{}")
+  updatedById Int?     @map("updated_by")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("bl_templates")
+}

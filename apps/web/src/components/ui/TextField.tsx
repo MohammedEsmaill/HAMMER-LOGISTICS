@@ -1,4 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
+import { MarkChip, markBorder, type Mark } from './field-mark';
 import { AnimatePresence, motion } from 'motion/react';
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 
@@ -9,6 +10,8 @@ export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
   /** Dates are today at the latest; only expected dates (an ETA) may be later. */
   allowFuture?: boolean;
+  /** filled from a document: read surely, or to be checked by eye */
+  mark?: Mark;
 }
 
 /** Today (or now) on this computer, as a date / datetime-local input takes it. */
@@ -20,7 +23,7 @@ function nowFor(type: string) {
 
 /** Labelled input; the error appears under it and is announced to screen readers. */
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, error, icon, hint, allowFuture, type = 'text', className = '', ...props },
+  { label, error, icon, hint, allowFuture, mark, type = 'text', className = '', ...props },
   ref,
 ) {
   const id = useId();
@@ -32,10 +35,11 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-muted">
         {label}
+        <MarkChip mark={mark} />
       </label>
       <div
         className={`group flex h-12 items-center gap-2 rounded-xl border bg-surface-2 px-3 transition-colors focus-within:border-gold ${
-          error ? 'border-danger' : 'border-line'
+          error ? 'border-danger' : markBorder(mark)
         }`}
       >
         {icon && <span className="text-muted group-focus-within:text-gold">{icon}</span>}

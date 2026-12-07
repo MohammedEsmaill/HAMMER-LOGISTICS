@@ -17,6 +17,9 @@ import { CONTAINER_TYPES, KIND_LIST, SHIPMENT_TYPES, type ShipmentKind, type Typ
 import { countBySection, EMPTY_FORM, errorPaths, focusFirstInvalid, shipmentSchema, toShipmentInput, type FormSection, type ShipmentFormIn, type ShipmentFormOut } from './shipment-form';
 import { BasicFields, ContainerFields, ShippingFields, type ShipmentForm } from './ShipmentFields';
 import { DocWarnings } from './DocWarnings';
+import { FieldMarks, type Mark } from '@/components/ui/field-mark';
+import { applyBl, BlBanner, BlPreview, BlUpload, type BlResult, type Sources } from './BlReader';
+import { useDocumentTypes } from './api';
 
 function TypePicker({ onPick }: { onPick: (kind: ShipmentKind) => void }) {
   return (
@@ -110,6 +113,15 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
   const save = useAction((values: ShipmentFormOut) => shipmentsApi.create(toShipmentInput(rules, values)), {
     invalidate: [shipmentKeys.all],
   });
+  // «املأ من البوليصة» (sea shipments): what was read, where, and the file to keep
+  const [bl, setBl] = useState<{ result: BlResult; file: File; marks: Record<string, Mark>; sources: Sources; filled: number } | null>(null);
+  const [focused, setFocused] = useState('');
+  const { data: docTypes = [] } = useDocumentTypes();
+  const readBill = (result: BlResult, file: File) => {
+    const applied = applyBl(form, rules, result);
+    setBl({ result, file, ...applied });
+    toast.success(`مُلئت ${applied.filled} خانة من البوليصة، راجعها قبل التسجيل`);
+  };
 
   // what is still missing, section by section, checked as the user types
   const values = useWatch({ control: form.control });
@@ -131,6 +143,10 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
       const shipment = await save.mutateAsync(v);
       queryClient.setQueryData(shipmentKeys.one(shipment.id), shipment);
       toast.success(`تم تسجيل الشحنة ${shipment.fileNo}`);
+      // the bill it was filled from goes to the shipment's documents
+      const billType = docTypes.find((t) => t.name.includes('بوليصة الشحن'));
+      if (bl && billType)
+        await shipmentsApi.uploadDocument(shipment.id, { typeId: billType.id }, bl.file).catch(() => toast.error('لم تُحفظ البوليصة في المستندات، ارفعها من صفحة الشحنة'));
       navigate(`/shipments/${shipment.id}`, { replace: true });
     } catch {
       // shown in the ErrorBox
@@ -151,15 +167,25 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
   );
 
   return (
-    <form noValidate onSubmit={form.handleSubmit(onValid, onInvalid)} className="flex flex-wrap items-start gap-5 pb-20 lg:pb-0">
+    <FieldMarks.Provider value={bl?.marks ?? {}}>
+    <form
+      noValidate
+      onSubmit={form.handleSubmit(onValid, onInvalid)}
+      onFocus={(e) => setFocused((e.target as unknown as HTMLInputElement).name ?? '')}
+      className="flex flex-wrap items-start gap-5 pb-20 lg:pb-0"
+    >
       <div className="min-w-0 flex-[999_1_560px] space-y-4">
+        {rules.mode === 'SEA' &&
+          (bl ? <BlBanner result={bl.result} filled={bl.filled} onAgain={() => setBl(null)} /> : <BlUpload onRead={readBill} />)}
         <DocWarnings control={form.control} />
         {sections.map((k, i) => (
           <Section key={k} id={`section-${k}`} n={i + 1} title={titleOf(k)} problems={missing.get(k) ?? 0} shown={tried}>
             {body[k]}
           </Section>
         ))}
-        <p className="text-sm text-muted">تُرفع المستندات (الفواتير والبوليصة) من صفحة الشحنة بعد التسجيل.</p>
+        <p className="text-sm text-muted">
+          {bl ? 'تُحفظ البوليصة في مستندات الشحنة بعد التسجيل، وتُرفع باقي المستندات من صفحة الشحنة.' : 'تُرفع المستندات (الفواتير والبوليصة) من صفحة الشحنة بعد التسجيل.'}
+        </p>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </div>
 
@@ -182,6 +208,8 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
           </div>
           <Summary form={form} rules={rules} />
         </div>
+
+        {bl && <BlPreview result={bl.result} focus={bl.sources[focused] ?? null} />}
 
         <nav className="card p-4" aria-label="أقسام الفورم">
           <div className="mb-2 text-xs text-muted">الأقسام · اضغط على أي قسم للانتقال إليه</div>
@@ -219,6 +247,7 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
       {/* a phone keeps the save button at the bottom of the screen */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex gap-3 border-t border-line bg-bg/90 p-3 backdrop-blur-md lg:hidden">{submit}</div>
     </form>
+    </FieldMarks.Provider>
   );
 }
 

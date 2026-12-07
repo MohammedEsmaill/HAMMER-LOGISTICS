@@ -23,6 +23,7 @@ import { FinanceModule } from './finance/finance.module';
 import { HealthController } from './health/health.controller';
 import { SettingsModule } from './settings/settings.module';
 import { ShipmentsModule } from './shipments/shipments.module';
+import { BlReaderModule } from './bl-reader/bl-reader.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 
@@ -41,6 +42,7 @@ import { UsersModule } from './users/users.module';
     ClientsModule,
     LookupsModule,
     ShipmentsModule,
+    BlReaderModule,
     FinanceModule,
     SettingsModule,
     NotificationsModule,
