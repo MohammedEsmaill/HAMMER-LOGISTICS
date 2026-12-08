@@ -4,11 +4,10 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { toast } from 'sonner';
 import { TUNNEL_HEADERS } from '@/lib/api-client';
 import { useAuth } from '@/auth/auth-context';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
-import { IconButton } from '@/components/ui/misc';
+import { Badge, IconButton } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { useQueryClient } from '@tanstack/react-query';
@@ -100,7 +99,9 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
     'تم حذف المستند',
   );
   const move = useShipmentAction(shipment.id, (to: DocumentSection) => shipmentsApi.moveDocument(shipment.id, moving!.id, to), 'تم نقل الملف');
-  const shown = shipment.documents.filter((d) => d.section === section);
+  // the parts this shipment's papers must have (transport: a sea import only); one file each
+  const applicable = SECTIONS.map((x) => x.key).filter((k) => k !== 'TRANSPORT' || (shipment.direction === 'IMPORT' && shipment.mode === 'SEA'));
+  const lacking = applicable.filter((k) => !shipment.documents.some((d) => d.section === k));
 
   return (
     <div className="space-y-4">
@@ -135,35 +136,16 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
           </div>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {SECTIONS.map(({ key, icon: Icon }) => {
-          const n = shipment.documents.filter((d) => d.section === key).length;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={section === key}
-              onClick={() => setSection(key)}
-              className={`focus-ring flex items-center gap-3 rounded-2xl border p-3 text-start transition-colors ${section === key ? 'border-gold bg-gold/10' : 'border-line hover:border-gold/40'}`}
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold">
-                <Icon className="size-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate font-bold">{DOCUMENT_SECTIONS[key]}</span>
-                <span className="text-xs text-muted">{countLabel(n)}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-bold">{DOCUMENT_SECTIONS[section]}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-bold">
+          المستندات
+          {lacking.length ? <Badge tone="warning">ناقص: {lacking.map((k) => DOCUMENT_SECTIONS[k]).join('، ')}</Badge> : <Badge tone="success">✓ مكتملة</Badge>}
+        </h3>
         {can('shipments.documents.upload') && (
           <Button
             icon={<UploadCloud className="size-4" />}
             onClick={() => {
+              setSection(lacking[0] ?? 'SHIPPING_AGENCY');
               setUploadType(undefined);
               setUploading(true);
             }}
@@ -173,42 +155,90 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
         )}
       </div>
 
-      {shown.length === 0 && <EmptyState compact text="لا توجد ملفات في هذه الخانة." />}
-      <div className="grid gap-2 sm:grid-cols-2">
-        {shown.map((d) => (
-          <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-            <span className="grid size-10 place-items-center rounded-lg bg-danger/10 text-danger">
-              <FileText className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{d.name}</div>
-              <div className="truncate text-xs text-muted">
-                <bdi>{sizeLabel(d.size)}</bdi> · <bdi>{formatDate(d.createdAt)}</bdi> · <bdi>{personName(d.uploadedBy)}</bdi>
-              </div>
-            </div>
-            <a
-              href={d.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => openDocument(e, d.url)}
-              className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
-              title="فتح"
-              aria-label={`فتح ${d.name}`}
+      {/* the four parts: each file in its own; a part of the shipment's with no file is missing */}
+      <div className="grid gap-3 lg:grid-cols-2">
+        {SECTIONS.map(({ key, icon: Icon }) => {
+          const files = shipment.documents.filter((d) => d.section === key);
+          const applies = applicable.includes(key);
+          const missingHere = applies && files.length === 0;
+          return (
+            <section
+              key={key}
+              className={`rounded-2xl border p-3 ${missingHere ? 'border-warning/50 bg-warning/5' : files.length ? 'border-success/40' : 'border-line'}`}
             >
-              <ExternalLink className="size-4" />
-            </a>
-            {can('shipments.documents.upload') && mineDoc(d) && (
-              <IconButton label={`نقل ${d.name} إلى خانة أخرى`} onClick={() => setMoving(d)}>
-                <FolderInput className="size-4" />
-              </IconButton>
-            )}
-            {can('shipments.documents.delete') && mineDoc(d) && (
-              <IconButton label={`حذف ${d.name}`} tone="danger" onClick={() => setDeleting(d)}>
-                <Trash2 className="size-4" />
-              </IconButton>
-            )}
-          </div>
-        ))}
+              <div className="mb-2 flex items-center gap-2">
+                <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${missingHere ? 'bg-warning/15 text-warning' : 'bg-gold/10 text-gold'}`}>
+                  <Icon className="size-4" />
+                </span>
+                <h4 className="font-bold">{DOCUMENT_SECTIONS[key]}</h4>
+                {files.length > 0 && <CheckCircle2 className="size-4 text-success" />}
+                <span className="ms-auto text-xs text-muted">{applies ? countLabel(files.length) : 'لا ينطبق على هذا النوع'}</span>
+              </div>
+              {files.length === 0 ? (
+                applies ? (
+                  <div className="rounded-xl border-2 border-dashed border-warning/40 p-4 text-center text-sm text-warning">
+                    لم يُرفع ملف لهذا الجزء بعد
+                    {can('shipments.documents.upload') && (
+                      <div className="mt-2">
+                        <Button
+                          variant="ghost"
+                          className="h-9 px-4 text-sm"
+                          icon={<UploadCloud className="size-4" />}
+                          onClick={() => {
+                            setSection(key);
+                            setUploadType(undefined);
+                            setUploading(true);
+                          }}
+                        >
+                          رفع ملف {DOCUMENT_SECTIONS[key]}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="py-2 text-center text-sm text-muted">لا توجد ملفات</div>
+                )
+              ) : (
+                <div className="space-y-2">
+                  {files.map((d) => (
+                    <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/40 p-2.5">
+                      <span className="grid size-9 place-items-center rounded-lg bg-danger/10 text-danger">
+                        <FileText className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold">{d.name}</div>
+                        <div className="truncate text-xs text-muted">
+                          <bdi>{sizeLabel(d.size)}</bdi> · <bdi>{formatDate(d.createdAt)}</bdi> · <bdi>{personName(d.uploadedBy)}</bdi>
+                        </div>
+                      </div>
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => openDocument(e, d.url)}
+                        className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
+                        title="فتح"
+                        aria-label={`فتح ${d.name}`}
+                      >
+                        <ExternalLink className="size-4" />
+                      </a>
+                      {can('shipments.documents.upload') && mineDoc(d) && (
+                        <IconButton label={`نقل ${d.name} إلى خانة أخرى`} onClick={() => setMoving(d)}>
+                          <FolderInput className="size-4" />
+                        </IconButton>
+                      )}
+                      {can('shipments.documents.delete') && mineDoc(d) && (
+                        <IconButton label={`حذف ${d.name}`} tone="danger" onClick={() => setDeleting(d)}>
+                          <Trash2 className="size-4" />
+                        </IconButton>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
 
       <UploadDrawer shipment={shipment} open={uploading} section={section} typeId={uploadType} onClose={() => setUploading(false)} onUploaded={setSection} />

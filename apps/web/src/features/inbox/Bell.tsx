@@ -18,6 +18,7 @@ const ICONS: Record<Kind, typeof Package> = {
   CUSTODY_OPEN: Briefcase,
   FREE_DAYS_ENDING: CalendarClock,
   DEPOSIT_AWAITING: Landmark,
+  DOCUMENTS_MISSING: FileWarning,
 };
 /** Alerts that need doing something soon show in red. */
 const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN', 'DEPOSIT_AWAITING'];

@@ -4,7 +4,7 @@ import { ArrowRight, Calculator, FileDown, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/auth/auth-context';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
@@ -60,7 +60,9 @@ function HistoryTab({ shipment }: { shipment: Shipment }) {
 export default function ShipmentDetailPage() {
   const id = Number(useParams().id);
   const { data: shipment, isLoading, error, refetch, isFetching } = useShipment(id);
-  const [tab, setTab] = useState<Tab>('overview');
+  // a link may open a tab: /shipments/12?tab=documents (the missing documents list)
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'documents' ? 'documents' : 'overview');
   const { can, canAny } = useAuth();
   const clearer = useIsClearer();
 

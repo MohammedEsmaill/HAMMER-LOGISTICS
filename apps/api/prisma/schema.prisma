@@ -1993,6 +1993,7 @@ enum InboxKind {
   CUSTODY_OPEN
   FREE_DAYS_ENDING
   DEPOSIT_AWAITING
+  DOCUMENTS_MISSING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

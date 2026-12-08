@@ -13,6 +13,12 @@ import { AuthUser } from '../auth/auth-user';
 import { ListQueryDto, Page, pageArgs } from '../common/dto/list-query.dto';
 import { todayCairo } from '../finance/money';
 import { depositAlert } from '../finance/collections.service';
+import { SCAN_ROLE } from '../shipments/access-scope';
+import {
+  DOCUMENT_SECTIONS,
+  missingDocumentsWhere,
+  SECTION_LABELS,
+} from '../shipments/document-sections';
 import { PrismaService } from '../prisma/prisma.service';
 import { StageHistoryEntry } from '../shipments/stage-history';
 import {
@@ -258,6 +264,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.stuck(now);
       await this.openCustodies(now);
       await this.awaitingDeposits(now);
+      await this.documentsMissing(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
@@ -606,6 +613,71 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       });
     }
     return late;
+  }
+
+  /**
+   * Each morning, to the SCAN desk: the shipments under operation whose papers are not
+   * complete (a part with no file yet), the oldest of them, and the parts missing.
+   */
+  async documentsMissing(now = new Date()): Promise<number> {
+    const where = { AND: [activeShipmentWhere(), missingDocumentsWhere()] };
+    const count = await this.prisma.shipment.count({ where });
+    if (!count) return 0;
+    const role = { name: SCAN_ROLE };
+    const scan = (
+      await this.prisma.user.findMany({
+        where: {
+          deletedAt: null,
+          isActive: true,
+          OR: [{ role }, { extraRoles: { some: { role } } }],
+        },
+        select: { id: true },
+      })
+    ).map((u) => u.id);
+    if (!scan.length) return count;
+    const today = todayCairo(now);
+    const oldest = await this.prisma.shipment.findFirst({
+      where,
+      orderBy: { createdAt: 'asc' },
+      select: { fileNo: true, createdAt: true },
+    });
+    const parts = await Promise.all(
+      DOCUMENT_SECTIONS.map(
+        async (s) =>
+          [
+            s,
+            await this.prisma.shipment.count({
+              where: {
+                AND: [activeShipmentWhere(), missingDocumentsWhere(s)],
+              },
+            }),
+          ] as const,
+      ),
+    );
+    const age = oldest
+      ? Math.max(
+          0,
+          Math.round(
+            (today.getTime() - todayCairo(oldest.createdAt).getTime()) / DAY_MS,
+          ),
+        )
+      : 0;
+    await this.inbox.forUsers(this.prisma, scan, {
+      kind: 'DOCUMENTS_MISSING',
+      key: `DOCUMENTS_MISSING:${today.toISOString().slice(0, 10)}`,
+      title: `${count} شحنة مستنداتها غير مكتملة`,
+      body: [
+        oldest ? `أقدمها ${oldest.fileNo} منذ ${age} يوم` : '',
+        parts
+          .filter(([, n]) => n)
+          .map(([s, n]) => `${SECTION_LABELS[s]} ${n}`)
+          .join(' · '),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      link: '/missing-documents',
+    });
+    return count;
   }
 
   /**

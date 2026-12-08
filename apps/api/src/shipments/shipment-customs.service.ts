@@ -135,7 +135,7 @@ export class ShipmentCustomsService {
       SELECT "file_no" AS "fileNo" FROM "shipments"
        WHERE "id" <> ${id}
          AND upper(trim("certificate_no")) = ${number.toUpperCase()}
-         AND EXTRACT(YEAR FROM COALESCE("certificate_date", "form46_date", ("created_at" AT TIME ZONE 'Africa/Cairo')::date)) = ${year}
+         AND EXTRACT(YEAR FROM COALESCE("certificate_date", "form46_date", ("created_at" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Cairo')::date)) = ${year}
        LIMIT 1`;
     if (other)
       throw new ConflictException(

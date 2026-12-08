@@ -22,6 +22,7 @@ import {
   MessageCircle,
   NotebookPen,
   FileBarChart,
+  FileWarning,
   ShieldCheck,
   UserCog,
   Users,
@@ -57,6 +58,14 @@ export const NAV: NavItem[] = [
     icon: Container,
     group: 'operations',
     any: ['shipments.view.all', 'shipments.view.own'],
+  },
+  {
+    // the SCAN desk's work list: the papers not complete
+    to: '/missing-documents',
+    label: 'مستندات غير مكتملة',
+    icon: FileWarning,
+    group: 'operations',
+    any: ['shipments.documents.upload'],
   },
   {
     to: '/documents',

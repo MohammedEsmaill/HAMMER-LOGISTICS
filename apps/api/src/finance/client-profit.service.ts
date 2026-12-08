@@ -60,7 +60,7 @@ export class ClientProfitService {
       SELECT a.shipment_id AS "shipmentId", a.finished_at AS "finishedAt"
       FROM shipment_accounts a JOIN shipments s ON s.id = a.shipment_id
       WHERE a.status = 'FINISHED'
-        AND (a.finished_at AT TIME ZONE 'Africa/Cairo')::date
+        AND (a.finished_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Cairo')::date
             BETWEEN ${day(from)}::date AND ${day(to)}::date
         ${clientId ? Prisma.sql`AND s.client_id = ${clientId}` : Prisma.empty}
       ORDER BY a.finished_at`);

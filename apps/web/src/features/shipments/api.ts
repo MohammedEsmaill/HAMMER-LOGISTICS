@@ -34,6 +34,8 @@ export interface ShipmentListItem {
   client: Named;
   operationEmployee: Person;
   clearer: Person;
+  /** the parts of its papers with no file yet (one file a part makes it complete) */
+  documentsMissing: DocumentSection[];
 }
 
 export interface Container {
@@ -179,6 +181,8 @@ export interface ShipmentsQuery {
   stage: string;
   /** The shipments of one مقدم بيان. */
   declarantId?: number | '';
+  /** «المستندات»: a part with no file yet, or all complete */
+  documents?: 'missing' | 'complete' | '';
   page: number;
   pageSize?: number;
 }
@@ -240,7 +244,8 @@ export function shipmentFilters(q: Pick<ShipmentsQuery, 'search' | 'kind' | 'sta
 export const useShipments = (q: ShipmentsQuery) =>
   useQuery({
     queryKey: shipmentKeys.list(q),
-    queryFn: () => api.get<Page<ShipmentListItem>>('/shipments', { ...shipmentFilters(q), page: q.page, pageSize: q.pageSize ?? 25 }),
+    queryFn: () =>
+      api.get<Page<ShipmentListItem>>('/shipments', { ...shipmentFilters(q), documents: q.documents || undefined, page: q.page, pageSize: q.pageSize ?? 25 }),
     placeholderData: keepPreviousData,
   });
 

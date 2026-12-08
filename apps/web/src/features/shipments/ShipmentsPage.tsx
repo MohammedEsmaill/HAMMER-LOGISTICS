@@ -31,7 +31,7 @@ export default function ShipmentsPage() {
   const navigate = useNavigate();
   const [pageSize, setPageSize] = usePageSize();
   const [q, set] = useListState(
-    { search: '', kind: '' as ShipmentsQuery['kind'], stage: '', declarantId: '' as number | '', page: 1 },
+    { search: '', kind: '' as ShipmentsQuery['kind'], stage: '', declarantId: '' as number | '', documents: '' as '' | 'missing' | 'complete', page: 1 },
     { numbers: ['declarantId'] },
   );
   const { data, isLoading, error } = useShipments({ ...q, pageSize });
@@ -93,6 +93,11 @@ export default function ShipmentsPage() {
     },
     { header: 'المرحلة', cell: (s) => <Badge tone={s.currentStage === 'REGISTERED' ? 'muted' : 'gold'}>{s.stageLabel}</Badge> },
     { header: 'الأوبريشن', cell: (s) => <span className="text-sm">{s.operationEmployee.fullName}</span> },
+    {
+      header: 'المستندات',
+      cell: (s) =>
+        s.documentsMissing.length ? <Badge tone="warning">ناقص {s.documentsMissing.length}</Badge> : <Badge tone="success">✓ مكتملة</Badge>,
+    },
     { header: 'ETA', cell: (s) => <span className="text-sm whitespace-nowrap">{formatDate(s.eta)}</span> },
     // a clearer: where each shipment's settlement stands
     ...(clearer ? [{ header: 'التصفية', cell: (s: ShipmentListItem) => <SettlementState s={states.find((x) => x.shipmentId === s.id)} /> }] : []),
@@ -122,7 +127,7 @@ export default function ShipmentsPage() {
             placeholder="رقم الملف، البوليصة، الرقم التعريفي، رقم 46، الحاوية، المركب، العميل، المستخلص، الموظف أو البضاعة"
           />
         }
-        active={[q.kind, q.stage, q.declarantId].filter(Boolean).length}
+        active={[q.kind, q.stage, q.declarantId, q.documents].filter(Boolean).length}
       >
         <div className="w-44">
           <SelectField
@@ -153,6 +158,18 @@ export default function ShipmentsPage() {
             options={declarants.map((d) => ({ value: d.id, label: d.name }))}
             value={q.declarantId ?? ''}
             onChange={(e) => set({ declarantId: e.target.value ? Number(e.target.value) : '' })}
+          />
+        </div>
+        <div className="w-44">
+          <SelectField
+            label="المستندات"
+            placeholder="الكل"
+            options={[
+              { value: 'missing', label: 'غير مكتملة' },
+              { value: 'complete', label: 'مكتملة' },
+            ]}
+            value={q.documents}
+            onChange={(e) => set({ documents: e.target.value as '' | 'missing' | 'complete' })}
           />
         </div>
       </FilterBar>

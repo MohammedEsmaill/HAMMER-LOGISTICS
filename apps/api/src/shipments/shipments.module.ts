@@ -4,6 +4,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { FileNumberService } from './file-number.service';
 import { ShipmentCustomsService } from './shipment-customs.service';
 import { ShipmentDocumentsController } from './shipment-documents.controller';
+import { MissingDocumentsController } from './missing-documents.controller';
 import { ShipmentDocumentTypesController } from './document-types.controller';
 import { ShipmentDocumentsService } from './shipment-documents.service';
 import { ShipmentEditService } from './shipment-edit.service';
@@ -15,7 +16,7 @@ import { ShipmentsService } from './shipments.service';
 
 @Module({
   imports: [FinanceModule, NotificationsModule],
-  controllers: [ShipmentsController, ShipmentDocumentsController, ShipmentDocumentTypesController],
+  controllers: [ShipmentsController, ShipmentDocumentsController, ShipmentDocumentTypesController, MissingDocumentsController],
   providers: [
     ShipmentsService,
     ShipmentValidator,

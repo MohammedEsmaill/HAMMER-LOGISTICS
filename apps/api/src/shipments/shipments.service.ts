@@ -1,3 +1,4 @@
+import { missingDocumentsWhere, missingSections } from './document-sections';
 import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
 import { transportSupplierOf } from './transport-supplier';
 import {
@@ -37,6 +38,12 @@ const LIST_SELECT = {
   client: NAME,
   operationEmployee: FULL_NAME,
   clearer: FULL_NAME,
+  // the parts that have a file: «المستندات» complete or not
+  documents: {
+    where: { deletedAt: null },
+    select: { section: true },
+    distinct: ['section'],
+  },
 } satisfies Prisma.ShipmentSelect;
 
 /** The most rows one shipments report holds. */
@@ -102,8 +109,12 @@ export class ShipmentsService {
       }),
       this.prisma.shipment.count({ where }),
     ]);
-    const items = rows.map((s) => ({
+    const items = rows.map(({ documents, ...s }) => ({
       ...s,
+      documentsMissing: missingSections(
+        s,
+        documents.map((d) => d.section),
+      ),
       stageLabel: stageLabel(shipmentKind(s.direction, s.mode), s.currentStage),
       // an empty HB/L shows and prints as the MB/L (spec section 17)
       hblDisplay: s.hblNumber ?? s.mblNumber,
@@ -133,6 +144,11 @@ export class ShipmentsService {
           clientId: query.clientId,
           declarantId: query.declarantId,
         },
+        query.documents === 'missing'
+          ? missingDocumentsWhere()
+          : query.documents === 'complete'
+            ? { NOT: missingDocumentsWhere() }
+            : {},
         search
           ? {
               OR: [

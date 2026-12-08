@@ -1,6 +1,6 @@
 import { Direction, ShipmentMode, ShipmentStage } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 
 export class ShipmentsQueryDto extends ListQueryDto {
@@ -28,4 +28,9 @@ export class ShipmentsQueryDto extends ListQueryDto {
   @IsInt()
   @Min(1)
   declarantId?: number;
+
+  /** «المستندات»: a part with no file yet, or all parts with one */
+  @IsOptional()
+  @IsIn(['missing', 'complete'])
+  documents?: 'missing' | 'complete';
 }
