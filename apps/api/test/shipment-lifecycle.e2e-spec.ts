@@ -196,6 +196,29 @@ describe('Shipment lifecycle (e2e)', () => {
       expect(refused.body.message.join()).toContain('تاريخ الشحن');
     });
 
+    it('a certificate number is on one shipment only', async () => {
+      const s = await register();
+      const res = await ctx
+        .api(fx.tokens.nafeza)
+        .patch(`/api/shipments/${s.id}/customs`, {
+          version: s.version,
+          certificateNo: '510338',
+        })
+        .expect(409);
+      expect(res.body.message).toContain('رقم الشهادة 510338 مسجّل على الملف');
+      // the shipment that has it keeps it, and saves it again
+      const own = await ctx.prisma.shipment.findFirstOrThrow({
+        where: { certificateNo: '510338' },
+      });
+      await ctx
+        .api(fx.tokens.nafeza)
+        .patch(`/api/shipments/${own.id}/customs`, {
+          version: own.version,
+          certificateNo: '510338',
+        })
+        .expect(200);
+    });
+
     it('a recorded date cannot be after today; the expected arrival can', async () => {
       const s = await register();
       const future = await ctx

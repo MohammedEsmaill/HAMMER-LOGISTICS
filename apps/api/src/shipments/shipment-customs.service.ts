@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -74,6 +75,8 @@ export class ShipmentCustomsService {
         !(await tx.declarant.findUnique({ where: { id: dto.declarantId } }))
       )
         throw new BadRequestException('مقدم البيان غير موجود في القائمة');
+      if (dto.certificateNo)
+        await this.assertCertificateFree(tx, id, dto.certificateNo);
       const data = {
         ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
         ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),
@@ -83,6 +86,28 @@ export class ShipmentCustomsService {
       await this.moveByDates(tx, actor, before, sent, dto);
     });
     return this.shipments.get(actor, id);
+  }
+
+  /** A customs certificate belongs to one shipment: the same number on another is refused. */
+  private async assertCertificateFree(
+    tx: Tx,
+    id: number,
+    certificateNo: string,
+  ) {
+    const number = certificateNo.trim();
+    // two saving the same number at once: one after the other
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`certificate:${number.toUpperCase()}`}))`;
+    const other = await tx.shipment.findFirst({
+      where: {
+        id: { not: id },
+        certificateNo: { equals: number, mode: 'insensitive' },
+      },
+      select: { fileNo: true },
+    });
+    if (other)
+      throw new ConflictException(
+        `رقم الشهادة ${number} مسجّل على الملف ${other.fileNo}`,
+      );
   }
 
   /**
