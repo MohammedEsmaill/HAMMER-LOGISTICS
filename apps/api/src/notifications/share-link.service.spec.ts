@@ -57,7 +57,7 @@ describe('ShareLinkService', () => {
       await until(() => !!service.link && service.link !== first && sent.length > 1, 9_000);
       expect(service.link).toMatch(/trycloudflare\.com$/);
       expect(service.link).not.toBe(first);
-      expect(sent.some((t) => t.includes('اتغيّر') && t.includes(service.link!))).toBe(true);
+      expect(sent.some((t) => t.includes('تغيّر رابط') && t.includes(service.link!))).toBe(true);
     } finally {
       service.onModuleDestroy();
       process.chdir(cwd);
