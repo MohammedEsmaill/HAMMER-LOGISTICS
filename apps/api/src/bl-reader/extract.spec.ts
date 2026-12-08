@@ -103,6 +103,25 @@ describe('B/L extraction', () => {
     ]);
   });
 
+  it('several containers: the packages are the sum of each one’s, not one line’s count', () => {
+    const got = extract(
+      [
+        page([
+          ['TSTU1234568 1 x 40HC 1120 BAGS 28056.000 KGS', 0.02, 0.34],
+          ['SEAL K0012345', 0.02, 0.36],
+          ['CAAU5315530 1 x 40HC 1120 BAGS 28056.000 KGS', 0.02, 0.38],
+          ['SEAL K0012346', 0.02, 0.4],
+          ['MSCU1234566 1 x 40HC 1100 BAGS 27500.000 KGS', 0.02, 0.42],
+        ]),
+      ],
+      [],
+      true,
+    );
+    expect(got.containers).toHaveLength(3);
+    expect(got.fields.packagesCount?.value).toBe('3340');
+    expect(got.packagesUnit).toBe('BAGS');
+  });
+
   it('a weight printed bare under the «GROSS WEIGHT» column is the container’s', () => {
     const got = extract(
       [

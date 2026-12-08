@@ -40,6 +40,8 @@ export interface FoundContainer {
   type: string | null;
   seal: string | null;
   weight: number | null;
+  /** the packages in it, as its own line says («1120 BAGS», «20 Pallets») */
+  packages: { n: number; unit: string } | null;
   page: number;
   box: Box;
 }
@@ -670,6 +672,29 @@ function weightUnderHeader(lines: Line[], n: number): number | null {
   return best?.v ?? null;
 }
 
+/**
+ * The packages in one container: the count and kind on its own line, or on the line
+ * below when that line is not another container's.
+ */
+function packagesOn(
+  lines: Line[],
+  n: number,
+  container: RegExp,
+): { n: number; unit: string } | null {
+  const count = new RegExp(`\\b(\\d[\\d,]*)\\s*(${UNITS})\\b`);
+  for (const line of [lines[n], lines[n + 1]]) {
+    if (!line || line.page !== lines[n].page) break;
+    const text = line.text.toUpperCase();
+    if (line !== lines[n] && new RegExp(container.source).test(text)) break;
+    const m = count.exec(text);
+    if (m) {
+      const value = Number(m[1].replace(/,/g, ''));
+      if (value > 0 && value < 1_000_000) return { n: value, unit: m[2] };
+    }
+  }
+  return null;
+}
+
 /** Containers anywhere on the bill: a number that passes its check digit, with what follows it. */
 function findContainers(lines: Line[]): FoundContainer[] {
   const out = new Map<string, FoundContainer>();
@@ -726,6 +751,7 @@ function findContainers(lines: Line[]): FoundContainer[] {
         type: containerType(near),
         seal: seal && seal[1] !== hit.no ? seal[1] : null,
         weight,
+        packages: packagesOn(lines, n, re),
         page: line.page,
         box: line.box,
       });
@@ -953,7 +979,14 @@ export function extract(
     .map((m) => ({ n: Number(m[1].replace(/,/g, '')), unit: m[2] }))
     .filter((c) => c.n > 0 && c.n < 1_000_000);
   let packagesUnit: string | null = null;
-  if (counts.length) {
+  // several containers, each with its packages: the shipment's are their sum (a count
+  // printed on every container's line is one container's, not the whole)
+  const each = containers.map((c) => c.packages);
+  if (containers.length > 1 && each.every((p) => p)) {
+    const sum = each.reduce((t, p) => t + p!.n, 0);
+    packagesUnit = each[0]!.unit;
+    put('packagesCount', String(sum), null, 0, false);
+  } else if (counts.length) {
     const freq = new Map<number, number>();
     for (const c of counts) freq.set(c.n, (freq.get(c.n) ?? 0) + 1);
     const best = [...freq.entries()].sort(
