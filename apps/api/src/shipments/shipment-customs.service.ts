@@ -75,22 +75,25 @@ export class ShipmentCustomsService {
         !(await tx.declarant.findUnique({ where: { id: dto.declarantId } }))
       )
         throw new BadRequestException('مقدم البيان غير موجود في القائمة');
-      // the number, or its date (its year), written: checked against that year's
+      // the number, or its date (its year), written: checked against that year's.
+      // An import's certificate is dated by its form 46.
       const certificateNo =
         dto.certificateNo !== undefined
           ? dto.certificateNo
           : before.certificateNo;
+      const pick = <K extends 'certificateDate' | 'form46Date'>(k: K) =>
+        dto[k] !== undefined ? dto[k] : before[k];
       if (
         certificateNo &&
-        (dto.certificateNo !== undefined || dto.certificateDate !== undefined)
+        (dto.certificateNo !== undefined ||
+          dto.certificateDate !== undefined ||
+          dto.form46Date !== undefined)
       )
         await this.assertCertificateFree(
           tx,
           id,
           certificateNo,
-          dto.certificateDate !== undefined
-            ? dto.certificateDate
-            : before.certificateDate,
+          pick('certificateDate') ?? pick('form46Date'),
           before.createdAt,
         );
       const data = {
@@ -107,7 +110,8 @@ export class ShipmentCustomsService {
   /**
    * A customs certificate belongs to one shipment in its year (the customs number them
    * again each year): the same number on another shipment of that year is refused. Its
-   * year is the certificate's date's; before that date is written, the shipment's own.
+   * year is the certificate's date's (an import's: its form 46's); before that date is
+   * written, the shipment's own.
    */
   private async assertCertificateFree(
     tx: Tx,
@@ -131,7 +135,7 @@ export class ShipmentCustomsService {
       SELECT "file_no" AS "fileNo" FROM "shipments"
        WHERE "id" <> ${id}
          AND upper(trim("certificate_no")) = ${number.toUpperCase()}
-         AND EXTRACT(YEAR FROM COALESCE("certificate_date", ("created_at" AT TIME ZONE 'Africa/Cairo')::date)) = ${year}
+         AND EXTRACT(YEAR FROM COALESCE("certificate_date", "form46_date", ("created_at" AT TIME ZONE 'Africa/Cairo')::date)) = ${year}
        LIMIT 1`;
     if (other)
       throw new ConflictException(

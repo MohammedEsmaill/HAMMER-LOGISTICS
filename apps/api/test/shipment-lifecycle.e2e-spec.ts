@@ -210,21 +210,30 @@ describe('Shipment lifecycle (e2e)', () => {
       expect(res.body.message).toContain(
         `رقم الشهادة 510338 مسجّل في سنة ${year} على الملف`,
       );
-      // the first one's certificate dated last year: the number is free this year
+      // an import's certificate is dated by its form 46: the first one's last year,
+      // the number is free this year
       const first = await ctx.prisma.shipment.findFirstOrThrow({
         where: { certificateNo: '510338' },
       });
       await ctx.prisma.shipment.update({
         where: { id: first.id },
-        data: { certificateDate: new Date(`${year - 1}-12-20`) },
+        data: { form46Date: new Date(`${year - 1}-12-20`) },
       });
-      await ctx
+      const mine = await ctx
         .api(fx.tokens.nafeza)
         .patch(`/api/shipments/${s.id}/customs`, {
           version: s.version,
           certificateNo: '510338',
         })
         .expect(200);
+      // its form 46 dated in that year that has it: refused
+      await ctx
+        .api(fx.tokens.nafeza)
+        .patch(`/api/shipments/${s.id}/customs`, {
+          version: mine.body.version,
+          form46Date: `${year - 1}-12-28`,
+        })
+        .expect(409);
       // each keeps its own, and saves it again
       const own = await ctx.prisma.shipment.findUniqueOrThrow({
         where: { id: first.id },
