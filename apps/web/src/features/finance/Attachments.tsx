@@ -11,7 +11,7 @@ import { api, TUNNEL_HEADERS } from '@/lib/api-client';
 import { toastError } from '@/lib/mutations';
 import type { DocType } from './api';
 
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPT = 'application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png';
 const okFile = (f: File) => /\.(pdf|jpe?g|png)$/i.test(f.name) && f.size <= MAX_BYTES;
 
@@ -85,7 +85,7 @@ function Picker({ onPick }: { onPick: (files: File[]) => void }) {
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           const bad = files.filter((f) => !okFile(f));
-          if (bad.length) toast.error(`غير مقبول: ${bad.map((f) => f.name).join('، ')} (PDF أو صورة، 10 MB كحد أقصى)`);
+          if (bad.length) toast.error(`غير مقبول: ${bad.map((f) => f.name).join('، ')} (PDF أو صورة، 50 MB كحد أقصى)`);
           onPick(files.filter(okFile));
           e.target.value = '';
         }}

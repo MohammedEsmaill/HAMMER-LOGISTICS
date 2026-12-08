@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as napi from '@napi-rs/canvas';
+import { imageCanvas } from '../storage/compress';
 
 /** One word on a page, its box as a fraction of the page (0..1, from the top-left). */
 export interface Word {
@@ -73,7 +74,8 @@ export async function readDocument(
   ocr: Ocr,
 ): Promise<Page[]> {
   if (mime === 'application/pdf') return readPdf(buffer, ocr);
-  const img = await napi.loadImage(buffer);
+  // read safely (a broken photo is an error, not a crash)
+  const img = imageCanvas(buffer);
   const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
   const w = Math.round(img.width * scale);
   const h = Math.round(img.height * scale);

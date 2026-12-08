@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { DocumentSection, Prisma } from '@prisma/client';
 import type { Tx } from '../prisma/prisma.service';
-import { toPdf } from '../storage/to-pdf';
+import { assertUpload, MAX_UPLOAD_BYTES, toPdf } from '../storage/compress';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
@@ -17,7 +17,7 @@ import { FILE_STORAGE, type FileStorage } from '../storage/file-storage';
 import { shipmentFolder } from '../storage/folders';
 import { isOwnOnly, shipmentScope } from './access-scope';
 
-export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = MAX_UPLOAD_BYTES;
 
 export const DOCUMENT_SELECT = {
   id: true,
@@ -271,12 +271,7 @@ export class ShipmentDocumentsService {
   private assertFile(
     file: UploadedFile | undefined,
   ): asserts file is UploadedFile {
-    if (!file || file.size === 0) {
-      throw new BadRequestException('اختر ملف PDF أو صورة');
-    }
-    if (file.size > MAX_DOCUMENT_BYTES) {
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
-    }
+    assertUpload(file);
   }
 }
 

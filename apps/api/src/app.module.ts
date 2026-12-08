@@ -13,6 +13,7 @@ import { SearchModule } from './search/search.module';
 import { ClearersModule } from './clearers/clearers.module';
 import { ClientsModule } from './clients/clients.module';
 import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter';
+import { PayloadTooLargeFilter } from './common/filters/payload-too-large.filter';
 import { validateEnv } from './config/env.validation';
 import { EmployeesModule } from './employees/employees.module';
 import { LookupsModule } from './lookups/lookups.module';
@@ -54,6 +55,9 @@ import { UsersModule } from './users/users.module';
     SearchModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: PrismaExceptionFilter },
+    { provide: APP_FILTER, useClass: PayloadTooLargeFilter },
+  ],
 })
 export class AppModule {}

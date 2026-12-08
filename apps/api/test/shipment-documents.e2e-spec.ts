@@ -110,13 +110,39 @@ describe('Shipment documents (e2e)', () => {
     expect(res.body.message).toBe('يجب أن يكون الملف PDF أو صورة (JPG / PNG)');
   });
 
-  it('refuses files over 10 MB and a missing name', async () => {
-    const big = Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]);
-    const res = await upload(fx.tokens.scan, big, 'big.pdf', 'كبير').expect(
+  it('refuses files over 50 MB (in Arabic, before or after reading them) and a missing name', async () => {
+    const over = Buffer.concat([PDF, Buffer.alloc(50 * 1024 * 1024)]);
+    const res = await upload(fx.tokens.scan, over, 'big.pdf', 'كبير').expect(
       400,
     );
-    expect(res.body.message).toContain('10 ميجا');
+    expect(res.body.message).toContain('والحد الأقصى 50 ميجابايت');
+    const huge = Buffer.concat([PDF, Buffer.alloc(52 * 1024 * 1024)]);
+    const refused = await upload(
+      fx.tokens.scan,
+      huge,
+      'big.pdf',
+      'كبير',
+    ).expect(413);
+    expect(refused.body.message).toBe('حجم الملف أكبر من 50 ميجابايت');
     await upload(fx.tokens.scan, PDF, 'x.pdf').expect(400);
+  });
+
+  it('a PDF with a few bytes before its header (some scanners write them) is taken', async () => {
+    await upload(
+      fx.tokens.scan,
+      Buffer.concat([Buffer.from('\r\n'), PDF]),
+      'scan.pdf',
+      'سكان',
+    ).expect(201);
+  });
+
+  it('a broken photo is refused, the server unharmed', async () => {
+    const cut = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
+    const res = await upload(fx.tokens.scan, cut, 'photo.jpg', 'صورة').expect(
+      400,
+    );
+    expect(res.body.message).toBe('هذه الصورة غير سليمة، صوّرها مرة أخرى');
+    await upload(fx.tokens.scan, PDF, 'after.pdf', 'بعدها').expect(201);
   });
 
   it('operation staff upload to their own shipments only', async () => {

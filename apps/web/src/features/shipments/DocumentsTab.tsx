@@ -27,7 +27,7 @@ import {
 import { useShipmentAction } from './use-shipment-action';
 import { useOwnOnly } from './may-work-on';
 
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 
 /**
  * Files kept on the office computer (/api/files/…) open through fetch, so the request
@@ -290,7 +290,7 @@ function UploadDrawer({
     const bad: string[] = [];
     for (const f of Array.from(files)) {
       if (!isAccepted(f)) bad.push(`${f.name}: المسموح PDF أو صورة`);
-      else if (f.size > MAX_BYTES) bad.push(`${f.name}: ${sizeLabel(f.size)} والحد الأقصى 10 MB`);
+      else if (f.size > MAX_BYTES) bad.push(`${f.name}: ${sizeLabel(f.size)} والحد الأقصى 50 MB`);
       else
         next.push({
           key: `${f.name}-${f.size}-${Math.random()}`,
@@ -381,7 +381,7 @@ function UploadDrawer({
           }`}
         >
           <UploadCloud className="size-8 text-gold" />
-          <span className="text-muted">PDF أو صورة · 10 MB للملف · عدة ملفات دفعة واحدة</span>
+          <span className="text-muted">PDF أو صورة · حتى 50 MB للملف · عدة ملفات دفعة واحدة</span>
           <input
             ref={input}
             type="file"

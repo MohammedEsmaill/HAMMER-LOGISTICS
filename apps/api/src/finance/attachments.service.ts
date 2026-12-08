@@ -13,10 +13,10 @@ import { AuthUser, can } from '../auth/auth-user';
 import { isOwnOnly } from '../shipments/access-scope';
 import { PrismaService } from '../prisma/prisma.service';
 import { FILE_STORAGE, type FileStorage } from '../storage/file-storage';
-import { toPdf } from '../storage/to-pdf';
+import { assertUpload, MAX_UPLOAD_BYTES, toPdf } from '../storage/compress';
 import { APPROVABLE, ApprovableType } from './approvals/approvable';
 
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = MAX_UPLOAD_BYTES;
 
 export const ATTACHMENT_SELECT = {
   id: true,
@@ -69,10 +69,7 @@ export class AttachmentsService {
     file: { buffer: Buffer; originalname: string; size: number } | undefined,
   ) {
     await this.document(type, id);
-    if (!file || file.size === 0)
-      throw new BadRequestException('اختر ملف PDF أو صورة');
-    if (file.size > MAX_ATTACHMENT_BYTES)
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
+    assertUpload(file);
     const pdf = await toPdf(file.buffer);
     const stored = await this.storage.upload(pdf, {
       folder: attachmentFolder(type, id),

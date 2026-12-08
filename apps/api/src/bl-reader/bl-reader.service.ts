@@ -3,6 +3,7 @@ import * as napi from '@napi-rs/canvas';
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertUpload, kindOf, MAX_UPLOAD_BYTES } from '../storage/compress';
 import {
   cleanField,
   extract,
@@ -18,8 +19,9 @@ import { OcrService } from './ocr';
 import { readDocument, type Page } from './pages';
 import { DEFAULT_TEMPLATES } from './templates';
 
-const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-export const MAX_BL_BYTES = 15 * 1024 * 1024;
+export const MAX_BL_BYTES = MAX_UPLOAD_BYTES;
+
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' };
 
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -190,13 +192,12 @@ export class BlReaderService {
     file: { buffer: Buffer; mimetype: string; size: number },
     carrier?: string,
   ) {
-    if (!TYPES.includes(file.mimetype))
-      throw new BadRequestException('ارفع البوليصة PDF أو صورة (JPG / PNG)');
-    if (file.size > MAX_BL_BYTES)
-      throw new BadRequestException('حجم الملف أكبر من 15 ميجابايت');
+    assertUpload(file, 'ارفع البوليصة');
+    // by its content, not the name the browser gave its type
+    const { kind, data } = kindOf(file.buffer);
     let pages: Page[];
     try {
-      pages = await readDocument(file.buffer, file.mimetype, (png, w, h) =>
+      pages = await readDocument(data, MIME[kind], (png, w, h) =>
         this.ocr.read(png, w, h),
       );
     } catch {

@@ -1,3 +1,8 @@
+import {
+  assertUpload,
+  compressFile,
+  MAX_UPLOAD_BYTES,
+} from '../storage/compress';
 import { idsLike } from '../common/arabic-search';
 import { partyFolder } from '../storage/folders';
 import {
@@ -21,7 +26,7 @@ import {
   type FileStorage,
 } from '../storage/file-storage';
 
-export const MAX_PARTY_DOCUMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_PARTY_DOCUMENT_BYTES = MAX_UPLOAD_BYTES;
 /** Days before expiry when a paper counts as expiring. */
 export const EXPIRING_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -75,22 +80,11 @@ export function statusOf(expiry: Date, today = todayCairo()): DocumentStatus {
   return left < 0 ? 'EXPIRED' : left <= EXPIRING_DAYS ? 'EXPIRING' : 'VALID';
 }
 
-/** The kind of an uploaded file, from its first bytes (not its name). */
-function fileKind(file: UploadedFile): { ext: FileExt; mime: string } {
-  const head = file.buffer.subarray(0, 8);
-  if (head.subarray(0, 5).toString('latin1') === '%PDF-')
-    return { ext: 'pdf', mime: 'application/pdf' };
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)
-    return { ext: 'jpg', mime: 'image/jpeg' };
-  if (
-    head
-      .subarray(0, 8)
-      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  ) {
-    return { ext: 'png', mime: 'image/png' };
-  }
-  throw new BadRequestException('يجب أن يكون الملف PDF أو صورة (JPG / PNG)');
-}
+const KINDS: Record<'pdf' | 'jpg' | 'png', { ext: FileExt; mime: string }> = {
+  pdf: { ext: 'pdf', mime: 'application/pdf' },
+  jpg: { ext: 'jpg', mime: 'image/jpeg' },
+  png: { ext: 'png', mime: 'image/png' },
+};
 
 const decodeFileName = (name: string) =>
   Buffer.from(name, 'latin1').toString('utf8');
@@ -296,11 +290,10 @@ export class PartyDocumentsService {
     clientId: number,
     factoryId: number | null,
   ) {
-    if (!file || file.size === 0)
-      throw new BadRequestException('اختر ملف المستند');
-    if (file.size > MAX_PARTY_DOCUMENT_BYTES)
-      throw new BadRequestException('حجم الملف أكبر من 10 ميجابايت');
-    const kind = fileKind(file);
+    assertUpload(file, 'اختر ملف المستند');
+    // kept as it came (a PDF or a photo), as small as it can be with no difference to see
+    const small = await compressFile(file.buffer);
+    const kind = KINDS[small.kind];
     const [client, factory] = await Promise.all([
       this.prisma.client.findUniqueOrThrow({
         where: { id: clientId },
@@ -313,7 +306,7 @@ export class PartyDocumentsService {
           })
         : null,
     ]);
-    const stored = await this.storage.upload(file.buffer, {
+    const stored = await this.storage.upload(small.data, {
       folder: partyFolder(client, factory),
       fileName: randomUUID(),
       ext: kind.ext,
@@ -326,7 +319,7 @@ export class PartyDocumentsService {
         publicId: stored.publicId,
         localKey: stored.localKey ?? null,
         mimeType: kind.mime,
-        size: file.size,
+        size: small.data.length,
       },
     };
   }
