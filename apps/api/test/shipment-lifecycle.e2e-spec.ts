@@ -196,8 +196,10 @@ describe('Shipment lifecycle (e2e)', () => {
       expect(refused.body.message.join()).toContain('تاريخ الشحن');
     });
 
-    it('a certificate number is on one shipment only', async () => {
+    it('a certificate number is on one shipment of its year (the customs number again each year)', async () => {
       const s = await register();
+      // the first shipment's 510338 has no date yet: its year is the one it was registered in
+      const year = new Date().getFullYear();
       const res = await ctx
         .api(fx.tokens.nafeza)
         .patch(`/api/shipments/${s.id}/customs`, {
@@ -205,10 +207,27 @@ describe('Shipment lifecycle (e2e)', () => {
           certificateNo: '510338',
         })
         .expect(409);
-      expect(res.body.message).toContain('رقم الشهادة 510338 مسجّل على الملف');
-      // the shipment that has it keeps it, and saves it again
-      const own = await ctx.prisma.shipment.findFirstOrThrow({
+      expect(res.body.message).toContain(
+        `رقم الشهادة 510338 مسجّل في سنة ${year} على الملف`,
+      );
+      // the first one's certificate dated last year: the number is free this year
+      const first = await ctx.prisma.shipment.findFirstOrThrow({
         where: { certificateNo: '510338' },
+      });
+      await ctx.prisma.shipment.update({
+        where: { id: first.id },
+        data: { certificateDate: new Date(`${year - 1}-12-20`) },
+      });
+      await ctx
+        .api(fx.tokens.nafeza)
+        .patch(`/api/shipments/${s.id}/customs`, {
+          version: s.version,
+          certificateNo: '510338',
+        })
+        .expect(200);
+      // each keeps its own, and saves it again
+      const own = await ctx.prisma.shipment.findUniqueOrThrow({
+        where: { id: first.id },
       });
       await ctx
         .api(fx.tokens.nafeza)

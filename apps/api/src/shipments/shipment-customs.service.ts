@@ -75,8 +75,24 @@ export class ShipmentCustomsService {
         !(await tx.declarant.findUnique({ where: { id: dto.declarantId } }))
       )
         throw new BadRequestException('مقدم البيان غير موجود في القائمة');
-      if (dto.certificateNo)
-        await this.assertCertificateFree(tx, id, dto.certificateNo);
+      // the number, or its date (its year), written: checked against that year's
+      const certificateNo =
+        dto.certificateNo !== undefined
+          ? dto.certificateNo
+          : before.certificateNo;
+      if (
+        certificateNo &&
+        (dto.certificateNo !== undefined || dto.certificateDate !== undefined)
+      )
+        await this.assertCertificateFree(
+          tx,
+          id,
+          certificateNo,
+          dto.certificateDate !== undefined
+            ? dto.certificateDate
+            : before.certificateDate,
+          before.createdAt,
+        );
       const data = {
         ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
         ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),
@@ -88,25 +104,38 @@ export class ShipmentCustomsService {
     return this.shipments.get(actor, id);
   }
 
-  /** A customs certificate belongs to one shipment: the same number on another is refused. */
+  /**
+   * A customs certificate belongs to one shipment in its year (the customs number them
+   * again each year): the same number on another shipment of that year is refused. Its
+   * year is the certificate's date's; before that date is written, the shipment's own.
+   */
   private async assertCertificateFree(
     tx: Tx,
     id: number,
     certificateNo: string,
+    certificateDate: Date | null | undefined,
+    registeredAt: Date,
   ) {
     const number = certificateNo.trim();
+    const year = certificateDate
+      ? certificateDate.getUTCFullYear()
+      : Number(
+          new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Africa/Cairo',
+            year: 'numeric',
+          }).format(registeredAt),
+        );
     // two saving the same number at once: one after the other
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`certificate:${number.toUpperCase()}`}))`;
-    const other = await tx.shipment.findFirst({
-      where: {
-        id: { not: id },
-        certificateNo: { equals: number, mode: 'insensitive' },
-      },
-      select: { fileNo: true },
-    });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`certificate:${year}:${number.toUpperCase()}`}))`;
+    const [other] = await tx.$queryRaw<{ fileNo: string }[]>`
+      SELECT "file_no" AS "fileNo" FROM "shipments"
+       WHERE "id" <> ${id}
+         AND upper(trim("certificate_no")) = ${number.toUpperCase()}
+         AND EXTRACT(YEAR FROM COALESCE("certificate_date", ("created_at" AT TIME ZONE 'Africa/Cairo')::date)) = ${year}
+       LIMIT 1`;
     if (other)
       throw new ConflictException(
-        `رقم الشهادة ${number} مسجّل على الملف ${other.fileNo}`,
+        `رقم الشهادة ${number} مسجّل في سنة ${year} على الملف ${other.fileNo}`,
       );
   }
 
