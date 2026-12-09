@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CheckCheck, ClipboardCheck, FilePlus, FileWarning, Landmark, Package, Ship } from 'lucide-react';
+import { AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CheckCheck, ClipboardCheck, FilePen, FilePlus, FileWarning, Landmark, Package, Ship } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -20,6 +20,7 @@ const ICONS: Record<Kind, typeof Package> = {
   DEPOSIT_AWAITING: Landmark,
   DOCUMENTS_MISSING: FileWarning,
   INVOICE_SUPPLEMENT: FilePlus,
+  INVOICE_ADJUSTMENT: FilePen,
 };
 /** Alerts that need doing something soon show in red. */
 const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN', 'DEPOSIT_AWAITING'];

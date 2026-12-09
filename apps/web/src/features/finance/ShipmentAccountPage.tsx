@@ -34,6 +34,7 @@ import {
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { ClearanceTab } from './ClearanceTab';
+import { AdjustDrawer, PendingAdjustments, ShipmentHistory } from './InvoiceAdjustments';
 import { ShipmentProfitTab, useShipmentProfit } from './ShipmentProfitTab';
 import { useShipment, type Shipment } from '../shipments/api';
 import { OverviewTab } from '../shipments/OverviewTab';
@@ -613,7 +614,10 @@ function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClos
 function InvoicesTab({ view }: { view: ShipmentAccountView }) {
   const [serialOf, setSerialOf] = useState<Invoice | null>(null);
   const [removing, setRemoving] = useState<Invoice | null>(null);
+  const [adjusting, setAdjusting] = useState<Invoice | null>(null);
   const { can } = useAuth();
+  // a line re-priced on an approved invoice: financial relations, or the client accountant's request
+  const mayAdjust = can('finance.collections.manage') || can('finance.statement.manage');
   const apply = useApply(view.shipment.id);
   // a supplementary STATEMENT: the day it was issued by the auditor, the accounts manager, the
   // client accountant or financial relations; after that day by financial relations only
@@ -625,6 +629,7 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
   if (!view.invoices.length) return <p className="py-6 text-center text-muted">تصدر الفواتير عند إنهاء الحساب.</p>;
   return (
     <div className="space-y-2">
+      <PendingAdjustments view={view} />
       {view.invoices.map((i) => (
         <div key={i.id} className={`flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50 ${i.voidedAt ? 'opacity-55' : ''}`}>
           <Link to={`/print/invoices/${i.id}`} className="flex min-w-40 flex-1 items-center gap-3">
@@ -649,6 +654,11 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
           <TaxSerial invoice={i} onEdit={() => setSerialOf(i)} />
           <b dir="ltr">{money(i.total, i.currency)}</b>
           {i.voidedAt ? <Badge tone="danger">ملغية</Badge> : <Badge tone={STATUS[i.approvalStatus].tone}>{i.approvalStatus === 'APPROVED' ? 'APPROVED' : `DRAFT · ${STATUS[i.approvalStatus].label}`}</Badge>}
+          {!i.voidedAt && i.approvalStatus === 'APPROVED' && mayAdjust && (
+            <IconButton label={`تعديل بند في ${i.invoiceNo}`} onClick={() => setAdjusting(i)}>
+              <Pencil className="size-4" />
+            </IconButton>
+          )}
           {i.supplement !== null && !i.voidedAt && mayRemove(i) && (
             <IconButton label={`مسح ${i.invoiceNo}`} tone="danger" onClick={() => setRemoving(i)}>
               <Trash2 className="size-4" />
@@ -667,6 +677,10 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
         onClose={() => setRemoving(null)}
       />
       <TaxSerialDrawer invoice={serialOf} onClose={() => setSerialOf(null)} />
+      <AdjustDrawer invoice={adjusting} view={view} onClose={() => setAdjusting(null)} />
+      <div className="pt-4">
+        <ShipmentHistory view={view} />
+      </div>
     </div>
   );
 }

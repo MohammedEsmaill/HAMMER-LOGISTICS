@@ -14,10 +14,12 @@ import { CollectionsService } from './collections.service';
 import {
   ClientLedgerController,
   CollectionsController,
+  InvoiceAdjustmentsController,
   InvoicesController,
   ShipmentAccountsController,
 } from './shipment-account.controller';
 import { ShipmentAccountService } from './shipment-account.service';
+import { InvoiceAdjustmentsService } from './invoice-adjustments.service';
 import { ShipmentProfitService } from './shipment-profit.service';
 import { ClientProfitService } from './client-profit.service';
 import {
@@ -90,6 +92,7 @@ import { AttachmentsService } from './attachments.service';
     BeneficiariesController,
     ShipmentAccountsController,
     InvoicesController,
+    InvoiceAdjustmentsController,
     CollectionsController,
     ClientLedgerController,
     JournalController,
@@ -122,6 +125,7 @@ import { AttachmentsService } from './attachments.service';
     HolderLedgerService,
     BeneficiariesService,
     ShipmentAccountService,
+    InvoiceAdjustmentsService,
     ShipmentProfitService,
     ClientProfitService,
     CollectionsService,

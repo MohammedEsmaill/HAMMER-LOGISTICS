@@ -188,11 +188,12 @@ export function VatView({ period }: { period: GlPeriod }) {
               </tr>
             </thead>
             <tbody>
-              {data.invoices.map((i) => (
-                <tr key={i.id} className="border-t border-line">
+              {data.invoices.map((i, n) => (
+                <tr key={`${i.id}-${n}`} className="border-t border-line">
                   <td className="px-3 py-2 whitespace-nowrap">{formatDate(i.date)}</td>
                   <td className="px-3 py-2" dir="ltr" style={{ textAlign: 'right' }}>
                     {i.invoiceNo}
+                    {i.adjustment && <span className="ms-1 text-xs text-muted">(تعديل)</span>}
                   </td>
                   <td className="px-3 py-2">{i.client}</td>
                   <td className="px-3 py-2" dir="ltr" style={{ textAlign: 'right' }}>

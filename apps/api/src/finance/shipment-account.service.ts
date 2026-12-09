@@ -590,6 +590,20 @@ export class ShipmentAccountService {
       ]);
     const live = invoices.filter((i) => !i.voidedAt);
     const clearance = this.clearanceQuote(shipment);
+    // the changes asked for and made on its invoices, newest first
+    const adjustments = await this.prisma.invoiceAdjustment.findMany({
+      where: { invoice: { shipmentId } },
+      include: {
+        invoice: { select: { id: true, invoiceNo: true, type: true } },
+        requestedBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
+        decidedBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
+      },
+      orderBy: { id: 'desc' },
+    });
     return {
       shipment: this.header(shipment),
       account: account ?? {
@@ -618,6 +632,7 @@ export class ShipmentAccountService {
       // تصفية العهدة: open by itself from the permit (import) or registration (export)
       opening: await this.openingState(shipmentId),
       invoices,
+      adjustments,
       collections,
       settlement: fee,
       totals: CURRENCIES.map((currency) => {

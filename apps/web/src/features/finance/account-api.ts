@@ -20,6 +20,32 @@ export interface InvoiceLine {
   custodyItemId: number | null;
 }
 
+/** A line's price changed on an approved invoice: applied, or asked for and decided. */
+export interface InvoiceAdjustment {
+  id: number;
+  invoiceId: number;
+  lineId: number;
+  description: string;
+  quantity: string;
+  oldUnitPrice: string;
+  newUnitPrice: string;
+  deltaSubtotal: string;
+  deltaVat: string;
+  reason: string;
+  oldTaxSerial: string | null;
+  newTaxSerial: string | null;
+  status: 'PENDING' | 'APPLIED' | 'REJECTED';
+  adjustmentDate: string | null;
+  decidedAt: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+  invoice: { id: number; invoiceNo: string; type: InvoiceType };
+  requestedBy: { email: string; employee: { fullName: string } | null };
+  decidedBy: { email: string; employee: { fullName: string } | null } | null;
+}
+
+export const personName = (u: { email: string; employee: { fullName: string } | null } | null | undefined) => u?.employee?.fullName ?? u?.email.split('@')[0] ?? '';
+
 export interface Invoice extends Approval {
   id: number;
   shipmentId: number;
@@ -184,6 +210,8 @@ export interface ShipmentAccountView {
   opening: { open: boolean; since: string | null; clearer: { id: number; fullName: string } | null };
   trucking: { cost: string; claims: number; suggested: string; atFactory: number };
   invoices: Invoice[];
+  /** the changes asked for and made on its invoices, newest first */
+  adjustments: InvoiceAdjustment[];
   collections: Collection[];
   /** the clearer's settlement (one per shipment) */
   settlement: {
@@ -245,7 +273,7 @@ export interface CompanySettings {
   quoteClearance: boolean;
 }
 
-export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'CASH' | 'TRANSFER' | 'OPENING';
+export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'PRICE_STATEMENT' | 'CASH' | 'TRANSFER' | 'CHEQUE' | 'OPENING' | 'ADJUSTMENT';
 
 /** The file of a statement line: the balance from before the system, or a collection on the account. */
 export const lineFile = (l: { fileNo: string | null; kind: LedgerLineKind }) => l.fileNo ?? (l.kind === 'OPENING' ? 'رصيد سابق' : 'على الحساب');
@@ -382,6 +410,10 @@ export const useClientLedger = (id: number | null, period: LedgerPeriod = {}) =>
   });
 
 export const accountApi = {
+  adjust: (invoiceId: number, input: { lineId: number; unitPrice: number; reason: string; taxSerial?: string }) =>
+    api.post<ShipmentAccountView>(`/finance/invoices/${invoiceId}/adjustments`, input),
+  approveAdjustment: (id: number) => api.post<ShipmentAccountView>(`/finance/invoice-adjustments/${id}/approve`, {}),
+  rejectAdjustment: (id: number, reason: string) => api.post<ShipmentAccountView>(`/finance/invoice-adjustments/${id}/reject`, { reason }),
   removeSupplementary: (invoiceId: number) => api.delete<ShipmentAccountView>(`/finance/invoices/${invoiceId}`),
   setTaxSerial: (invoiceId: number, serial: string | null) => api.patch<Invoice>(`/finance/invoices/${invoiceId}/tax-serial`, { serial }),
   /** A visa receipt, a permit copy or a transport line taken off the client's account (or put back). */

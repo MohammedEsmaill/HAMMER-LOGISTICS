@@ -81,7 +81,7 @@ export async function downloadStatementExcel(kind: StatementKind, period: GlPeri
     sheet.heading('الفواتير');
     const rows: Cell[][] = v.invoices.map((i) => [
       new Date(`${i.date.slice(0, 10)}T00:00:00`),
-      i.invoiceNo,
+      i.adjustment ? `${i.invoiceNo} (تعديل)` : i.invoiceNo,
       i.client,
       i.fileNo,
       `${n(i.rate)}%`,

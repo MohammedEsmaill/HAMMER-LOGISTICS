@@ -31,6 +31,8 @@ import {
   TaxSerialDto,
   FinishDto,
   ReopenDto,
+  InvoiceAdjustmentDto,
+  RejectAdjustmentDto,
   StatementExclusionDto,
   StatementLineDto,
   StatementPricingDto,
@@ -38,6 +40,7 @@ import {
   UpdateCollectionDto,
 } from './dto/shipment-account.dto';
 import { ShipmentAccountService } from './shipment-account.service';
+import { InvoiceAdjustmentsService } from './invoice-adjustments.service';
 import { ShipmentProfitService } from './shipment-profit.service';
 import { ClientProfitService } from './client-profit.service';
 
@@ -213,7 +216,26 @@ export class InvoicesController {
   constructor(
     private readonly accounts: ShipmentAccountService,
     private readonly profit: ShipmentProfitService,
+    private readonly adjustments: InvoiceAdjustmentsService,
   ) {}
+
+  /**
+   * A line's price changed on an approved invoice: applied by financial relations, asked
+   * for by the client accountant.
+   */
+  @Post(':id/adjustments')
+  @RequireAnyPermission(
+    'finance.collections.manage',
+    'finance.statement.manage',
+  )
+  async adjust(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: InvoiceAdjustmentDto,
+  ) {
+    await this.accounts.assertOwn(actor, { invoiceId: id });
+    return this.adjustments.create(actor, id, dto);
+  }
 
   /** A supplementary STATEMENT taken off (never one issued with the invoices, nor a collected one). */
   @Delete(':id')
@@ -372,5 +394,30 @@ export class ClientLedgerController {
     if (!ownsClient(actor, id))
       throw new ForbiddenException('هذا العميل ليس من عملائك');
     return this.ledger.ledger(id, { from: q.from, to: q.to });
+  }
+}
+
+/** Financial relations decides on the client accountant's requests to change an invoice. */
+@Controller('finance/invoice-adjustments')
+export class InvoiceAdjustmentsController {
+  constructor(private readonly adjustments: InvoiceAdjustmentsService) {}
+
+  @Post(':id/approve')
+  @RequirePermissions('finance.collections.manage')
+  approve(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.adjustments.decide(actor, id, true);
+  }
+
+  @Post(':id/reject')
+  @RequirePermissions('finance.collections.manage')
+  reject(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RejectAdjustmentDto,
+  ) {
+    return this.adjustments.decide(actor, id, false, dto.reason);
   }
 }

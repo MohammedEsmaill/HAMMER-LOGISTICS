@@ -548,6 +548,8 @@ model User {
   settlementsRejected   ClearerSettlement[]    @relation("SettlementRejectedBy")
   statementExclusions   StatementExclusion[]   @relation("StatementExclusionBy")
   statementLineSettings StatementLineSetting[] @relation("StatementLineSettingBy")
+  adjustmentsRequested  InvoiceAdjustment[]    @relation("AdjustmentRequestedBy")
+  adjustmentsDecided    InvoiceAdjustment[]    @relation("AdjustmentDecidedBy")
 
   @@map("users")
 }
@@ -1793,17 +1795,61 @@ model Invoice {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  shipment   Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  voidedBy   User?         @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
-  lines      InvoiceLine[]
-  createdBy  User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy User?         @relation("InvoiceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy  User?         @relation("InvoiceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy User?         @relation("InvoiceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy User?         @relation("InvoiceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  shipment    Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  voidedBy    User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  lines       InvoiceLine[]
+  adjustments InvoiceAdjustment[]
+  createdBy   User                @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?               @relation("InvoiceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?               @relation("InvoiceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?               @relation("InvoiceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?               @relation("InvoiceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([shipmentId])
   @@map("invoices")
+}
+
+/// A line's price changed on an approved invoice (a discount, or more): applied at once by
+/// financial relations, or asked by the client accountant and decided by financial
+/// relations. The invoice carries the new figures; the books post the difference on the
+/// day it was applied.
+enum AdjustmentStatus {
+  PENDING
+  APPLIED
+  REJECTED
+}
+
+model InvoiceAdjustment {
+  id              Int              @id @default(autoincrement())
+  invoiceId       Int              @map("invoice_id")
+  lineId          Int              @map("line_id")
+  /// the line as it was
+  description     String
+  quantity        Decimal          @db.Decimal(10, 2)
+  oldUnitPrice    Decimal          @map("old_unit_price") @db.Decimal(14, 2)
+  newUnitPrice    Decimal          @map("new_unit_price") @db.Decimal(14, 2)
+  /// what it changed once applied: the line before VAT, and the invoice's VAT
+  deltaSubtotal   Decimal          @default(0) @map("delta_subtotal") @db.Decimal(14, 2)
+  deltaVat        Decimal          @default(0) @map("delta_vat") @db.Decimal(14, 2)
+  /// the line's own: CLEARANCE | TRUCKING (our price), null (an expense billed back)
+  revenue         String?
+  reason          String
+  oldTaxSerial    String?          @map("old_tax_serial")
+  newTaxSerial    String?          @map("new_tax_serial")
+  status          AdjustmentStatus @default(PENDING)
+  adjustmentDate  DateTime?        @map("adjustment_date") @db.Date
+  requestedById   Int              @map("requested_by")
+  decidedById     Int?             @map("decided_by")
+  decidedAt       DateTime?        @map("decided_at")
+  rejectionReason String?          @map("rejection_reason")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  requestedBy User    @relation("AdjustmentRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User?   @relation("AdjustmentDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@map("invoice_adjustments")
 }
 
 model InvoiceLine {
@@ -2054,6 +2100,7 @@ enum InboxKind {
   DEPOSIT_AWAITING
   DOCUMENTS_MISSING
   INVOICE_SUPPLEMENT
+  INVOICE_ADJUSTMENT
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

@@ -17,7 +17,12 @@ const DAY_MS = 86_400_000;
 /** Aging buckets by invoice date: up to 30 days, 31–60, 61–90, over 90. */
 const BUCKETS = [30, 60, 90] as const;
 
-export type LineKind = InvoiceType | CollectionMethod | 'OPENING';
+export type LineKind =
+  | InvoiceType
+  | CollectionMethod
+  | 'OPENING'
+  /** a line's price changed on an approved invoice: the difference, on its day */
+  | 'ADJUSTMENT';
 
 const INVOICE_LABEL: Record<InvoiceType, string> = {
   CLEARANCE: 'فاتورة أتعاب تخليص',
@@ -116,6 +121,16 @@ export class ClientLedgerService {
           invoiceDate: true,
           total: true,
           approvalStatus: true,
+          adjustments: {
+            where: { status: 'APPLIED' },
+            select: {
+              id: true,
+              description: true,
+              deltaSubtotal: true,
+              deltaVat: true,
+              adjustmentDate: true,
+            },
+          },
           shipment: {
             select: {
               id: true,
@@ -156,22 +171,42 @@ export class ClientLedgerService {
       }),
     ]);
     return [
-      ...invoices.map((i) => ({
-        kind: i.type,
-        label: INVOICE_LABEL[i.type],
-        ref: i.invoiceNo,
-        date: i.invoiceDate,
-        shipmentId: i.shipment.id,
-        fileNo: i.shipment.fileNo,
-        invoiceId: i.id,
-        collectionId: null,
-        debit: i.total,
-        credit: ZERO,
-        approvalStatus: i.approvalStatus,
-        currency: i.currency,
-        clientId: i.shipment.clientId,
-        accountStatus: i.shipment.account?.status ?? null,
-      })),
+      ...invoices.flatMap((i): Item[] => {
+        const base = {
+          ref: i.invoiceNo,
+          shipmentId: i.shipment.id,
+          fileNo: i.shipment.fileNo,
+          invoiceId: i.id,
+          collectionId: null,
+          approvalStatus: i.approvalStatus,
+          currency: i.currency,
+          clientId: i.shipment.clientId,
+          accountStatus: i.shipment.account?.status ?? null,
+        };
+        const delta = (a: {
+          deltaSubtotal: Prisma.Decimal;
+          deltaVat: Prisma.Decimal;
+        }) => a.deltaSubtotal.plus(a.deltaVat);
+        return [
+          // as it was issued; each change after on its own day
+          {
+            ...base,
+            kind: i.type,
+            label: INVOICE_LABEL[i.type],
+            date: i.invoiceDate,
+            debit: i.adjustments.reduce((t, a) => t.minus(delta(a)), i.total),
+            credit: ZERO,
+          },
+          ...i.adjustments.map((a) => ({
+            ...base,
+            kind: 'ADJUSTMENT' as const,
+            label: `تعديل ${INVOICE_LABEL[i.type]} · ${a.description}`,
+            date: a.adjustmentDate!,
+            debit: delta(a).gt(0) ? delta(a) : ZERO,
+            credit: delta(a).lt(0) ? delta(a).neg() : ZERO,
+          })),
+        ];
+      }),
       ...collections.map((c) => ({
         kind: c.method,
         label:
@@ -226,17 +261,30 @@ export class ClientLedgerService {
    */
   private shipments(items: Item[], today: Date) {
     const done = items.filter(approved);
+    // an invoice owes what it is now: the changes to it netted, not paid
+    const owed = new Map<string, Item & { amount: Prisma.Decimal }>();
+    for (const i of done) {
+      if (i.kind !== 'ADJUSTMENT' && !i.debit.gt(0)) continue;
+      const key =
+        i.kind === 'ADJUSTMENT' || i.invoiceId !== null
+          ? `I${i.invoiceId}`
+          : `O${i.shipmentId}:${i.date.getTime()}`;
+      const signed = i.debit.minus(i.credit);
+      const was = owed.get(key);
+      if (was) was.amount = was.amount.plus(signed);
+      else owed.set(key, { ...i, amount: signed });
+    }
     const { lines, credit } = allocate(
-      done
-        .filter((i) => i.debit.gt(0))
+      [...owed.values()]
+        .filter((i) => i.kind !== 'ADJUSTMENT')
         .map((i) => ({
           shipmentId: i.shipmentId,
           invoiceId: i.invoiceId,
           date: i.date,
-          amount: i.debit,
+          amount: i.amount,
         })),
       done
-        .filter((i) => i.credit.gt(0))
+        .filter((i) => i.credit.gt(0) && i.kind !== 'ADJUSTMENT')
         .map((i) => ({ shipmentId: i.shipmentId, amount: i.credit })),
     );
     const info = new Map(
@@ -303,6 +351,8 @@ export class ClientLedgerService {
     const waiting = items.filter(pending);
     const { rows: shipments, credit } = this.shipments(items, today);
     const balance = sum(done, 'debit').minus(sum(done, 'credit'));
+    const changes = done.filter((i) => i.kind === 'ADJUSTMENT');
+    const paid = done.filter((i) => i.kind !== 'ADJUSTMENT');
     const ages = shipments
       .map((s) => s.ageDays)
       .filter((d): d is number => d !== null);
@@ -321,8 +371,9 @@ export class ClientLedgerService {
     return {
       currency,
       summary: {
-        billed: sum(done, 'debit'),
-        collected: sum(done, 'credit'),
+        // a discount lowers what was billed; it is not collected
+        billed: sum(done, 'debit').minus(sum(changes, 'credit')),
+        collected: sum(paid, 'credit'),
         balance,
         /** paid ahead: what nothing owed has used yet */
         advance: credit,
@@ -336,7 +387,7 @@ export class ClientLedgerService {
           ),
         ),
         oldestDays: ages.length ? Math.max(...ages) : null,
-        lastCollection: done.filter((i) => i.credit.gt(0)).at(-1)?.date ?? null,
+        lastCollection: paid.filter((i) => i.credit.gt(0)).at(-1)?.date ?? null,
         pending: {
           count: waiting.length,
           billed: sum(waiting, 'debit'),

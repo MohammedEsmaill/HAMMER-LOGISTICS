@@ -493,3 +493,35 @@ export class TaxSerialDto {
   @MaxLength(60)
   serial?: string | null;
 }
+
+/** A line's new price on an approved invoice, why, and the new e-invoice serial when it has one. */
+export class InvoiceAdjustmentDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  lineId!: number;
+
+  @Money()
+  unitPrice!: number;
+
+  @Trim()
+  @IsString()
+  @MinLength(3, { message: 'اكتب سبب التعديل' })
+  @MaxLength(300)
+  reason!: string;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(60)
+  taxSerial?: string;
+}
+
+/** A request rejected: why. */
+export class RejectAdjustmentDto {
+  @Trim()
+  @IsString()
+  @MinLength(3, { message: 'اكتب سبب الرفض' })
+  @MaxLength(300)
+  reason!: string;
+}

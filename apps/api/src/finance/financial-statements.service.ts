@@ -178,17 +178,39 @@ export class FinancialStatementsService {
         client: string;
         file_no: string;
         shipment_id: number;
+        /** a change to an invoice, in the period it was made */
+        adjustment: boolean;
       }[]
     >`
-      SELECT i."id", i."invoice_no", i."invoice_date", i."type"::text AS type, i."vat_rate", i."subtotal",
-             i."vat_amount", i."wht", i."total", c."name" AS client, s."file_no", s."id" AS shipment_id
+      SELECT * FROM (
+      -- each invoice as it was issued, in the period it was issued
+      SELECT i."id", i."invoice_no", i."invoice_date", i."type"::text AS type, i."vat_rate",
+             i."subtotal" - COALESCE(a."sub", 0) AS subtotal, i."vat_amount" - COALESCE(a."vat", 0) AS vat_amount,
+             i."wht", i."total" - COALESCE(a."sub", 0) - COALESCE(a."vat", 0) AS total,
+             c."name" AS client, s."file_no", s."id" AS shipment_id, false AS adjustment
         FROM "invoices" i
         JOIN "shipments" s ON s."id" = i."shipment_id"
         JOIN "clients" c ON c."id" = s."client_id"
+        LEFT JOIN LATERAL (
+          SELECT sum("delta_subtotal") AS sub, sum("delta_vat") AS vat FROM "invoice_adjustments"
+           WHERE "invoice_id" = i."id" AND "status" = 'APPLIED') a ON true
        WHERE i."voided_at" IS NULL AND i."approval_status" = 'APPROVED' AND i."type"::text NOT IN ('STATEMENT', 'PRICE_STATEMENT') AND i."currency"::text = ${currency}
          AND (${from ?? null}::date IS NULL OR i."invoice_date" >= ${from ?? null}::date)
          AND (${to ?? null}::date IS NULL OR i."invoice_date" <= ${to ?? null}::date)
-       ORDER BY i."invoice_date", i."invoice_no"`;
+      UNION ALL
+      -- a change to one, in the period it was made
+      SELECT i."id", i."invoice_no", a."adjustment_date", i."type"::text, i."vat_rate",
+             a."delta_subtotal", a."delta_vat", 0, a."delta_subtotal" + a."delta_vat",
+             c."name", s."file_no", s."id", true
+        FROM "invoice_adjustments" a
+        JOIN "invoices" i ON i."id" = a."invoice_id"
+        JOIN "shipments" s ON s."id" = i."shipment_id"
+        JOIN "clients" c ON c."id" = s."client_id"
+       WHERE a."status" = 'APPLIED' AND i."voided_at" IS NULL AND i."approval_status" = 'APPROVED' AND i."type"::text NOT IN ('STATEMENT', 'PRICE_STATEMENT') AND i."currency"::text = ${currency}
+         AND (${from ?? null}::date IS NULL OR a."adjustment_date" >= ${from ?? null}::date)
+         AND (${to ?? null}::date IS NULL OR a."adjustment_date" <= ${to ?? null}::date)
+      ) x
+       ORDER BY x."invoice_date", x."invoice_no", x."adjustment"`;
     const byRate = new Map<
       string,
       {
@@ -208,7 +230,7 @@ export class FinancialStatementsService {
         vat: ZERO,
         total: ZERO,
       };
-      r.count += 1;
+      if (!i.adjustment) r.count += 1;
       r.subtotal = r.subtotal.plus(i.subtotal);
       r.vat = r.vat.plus(i.vat_amount);
       r.total = r.total.plus(i.total);
@@ -231,7 +253,7 @@ export class FinancialStatementsService {
         total: r.total.toFixed(2),
       })),
       totals: {
-        count: invoices.length,
+        count: invoices.filter((i) => !i.adjustment).length,
         subtotal: sum((r) => r.subtotal),
         vat: sum((r) => r.vat),
         total: sum((r) => r.total),
@@ -243,6 +265,7 @@ export class FinancialStatementsService {
         client: i.client,
         fileNo: i.file_no,
         shipmentId: i.shipment_id,
+        adjustment: i.adjustment,
         rate: new Prisma.Decimal(i.vat_rate).toFixed(2),
         subtotal: new Prisma.Decimal(i.subtotal).toFixed(2),
         vat: new Prisma.Decimal(i.vat_amount).toFixed(2),

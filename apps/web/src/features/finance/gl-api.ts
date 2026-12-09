@@ -130,6 +130,8 @@ export interface VatReport {
   invoices: {
     id: number;
     invoiceNo: string;
+    /** a change to an invoice, in the period it was made */
+    adjustment?: boolean;
     date: string;
     client: string;
     fileNo: string;
