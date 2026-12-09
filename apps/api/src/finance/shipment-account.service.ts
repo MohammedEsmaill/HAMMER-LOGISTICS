@@ -4,7 +4,7 @@ import {
   settlementOpen,
   settlementOpenedAt,
 } from './settlement-opening';
-import { recomputeClientPayments } from './client-allocation';
+import { clientAccount, recomputeClientPayments } from './client-allocation';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
 import { finalStage, shipmentKind, stageLabel } from '../shipments/stages';
@@ -25,6 +25,8 @@ import {
   ShipmentAccount,
 } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { LedgerService } from './ledger.service';
+import { todayCairo } from './money';
 import { AuthUser, can, ownsClient } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import {
@@ -39,6 +41,7 @@ import {
 } from './dto/shipment-account.dto';
 import { businessDate, decimal } from './money';
 import { truckingDraft } from '../transport/trucking';
+import { statementNumber } from './supplementary';
 import {
   BILLING_SYSTEM_LABEL,
   defaultTarget,
@@ -234,6 +237,7 @@ export class ShipmentAccountService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly ledger: LedgerService,
   ) {}
 
   // ───── reading ─────
@@ -731,6 +735,132 @@ export class ShipmentAccountService {
       );
     });
     return this.invoice(id);
+  }
+
+  /**
+   * A supplementary STATEMENT taken off: the day it was issued by the general auditor, the
+   * accounts manager, the client accountant or financial relations, after that day by
+   * financial relations only. The transfer billed on it is cancelled and its money comes
+   * back to the account it left, on today's journal. Kept in the record with who took it
+   * off; never one issued with the invoices, nor a collected one.
+   */
+  async removeSupplementary(actor: AuthUser, id: number) {
+    const shipmentId = await this.prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({
+        where: { id },
+        include: { shipment: { select: { clientId: true } } },
+      });
+      if (!invoice) throw new NotFoundException('الفاتورة غير موجودة');
+      if (invoice.supplement === null)
+        throw new BadRequestException(
+          'تُمسح الفاتورة الاستكمالية فقط، والفواتير الأساسية تُعدَّل ولا تُمسح',
+        );
+      if (invoice.voidedAt)
+        throw new BadRequestException('هذه الفاتورة ممسوحة بالفعل');
+      const account = await clientAccount(tx, invoice.shipment.clientId);
+      const paid = account[invoice.currency].lines.find(
+        (l) => l.invoiceId === id,
+      );
+      if (paid?.covered.gt(0))
+        throw new BadRequestException(
+          'حُصِّل على هذه الفاتورة، ولا يُمسح ما حُصِّل عليه',
+        );
+      const cairoDay = (d: Date) =>
+        new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(
+          d,
+        );
+      const sameDay =
+        cairoDay(invoice.createdAt) === todayCairo().toISOString().slice(0, 10);
+      if (!sameDay && !can(actor, 'finance.collections.manage'))
+        throw new ForbiddenException(
+          'مرّ يوم إصدار هذه الفاتورة الاستكمالية: مسحها لمدير العلاقات المالية فقط',
+        );
+      const who = await tx.user.findUniqueOrThrow({
+        where: { id: actor.id },
+        select: { email: true, employee: { select: { fullName: true } } },
+      });
+      // the transfers on it are cancelled, their money back where it left (dated today:
+      // a closed day's journal stays as it was)
+      const cancelled = await this.cancelTransfers(tx, actor, id);
+      await tx.invoice.update({
+        where: { id },
+        data: {
+          voidedAt: new Date(),
+          voidedById: actor.id,
+          notes:
+            `مسحها ${who.employee?.fullName ?? who.email}` +
+            (cancelled.length
+              ? `، وأُلغي التحويل ${cancelled.join('، ')} واسترد مبلغه`
+              : ''),
+        },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'invoice',
+          entityId: id,
+          before: invoice,
+        },
+        tx,
+      );
+      await this.recomputePayment(tx, invoice.shipmentId);
+      return invoice.shipmentId;
+    });
+    return this.get(shipmentId);
+  }
+
+  /** The transfers to a shipping line billed on an invoice, cancelled: their money comes back. */
+  private async cancelTransfers(tx: Tx, actor: AuthUser, invoiceId: number) {
+    const lines = await tx.invoiceLine.findMany({
+      where: { invoiceId, custodyItemId: { not: null } },
+      select: { custodyItemId: true },
+    });
+    const custodies = await tx.custody.findMany({
+      where: {
+        directTransfer: true,
+        cancelledAt: null,
+        items: { some: { id: { in: lines.map((l) => l.custodyItemId!) } } },
+      },
+    });
+    const day = todayCairo();
+    for (const c of custodies) {
+      await tx.custodyItem.deleteMany({ where: { custodyId: c.id } });
+      const after = await tx.custody.update({
+        where: { id: c.id },
+        data: {
+          spentAmount: ZERO,
+          returnedAmount: c.amount,
+          settlementDate: day,
+          settledById: actor.id,
+          cancelledAt: new Date(),
+          cancelledById: actor.id,
+          cancelReason: 'أُلغي مع مسح الفاتورة الاستكمالية',
+        },
+      });
+      // the transfer back into the account it left
+      await this.ledger.post(tx, {
+        accountId: after.sourceAccountId,
+        date: day,
+        source: 'CUSTODY',
+        documentId: after.id,
+        actorId: actor.id,
+        direction: 'IN',
+        amount: after.amount,
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CANCEL',
+          entity: 'custody',
+          entityId: c.id,
+          before: c,
+          after,
+        },
+        tx,
+      );
+    }
+    return custodies.map((c) => c.custodyNo);
   }
 
   async invoice(id: number) {
@@ -1877,7 +2007,7 @@ export class ShipmentAccountService {
     };
   }
 
-  /** IMP / EXP + certificate / year (file number without a certificate), + -USD; kept on a reissue. */
+  /** IMP / EXP + certificate / year (file number without a certificate) -1, + -USD; kept on a reissue. */
   private async statementNo(
     tx: Tx,
     s: HeaderShipment,
@@ -1885,14 +2015,16 @@ export class ShipmentAccountService {
     date: Date,
   ) {
     const previous = await tx.invoice.findFirst({
-      where: { shipmentId: s.id, type: 'STATEMENT', currency },
+      where: {
+        shipmentId: s.id,
+        type: 'STATEMENT',
+        currency,
+        supplement: null,
+      },
       orderBy: { id: 'desc' },
     });
     if (previous) return previous.invoiceNo;
-    const base = s.certificateNo
-      ? `${s.direction === 'IMPORT' ? 'IMP' : 'EXP'}${s.certificateNo}/${date.getUTCFullYear()}`
-      : s.fileNo;
-    return currency === 'USD' ? `${base}-USD` : base;
+    return statementNumber(s, date, currency, 1);
   }
 
   /**

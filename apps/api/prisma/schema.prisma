@@ -1762,6 +1762,8 @@ model Invoice {
   currency    Currency
   invoiceNo   String      @map("invoice_no") // IMP440944/2026[-USD] or HL0447
   cycle       Int         @default(1) // CLEARANCE: HL0001 … HL9999, then again with the next cycle
+  /// a supplementary STATEMENT (2, 3 …): billed after the invoices, no VAT; null on the others
+  supplement  Int?
   invoiceDate DateTime    @map("invoice_date") @db.Date
   valueDate   DateTime?   @map("value_date") @db.Date
   customerRef String?     @map("customer_ref")
@@ -2051,6 +2053,7 @@ enum InboxKind {
   FREE_DAYS_ENDING
   DEPOSIT_AWAITING
   DOCUMENTS_MISSING
+  INVOICE_SUPPLEMENT
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

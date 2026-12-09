@@ -83,6 +83,18 @@ const PAYMENT_INCLUDE = {
  * recorded and reviewed like the other documents; the payments to them out of a cash box
  * or a bank; and each supplier's statement.
  */
+/** A shipment billed already takes no transport supplier's invoice (its statement is frozen). */
+async function assertNotBilled(tx: Tx, shipmentId: number) {
+  const account = await tx.shipmentAccount.findUnique({
+    where: { shipmentId },
+    select: { status: true },
+  });
+  if (account && account.status !== 'OPEN')
+    throw new BadRequestException(
+      'صدرت فواتير هذه الشحنة، ولا يُسجَّل عليها إلا تحويلات الخطوط الملاحية (تحويل بنكي أو سداد مندوب)',
+    );
+}
+
 @Injectable()
 export class TransportService {
   constructor(
@@ -312,6 +324,7 @@ export class TransportService {
           },
         });
         if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+        await assertNotBilled(tx, shipment.id);
         const supplierId =
           dto.supplierId ?? (await transportSupplierOf(tx, shipment))?.id;
         if (!supplierId) throw new BadRequestException('اختر مورد النقل');
@@ -353,6 +366,7 @@ export class TransportService {
           where: { id },
         });
         const { resetApproval } = assertCanEdit(actor, before);
+        await assertNotBilled(tx, before.shipmentId);
         if (dto.supplierId) await this.assertSupplier(tx, dto.supplierId);
         const after = await tx.transportClaim.update({
           where: { id },

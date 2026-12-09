@@ -315,9 +315,9 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
     const clearance = live.find(
       (i: { type: string }) => i.type === 'CLEARANCE',
     );
-    // no certificate: the file number
-    expect(egp).toMatchObject({ invoiceNo: fileNo, total: '3800' }); // + the 100 storage line
-    expect(usd).toMatchObject({ invoiceNo: `${fileNo}-USD`, total: '800' });
+    // no certificate: the file number, -1 for the one issued with the invoices
+    expect(egp).toMatchObject({ invoiceNo: `${fileNo}-1`, total: '3800' }); // + the 100 storage line
+    expect(usd).toMatchObject({ invoiceNo: `${fileNo}-1-USD`, total: '800' });
     // the office's own invoice HL0447: 7000 + 500, VAT 10% = 8250
     expect(clearance).toMatchObject({
       subtotal: '7500',

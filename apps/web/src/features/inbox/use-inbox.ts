@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 
-export type InboxKind = 'SHIPMENT_NEW' | 'SHIPMENT_ETA' | 'SHIPMENT_STUCK' | 'SHIPMENT_ETA_PASSED' | 'DOCUMENT_EXPIRY' | 'CUSTODY_OPEN' | 'FREE_DAYS_ENDING' | 'DEPOSIT_AWAITING' | 'DOCUMENTS_MISSING';
+export type InboxKind = 'SHIPMENT_NEW' | 'SHIPMENT_ETA' | 'SHIPMENT_STUCK' | 'SHIPMENT_ETA_PASSED' | 'DOCUMENT_EXPIRY' | 'CUSTODY_OPEN' | 'FREE_DAYS_ENDING' | 'DEPOSIT_AWAITING' | 'DOCUMENTS_MISSING' | 'INVOICE_SUPPLEMENT';
 
 export interface Inbox {
   unread: number;

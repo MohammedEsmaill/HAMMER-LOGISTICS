@@ -27,6 +27,8 @@ export interface Invoice extends Approval {
   currency: Currency;
   invoiceNo: string;
   cycle: number;
+  /** a supplementary STATEMENT (2, 3 …), billed after the invoices */
+  supplement: number | null;
   invoiceDate: string;
   valueDate: string | null;
   customerRef: string | null;
@@ -380,6 +382,7 @@ export const useClientLedger = (id: number | null, period: LedgerPeriod = {}) =>
   });
 
 export const accountApi = {
+  removeSupplementary: (invoiceId: number) => api.delete<ShipmentAccountView>(`/finance/invoices/${invoiceId}`),
   setTaxSerial: (invoiceId: number, serial: string | null) => api.patch<Invoice>(`/finance/invoices/${invoiceId}/tax-serial`, { serial }),
   /** A visa receipt, a permit copy or a transport line taken off the client's account (or put back). */
   exclude: (shipmentId: number, input: { source: ExcludableSource; id: number; excluded: boolean }) =>

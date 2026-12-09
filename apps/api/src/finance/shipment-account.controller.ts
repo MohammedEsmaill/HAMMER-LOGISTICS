@@ -215,6 +215,22 @@ export class InvoicesController {
     private readonly profit: ShipmentProfitService,
   ) {}
 
+  /** A supplementary STATEMENT taken off (never one issued with the invoices, nor a collected one). */
+  @Delete(':id')
+  @RequireAnyPermission(
+    'finance.review',
+    'finance.approve',
+    'finance.statement.manage',
+    'finance.collections.manage',
+  )
+  async remove(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await this.accounts.assertOwn(actor, { invoiceId: id });
+    return this.accounts.removeSupplementary(actor, id);
+  }
+
   /** One invoice with the shipment header it prints with. */
   @Get(':id')
   @RequireAnyPermission(...READ, 'finance.client-ledger.view')

@@ -1,6 +1,7 @@
 import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -38,6 +39,7 @@ import {
 } from './dto/custody.dto';
 import { LedgerService } from './ledger.service';
 import { markNotBillable } from './billing';
+import { issueSupplementary } from './supplementary';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
@@ -47,6 +49,37 @@ const ZERO = new Prisma.Decimal(0);
 export const MAX_CLEARER_CUSTODIES = 3;
 /** from this many open custodies, another one is confirmed first */
 export const MANY_OPEN_CUSTODIES = 25;
+
+const BILLED_REFUSED =
+  'صدرت فواتير هذه الشحنة، ولا يُسجَّل عليها إلا تحويلات الخطوط الملاحية (تحويل بنكي أو سداد مندوب)';
+
+/** The shipment's invoices are issued (waiting or finished). */
+async function billedAccount(tx: Tx, shipmentId: number) {
+  const account = await tx.shipmentAccount.findUnique({
+    where: { shipmentId },
+    select: { status: true },
+  });
+  return !!account && account.status !== 'OPEN';
+}
+
+/** A transfer billed on an invoice is changed only once that invoice is gone. */
+async function assertNotInvoiced(tx: Tx, custodyId: number) {
+  const items = await tx.custodyItem.findMany({
+    where: { custodyId },
+    select: { id: true },
+  });
+  const line = await tx.invoiceLine.findFirst({
+    where: {
+      custodyItemId: { in: items.map((i) => i.id) },
+      invoice: { voidedAt: null },
+    },
+    select: { invoice: { select: { invoiceNo: true } } },
+  });
+  if (line)
+    throw new BadRequestException(
+      `هذا التحويل على الفاتورة ${line.invoice.invoiceNo}: امسحها أو أعد فتح الحساب أولاً`,
+    );
+}
 
 async function assertAccountOpen(tx: Tx, shipmentId: number) {
   const account = await tx.shipmentAccount.findUnique({
@@ -297,7 +330,14 @@ export class CustodiesService {
         where: { id: dto.shipmentId },
       });
       if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-      await assertAccountOpen(tx, shipment.id);
+      // billed already: only a transfer to a shipping line, on a supplementary STATEMENT
+      const billed = await billedAccount(tx, shipment.id);
+      if (billed && dto.holderType !== 'BANK_TRANSFER')
+        throw new BadRequestException(BILLED_REFUSED);
+      if (billed && !dto.confirmBilled)
+        throw new ConflictException(
+          'صدرت فواتير هذه الشحنة: سيُضاف التحويل في فاتورة استكمالية جديدة بدون ضريبة. أكّد للمتابعة',
+        );
       if (dto.holderType === 'CLEARER')
         await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
       else if (dto.prior)
@@ -398,8 +438,21 @@ export class CustodiesService {
         },
       });
       if (!custody.prior) await this.postIssue(tx, custody, actor.id);
-      if (custody.holderType === 'BANK_TRANSFER')
+      if (custody.holderType === 'BANK_TRANSFER') {
         await this.closeTransfer(tx, custody, dto.receiptNo!);
+        if (billed)
+          await issueSupplementary(
+            tx,
+            actor.id,
+            shipment.id,
+            (
+              await tx.custodyItem.findMany({
+                where: { custodyId: custody.id },
+                select: { id: true },
+              })
+            ).map((i) => i.id),
+          );
+      }
       // the clearer is told on his own WhatsApp
       if (custody.holderType === 'CLEARER' && !custody.prior)
         await custodyMessage(
@@ -431,6 +484,7 @@ export class CustodiesService {
         throw new BadRequestException('تم إلغاء هذه العهدة');
       // a transfer to a shipping line is closed when recorded: it is edited as it is
       const transfer = before.directTransfer;
+      if (transfer) await assertNotInvoiced(tx, before.id);
       if (before.status !== 'OPEN' && !transfer) {
         throw new BadRequestException(
           'تمت تصفية العهدة، عدّل التصفية بدلاً من الصرف',

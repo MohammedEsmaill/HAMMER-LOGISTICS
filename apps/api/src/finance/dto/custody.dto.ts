@@ -38,6 +38,11 @@ export class IssueCustodyDto extends BankPaymentDto {
   @IsBoolean()
   confirmed?: boolean;
 
+  /** a transfer to a shipping line on a shipment already billed: it goes on a supplementary STATEMENT */
+  @IsOptional()
+  @IsBoolean()
+  confirmBilled?: boolean;
+
   /** عهدة سابقة: given before the system; recorded, no money moves */
   @IsOptional()
   @IsBoolean()

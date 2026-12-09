@@ -9,6 +9,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/auth/auth-context';
 import { api } from '@/lib/api-client';
+import { ApiError } from '@/lib/api-error';
 import { toastError, useAction } from '@/lib/mutations';
 import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAccounts, type BankPaymentMethod, type MoneyAccount, type OtherMovement } from './api';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -305,6 +306,9 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   const [viaRep, setViaRep] = useState(false);
   const [repId, setRepId] = useState<number | ''>('');
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // the shipment is billed already: the transfer goes on a supplementary STATEMENT, confirmed
+  const [billed, setBilled] = useState<string | null>(null);
+  const [confirmBilled, setConfirmBilled] = useState(false);
   const account = banks.find((a) => a.id === accountId);
 
   useEffect(() => {
@@ -323,6 +327,8 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     setViaRep(!!custody?.rep);
     setRepId(custody?.rep?.id ?? '');
     setProblems({});
+    setBilled(null);
+    setConfirmBilled(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
@@ -344,6 +350,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         : custodyApi.issue({
         shipmentId: Number(shipmentId),
         holderType: 'BANK_TRANSFER',
+        confirmBilled: confirmBilled || undefined,
         purpose: purpose as Purpose,
         bankAccountId: Number(accountId),
         beneficiaryId: Number(beneficiaryId),
@@ -368,8 +375,13 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     bankProblems(p, account, 'NONE', amount, charges);
     if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    if (billed && !confirmBilled) p.billed = 'أكّد إصدار الفاتورة الاستكمالية للمتابعة';
     setProblems(p);
-    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
+    if (Object.keys(p).length === 0)
+      save.mutateAsync(undefined).then(onClose, (err) => {
+        if (err instanceof ApiError && err.status === 409) setBilled(err.message);
+        else toastError(err);
+      });
   };
 
   return (
@@ -385,10 +397,25 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             ...(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` })),
           ]}
           value={shipmentId}
-          onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+          onChange={(v) => {
+            setShipmentId(v === '' ? '' : Number(v));
+            setBilled(null);
+            setConfirmBilled(false);
+          }}
           onQueryChange={setSearch}
           error={problems.shipment}
         />
+        {billed && (
+          <label className="flex cursor-pointer gap-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-warning">
+            <input type="checkbox" checked={confirmBilled} onChange={(e) => setConfirmBilled(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
+            <span>
+              <AlertTriangle className="me-1 inline size-4" />
+              {billed}
+              <span className="mt-1 block text-xs text-muted">يُبلَّغ المراجع العام ومدير الحسابات ومحاسب العميل ومدير العلاقات المالية.</span>
+              {problems.billed && <span className="mt-1 block text-xs text-danger">{problems.billed}</span>}
+            </span>
+          </label>
+        )}
         <NameOnlyPicker
           open={open}
           kind="SHIPPING_AGENCY"

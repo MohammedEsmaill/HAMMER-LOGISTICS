@@ -286,6 +286,8 @@ export const custodyApi = {
     notes?: string;
     /** a clearer's: another custody on the shipment / many open, confirmed */
     confirmed?: boolean;
+    /** a transfer to a shipping line on a billed shipment: on a supplementary STATEMENT */
+    confirmBilled?: boolean;
     /** a clearer's custody from before the system: no money moves */
     prior?: boolean;
   }) => api.post<Custody>('/finance/custodies', input),

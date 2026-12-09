@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton } from '@/components/ui/misc';
 import { Spinner } from '@/components/ui/Spinner';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { toastError, useAction } from '@/lib/mutations';
@@ -335,12 +336,14 @@ function InvoiceApprovalBar({ view }: { view: ShipmentAccountView }) {
   const [busy, setBusy] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const live = view.invoices.filter((i) => !i.voidedAt);
+  // the ones waiting (a supplementary STATEMENT waits on its own after the shipment is finished)
+  const live = view.invoices.filter((i) => !i.voidedAt && i.approvalStatus !== 'APPROVED');
   const first = live[0];
   if (!first) return null;
+  const supplement = first.supplement !== null && view.account.status === 'FINISHED';
   const reviewed = first.approvalStatus === 'REVIEWED';
   const step = reviewed
-    ? { label: 'إنهاء الشحنة', action: 'approve' as const, permission: 'finance.approve' as const, who: 'مدير الحسابات' }
+    ? { label: supplement ? 'اعتماد الفاتورة' : 'إنهاء الشحنة', action: 'approve' as const, permission: 'finance.approve' as const, who: 'مدير الحسابات' }
     : { label: 'مراجعة', action: 'review' as const, permission: 'finance.review' as const, who: 'المراجع العام' };
   const mine = can(step.permission) && first.createdBy.id !== user?.id;
   const refresh = () =>
@@ -368,12 +371,12 @@ function InvoiceApprovalBar({ view }: { view: ShipmentAccountView }) {
   return (
     <section className="space-y-3 rounded-xl border border-warning/40 bg-warning/5 p-4">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <b>الفواتير قيد الاعتماد ({live.length})</b>
+        <b>{supplement ? `الفاتورة الاستكمالية ${first.invoiceNo} قيد الاعتماد` : `الفواتير قيد الاعتماد (${live.length})`}</b>
         {done('الإصدار', true)}
         <span className="text-muted">←</span>
         {done('مراجعة المراجع العام', reviewed)}
         <span className="text-muted">←</span>
-        {done('إنهاء الشحنة · مدير الحسابات', false)}
+        {done(supplement ? 'الاعتماد · مدير الحسابات' : 'إنهاء الشحنة · مدير الحسابات', false)}
         <span className="ms-auto">
           <Badge tone="warning">{mine ? 'قيد الانتظار' : `قيد الانتظار عند ${step.who}`}</Badge>
         </span>
@@ -609,6 +612,16 @@ function TaxSerialDrawer({ invoice, onClose }: { invoice: Invoice | null; onClos
 
 function InvoicesTab({ view }: { view: ShipmentAccountView }) {
   const [serialOf, setSerialOf] = useState<Invoice | null>(null);
+  const [removing, setRemoving] = useState<Invoice | null>(null);
+  const { can } = useAuth();
+  const apply = useApply(view.shipment.id);
+  // a supplementary STATEMENT: the day it was issued by the auditor, the accounts manager, the
+  // client accountant or financial relations; after that day by financial relations only
+  const cairoDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
+  const mayRemove = (i: Invoice) =>
+    cairoDay(new Date(i.createdAt)) === cairoDay(new Date())
+      ? ['finance.review', 'finance.approve', 'finance.statement.manage', 'finance.collections.manage'].some((p) => can(p as Parameters<typeof can>[0]))
+      : can('finance.collections.manage');
   if (!view.invoices.length) return <p className="py-6 text-center text-muted">تصدر الفواتير عند إنهاء الحساب.</p>;
   return (
     <div className="space-y-2">
@@ -619,19 +632,40 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
             <div className="flex-1">
               <div className="font-bold">
                 {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type} <span dir="ltr">{i.invoiceNo}</span></>}
+                {i.supplement !== null && (
+                  <span className="ms-2 align-middle">
+                    <Badge tone="gold">استكمالية</Badge>
+                  </span>
+                )}
               </div>
               <div className="text-xs text-muted">
                 {formatDate(i.invoiceDate)}
                 {Number(i.vatRate) > 0 ? ` · بالضريبة ${Number(i.vatRate)}%` : ' · بدون ضريبة'}
                 {i.voidedAt && ` · اتلغت ${formatDate(i.voidedAt)}`}
+                {i.voidedAt && i.notes && ` · ${i.notes}`}
               </div>
             </div>
           </Link>
           <TaxSerial invoice={i} onEdit={() => setSerialOf(i)} />
           <b dir="ltr">{money(i.total, i.currency)}</b>
           {i.voidedAt ? <Badge tone="danger">ملغية</Badge> : <Badge tone={STATUS[i.approvalStatus].tone}>{i.approvalStatus === 'APPROVED' ? 'APPROVED' : `DRAFT · ${STATUS[i.approvalStatus].label}`}</Badge>}
+          {i.supplement !== null && !i.voidedAt && mayRemove(i) && (
+            <IconButton label={`مسح ${i.invoiceNo}`} tone="danger" onClick={() => setRemoving(i)}>
+              <Trash2 className="size-4" />
+            </IconButton>
+          )}
         </div>
       ))}
+      <ConfirmDialog
+        open={!!removing}
+        title="مسح فاتورة استكمالية"
+        message={`ستُمسح الفاتورة ${removing?.invoiceNo ?? ''} ويُلغى التحويل الذي عليها ويعود مبلغه إلى الحساب الذي حُوِّل منه بتاريخ اليوم، وتبقى الفاتورة في السجل باسم من مسحها. لا تُمسح فاتورة حُصِّل عليها.`}
+        confirmLabel="مسح"
+        onConfirm={async () => {
+          await apply(() => accountApi.removeSupplementary(removing!.id));
+        }}
+        onClose={() => setRemoving(null)}
+      />
       <TaxSerialDrawer invoice={serialOf} onClose={() => setSerialOf(null)} />
     </div>
   );
@@ -841,7 +875,7 @@ export default function ShipmentAccountPage() {
         {containersText(view.shipment.containers) && <Chip label="الحاويات">{containersText(view.shipment.containers)}</Chip>}
       </div>
 
-      {issued && <InvoiceApprovalBar view={view} />}
+      {(issued || view.invoices.some((i) => i.supplement !== null && !i.voidedAt && i.approvalStatus !== 'APPROVED')) && <InvoiceApprovalBar view={view} />}
 
       <div className={`grid gap-3 ${seesMoney && billing ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
         <Figure label="المصروف الفعلي" value={money(egp?.actual ?? 0, 'EGP')} />

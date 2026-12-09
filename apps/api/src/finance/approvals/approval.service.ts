@@ -380,9 +380,37 @@ export class ApprovalService {
     set: Prisma.Sql,
     reason?: string,
   ) {
-    const [{ shipment_id: shipmentId }] = await tx.$queryRaw<
-      { shipment_id: number }[]
-    >`SELECT "shipment_id" FROM "invoices" WHERE "id" = ${id}`;
+    const [{ shipment_id: shipmentId, supplement }] = await tx.$queryRaw<
+      { shipment_id: number; supplement: number | null }[]
+    >`SELECT "shipment_id", "supplement" FROM "invoices" WHERE "id" = ${id}`;
+    // a supplementary STATEMENT after the shipment is finished goes through on its own;
+    // rejected, it alone is voided
+    const finished = await tx.shipmentAccount.findFirst({
+      where: { shipmentId, status: 'FINISHED' },
+      select: { shipmentId: true },
+    });
+    if (supplement !== null && finished) {
+      if (to === 'REJECTED')
+        await tx.invoice.update({
+          where: { id },
+          data: {
+            voidedAt: new Date(),
+            voidedById: actor.id,
+            notes: `رُفضت: ${reason ?? ''}`.trim(),
+          },
+        });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: `INVOICES_${to}`,
+          entity: 'invoice',
+          entityId: id,
+          after: { status: to, ...(reason ? { reason } : {}) },
+        },
+        tx,
+      );
+      return;
+    }
     await tx.$executeRaw`
       UPDATE "invoices"
          SET "approval_status" = ${to}::"ApprovalStatus", ${set},
@@ -708,9 +736,12 @@ export class ApprovalService {
     for (const item of items) {
       let shipmentId: number | undefined;
       if (item.type === 'INVOICE') {
-        const [inv] = await this.prisma.$queryRaw<{ shipment_id: number }[]>`
-          SELECT "shipment_id" FROM "invoices" WHERE "id" = ${item.id}`;
-        shipmentId = inv?.shipment_id;
+        const [inv] = await this.prisma.$queryRaw<
+          { shipment_id: number; supplement: number | null }[]
+        >`
+          SELECT "shipment_id", "supplement" FROM "invoices" WHERE "id" = ${item.id}`;
+        // a supplementary one moves on its own
+        shipmentId = inv?.supplement == null ? inv?.shipment_id : undefined;
         if (shipmentId !== undefined && moved.has(shipmentId)) {
           results.push({ type: item.type, id: item.id, ok: true });
           continue;
