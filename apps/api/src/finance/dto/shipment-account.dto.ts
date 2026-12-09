@@ -257,7 +257,26 @@ export class ReopenDto {
   reason!: string;
 }
 
+/** An invoice the collection pays first, and how much of it. */
+export class CollectionTargetDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  invoiceId!: number;
+
+  @PositiveMoney()
+  amount!: number;
+}
+
 export class CreateCollectionDto {
+  /** chosen invoices (of one shipment or several): paid first; the rest on the account */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CollectionTargetDto)
+  targets?: CollectionTargetDto[];
+
   /** No longer taken: a collection is a payment on the client's account (refused when sent). */
   @IsOptional()
   @IsInt()
@@ -324,6 +343,14 @@ export class UpdateCollectionDto {
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** the chosen invoices again (a new list replaces the old) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CollectionTargetDto)
+  targets?: CollectionTargetDto[];
 
   @IsOptional()
   @PositiveMoney()

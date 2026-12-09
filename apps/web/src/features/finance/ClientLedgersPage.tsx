@@ -6,6 +6,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { formatDate } from '@/lib/format';
 import { usePageOf } from '@/lib/use-page-of';
 import { FormTabs } from '../shipments/FormTabs';
+import { ShipmentCollectionsTab } from './ShipmentCollectionsTab';
 import { useClientBalances, type ClientBalance } from './account-api';
 import { useListState } from '@/lib/use-list-state';
 import { money, type Currency } from './api';
@@ -42,7 +43,7 @@ function Owed({ b, c }: { b: ClientBalance; c: Currency }) {
 export default function ClientLedgersPage() {
   const navigate = useNavigate();
   const { data, isLoading, error } = useClientBalances();
-  const [{ search, filter }, setFilters] = useListState({ search: '', filter: 'all' as Filter, page: 1 });
+  const [{ search, filter, view }, setFilters] = useListState({ search: '', filter: 'all' as Filter, page: 1, view: 'clients' as 'clients' | 'shipment' });
   const setSearch = (s: string) => setFilters({ search: s });
   const setFilter = (f: Filter) => setFilters({ filter: f });
   const rows = data
@@ -127,7 +128,22 @@ export default function ClientLedgersPage() {
 
   return (
     <>
-      <PageHeader title="حسابات العملاء" actions={<ReportButton build={report} disabled={!data} />} />
+      <PageHeader title="حسابات العملاء" actions={view === 'clients' ? <ReportButton build={report} disabled={!data} /> : undefined} />
+      <div className="mb-4">
+        <FormTabs
+          tabs={[
+            { key: 'clients', label: 'العملاء' },
+            { key: 'shipment', label: 'تحصيلات الشحنة' },
+          ]}
+          active={view}
+          onChange={(v) => setFilters({ view: v })}
+          layoutId="client-ledgers-view"
+        />
+      </div>
+      {view === 'shipment' ? (
+        <ShipmentCollectionsTab />
+      ) : (
+        <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <FormTabs
           tabs={[
@@ -156,6 +172,8 @@ export default function ClientLedgersPage() {
       <div className="mt-3">
         <Pagination page={paged.page} pageSize={paged.pageSize} total={paged.total} onChange={paged.setPage} onPageSizeChange={paged.setPageSize} />
       </div>
+        </>
+      )}
     </>
   );
 }

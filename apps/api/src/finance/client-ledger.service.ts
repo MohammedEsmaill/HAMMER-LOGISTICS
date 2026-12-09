@@ -8,7 +8,7 @@ import {
   ShipmentAccountStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { allocate, openingOf } from './client-allocation';
+import { allocate, openingOf, paymentsOf } from './client-allocation';
 import { todayCairo } from './money';
 
 const ZERO = new Prisma.Decimal(0);
@@ -55,6 +55,8 @@ interface Item {
   accountStatus: ShipmentAccountStatus | null;
   /** a transfer or a cheque not in the account yet: not in the balance */
   awaiting?: boolean;
+  /** a collection's chosen invoices: paid first */
+  targets?: { shipmentId: number; invoiceId: number; amount: Prisma.Decimal }[];
 }
 
 export interface ClientLedgerQuery {
@@ -160,6 +162,14 @@ export class ClientLedgerService {
           chequeNo: true,
           reference: true,
           approvalStatus: true,
+          targets: {
+            select: {
+              shipmentId: true,
+              invoiceId: true,
+              amount: true,
+              invoice: { select: { invoiceNo: true, type: true } },
+            },
+          },
           shipment: {
             select: {
               id: true,
@@ -210,9 +220,20 @@ export class ClientLedgerService {
       ...collections.map((c) => ({
         kind: c.method,
         label:
-          c.depositStatus === 'AWAITING'
+          (c.depositStatus === 'AWAITING'
             ? `${COLLECTION_LABEL[c.method]} · بانتظار الإيداع`
-            : COLLECTION_LABEL[c.method],
+            : COLLECTION_LABEL[c.method]) +
+          // the invoices chosen when collecting
+          (c.targets.length
+            ? ` · على ${c.targets
+                .map((t) =>
+                  t.invoice.type === 'PRICE_STATEMENT'
+                    ? 'بيان سعر'
+                    : t.invoice.invoiceNo,
+                )
+                .join('، ')}`
+            : ''),
+        targets: c.targets,
         ref: c.chequeNo ?? c.reference,
         // in the account from the day it was deposited
         date: c.depositDate ?? c.collectionDate,
@@ -285,7 +306,16 @@ export class ClientLedgerService {
         })),
       done
         .filter((i) => i.credit.gt(0) && i.kind !== 'ADJUSTMENT')
-        .map((i) => ({ shipmentId: i.shipmentId, amount: i.credit })),
+        .flatMap((i) =>
+          i.collectionId !== null
+            ? paymentsOf({
+                id: i.collectionId,
+                shipmentId: i.shipmentId,
+                amount: i.credit,
+                targets: i.targets ?? [],
+              })
+            : [{ shipmentId: i.shipmentId, amount: i.credit }],
+        ),
     );
     const info = new Map(
       done.filter((i) => i.debit.gt(0)).map((i) => [i.shipmentId, i]),

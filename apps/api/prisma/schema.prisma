@@ -848,6 +848,7 @@ model Shipment {
 
   statementExclusions   StatementExclusion[]
   statementLineSettings StatementLineSetting[]
+  collectionTargets     CollectionTarget[]
 
   @@index([clientId])
   @@index([operationEmployeeId])
@@ -1795,15 +1796,16 @@ model Invoice {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  shipment    Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  voidedBy    User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
-  lines       InvoiceLine[]
-  adjustments InvoiceAdjustment[]
-  createdBy   User                @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy  User?               @relation("InvoiceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy   User?               @relation("InvoiceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy  User?               @relation("InvoiceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy  User?               @relation("InvoiceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  shipment          Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  voidedBy          User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  lines             InvoiceLine[]
+  adjustments       InvoiceAdjustment[]
+  createdBy         User                @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy        User?               @relation("InvoiceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy         User?               @relation("InvoiceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy        User?               @relation("InvoiceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy        User?               @relation("InvoiceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  collectionTargets CollectionTarget[]
 
   @@index([shipmentId])
   @@map("invoices")
@@ -1870,6 +1872,24 @@ model InvoiceLine {
   @@map("invoice_lines")
 }
 
+/// Where a collection goes first: an invoice of a shipment, this much (the rest of the
+/// collection pays the client's account, the oldest first).
+model CollectionTarget {
+  id           Int     @id @default(autoincrement())
+  collectionId Int     @map("collection_id")
+  shipmentId   Int     @map("shipment_id")
+  invoiceId    Int     @map("invoice_id")
+  amount       Decimal @db.Decimal(14, 2)
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  shipment   Shipment   @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  invoice    Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([collectionId])
+  @@index([shipmentId])
+  @@map("collection_targets")
+}
+
 /// Money received from a client against a shipment, in the invoice currency.
 model Collection {
   id             Int              @id @default(autoincrement())
@@ -1911,17 +1931,18 @@ model Collection {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  depositedBy User?           @relation("CollectionDepositedBy", fields: [depositedById], references: [id], onDelete: Restrict)
-  bouncedBy   User?           @relation("CollectionBouncedBy", fields: [bouncedById], references: [id], onDelete: Restrict)
-  client      Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  shipment    Shipment?       @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
-  account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
+  depositedBy User?              @relation("CollectionDepositedBy", fields: [depositedById], references: [id], onDelete: Restrict)
+  bouncedBy   User?              @relation("CollectionBouncedBy", fields: [bouncedById], references: [id], onDelete: Restrict)
+  client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  shipment    Shipment?          @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  account     MoneyAccount       @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
   movements   MoneyMovement[]
-  createdBy   User            @relation("CollectionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy  User?           @relation("CollectionReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy   User?           @relation("CollectionManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy  User?           @relation("CollectionApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy  User?           @relation("CollectionRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  createdBy   User               @relation("CollectionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?              @relation("CollectionReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?              @relation("CollectionManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?              @relation("CollectionApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?              @relation("CollectionRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  targets     CollectionTarget[]
 
   @@index([clientId])
   @@index([shipmentId])

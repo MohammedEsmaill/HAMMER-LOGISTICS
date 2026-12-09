@@ -12,14 +12,20 @@ export interface Debt {
   amount: Prisma.Decimal;
 }
 
-/** What the client paid: a collection (on a shipment or on the account) or a prepaid opening. */
+/** What the client paid: a collection (on chosen invoices, a shipment or the account) or a prepaid opening. */
 export interface Payment {
   shipmentId: number | null;
+  /** chosen when collecting: this invoice first */
+  invoiceId?: number | null;
   amount: Prisma.Decimal;
+  /** the collection it comes from (null: the opening balance paid ahead) */
+  ref?: number | null;
 }
 
 export interface Allocated extends Debt {
   covered: Prisma.Decimal;
+  /** which collections paid it, and how much each */
+  paidBy: { ref: number | null; amount: Prisma.Decimal }[];
 }
 
 const oldestFirst = (a: Debt, b: Debt) =>
@@ -29,30 +35,69 @@ const oldestFirst = (a: Debt, b: Debt) =>
   (a.invoiceId ?? 0) - (b.invoiceId ?? 0);
 
 /**
- * The client's running account, one currency: a payment recorded on a shipment pays
- * that shipment first; everything else (and what a shipment did not need) pays the
- * oldest debts first — the opening balance, then the oldest invoices.
+ * The client's running account, one currency: a payment on a chosen invoice pays that
+ * invoice first, one recorded on a shipment that shipment; everything else (and what
+ * they did not need) pays the oldest debts first — the opening balance, then the oldest
+ * invoices. Each debt keeps which payments paid it.
  */
 export function allocate(debts: Debt[], payments: Payment[]) {
   const lines: Allocated[] = [...debts]
     .sort(oldestFirst)
-    .map((d) => ({ ...d, covered: ZERO }));
-  const pay = (line: Allocated, money: Prisma.Decimal) => {
+    .map((d) => ({ ...d, covered: ZERO, paidBy: [] }));
+  const pay = (line: Allocated, money: Prisma.Decimal, ref: number | null) => {
     const take = Prisma.Decimal.min(money, line.amount.minus(line.covered));
-    line.covered = line.covered.plus(take);
+    if (take.gt(0)) {
+      line.covered = line.covered.plus(take);
+      line.paidBy.push({ ref, amount: take });
+    }
     return money.minus(take);
   };
-  let pool = ZERO;
+  const pool: { ref: number | null; amount: Prisma.Decimal }[] = [];
   for (const p of payments) {
+    const ref = p.ref ?? null;
     let left = p.amount;
+    if (p.invoiceId != null)
+      for (const line of lines)
+        if (line.invoiceId === p.invoiceId && left.gt(0))
+          left = pay(line, left, ref);
     if (p.shipmentId !== null)
       for (const line of lines)
         if (line.shipmentId === p.shipmentId && left.gt(0))
-          left = pay(line, left);
-    pool = pool.plus(left);
+          left = pay(line, left, ref);
+    if (left.gt(0)) pool.push({ ref, amount: left });
   }
-  for (const line of lines) if (pool.gt(0)) pool = pay(line, pool);
-  return { lines, credit: pool };
+  for (const line of lines)
+    while (pool.length && line.covered.lt(line.amount)) {
+      const head = pool[0];
+      head.amount = pay(line, head.amount, head.ref);
+      if (head.amount.lte(0)) pool.shift();
+    }
+  return {
+    lines,
+    credit: pool.reduce((t, p) => t.plus(p.amount), ZERO),
+  };
+}
+
+/** A collection as payments: its chosen invoices first, the rest on its shipment or the account. */
+export function paymentsOf(c: {
+  id: number;
+  shipmentId: number | null;
+  amount: Prisma.Decimal;
+  targets: { shipmentId: number; invoiceId: number; amount: Prisma.Decimal }[];
+}): Payment[] {
+  const chosen = c.targets.reduce((t, x) => t.plus(x.amount), ZERO);
+  const rest = c.amount.minus(chosen);
+  return [
+    ...c.targets.map((t) => ({
+      shipmentId: t.shipmentId,
+      invoiceId: t.invoiceId,
+      amount: t.amount,
+      ref: c.id,
+    })),
+    ...(rest.gt(0)
+      ? [{ shipmentId: c.shipmentId, amount: rest, ref: c.id }]
+      : []),
+  ];
 }
 
 /** The opening balance as a debt (owed) or a payment (paid in advance). */
@@ -106,7 +151,15 @@ export async function clientAccount(tx: Tx, clientId: number) {
         approvalStatus: { not: 'REJECTED' },
         depositStatus: 'DEPOSITED',
       },
-      select: { shipmentId: true, currency: true, amount: true },
+      select: {
+        id: true,
+        shipmentId: true,
+        currency: true,
+        amount: true,
+        targets: {
+          select: { shipmentId: true, invoiceId: true, amount: true },
+        },
+      },
       orderBy: [{ collectionDate: 'asc' }, { id: 'asc' }],
     }),
   ]);
@@ -123,7 +176,7 @@ export async function clientAccount(tx: Tx, clientId: number) {
         }));
       const payments: Payment[] = collections
         .filter((c) => c.currency === currency)
-        .map((c) => ({ shipmentId: c.shipmentId, amount: c.amount }));
+        .flatMap(paymentsOf);
       if (opening.amount.gt(0))
         debts.push({
           shipmentId: null,
@@ -132,7 +185,11 @@ export async function clientAccount(tx: Tx, clientId: number) {
           amount: opening.amount,
         });
       else if (opening.amount.lt(0))
-        payments.unshift({ shipmentId: null, amount: opening.amount.neg() });
+        payments.unshift({
+          shipmentId: null,
+          amount: opening.amount.neg(),
+          ref: null,
+        });
       const owed = debts.reduce((t, d) => t.plus(d.amount), ZERO);
       const paid = payments.reduce((t, p) => t.plus(p.amount), ZERO);
       return [

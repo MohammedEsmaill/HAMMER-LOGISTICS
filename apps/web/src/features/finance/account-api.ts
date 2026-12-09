@@ -20,6 +20,53 @@ export interface InvoiceLine {
   custodyItemId: number | null;
 }
 
+/** A client's invoice still owed, with what is left on it. */
+export interface OpenInvoice {
+  id: number;
+  type: InvoiceType;
+  invoiceNo: string;
+  currency: Currency;
+  invoiceDate: string;
+  total: string;
+  remaining: string;
+  shipment: { id: number; fileNo: string };
+}
+
+/** One shipment's invoices and every collection that reached it. */
+export interface ShipmentCollections {
+  shipment: { id: number; fileNo: string; client: { id: number; name: string }; account: { status: AccountStatus; paymentStatus: PaymentStatus } | null };
+  invoices: {
+    id: number;
+    type: InvoiceType;
+    invoiceNo: string;
+    supplement: number | null;
+    currency: Currency;
+    invoiceDate: string;
+    approvalStatus: ApprovalStatus;
+    issued: string;
+    adjustment: string;
+    total: string;
+    collected: string;
+    remaining: string | null;
+  }[];
+  collections: {
+    id: number;
+    currency: Currency;
+    amount: string;
+    applied: string;
+    method: CollectionMethod;
+    chequeNo: string | null;
+    reference: string | null;
+    collectionDate: string;
+    depositDate: string | null;
+    depositStatus: DepositStatus;
+    account: string;
+    via: 'INVOICE' | 'SHIPMENT' | 'ACCOUNT';
+    invoices: string[];
+    by: string;
+  }[];
+}
+
 /** A line's price changed on an approved invoice: applied, or asked for and decided. */
 export interface InvoiceAdjustment {
   id: number;
@@ -463,7 +510,11 @@ export const accountApi = {
     deposited?: boolean;
     chequeNo?: string;
     chequeDueDate?: string;
+    /** chosen invoices: paid first; the rest on the account */
+    targets?: { invoiceId: number; amount: number }[];
   }) => api.post<Collection>('/finance/collections', input),
+  openInvoices: (clientId: number) => api.get<OpenInvoice[]>(`/finance/clients/${clientId}/open-invoices`),
+  shipmentCollections: (shipmentId: number) => api.get<ShipmentCollections>(`/finance/collections/shipment/${shipmentId}`),
   /** «تأكيد الإيداع» and its undoing, «ارتد / لم يُودَع»: the accounts manager and financial relations */
   deposit: (id: number, version: number, depositDate: string) => api.post<Collection>(`/finance/collections/${id}/deposit`, { version, depositDate }),
   undeposit: (id: number, version: number) => api.post<Collection>(`/finance/collections/${id}/undeposit`, { version }),

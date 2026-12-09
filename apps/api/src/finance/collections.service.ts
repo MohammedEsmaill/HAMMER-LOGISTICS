@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Currency, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
@@ -18,7 +18,7 @@ import {
 } from './dto/shipment-account.dto';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
-import { recomputeClientPayments } from './client-allocation';
+import { clientAccount, recomputeClientPayments } from './client-allocation';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 import { alertUsers, usersWithPermission } from '../inbox/alert-users';
@@ -30,6 +30,8 @@ const METHOD_WORD: Record<string, string> = {
 };
 
 /** The bell's alert for a transfer or a cheque whose deposit is not confirmed yet. */
+const ZERO = new Prisma.Decimal(0);
+
 export async function depositAlert(
   tx: Tx | PrismaService,
   id: number,
@@ -143,6 +145,7 @@ export class CollectionsService {
           createdById: actor.id,
         },
       });
+      await this.writeTargets(tx, collection, dto.targets ?? []);
       if (!awaiting)
         await this.post(
           tx,
@@ -206,6 +209,8 @@ export class CollectionsService {
         inAccount && !confirmedLater ? collectionDate : before.depositDate;
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'COLLECTION', id, actor.id);
+      if (dto.targets !== undefined)
+        await tx.collectionTarget.deleteMany({ where: { collectionId: id } });
       const after = await tx.collection.update({
         where: { id },
         data: {
@@ -226,6 +231,18 @@ export class CollectionsService {
           ...(resetApproval ? APPROVAL_RESET : {}),
         },
       });
+      if (dto.targets !== undefined)
+        await this.writeTargets(tx, after, dto.targets);
+      else {
+        const chosen = await tx.collectionTarget.aggregate({
+          where: { collectionId: id },
+          _sum: { amount: true },
+        });
+        if ((chosen._sum.amount ?? ZERO).greaterThan(amount))
+          throw new BadRequestException(
+            'المبلغ أقل مما وُزِّع على الفواتير: عدّل التوزيع أولاً',
+          );
+      }
       if (moneyChanged)
         await this.post(
           tx,
@@ -443,5 +460,218 @@ export class CollectionsService {
       documentId: id,
       actorId,
     });
+  }
+
+  /**
+   * The invoices a collection pays first: the client's own, approved, live, in its
+   * currency, together not more than it; each named once.
+   */
+  private async writeTargets(
+    tx: Tx,
+    c: {
+      id: number;
+      clientId: number;
+      currency: Currency;
+      amount: Prisma.Decimal;
+    },
+    targets: { invoiceId: number; amount: number }[],
+  ) {
+    if (!targets.length) return;
+    const ids = targets.map((t) => t.invoiceId);
+    if (new Set(ids).size !== ids.length)
+      throw new BadRequestException('الفاتورة مكررة في التوزيع');
+    const invoices = await tx.invoice.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        invoiceNo: true,
+        currency: true,
+        voidedAt: true,
+        approvalStatus: true,
+        shipment: { select: { id: true, clientId: true } },
+      },
+    });
+    let total = ZERO;
+    for (const t of targets) {
+      const inv = invoices.find((i) => i.id === t.invoiceId);
+      if (!inv || inv.shipment.clientId !== c.clientId)
+        throw new BadRequestException('فاتورة ليست من فواتير هذا العميل');
+      if (inv.voidedAt || inv.approvalStatus !== 'APPROVED')
+        throw new BadRequestException(
+          `الفاتورة ${inv.invoiceNo} غير معتمدة أو ملغاة`,
+        );
+      if (inv.currency !== c.currency)
+        throw new BadRequestException(`الفاتورة ${inv.invoiceNo} بعملة أخرى`);
+      total = total.plus(decimal(t.amount));
+    }
+    if (total.greaterThan(c.amount))
+      throw new BadRequestException(
+        'الموزَّع على الفواتير أكبر من مبلغ التحصيل',
+      );
+    await tx.collectionTarget.createMany({
+      data: targets.map((t) => ({
+        collectionId: c.id,
+        invoiceId: t.invoiceId,
+        shipmentId: invoices.find((i) => i.id === t.invoiceId)!.shipment.id,
+        amount: decimal(t.amount),
+      })),
+    });
+  }
+
+  /** The client's invoices still owed (approved), each with what is left on it. */
+  async openInvoices(clientId: number) {
+    const [account, invoices] = await Promise.all([
+      clientAccount(this.prisma, clientId),
+      this.prisma.invoice.findMany({
+        where: {
+          voidedAt: null,
+          approvalStatus: 'APPROVED',
+          shipment: { clientId },
+        },
+        select: {
+          id: true,
+          type: true,
+          invoiceNo: true,
+          currency: true,
+          invoiceDate: true,
+          total: true,
+          shipment: { select: { id: true, fileNo: true } },
+        },
+        orderBy: [{ invoiceDate: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+    return invoices
+      .map((i) => {
+        const line = account[i.currency].lines.find(
+          (l) => l.invoiceId === i.id,
+        );
+        return {
+          ...i,
+          remaining: i.total.minus(line?.covered ?? ZERO),
+        };
+      })
+      .filter((i) => i.remaining.greaterThan(0));
+  }
+
+  /**
+   * One shipment's collections (financial relations): its invoices with what each came
+   * to, the changes on it, what was collected and what is left; and every collection that
+   * reached it, chosen for it or from the account (oldest first), with who recorded it.
+   */
+  async ofShipment(shipmentId: number) {
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { id: shipmentId },
+      select: {
+        id: true,
+        fileNo: true,
+        clientId: true,
+        client: { select: { id: true, name: true } },
+        account: { select: { status: true, paymentStatus: true } },
+      },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    const [account, invoices] = await Promise.all([
+      clientAccount(this.prisma, shipment.clientId),
+      this.prisma.invoice.findMany({
+        where: { shipmentId, voidedAt: null },
+        select: {
+          id: true,
+          type: true,
+          invoiceNo: true,
+          supplement: true,
+          currency: true,
+          invoiceDate: true,
+          total: true,
+          approvalStatus: true,
+          adjustments: {
+            where: { status: 'APPLIED' },
+            select: { deltaSubtotal: true, deltaVat: true },
+          },
+        },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    const paid = new Map<number, Prisma.Decimal>();
+    const rows = invoices.map((i) => {
+      const line = account[i.currency].lines.find((l) => l.invoiceId === i.id);
+      for (const p of line?.paidBy ?? [])
+        if (p.ref !== null)
+          paid.set(p.ref, (paid.get(p.ref) ?? ZERO).plus(p.amount));
+      const adjustment = i.adjustments.reduce(
+        (t, a) => t.plus(a.deltaSubtotal).plus(a.deltaVat),
+        ZERO,
+      );
+      const collected = line?.covered ?? ZERO;
+      return {
+        id: i.id,
+        type: i.type,
+        invoiceNo: i.invoiceNo,
+        supplement: i.supplement,
+        currency: i.currency,
+        invoiceDate: i.invoiceDate,
+        approvalStatus: i.approvalStatus,
+        issued: i.total.minus(adjustment),
+        adjustment,
+        total: i.total,
+        collected,
+        remaining:
+          i.approvalStatus === 'APPROVED' ? i.total.minus(collected) : null,
+      };
+    });
+    const collections = await this.prisma.collection.findMany({
+      where: {
+        OR: [
+          { id: { in: [...paid.keys()] } },
+          // chosen for it, not in the account yet
+          {
+            targets: { some: { shipmentId } },
+            depositStatus: 'AWAITING',
+          },
+        ],
+      },
+      include: {
+        account: { select: { name: true } },
+        targets: {
+          include: { invoice: { select: { invoiceNo: true, type: true } } },
+        },
+        createdBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
+      },
+      orderBy: [{ collectionDate: 'desc' }, { id: 'desc' }],
+    });
+    return {
+      shipment,
+      invoices: rows,
+      collections: collections.map((c) => {
+        const own = c.targets.filter((t) => t.shipmentId === shipmentId);
+        return {
+          id: c.id,
+          currency: c.currency,
+          amount: c.amount,
+          /** what of it went to this shipment */
+          applied:
+            paid.get(c.id) ?? own.reduce((t, x) => t.plus(x.amount), ZERO),
+          method: c.method,
+          chequeNo: c.chequeNo,
+          reference: c.reference,
+          collectionDate: c.collectionDate,
+          depositDate: c.depositDate,
+          depositStatus: c.depositStatus,
+          account: c.account.name,
+          via: own.length
+            ? 'INVOICE'
+            : c.shipmentId === shipmentId
+              ? 'SHIPMENT'
+              : 'ACCOUNT',
+          invoices: own.map((t) =>
+            t.invoice.type === 'PRICE_STATEMENT'
+              ? 'بيان سعر'
+              : `${t.invoice.type} ${t.invoice.invoiceNo}`,
+          ),
+          by: c.createdBy.employee?.fullName ?? c.createdBy.email,
+        };
+      }),
+    };
   }
 }

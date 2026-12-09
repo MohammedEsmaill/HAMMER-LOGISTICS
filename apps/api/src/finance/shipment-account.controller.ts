@@ -284,6 +284,20 @@ export class CollectionsController {
     private readonly accounts: ShipmentAccountService,
   ) {}
 
+  /** One shipment's invoices and every collection that reached it (financial relations). */
+  @Get('shipment/:shipmentId')
+  @RequireAnyPermission(
+    'finance.collections.manage',
+    'finance.client-ledger.view',
+  )
+  async ofShipment(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId });
+    return this.collections.ofShipment(shipmentId);
+  }
+
   /** The transfers and cheques waiting for their deposit to be confirmed. */
   @Get('awaiting')
   @RequireAnyPermission(
@@ -365,6 +379,7 @@ export class ClientLedgerController {
   constructor(
     private readonly ledger: ClientLedgerService,
     private readonly profit: ClientProfitService,
+    private readonly collections: CollectionsService,
   ) {}
 
   /** «أرباح وخسائر العملاء»: one client's shipments, or a line per client (and the company's). */
@@ -382,6 +397,13 @@ export class ClientLedgerController {
     const rows = await this.ledger.balances();
     // the client accountant: their own clients
     return rows.filter((r) => ownsClient(actor, r.client.id));
+  }
+
+  /** The client's invoices still owed, with what is left on each: to collect on them. */
+  @Get(':id/open-invoices')
+  @RequireAnyPermission('finance.collections.manage', 'finance.bank.record')
+  openInvoices(@Param('id', ParseIntPipe) id: number) {
+    return this.collections.openInvoices(id);
   }
 
   @Get(':id/ledger')

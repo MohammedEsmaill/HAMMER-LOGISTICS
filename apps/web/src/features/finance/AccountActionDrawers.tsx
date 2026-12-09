@@ -1,6 +1,6 @@
 import { EntryDate } from './EntryDate';
 import { Attachments } from './Attachments';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -269,8 +269,11 @@ export function CollectionDrawer({
   collection,
   open,
   onClose,
+  preselectShipmentId,
 }: {
   client?: { id: number; name: string; accounts: ClientAccount[] };
+  /** opened from a shipment: its invoices chosen to start with */
+  preselectShipmentId?: number;
   collection: Collection | null;
   open: boolean;
   onClose: () => void;
@@ -294,6 +297,37 @@ export function CollectionDrawer({
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [problem, setProblem] = useState('');
+  // on chosen invoices (of one shipment or several): paid first, the rest on the account
+  const [chosen, setChosen] = useState(false);
+  const [picks, setPicks] = useState<Record<number, string>>({});
+  const payerId = client?.id ?? (clientId || null);
+  const { data: openInvoices = [] } = useQuery({
+    queryKey: [...financeKeys.all, 'open-invoices', payerId],
+    queryFn: () => accountApi.openInvoices(payerId!),
+    enabled: open && !collection && chosen && !!payerId,
+  });
+  const owed = openInvoices.filter((i) => i.currency === currency);
+  const shipments = [...new Map(owed.map((i) => [i.shipment.id, i.shipment])).values()];
+  const picked = Object.entries(picks).filter(([id]) => owed.some((i) => i.id === Number(id)));
+  const pickedTotal = picked.reduce((t, [, v]) => t + (Number(v) || 0), 0);
+  const toggle = (ids: number[], on: boolean) =>
+    setPicks((p) => {
+      const next = { ...p };
+      for (const id of ids) {
+        if (on) next[id] = next[id] ?? String(Number(owed.find((i) => i.id === id)?.remaining ?? 0));
+        else delete next[id];
+      }
+      return next;
+    });
+  // opened from a shipment: its invoices picked, the amount what is left on them
+  useEffect(() => {
+    if (!open || !preselectShipmentId || !owed.length || Object.keys(picks).length) return;
+    const mine = owed.filter((i) => i.shipment.id === preselectShipmentId);
+    if (!mine.length) return;
+    setPicks(Object.fromEntries(mine.map((i) => [i.id, String(Number(i.remaining))])));
+    setAmount(String(Math.round(mine.reduce((t, i) => t + Number(i.remaining), 0) * 100) / 100));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the invoices are in
+  }, [open, preselectShipmentId, owed.length]);
   const dueOf = (c: Currency) => Math.max(Number(owner?.accounts.find((a) => a.currency === c)?.summary.balance ?? 0), 0);
   const ahead = !collection && Number(amount) > dueOf(currency) && !!owner;
   const banks = accounts.filter((a) => a.type === 'BANK' && a.isActive && a.currency === currency);
@@ -319,6 +353,7 @@ export function CollectionDrawer({
             notes: notes.trim() || undefined,
             ...(method !== 'CASH' ? { deposited } : {}),
             ...(method === 'CHEQUE' ? { chequeNo: chequeNo.trim(), chequeDueDate: chequeDue || undefined } : {}),
+            ...(chosen && picked.length ? { targets: picked.map(([id, v]) => ({ invoiceId: Number(id), amount: Number(v) })) } : {}),
           }),
     { success: collection ? 'تم حفظ التحصيل' : 'تم تسجيل التحصيل', invalidate: [financeKeys.all] },
   );
@@ -338,6 +373,8 @@ export function CollectionDrawer({
     setDeposited(false);
     setChequeNo(collection?.chequeNo ?? '');
     setChequeDue(collection?.chequeDueDate?.slice(0, 10) ?? '');
+    setChosen(!!preselectShipmentId);
+    setPicks({});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, collection]);
 
@@ -348,6 +385,11 @@ export function CollectionDrawer({
     if (!(n > 0) || !ok(amount)) return setProblem('أدخل مبلغاً صحيحاً');
     if (!collection && method !== 'CASH' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
     if (method === 'CHEQUE' && !chequeNo.trim() && !collection) return setProblem('اكتب رقم الشيك');
+    if (chosen && !collection) {
+      if (!picked.length) return setProblem('اختر الفواتير التي يُحصَّل عليها');
+      if (picked.some(([, v]) => !(Number(v) > 0) || !ok(v))) return setProblem('أدخل مبلغ كل فاتورة مختارة');
+      if (pickedTotal > n + 1e-6) return setProblem('الموزَّع على الفواتير أكبر من مبلغ التحصيل');
+    }
     if (!date || date > today()) return setProblem('التاريخ مطلوب، ولا يجوز أن يكون في المستقبل');
     setProblem('');
     save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -439,6 +481,94 @@ export function CollectionDrawer({
           )}
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
           {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) ستبقى دفعة مقدمة على حساب العميل</p>}
+          {!collection && (
+            <div className="space-y-2">
+              <span className="block text-sm text-muted">يُحصَّل على</span>
+              <div className="inline-flex gap-1 rounded-xl border border-line bg-surface-2 p-1 text-sm">
+                {[
+                  [false, 'الحساب (الأقدم أولاً)'],
+                  [true, 'فواتير وشحنات محددة'],
+                ].map(([on, label]) => (
+                  <button
+                    key={String(on)}
+                    type="button"
+                    onClick={() => setChosen(on as boolean)}
+                    className={`rounded-lg px-3 py-1.5 ${chosen === on ? 'border border-gold/50 bg-gold/15 font-semibold text-gold' : 'text-muted'}`}
+                  >
+                    {label as string}
+                  </button>
+                ))}
+              </div>
+              {chosen &&
+                (!payerId ? (
+                  <p className="text-xs text-muted">اختر العميل أولاً</p>
+                ) : !owed.length ? (
+                  <p className="text-xs text-muted">لا توجد فواتير مستحقة بهذه العملة</p>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-line">
+                    <table className="w-full text-sm">
+                      <thead className="bg-surface-2 text-muted">
+                        <tr>
+                          <th className="w-8" />
+                          <th className="px-2 py-2 text-start font-medium">الفاتورة</th>
+                          <th className="px-2 py-2 text-start font-medium">المتبقي</th>
+                          <th className="px-2 py-2 text-start font-medium">يُحصَّل منه</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shipments.map((sh) => {
+                          const ids = owed.filter((i) => i.shipment.id === sh.id).map((i) => i.id);
+                          const all = ids.every((id) => picks[id] !== undefined);
+                          return [
+                            <tr key={`s${sh.id}`} className="border-t border-line bg-surface-2/60">
+                              <td className="px-2 py-1.5">
+                                <input type="checkbox" aria-label={`الشحنة ${sh.fileNo} كلها`} checked={all} onChange={(e) => toggle(ids, e.target.checked)} className="accent-[var(--gold)]" />
+                              </td>
+                              <td colSpan={3} className="px-2 py-1.5 font-semibold">
+                                {sh.fileNo} <span className="text-xs font-normal text-muted">· الشحنة كلها</span>
+                              </td>
+                            </tr>,
+                            ...owed
+                              .filter((i) => i.shipment.id === sh.id)
+                              .map((i) => (
+                                <tr key={i.id} className="border-t border-line">
+                                  <td className="px-2 py-1.5">
+                                    <input type="checkbox" aria-label={i.invoiceNo} checked={picks[i.id] !== undefined} onChange={(e) => toggle([i.id], e.target.checked)} className="accent-[var(--gold)]" />
+                                  </td>
+                                  <td className="px-2 py-1.5" dir="ltr" style={{ textAlign: 'right' }}>
+                                    {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : `${i.type} ${i.invoiceNo}`}
+                                  </td>
+                                  <td className="px-2 py-1.5" dir="ltr">
+                                    {money(i.remaining)}
+                                  </td>
+                                  <td className="w-32 px-2 py-1.5">
+                                    {picks[i.id] !== undefined && (
+                                      <input
+                                        type="number"
+                                        min="0.01"
+                                        step="0.01"
+                                        dir="ltr"
+                                        aria-label={`يُحصَّل من ${i.invoiceNo}`}
+                                        value={picks[i.id]}
+                                        onChange={(e) => setPicks((p) => ({ ...p, [i.id]: e.target.value }))}
+                                        className="h-8 w-full rounded-lg border border-line bg-surface px-2 text-sm outline-none focus:border-gold"
+                                      />
+                                    )}
+                                  </td>
+                                </tr>
+                              )),
+                          ];
+                        })}
+                      </tbody>
+                    </table>
+                    <p className={`border-t border-line px-3 py-2 text-xs ${pickedTotal > Number(amount || 0) + 1e-6 ? 'text-danger' : 'text-muted'}`}>
+                      الموزَّع <b dir="ltr">{money(pickedTotal, currency)}</b> · الباقي من المبلغ{' '}
+                      <b dir="ltr">{money(Math.max(Number(amount || 0) - pickedTotal, 0), currency)}</b> يُسدِّد الأقدم على حساب العميل
+                    </p>
+                  </div>
+                ))}
+            </div>
+          )}
           <EntryDate label="التاريخ" type="date" editing={!!collection} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           {(collection ? collection.method : method) === 'CHEQUE' && (
             <div className="grid gap-3 sm:grid-cols-2">
