@@ -106,6 +106,8 @@ export interface SettlementForm {
   settlementItems: {
     id: number;
     name: string;
+    /** a receipt (its number required) or a customs offer (none) */
+    kind: 'RECEIPT' | 'OFFER';
     price: string;
     perContainer: boolean;
   }[];

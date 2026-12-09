@@ -27,6 +27,7 @@ import { egyptMobile, money, requiredId, taxNumber } from '@/lib/schemas';
 import { useEmployeeOptions } from '../employees/api';
 import { FactoryPricesDrawer } from './FactoryPricesDrawer';
 import {
+  BILLING_SYSTEMS,
   clientKeys,
   clientsApi,
   QUOTE_FIELDS,
@@ -56,8 +57,8 @@ const factorySchema = z.object({
   quoteImportExtraContainer: optionalQuote,
   quoteExportBase: optionalQuote,
   quoteExportExtraContainer: optionalQuote,
-  /** its TRUCKING and CLEARANCE invoices with VAT */
-  invoicesWithVat: z.boolean().default(true),
+  /** which invoices it gets, with VAT or not */
+  billingSystem: z.enum(['NON_TAX', 'TAX', 'TAX_SPECIAL']).default('TAX'),
   zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
 });
 
@@ -67,7 +68,7 @@ const EMPTY_FACTORY = {
   commercialRegister: '',
   address: '',
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
-  invoicesWithVat: true,
+  billingSystem: 'TAX',
   zone: '',
 } as unknown as z.input<typeof factorySchema>;
 
@@ -347,13 +348,18 @@ function FactoryDrawer({
         <TextField label="العنوان" error={formState.errors.address?.message} {...register('address')} />
         <TransportFields field={(k) => register(k)} error={(k) => (formState.errors as Record<string, { message?: string }>)[k]?.message} />
         <QuoteFields field={(k) => register(k)} error={(k) => formState.errors[k]?.message} />
-        <label className="flex items-start gap-3 rounded-xl border border-line p-3">
-          <input type="checkbox" className="mt-1 size-4 accent-[var(--gold)]" {...register('invoicesWithVat')} />
-          <span>
-            <b>فواتير هذا المصنع بالضريبة</b>
-            <span className="block text-xs text-muted">فاتورة النقل TRUCKING وفاتورة التخليص CLEARANCE. بدون ✓ تصدران بدون ضريبة. فاتورة STATEMENT دائماً بدون ضريبة.</span>
-          </span>
-        </label>
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-sm text-muted">نظام الفوترة</legend>
+          {BILLING_SYSTEMS.map((b) => (
+            <label key={b.value} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 has-[:checked]:border-gold has-[:checked]:bg-gold/5">
+              <input type="radio" value={b.value} className="mt-1 size-4 accent-[var(--gold)]" {...register('billingSystem')} />
+              <span>
+                <b>{b.label}</b>
+                <span className="block text-xs text-muted">{b.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>

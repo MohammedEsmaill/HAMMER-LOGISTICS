@@ -41,6 +41,9 @@ export interface ReceiptItem {
   name: string;
   notBillable: boolean;
   isActive: boolean;
+  /** a fixed price suggested on the supplier's invoice (× the containers when perContainer) */
+  price: string | null;
+  perContainer: boolean;
 }
 
 export const useReceiptItems = (enabled = true) =>
@@ -170,7 +173,7 @@ export const transportApi = {
   updateClaim: (id: number, input: Partial<Omit<ClaimInput, 'shipmentId' | 'notes'>> & { version: number; notes?: string | null }) =>
     api.patch<TransportClaim>(`/finance/transport-claims/${id}`, input),
   setDemurrageBilled: (id: number, amount: number | null) => api.patch(`/finance/transport-claims/${id}/demurrage-billed`, { amount }),
-  saveReceiptItem: (id: number | null, input: { name: string; notBillable?: boolean; isActive?: boolean }) =>
+  saveReceiptItem: (id: number | null, input: { name: string; notBillable?: boolean; isActive?: boolean; price?: number | null; perContainer?: boolean }) =>
     id ? api.patch<ReceiptItem>(`/finance/transport-receipt-items/${id}`, input) : api.post<ReceiptItem>('/finance/transport-receipt-items', input),
   removeReceiptItem: (id: number) => api.delete(`/finance/transport-receipt-items/${id}`),
   createPayment: (input: TransportPaymentInput) => api.post<TransportPayment>('/finance/transport-payments', input),

@@ -39,6 +39,7 @@ export class PricesService {
         select: {
           id: true,
           name: true,
+          kind: true,
           price: true,
           perContainer: true,
           isActive: true,
@@ -195,6 +196,7 @@ export class PricesService {
       const item = await tx.settlementItem.create({
         data: {
           name,
+          kind: dto.kind ?? 'OFFER',
           price: decimal(dto.price),
           perContainer: dto.perContainer ?? false,
           sortOrder: (last._max.sortOrder ?? 0) + 1,
@@ -247,6 +249,7 @@ export class PricesService {
             ? { perContainer: dto.perContainer }
             : {}),
           ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(dto.kind !== undefined ? { kind: dto.kind } : {}),
         },
       });
       await this.audit.log(

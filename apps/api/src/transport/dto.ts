@@ -231,6 +231,16 @@ export class ReceiptItemDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** a fixed price suggested on the supplier's invoice (null: typed each time) */
+  @IsOptional()
+  @Money()
+  price?: number | null;
+
+  /** the price is per container */
+  @IsOptional()
+  @IsBoolean()
+  perContainer?: boolean;
 }
 
 /** Money paid to a transport supplier. */

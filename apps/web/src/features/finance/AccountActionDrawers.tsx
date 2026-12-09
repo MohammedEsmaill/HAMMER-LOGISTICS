@@ -1,20 +1,20 @@
 import { EntryDate } from './EntryDate';
 import { Attachments } from './Attachments';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
-import { Badge, IconButton } from '@/components/ui/misc';
+import { Badge } from '@/components/ui/misc';
 import { formatDate } from '@/lib/format';
 import { DepositButtons } from './DepositActions';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, useClientLedger, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
@@ -22,18 +22,17 @@ import { ApprovalTrail } from './MovementDrawers';
 
 const ok = (v: string) => v !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
 
-/** "إنهاء": the CLEARANCE from the quote (+ lines), dates, customer ref; warns about a missing certificate. */
+/**
+ * "إصدار الفواتير": the invoices as the client statement places its lines (each with its
+ * VAT), the dates, the customer ref and the tax the client withholds on the TRUCKING;
+ * warns about a missing certificate or an early stage.
+ */
 export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountView; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [lines, setLines] = useState<{ description: string; quantity: string; unitPrice: string }[]>([]);
-  // the quote off (company settings): the CLEARANCE typed here, the quote as a suggestion
-  const typed = !view.quoteClearance;
-  const suggested = Number(view.clearanceQuote.amount) > 0 ? String(Number(view.clearanceQuote.amount)) : '';
-  const [clearanceAmount, setClearanceAmount] = useState(suggested);
-  const [clearanceText, setClearanceText] = useState('CLEARANCE');
   const [invoiceDate, setInvoiceDate] = useState(today());
   const [valueDate, setValueDate] = useState(today());
   const [customerRef, setCustomerRef] = useState('');
+  const [wht, setWht] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [confirmStage, setConfirmStage] = useState(false);
   // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
@@ -42,58 +41,47 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [noSettlement, setNoSettlement] = useState(false);
   const early = !view.release.released;
   const [problem, setProblem] = useState('');
-  // the TRUCKING invoice: shown when the shipment was trucked (a supplier invoice)
-  const t = view.trucking;
-  const trucked = t.claims > 0;
-  const suggestedTrucking = Number(t.suggested) > 0 ? String(Number(t.suggested)) : '';
-  const [trucking, setTrucking] = useState(trucked);
-  const [truckingAmount, setTruckingAmount] = useState(suggestedTrucking);
   const noCertificate = !view.shipment.certificateNo;
+  const invoices = (['EGP', 'USD'] as Currency[]).flatMap((c) => (view.draft[c].invoices ?? []).map((i) => ({ ...i, currency: c })));
+  const trucking = invoices.find((i) => i.type === 'TRUCKING');
+  const needsPrice = (view.draft.EGP.pricing ?? []).some((p) => p.needsPrice);
   const save = useAction(
     () =>
       accountApi.finish(view.shipment.id, {
         version: view.account.version,
-        ...(typed ? { clearanceAmount: Number(clearanceAmount), clearanceDescription: clearanceText.trim() || 'CLEARANCE' } : {}),
-        clearanceLines: lines.map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
         invoiceDate,
         valueDate,
         customerRef: customerRef.trim() || undefined,
         confirmNoCertificate: confirm,
         confirmEarlyStage: confirmStage,
         noSettlement: needsSettlement && noSettlement ? true : undefined,
-        truckingAmount: trucking ? Number(truckingAmount || 0) : 0,
+        truckingWht: trucking && Number(wht) > 0 ? Number(wht) : undefined,
       }),
-    { success: 'تم إغلاق حساب الشحنة وإصدار الفواتير', invalidate: [financeKeys.all] },
+    { success: 'تم إصدار الفواتير وإرسالها للمراجعة', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
     if (!open) return;
     save.reset();
-    setLines([]);
-    setClearanceAmount(suggested);
-    setClearanceText('CLEARANCE');
     setInvoiceDate(today());
     setValueDate(today());
     setCustomerRef('');
+    setWht('');
     setConfirm(false);
     setConfirmStage(false);
     setNoSettlement(false);
     setProblem('');
-    setTrucking(trucked);
-    setTruckingAmount(suggestedTrucking);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
-  const truckingSub = trucking ? Number(truckingAmount || 0) : 0;
-  const truckingVat = view.withVat ? Math.round(truckingSub * 14) / 100 : 0;
-  const clearance = lines.reduce((t, l) => t + Number(l.quantity || 0) * Number(l.unitPrice || 0), typed ? Number(clearanceAmount || 0) : Number(view.clearanceQuote.amount));
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (view.openCustodies.length) return setProblem(`هناك عهد لم تُصفَّ بعد: ${view.openCustodies.join('، ')}`);
     if (draftOnly) return setProblem('هناك تصفية من المستخلص بانتظار المراجعة: احفظها أولاً');
     if (needsSettlement && !noSettlement) return setProblem('لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية»');
-    if (typed && !(Number(clearanceAmount) > 0 && ok(clearanceAmount))) return setProblem('أدخل مبلغ التخليص (CLEARANCE)');
-    if (trucking && !ok(truckingAmount || '0')) return setProblem('أدخل مبلغ النقل بشكل صحيح');
-    if (lines.some((l) => l.description.trim().length < 2 || !(Number(l.quantity) > 0) || !ok(l.unitPrice))) return setProblem('أكمل بيانات سطور الفاتورة');
+    if (needsPrice) return setProblem('أدخل سعر CLEARANCE في كشف العميل أولاً');
+    if (!invoices.length) return setProblem('لا توجد بنود في كشف العميل لإصدار فواتير بها');
+    if (wht && !ok(wht)) return setProblem('أدخل الـ W.H.T بشكل صحيح');
+    if (trucking && Number(wht) > Number(trucking.total)) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة لا يمكن أن يكون في المستقبل');
     if (noCertificate && !confirm) return setProblem('أكّد رغبتك في المتابعة بدون رقم شهادة');
     if (early && !confirmStage) return setProblem(`أكّد رغبتك في إصدار الفواتير رغم أن الشحنة لم تصل بعد إلى «${view.release.finalStage}»`);
@@ -108,131 +96,85 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
       },
     );
   };
-  const vat = view.withVat ? Math.round(clearance * 10) / 100 : 0;
+  const egp = invoices.filter((i) => i.currency === 'EGP').reduce((t, i) => t + Number(i.total), 0) - (Number(wht) || 0);
+  const usd = invoices.filter((i) => i.currency === 'USD').reduce((t, i) => t + Number(i.total), 0);
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      width="max-w-2xl"
+      width="max-w-3xl"
       title={`إصدار فواتير ${view.shipment.fileNo}`}
-      subtitle="بعد الإصدار تنتقل الفواتير إلى المراجع العام، ثم يُنهي مدير الحسابات الشحنة. يبدأ التحصيل بعد الإنهاء."
+      subtitle={`نظام الفوترة: ${BILLING_SYSTEM_LABEL[view.billingSystem]}. بعد الإصدار تنتقل الفواتير إلى المراجع العام، ثم يُنهي مدير الحسابات الشحنة.`}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
           <Button form="finish-form" type="submit" loading={save.isPending}>
-            إصدار الفواتير
+            إصدار وإرسال للمراجعة
           </Button>
         </div>
       }
     >
       <form id="finish-form" noValidate onSubmit={submit} className="space-y-5">
-        {(['EGP', 'USD'] as Currency[]).map((c) =>
-          Number(view.draft[c].total) > 0 ? (
-            <p key={c} className="rounded-xl bg-surface-2 p-3 text-sm">
-              STATEMENT {CURRENCIES[c].label}: <b dir="ltr">{money(view.draft[c].total, c)}</b> ·{' '}
-              {view.draft[c].lines.filter((l) => !l.excluded).length} بند
-            </p>
-          ) : null,
-        )}
-        <section className="space-y-3">
-          <h3 className="font-semibold text-gold">فاتورة CLEARANCE</h3>
-          {typed ? (
-            <div className="space-y-1">
-              <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
-                <TextField label="الوصف" dir="ltr" value={clearanceText} onChange={(e) => setClearanceText(e.target.value)} />
-                <TextField label="المبلغ" type="number" min="0.01" step="0.01" dir="ltr" value={clearanceAmount} onChange={(e) => setClearanceAmount(e.target.value)} />
-              </div>
-              {suggested && <p className="text-xs text-muted">المقترح من كوتيشن المصنع: {money(view.clearanceQuote.amount, 'EGP')}</p>}
-            </div>
-          ) : (
-            <div className="flex justify-between rounded-xl border border-line p-3 text-sm">
-              <span>
-                CLEARANCE <span className="text-muted">({money(view.clearanceQuote.base)} + {money(view.clearanceQuote.extra)} × {view.clearanceQuote.containers - 1})</span>
-              </span>
-              <b dir="ltr">{money(view.clearanceQuote.amount, 'EGP')}</b>
-            </div>
-          )}
-          {lines.map((l, i) => (
-            <div key={i} className="grid items-start gap-2 sm:grid-cols-[1fr_6rem_8rem_auto]">
-              <TextField label="الوصف" value={l.description} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, description: e.target.value } : y)))} />
-              <TextField label="الكمية" type="number" min="0.01" step="0.01" dir="ltr" value={l.quantity} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, quantity: e.target.value } : y)))} />
-              <TextField label="السعر" type="number" min="0" step="0.01" dir="ltr" value={l.unitPrice} onChange={(e) => setLines((x) => x.map((y, j) => (j === i ? { ...y, unitPrice: e.target.value } : y)))} />
-              <div className="sm:mt-8">
-                <IconButton label="حذف السطر" tone="danger" onClick={() => setLines((x) => x.filter((_, j) => j !== i))}>
-                  <Trash2 className="size-4" />
-                </IconButton>
-              </div>
-            </div>
-          ))}
-          <Button type="button" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setLines((x) => [...x, { description: '', quantity: '1', unitPrice: '' }])}>
-            سطر
-          </Button>
-          <div className="space-y-1 rounded-xl border border-gold/30 bg-gold/5 p-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted">SubTotal</span>
-              <span dir="ltr">{money(clearance)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted">{view.withVat ? 'VAT 10%' : 'VAT (بدون ضريبة)'}</span>
-              <span dir="ltr">{money(vat)}</span>
-            </div>
-            <div className="flex justify-between font-bold">
-              <span>الإجمالي</span>
-              <span dir="ltr" className="text-gold">
-                {money(clearance + vat, 'EGP')}
-              </span>
-            </div>
-          </div>
-        </section>
-        {trucking ? (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-gold">فاتورة TRUCKING (HT)</h3>
-              {!trucked && (
-                <button type="button" className="text-sm text-muted hover:text-danger" onClick={() => setTrucking(false)}>
-                  بدون فاتورة نقل
-                </button>
-              )}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <TextField label="سعر النقل (TRUCKING)" type="number" min="0" step="0.01" dir="ltr" value={truckingAmount} onChange={(e) => setTruckingAmount(e.target.value)} />
-            </div>
-            {t.claims > 0 && (
-              <p className="text-xs text-muted">
-                المقترح: فواتير المورد {money(t.cost)} + 15% = {money(t.suggested, 'EGP')}
-              </p>
-            )}
-            {t.atFactory > 0 && <p className="text-xs text-warning">هناك {t.atFactory} حاوية ما زالت داخل المصنع</p>}
-            <div className="space-y-1 rounded-xl border border-gold/30 bg-gold/5 p-3 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted">SubTotal</span>
-                <span dir="ltr">{money(truckingSub)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted">{view.withVat ? 'VAT 14%' : 'VAT (بدون ضريبة)'}</span>
-                <span dir="ltr">{money(truckingVat)}</span>
-              </div>
-              <div className="flex justify-between font-bold">
-                <span>الإجمالي</span>
-                <span dir="ltr" className="text-gold">
-                  {money(truckingSub + truckingVat, 'EGP')}
-                </span>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <Button type="button" variant="ghost" icon={<Plus className="size-4" />} onClick={() => setTrucking(true)}>
-            فاتورة نقل (TRUCKING)
-          </Button>
-        )}
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-4">
           <TextField label="Invoice Date" type="date" max={today()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           <TextField label="Value Date" type="date" value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
           <TextField label="Customer Ref (اختياري)" dir="ltr" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} />
+          {trucking && <TextField label="W.H.T على TRUCKING" type="number" min="0" step="0.01" dir="ltr" value={wht} onChange={(e) => setWht(e.target.value)} />}
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {invoices.map((i) => (
+            <div key={`${i.type}-${i.currency}`} className={`space-y-1 rounded-2xl border bg-surface-2 p-4 text-sm ${i.type === 'PRICE_STATEMENT' ? 'border-gold/50' : 'border-line'}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <b className="text-base">{INVOICE_TYPES[i.type].label}</b>
+                <span className="text-xs text-muted">
+                  {i.lines} {i.lines === 1 ? 'بند' : 'بنود'}
+                  {i.currency !== 'EGP' ? ` · ${CURRENCIES[i.currency].label}` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted">
+                <span>القيمة</span>
+                <span dir="ltr" className="text-ink">
+                  {money(i.subtotal, i.currency)}
+                </span>
+              </div>
+              <div className="flex justify-between text-muted">
+                <span>{Number(i.vatRate) > 0 ? `ضريبة ${Number(i.vatRate)}%` : 'الضريبة'}</span>
+                <span dir="ltr" className="text-ink">
+                  {money(i.vat, i.currency)}
+                </span>
+              </div>
+              {i.type === 'TRUCKING' && Number(wht) > 0 && (
+                <div className="flex justify-between text-muted">
+                  <span>W.H.T</span>
+                  <span dir="ltr" className="text-ink">
+                    − {money(wht, 'EGP')}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-line pt-2 font-bold">
+                <span>الإجمالي</span>
+                <span dir="ltr" className="text-gold">
+                  {money(Number(i.total) - (i.type === 'TRUCKING' ? Number(wht) || 0 : 0), i.currency)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+        {invoices.length > 0 && (
+          <p className="rounded-xl border border-dashed border-gold/40 bg-gold/5 p-3 text-sm text-gold">
+            يُضاف إلى حساب العميل بعد الاعتماد: <b dir="ltr">{money(egp, 'EGP')}</b>
+            {usd > 0 && (
+              <>
+                {' '}
+                + <b dir="ltr">{money(usd, 'USD')}</b>
+              </>
+            )}
+          </p>
+        )}
+        {needsPrice && <p className="text-sm text-warning">أدخل سعر CLEARANCE في كشف العميل قبل الإصدار.</p>}
         {needsSettlement && (
           <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
             <input type="checkbox" checked={noSettlement} onChange={(e) => setNoSettlement(e.target.checked)} className="mt-1 accent-[var(--gold)]" />

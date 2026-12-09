@@ -9,9 +9,25 @@ import { Badge, IconButton, Switch } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
 import { financeKeys, money } from '../finance/api';
-import { pricesApi, REGIMES, usePrices, type FeeRate, type SettlementItem } from '../finance/prices-api';
+import { pricesApi, REGIMES, usePrices, type FeeRate, type SettlementItem, type SettlementItemKind } from '../finance/prices-api';
 
-export type PriceTab = 'fee-rates' | 'settlement-items';
+export type PriceTab = 'fee-rates' | 'settlement-receipts' | 'customs-offers';
+
+/** The two lists of the clearer's settlement: receipts with their number, and the customs offers. */
+const ITEM_LISTS: Record<Exclude<PriceTab, 'fee-rates'>, { kind: SettlementItemKind; title: string; hint: string; singular: string }> = {
+  'settlement-receipts': {
+    kind: 'RECEIPT',
+    title: 'إيصالات تصفية المستخلص',
+    hint: 'يُكتب رقم الإيصال إلزامياً عند التصفية، ويذهب البند إلى فاتورة STATEMENT.',
+    singular: 'إيصال',
+  },
+  'customs-offers': {
+    kind: 'OFFER',
+    title: 'العروض الرقابية الجمركية',
+    hint: 'بدون رقم إيصال، ويذهب العرض إلى بيان السعر (أو إلى CLEARANCE للمصنع الضريبي الخاص).',
+    singular: 'عرض',
+  },
+};
 
 const validMoney = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 
@@ -66,7 +82,7 @@ function FeeRateDrawer({ rate, onClose }: { rate: FeeRate | null; onClose: () =>
   );
 }
 
-function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open: boolean; onClose: () => void }) {
+function ItemDrawer({ item, kind, open, onClose }: { item: SettlementItem | null; kind: SettlementItemKind; open: boolean; onClose: () => void }) {
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [perContainer, setPerContainer] = useState(false);
@@ -76,7 +92,7 @@ function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open
     () =>
       item
         ? pricesApi.updateItem(item.id, { name: name.trim(), price: Number(price), perContainer, isActive: active })
-        : pricesApi.createItem({ name: name.trim(), price: Number(price), perContainer }),
+        : pricesApi.createItem({ name: name.trim(), price: Number(price), perContainer, kind }),
     { success: item ? 'تم حفظ البند' : 'تمت إضافة البند', invalidate: [financeKeys.all] },
   );
   useEffect(() => {
@@ -99,7 +115,7 @@ function ItemDrawer({ item, open, onClose }: { item: SettlementItem | null; open
     <Drawer
       open={open}
       onClose={onClose}
-      title={item ? `تعديل ${item.name}` : 'بند تصفية جديد'}
+      title={item ? `تعديل ${item.name}` : kind === 'RECEIPT' ? 'إيصال جديد' : 'عرض جديد'}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -172,9 +188,10 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
     );
   }
 
+  const list = ITEM_LISTS[tab];
   const columns: Column<SettlementItem>[] = [
     { header: 'م', className: 'w-0', cell: (i) => i.sortOrder },
-    { header: 'البند', cell: (i) => <span className="font-semibold">{i.name}</span> },
+    { header: list.singular === 'عرض' ? 'العرض' : 'الإيصال', cell: (i) => <span className="font-semibold">{i.name}</span> },
     {
       header: 'السعر',
       cell: (i) => (
@@ -208,7 +225,10 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-bold">بنود تصفية عهدة المستخلص</h3>
+        <div>
+          <h3 className="font-bold">{list.title}</h3>
+          <p className="text-sm text-muted">{list.hint}</p>
+        </div>
         {manage && (
           <Button
             icon={<Plus className="size-4" />}
@@ -217,12 +237,19 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
               setItemOpen(true);
             }}
           >
-            بند جديد
+            {list.singular} جديد
           </Button>
         )}
       </div>
-      <DataTable columns={columns} rows={data?.items} rowKey={(i) => i.id} loading={isLoading} error={error} />
-      <ItemDrawer item={item} open={itemOpen} onClose={() => setItemOpen(false)} />
+      <DataTable
+        columns={columns}
+        rows={data?.items.filter((i) => i.kind === list.kind)}
+        rowKey={(i) => i.id}
+        loading={isLoading}
+        error={error}
+        empty={list.kind === 'RECEIPT' ? 'لا توجد إيصالات بعد. أضف الإيصالات ذات السعر الثابت.' : undefined}
+      />
+      <ItemDrawer item={item} kind={list.kind} open={itemOpen} onClose={() => setItemOpen(false)} />
     </div>
   );
 }

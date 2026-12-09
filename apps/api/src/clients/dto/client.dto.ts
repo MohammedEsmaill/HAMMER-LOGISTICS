@@ -1,4 +1,4 @@
-import { Direction } from '@prisma/client';
+import { BillingSystem, Direction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDate,
@@ -105,10 +105,10 @@ export class CreateFactoryDto {
   @Money()
   quoteExportExtraContainer?: number;
 
-  /** its TRUCKING and CLEARANCE invoices carry VAT (on by default) */
+  /** which invoices it gets, with VAT or not (ضريبي by default) */
   @IsOptional()
-  @IsBoolean()
-  invoicesWithVat?: boolean;
+  @IsEnum(BillingSystem, { message: 'اختر نظام الفوترة' })
+  billingSystem?: BillingSystem;
 }
 
 export class UpdateFactoryDto {
@@ -193,10 +193,10 @@ export class UpdateFactoryDto {
   @Money()
   quoteExportExtraContainer?: number;
 
-  /** its TRUCKING and CLEARANCE invoices carry VAT (on by default) */
+  /** which invoices it gets, with VAT or not (ضريبي by default) */
   @IsOptional()
-  @IsBoolean()
-  invoicesWithVat?: boolean;
+  @IsEnum(BillingSystem, { message: 'اختر نظام الفوترة' })
+  billingSystem?: BillingSystem;
 }
 
 export class CreateClientDto {

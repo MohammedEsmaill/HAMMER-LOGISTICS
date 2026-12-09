@@ -1,4 +1,4 @@
-import { CustomsRegime } from '@prisma/client';
+import { CustomsRegime, SettlementItemKind } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -44,9 +44,18 @@ export class CreateSettlementItemDto {
   @IsOptional()
   @IsBoolean()
   perContainer?: boolean;
+
+  /** a receipt (its number at settling) or a customs offer (none) */
+  @IsOptional()
+  @IsEnum(SettlementItemKind)
+  kind?: SettlementItemKind;
 }
 
 export class UpdateSettlementItemDto {
+  @IsOptional()
+  @IsEnum(SettlementItemKind)
+  kind?: SettlementItemKind;
+
   @IsOptional()
   @Trim()
   @IsString()

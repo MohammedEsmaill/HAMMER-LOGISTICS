@@ -530,6 +530,13 @@ export class TransportService {
         name,
         notBillable: dto.notBillable,
         isActive: dto.isActive,
+        price:
+          dto.price === undefined
+            ? undefined
+            : dto.price === null
+              ? null
+              : decimal(dto.price),
+        perContainer: dto.perContainer,
       };
       const after = id
         ? await tx.transportReceiptItem.update({ where: { id }, data })

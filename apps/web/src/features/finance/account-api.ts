@@ -23,7 +23,7 @@ export interface InvoiceLine {
 export interface Invoice extends Approval {
   id: number;
   shipmentId: number;
-  type: 'STATEMENT' | 'CLEARANCE' | 'TRUCKING';
+  type: InvoiceType;
   currency: Currency;
   invoiceNo: string;
   cycle: number;
@@ -64,19 +64,69 @@ export interface PrintHeader {
   weight: string;
 }
 
+export type InvoiceType = 'STATEMENT' | 'CLEARANCE' | 'TRUCKING' | 'PRICE_STATEMENT';
+export type BillingSystem = 'NON_TAX' | 'TAX' | 'TAX_SPECIAL';
+
+export const INVOICE_TYPES: Record<InvoiceType, { label: string; vat: number }> = {
+  STATEMENT: { label: 'STATEMENT', vat: 0 },
+  CLEARANCE: { label: 'CLEARANCE', vat: 10 },
+  TRUCKING: { label: 'TRUCKING', vat: 14 },
+  PRICE_STATEMENT: { label: 'بيان سعر', vat: 0 },
+};
+
+export const BILLING_SYSTEM_LABEL: Record<BillingSystem, string> = {
+  NON_TAX: 'غير ضريبي',
+  TAX: 'ضريبي',
+  TAX_SPECIAL: 'ضريبي خاص',
+};
+
 export interface DraftLine {
   /** CARD: a receipt paid with the visa card; CARD_FEE: its commission */
   source: 'ITEM' | 'EXTRA' | 'CARD' | 'CARD_FEE' | 'PERMIT' | 'T_DEMURRAGE' | 'T_ITEM';
   id: number;
   description: string;
   defaultDescription?: string;
+  quantity: string;
+  unitPrice: string;
   amount: string;
   actualAmount?: string;
   excluded: boolean;
   overridden: boolean;
   custodyNo?: string;
   expenseType?: string;
+  /** a customs offer from the clearer's list */
+  offer?: boolean;
+  /** UNIT: the price per unit; BOTH: the count and the price */
+  priceEditable: 'UNIT' | 'BOTH' | null;
+  target: InvoiceType;
+  defaultTarget: InvoiceType;
+  targets: InvoiceType[];
 }
+
+/** Our own price lines on the statement: CLEARANCE (first container, the others), TRUCKING. */
+export interface PricingLine {
+  key: 'CLEARANCE_BASE' | 'CLEARANCE_EXTRA' | 'TRUCKING';
+  description: string;
+  note: string;
+  quantity: number;
+  unitPrice: string;
+  amount: string;
+  overridden: boolean;
+  suggested: { quantity: number; unitPrice: string };
+  target: InvoiceType;
+  needsPrice?: boolean;
+}
+
+export interface InvoicePreview {
+  type: InvoiceType;
+  lines: number;
+  subtotal: string;
+  vatRate: string;
+  vat: string;
+  total: string;
+}
+
+export type StatementSource = DraftLine['source'];
 
 export type CollectionMethod = 'CASH' | 'TRANSFER' | 'CHEQUE';
 export type DepositStatus = 'DEPOSITED' | 'AWAITING' | 'BOUNCED';
@@ -118,10 +168,11 @@ export interface ShipmentAccountView {
   account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null; noSettlement?: boolean };
   custodies: { id: number; custodyNo: string; status: 'OPEN' | 'SETTLED'; currency: Currency; amount: string; spentAmount: string; holderType: string; approvalStatus: ApprovalStatus }[];
   openCustodies: string[];
-  draft: Record<Currency, { lines: DraftLine[]; total: string; actualTotal: string; tips: string }>;
+  draft: Record<Currency, { lines: DraftLine[]; pricing: PricingLine[]; total: string; pricingTotal: string; actualTotal: string; tips: string; invoices: InvoicePreview[] }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
   /** the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not */
   withVat: boolean;
+  billingSystem: BillingSystem;
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
@@ -335,7 +386,13 @@ export const accountApi = {
     api.patch<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/lines`, input),
   override: (itemId: number, input: { excluded?: boolean; description?: string | null; amount?: number | null }) =>
     api.patch<ShipmentAccountView>(`/finance/shipment-accounts/items/${itemId}`, input),
-  addExtra: (shipmentId: number, input: { currency: Currency; description: string; amount: number }) =>
+  setLine: (shipmentId: number, input: { source: StatementSource; id: number; target?: InvoiceType | null; quantity?: number | null; unitPrice?: number | null }) =>
+    api.patch<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/line`, input),
+  setPricing: (
+    shipmentId: number,
+    input: Partial<Record<'clearanceBasePrice' | 'clearanceExtraCount' | 'clearanceExtraPrice' | 'truckingCount' | 'truckingPrice', number | null>>,
+  ) => api.patch<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/pricing`, input),
+  addExtra: (shipmentId: number, input: { currency: Currency; description: string; quantity?: number; unitPrice?: number; amount?: number; target?: InvoiceType }) =>
     api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/extra-lines`, input),
   removeExtra: (id: number) => api.delete<ShipmentAccountView>(`/finance/shipment-accounts/extra-lines/${id}`),
   finish: (

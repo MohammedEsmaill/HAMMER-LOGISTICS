@@ -32,6 +32,8 @@ import {
   FinishDto,
   ReopenDto,
   StatementExclusionDto,
+  StatementLineDto,
+  StatementPricingDto,
   StatementOverrideDto,
   UpdateCollectionDto,
 } from './dto/shipment-account.dto';
@@ -132,6 +134,30 @@ export class ShipmentAccountsController {
   ) {
     await this.accounts.assertOwn(actor, { shipmentId });
     return this.accounts.setExclusion(actor, shipmentId, dto);
+  }
+
+  /** The invoice a statement line goes on, and a transport line's count × price. */
+  @Patch(':shipmentId/line')
+  @RequirePermissions('finance.statement.manage')
+  async setLine(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+    @Body() dto: StatementLineDto,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId });
+    return this.accounts.setLine(actor, shipmentId, dto);
+  }
+
+  /** The CLEARANCE and TRUCKING lines' counts and prices on the statement. */
+  @Patch(':shipmentId/pricing')
+  @RequirePermissions('finance.statement.manage')
+  async setPricing(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+    @Body() dto: StatementPricingDto,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId });
+    return this.accounts.setPricing(actor, shipmentId, dto);
   }
 
   @Post(':shipmentId/extra-lines')

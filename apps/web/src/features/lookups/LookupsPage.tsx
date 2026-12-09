@@ -58,7 +58,8 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'declarants', label: 'مقدمُ البيان' },
   { key: 'countries', label: 'الدول' },
   { key: 'fee-rates', label: 'أتعاب المستخلص' },
-  { key: 'settlement-items', label: 'بنود التصفية' },
+  { key: 'settlement-receipts', label: 'إيصالات تصفية المستخلص' },
+  { key: 'customs-offers', label: 'العروض الرقابية الجمركية' },
   { key: 'expense-items', label: 'بنود المصروفات' },
   { key: 'shipment-items', label: 'بنود الشحنة' },
   { key: 'transport-items', label: 'بنود النقل' },
@@ -239,7 +240,7 @@ function LookupFormDrawer({
   );
 }
 
-const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-items';
+const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-receipts' || tab === 'customs-offers';
 /** Tabs with a screen of their own (no lookup rows). */
 const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates';
 

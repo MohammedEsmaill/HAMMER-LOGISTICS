@@ -326,7 +326,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     ]);
   });
 
-  it('issues the HT invoice with the others: the price + 15%, VAT 14% less W.H.T (the بياتات on the STATEMENT)', async () => {
+  it('issues the HT invoice with the others: the price + 15%, VAT 14% less W.H.T (the بياتات on the بيان سعر)', async () => {
     const before = await ctx
       .api(clientAccountant)
       .get(`/api/finance/shipment-accounts/${shipmentId}`)
@@ -360,12 +360,15 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
         l.total,
       ]),
     ).toEqual([['TRUCKING', '4600']]);
-    const statement = res.body.invoices.find(
-      (i: { type: string }) => i.type === 'STATEMENT',
+    // a factory billed with VAT: the بياتات on the بيان سعر (no VAT, the file number)
+    const price = res.body.invoices.find(
+      (i: { type: string }) => i.type === 'PRICE_STATEMENT',
     );
+    expect(price).toMatchObject({ vatRate: '0', vatAmount: '0' });
+    expect(price.invoiceNo).toMatch(/^HL/);
     expect(
-      statement.lines.map((l: { description: string }) => l.description),
-    ).toContain('DEMURRAGE');
+      price.lines.map((l: { description: string }) => l.description),
+    ).toContain('بياتات');
     // in the VAT and the books once the accounts manager approves it
     expect(ht.approvalStatus).toBe('PENDING');
     await ctx.prisma.invoice.updateMany({
@@ -544,7 +547,7 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
       ],
     );
     expect(lines).toEqual([
-      ['T_DEMURRAGE', 'DEMURRAGE (2)', '1000'],
+      ['T_DEMURRAGE', 'بياتات', '1000'],
       ['T_ITEM', 'PAYMENT RECEIPT NO-W-9', '310'],
       ['T_ITEM', 'توكيل', '500'],
     ]);
@@ -659,11 +662,11 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
     expect(costs.draft.EGP.lines).toEqual([]);
     expect(costs.trucking.cost).toBe('13869.3');
 
-    // a factory without VAT: its HT invoice carries none
+    // a factory not billed with VAT: no HT invoice, the TRUCKING on its بيان سعر
     await ctx
       .api(ctx.ceoToken)
       .patch(`/api/factories/${fx.ids.factoryA}`, {
-        invoicesWithVat: false,
+        billingSystem: 'NON_TAX',
       })
       .expect(200);
     const fresh = (
@@ -683,14 +686,23 @@ describe('Trucking: trips, demurrage, the suppliers and the HT invoice (e2e)', (
         confirmEarlyStage: true,
       })
       .expect(201);
-    const ht = done.body.invoices.find(
-      (i: { type: string }) => i.type === 'TRUCKING',
+    const live = done.body.invoices.filter(
+      (i: { voidedAt: string | null }) => !i.voidedAt,
     );
-    expect(ht).toMatchObject({ vatRate: '0', vatAmount: '0' });
+    expect(live.map((i: { type: string }) => i.type)).not.toContain('TRUCKING');
+    const price = live.find(
+      (i: { type: string }) => i.type === 'PRICE_STATEMENT',
+    );
+    expect(price).toMatchObject({ vatRate: '0', vatAmount: '0' });
+    expect(
+      price.lines.find(
+        (l: { description: string }) => l.description === 'TRUCKING',
+      ),
+    ).toMatchObject({ revenue: 'TRUCKING' });
     await ctx
       .api(ctx.ceoToken)
       .patch(`/api/factories/${fx.ids.factoryA}`, {
-        invoicesWithVat: true,
+        billingSystem: 'TAX',
       })
       .expect(200);
   });

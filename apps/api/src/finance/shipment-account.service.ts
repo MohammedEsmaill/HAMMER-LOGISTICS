@@ -16,8 +16,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BillingSystem,
   Currency,
   CustodyItem,
+  InvoiceType,
   Prisma,
   ReceiptKind,
   ShipmentAccount,
@@ -31,13 +33,24 @@ import {
   FinishDto,
   ReopenDto,
   StatementExclusionDto,
+  StatementLineDto,
   StatementOverrideDto,
+  StatementPricingDto,
 } from './dto/shipment-account.dto';
 import { businessDate, decimal } from './money';
-import { TRUCKING_VAT_RATE, truckingDraft } from '../transport/trucking';
+import { truckingDraft } from '../transport/trucking';
+import {
+  BILLING_SYSTEM_LABEL,
+  defaultTarget,
+  INVOICE_LABEL,
+  LineKind,
+  pricingTarget,
+  resolveTarget,
+  targetsFor,
+  vatRateOf,
+} from './invoice-targets';
 
 const ZERO = new Prisma.Decimal(0);
-const VAT_RATE = new Prisma.Decimal(10);
 const CURRENCIES: Currency[] = ['EGP', 'USD'];
 
 /** The statement line a receipt prints as (from the office's current statements). */
@@ -77,12 +90,86 @@ export interface DraftLine {
   id: number;
   description: string;
   defaultDescription?: string;
+  quantity: Prisma.Decimal;
+  unitPrice: Prisma.Decimal;
   amount: Prisma.Decimal;
   actualAmount?: Prisma.Decimal;
   excluded: boolean;
   overridden: boolean;
   custodyNo?: string;
   expenseType?: string;
+  /** a customs offer from the clearer's list */
+  offer?: boolean;
+  /** what the client accountant may change: the unit price, or the count and the price */
+  priceEditable: 'UNIT' | 'BOTH' | null;
+  /** the invoice it goes on, the system's default, and the ones it may go on */
+  target: InvoiceType;
+  defaultTarget: InvoiceType;
+  targets: InvoiceType[];
+}
+
+/** One of our own price lines on the statement: CLEARANCE (first container, the others), TRUCKING. */
+export interface PricingLine {
+  key: 'CLEARANCE_BASE' | 'CLEARANCE_EXTRA' | 'TRUCKING';
+  description: string;
+  note: string;
+  quantity: number;
+  unitPrice: Prisma.Decimal;
+  amount: Prisma.Decimal;
+  overridden: boolean;
+  suggested: { quantity: number; unitPrice: Prisma.Decimal };
+  target: InvoiceType;
+  /** the quote does not price CLEARANCE (company settings): it must be typed */
+  needsPrice?: boolean;
+}
+
+/** A line as written on an issued invoice. */
+interface IssueLine {
+  description: string;
+  quantity: Prisma.Decimal;
+  unitPrice: Prisma.Decimal;
+  total: Prisma.Decimal;
+  custodyItemId?: number | null;
+  revenue: 'CLEARANCE' | 'TRUCKING' | null;
+}
+
+/** What one invoice will carry when the invoices are issued. */
+export interface InvoicePreview {
+  type: InvoiceType;
+  lines: number;
+  subtotal: Prisma.Decimal;
+  vatRate: Prisma.Decimal;
+  vat: Prisma.Decimal;
+  total: Prisma.Decimal;
+}
+
+/** The invoices of the statement in one currency: the lines grouped on their invoice. */
+export function previewInvoices(
+  system: BillingSystem,
+  currency: Currency,
+  lines: DraftLine[],
+  pricing: PricingLine[],
+): InvoicePreview[] {
+  return targetsFor(system, currency).flatMap((type) => {
+    const amounts = [
+      ...pricing.filter((p) => p.target === type && p.amount.gt(0)),
+      ...lines.filter((l) => !l.excluded && l.target === type),
+    ].map((l) => l.amount);
+    if (!amounts.length) return [];
+    const subtotal = amounts.reduce((t, a) => t.plus(a), ZERO);
+    const vatRate = vatRateOf(type);
+    const vat = subtotal.times(vatRate).dividedBy(100).toDecimalPlaces(2);
+    return [
+      {
+        type,
+        lines: amounts.length,
+        subtotal,
+        vatRate,
+        vat,
+        total: subtotal.plus(vat),
+      },
+    ];
+  });
 }
 
 const SHIPMENT_HEADER = {
@@ -112,7 +199,7 @@ const SHIPMENT_HEADER = {
       address: true,
       quoteFinalBase: true,
       quoteTemporaryBase: true,
-      invoicesWithVat: true,
+      billingSystem: true,
       quoteImportExtraContainer: true,
       quoteExportBase: true,
       quoteExportExtraContainer: true,
@@ -517,7 +604,8 @@ export class ShipmentAccountService {
       draft,
       clearanceQuote: clearance,
       // the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not
-      withVat: shipment.factory.invoicesWithVat,
+      withVat: shipment.factory.billingSystem !== 'NON_TAX',
+      billingSystem: shipment.factory.billingSystem,
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
       trucking: await this.truckingSummary(shipmentId),
@@ -702,124 +790,204 @@ export class ShipmentAccountService {
 
   /**
    * The client statement as it stands: settled custody items with their overrides, the
-   * receipts paid with the visa card (each with its commission), the permit copies, then
-   * the extra lines. The lines not billed to the client (إكراميات, a copy's tip) are left out.
+   * receipts paid with the visa card (each with its commission), the permit copies, the
+   * transport suppliers' lines, then the extra lines; each on its invoice (the factory's
+   * billing system's default, or as the client accountant chose). Our own price lines
+   * (CLEARANCE, TRUCKING) come apart. The lines not billed to the client (إكراميات, a
+   * copy's tip) are left out.
    */
   async draft(db: Tx | PrismaService, shipmentId: number) {
-    const [items, extras, cards, copies, tips, claims, exclusions] =
-      await Promise.all([
-        // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
-        db.custodyItem
-          .findMany({
-            where: {
-              notBillable: false,
-              OR: [
-                { custody: { shipmentId, status: 'SETTLED' } },
-                { settlement: { shipmentId, status: 'SAVED' } },
-              ],
-            },
-            include: {
-              statementOverride: true,
-              expenseType: { select: { name: true } },
-              custody: {
-                select: { custodyNo: true, currency: true, repId: true },
-              },
-              settlement: { select: { settlementNo: true } },
-            },
-            orderBy: [
-              { settlementId: 'asc' },
-              { custodyId: 'asc' },
-              { lineNo: 'asc' },
-            ],
-          })
-          .then((rows) =>
-            rows.map((i) => ({
-              ...i,
-              // a settlement is in EGP
-              custody: i.custody ?? {
-                custodyNo: i.settlement!.settlementNo,
-                currency: 'EGP' as Currency,
-                repId: null,
-              },
-            })),
-          ),
-        db.statementExtraLine.findMany({
-          where: { shipmentId },
-          orderBy: { id: 'asc' },
-        }),
-        db.cardPayment.findMany({
-          where: { shipmentId, voidedAt: null },
-          include: { expenseType: { select: { name: true } } },
-          orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
-        }),
-        db.permitCopy.findMany({
-          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
-          orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
-        }),
-        // not on the statement, but spent all the same
-        db.custodyItem.findMany({
+    const [
+      shipment,
+      account,
+      items,
+      extras,
+      cards,
+      copies,
+      tips,
+      claims,
+      exclusions,
+      settings,
+      quoted,
+      truck,
+    ] = await Promise.all([
+      db.shipment.findUniqueOrThrow({
+        where: { id: shipmentId },
+        select: SHIPMENT_HEADER,
+      }),
+      db.shipmentAccount.findUnique({ where: { shipmentId } }),
+      // the settled custodies' lines (agent, bank transfer) and the clearer's settlement's (cash)
+      db.custodyItem
+        .findMany({
           where: {
-            notBillable: true,
+            notBillable: false,
             OR: [
               { custody: { shipmentId, status: 'SETTLED' } },
               { settlement: { shipmentId, status: 'SAVED' } },
             ],
           },
-          select: { amount: true, custody: { select: { currency: true } } },
-        }),
-        // the transport suppliers' بياتات and receipts
-        db.transportClaim.findMany({
-          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
           include: {
-            items: {
-              orderBy: { lineNo: 'asc' },
-              include: { item: { select: { name: true } } },
+            statementOverride: true,
+            expenseType: { select: { name: true } },
+            settlementItem: { select: { kind: true } },
+            custody: {
+              select: { custodyNo: true, currency: true, repId: true },
             },
+            settlement: { select: { settlementNo: true } },
           },
-          orderBy: { id: 'asc' },
-        }),
-        // the lines the client accountant took off the client's account
-        db.statementExclusion.findMany({
-          where: { shipmentId },
-          select: { source: true, refId: true },
-        }),
-      ]);
+          orderBy: [
+            { settlementId: 'asc' },
+            { custodyId: 'asc' },
+            { lineNo: 'asc' },
+          ],
+        })
+        .then((rows) =>
+          rows.map((i) => ({
+            ...i,
+            fromSettlement: !i.custody,
+            // a settlement is in EGP
+            custody: i.custody ?? {
+              custodyNo: i.settlement!.settlementNo,
+              currency: 'EGP',
+              repId: null,
+            },
+          })),
+        ),
+      db.statementExtraLine.findMany({
+        where: { shipmentId },
+        orderBy: { id: 'asc' },
+      }),
+      db.cardPayment.findMany({
+        where: { shipmentId, voidedAt: null },
+        include: { expenseType: { select: { name: true } } },
+        orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
+      }),
+      db.permitCopy.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
+      }),
+      // not on the statement, but spent all the same
+      db.custodyItem.findMany({
+        where: {
+          notBillable: true,
+          OR: [
+            { custody: { shipmentId, status: 'SETTLED' } },
+            { settlement: { shipmentId, status: 'SAVED' } },
+          ],
+        },
+        select: { amount: true, custody: { select: { currency: true } } },
+      }),
+      // the transport suppliers' بياتات and receipts
+      db.transportClaim.findMany({
+        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        include: {
+          items: {
+            orderBy: { lineNo: 'asc' },
+            include: { item: { select: { name: true } } },
+          },
+        },
+        orderBy: { id: 'asc' },
+      }),
+      // the lines the client accountant took off the client's account
+      db.statementExclusion.findMany({
+        where: { shipmentId },
+        select: { source: true, refId: true },
+      }),
+      // the invoice chosen for a line, and a transport line's count × price
+      db.statementLineSetting.findMany({ where: { shipmentId } }),
+      quoteClearanceOn(db),
+      truckingDraft(db, shipmentId),
+    ]);
+    const system = shipment.factory.billingSystem;
     const off = new Set(exclusions.map((e) => `${e.source}:${e.refId}`));
     const isOff = (source: string, id: number) => off.has(`${source}:${id}`);
+    const settingOf = (source: string, id: number) =>
+      settings.find((s) => s.source === source && s.refId === id);
+    /** the line's invoice (as chosen, else the system's default) and the ones it may go on */
+    const placed = (
+      source: string,
+      id: number,
+      currency: Currency,
+      kind: LineKind,
+      chosen?: InvoiceType | null,
+    ) => ({
+      target: resolveTarget(
+        system,
+        currency,
+        kind,
+        chosen ?? settingOf(source, id)?.target,
+      ),
+      defaultTarget: defaultTarget(system, currency, kind),
+      targets: targetsFor(system, currency),
+    });
+    const unitOf = (amount: Prisma.Decimal, quantity: Prisma.Decimal.Value) =>
+      new Prisma.Decimal(quantity).isZero()
+        ? amount
+        : amount.dividedBy(quantity).toDecimalPlaces(2);
+
     const claimLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
         ? []
         : claims.flatMap((c) => [
             ...(c.demurrage.gt(0)
               ? [
-                  {
-                    source: 'T_DEMURRAGE' as const,
-                    id: c.id,
-                    description: c.demurrageCount
-                      ? `DEMURRAGE (${c.demurrageCount})`
-                      : 'DEMURRAGE',
-                    amount: c.demurrageBilled ?? c.demurrage,
-                    actualAmount: c.demurrage,
-                    excluded: isOff('T_DEMURRAGE', c.id),
-                    overridden: c.demurrageBilled !== null,
-                    expenseType: 'بياتات',
-                  },
+                  (() => {
+                    // the بياتات as billed: the count × price set on the statement, else as paid
+                    const s = settingOf('T_DEMURRAGE', c.id);
+                    const billed = c.demurrageBilled ?? c.demurrage;
+                    const quantity =
+                      s?.quantity ?? new Prisma.Decimal(c.demurrageCount || 1);
+                    const unitPrice = s?.unitPrice ?? unitOf(billed, quantity);
+                    const amount = s?.unitPrice
+                      ? unitPrice.times(quantity).toDecimalPlaces(2)
+                      : billed;
+                    return {
+                      source: 'T_DEMURRAGE' as const,
+                      id: c.id,
+                      description: 'بياتات',
+                      quantity,
+                      unitPrice,
+                      amount,
+                      actualAmount: c.demurrage,
+                      excluded: isOff('T_DEMURRAGE', c.id),
+                      overridden: !!s?.unitPrice || c.demurrageBilled !== null,
+                      expenseType: 'بياتات',
+                      priceEditable: 'BOTH' as const,
+                      ...placed('T_DEMURRAGE', c.id, 'EGP', 'DEMURRAGE'),
+                    };
+                  })(),
                 ]
               : []),
             ...c.items
               .filter((i) => !i.notBillable)
-              .map((i) => ({
-                source: 'T_ITEM' as const,
-                id: i.id,
-                description: i.receiptNo
-                  ? RECEIPT_LINE.PAYMENT_RECEIPT(i.receiptNo)
-                  : i.item.name,
-                amount: i.amount,
-                actualAmount: i.amount,
-                excluded: isOff('T_ITEM', i.id),
-                overridden: false,
-                expenseType: `نقل · ${i.item.name}`,
-              })),
+              .map((i) => {
+                const s = settingOf('T_ITEM', i.id);
+                const quantity = s?.quantity ?? new Prisma.Decimal(i.quantity);
+                const unitPrice = s?.unitPrice ?? i.unitPrice;
+                return {
+                  source: 'T_ITEM' as const,
+                  id: i.id,
+                  description: i.receiptNo
+                    ? RECEIPT_LINE.PAYMENT_RECEIPT(i.receiptNo)
+                    : i.item.name,
+                  quantity,
+                  unitPrice,
+                  amount: s?.unitPrice
+                    ? unitPrice.times(quantity).toDecimalPlaces(2)
+                    : i.amount,
+                  actualAmount: i.amount,
+                  excluded: isOff('T_ITEM', i.id),
+                  overridden: !!s?.unitPrice,
+                  expenseType: `نقل · ${i.item.name}`,
+                  priceEditable: 'BOTH' as const,
+                  ...placed(
+                    'T_ITEM',
+                    i.id,
+                    'EGP',
+                    i.receiptNo ? 'RECEIPT' : 'TRANSPORT_NO_RECEIPT',
+                  ),
+                };
+              }),
           ]);
     const tipsIn = (currency: Currency) =>
       tips
@@ -832,6 +1000,7 @@ export class ShipmentAccountService {
                 .plus(claims.reduce((s, c) => s.plus(c.tipsTotal), ZERO))
             : ZERO,
         );
+    const one = new Prisma.Decimal(1);
     // نسخة السماح: the copy only (its tip is ours), in EGP
     const copyLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
@@ -842,11 +1011,15 @@ export class ShipmentAccountService {
             description: c.reference
               ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
               : 'TEMPORARY ADMISSION COPY',
+            quantity: one,
+            unitPrice: c.amount,
             amount: c.amount,
             actualAmount: c.amount,
             excluded: isOff('PERMIT', c.id),
             overridden: false,
             expenseType: 'نسخة سماح',
+            priceEditable: null,
+            ...placed('PERMIT', c.id, 'EGP', 'RECEIPT'),
           }));
     // the card pays in EGP
     const cardLines = (currency: Currency): DraftLine[] =>
@@ -859,11 +1032,15 @@ export class ShipmentAccountService {
               description: c.reference
                 ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
                 : c.expenseType.name.toUpperCase(),
+              quantity: one,
+              unitPrice: c.amount,
               amount: c.amount,
               actualAmount: c.amount,
               excluded: isOff('CARD', c.id),
               overridden: false,
               expenseType: c.expenseType.name,
+              priceEditable: null,
+              ...placed('CARD', c.id, 'EGP', 'RECEIPT'),
             },
             ...(c.commission.gt(0)
               ? [
@@ -871,22 +1048,39 @@ export class ShipmentAccountService {
                     source: 'CARD_FEE' as const,
                     id: c.id,
                     description: 'VISA COMMISSION',
+                    quantity: one,
+                    unitPrice: c.commission,
                     amount: c.commission,
                     actualAmount: c.commission,
                     excluded: isOff('CARD_FEE', c.id),
                     overridden: false,
                     expenseType: `عمولة فيزا · ${c.expenseType.name}`,
+                    priceEditable: null,
+                    ...placed('CARD_FEE', c.id, 'EGP', 'RECEIPT'),
                   },
                 ]
               : []),
           ]);
+    const pricing = this.pricing(
+      shipment,
+      account,
+      quoted,
+      system,
+      truck.suggested,
+    );
     const result = {} as Record<
       Currency,
       {
         lines: DraftLine[];
+        /** our own price lines (EGP): CLEARANCE, TRUCKING */
+        pricing: PricingLine[];
+        /** the expense lines billed back (our price lines apart) */
         total: Prisma.Decimal;
+        pricingTotal: Prisma.Decimal;
         actualTotal: Prisma.Decimal;
         tips: Prisma.Decimal;
+        /** what each invoice will carry */
+        invoices: InvoicePreview[];
       }
     >;
     for (const currency of CURRENCIES) {
@@ -896,12 +1090,23 @@ export class ShipmentAccountService {
           .map((i) => {
             const o = i.statementOverride;
             const fallback = defaultLine(i, !!i.custody.repId);
+            const amount = o?.amount ?? i.amount;
+            const quantity = new Prisma.Decimal(i.quantity || 1);
+            // a transfer or an agent's receipt is billed on the STATEMENT; the clearer's
+            // lines by their receipt: an offer or a line without a number goes elsewhere
+            const kind: LineKind =
+              !i.fromSettlement ||
+              (i.receiptNo && i.settlementItem?.kind !== 'OFFER')
+                ? 'RECEIPT'
+                : 'NO_RECEIPT';
             return {
               source: 'ITEM' as const,
               id: i.id,
               description: o?.description ?? fallback,
               defaultDescription: fallback,
-              amount: o?.amount ?? i.amount,
+              quantity,
+              unitPrice: unitOf(amount, quantity),
+              amount,
               actualAmount: i.amount,
               excluded: o?.excluded ?? false,
               overridden:
@@ -909,6 +1114,9 @@ export class ShipmentAccountService {
                 (o.excluded || o.description !== null || o.amount !== null),
               custodyNo: i.custody.custodyNo,
               expenseType: i.expenseType.name,
+              offer: i.settlementItem?.kind === 'OFFER',
+              priceEditable: 'UNIT' as const,
+              ...placed('ITEM', i.id, currency, kind),
             };
           }),
         ...cardLines(currency),
@@ -920,16 +1128,23 @@ export class ShipmentAccountService {
             source: 'EXTRA' as const,
             id: e.id,
             description: e.description,
+            quantity: e.quantity,
+            unitPrice: unitOf(e.amount, e.quantity),
             amount: e.amount,
             excluded: false,
             overridden: false,
+            priceEditable: null,
+            ...placed('EXTRA', e.id, currency, 'RECEIPT', e.target),
           })),
       ];
+      const mine = currency === 'EGP' ? pricing : [];
       result[currency] = {
         lines,
+        pricing: mine,
         total: lines
           .filter((l) => !l.excluded)
           .reduce((t, l) => t.plus(l.amount), ZERO),
+        pricingTotal: mine.reduce((t, p) => t.plus(p.amount), ZERO),
         actualTotal: items
           .filter((i) => i.custody.currency === currency)
           .reduce((t, i) => t.plus(i.amount), ZERO)
@@ -944,9 +1159,113 @@ export class ShipmentAccountService {
           .plus(tipsIn(currency)),
         /** إكراميات and copy tips: spent, not billed */
         tips: tipsIn(currency),
+        invoices: previewInvoices(system, currency, lines, mine),
       };
     }
     return result;
+  }
+
+  /**
+   * Our own price lines on the statement: CLEARANCE for the first container and for the
+   * others (the factory's quote), TRUCKING as the containers × the price (the suppliers'
+   * invoices + 15%); the client accountant may set each count and price.
+   */
+  private pricing(
+    shipment: HeaderShipment,
+    account: ShipmentAccount | null,
+    quoted: boolean,
+    system: BillingSystem,
+    truckingTotal: Prisma.Decimal,
+  ): PricingLine[] {
+    const q = this.clearanceQuote(shipment);
+    const line = (
+      key: PricingLine['key'],
+      note: string,
+      quantity: number,
+      unitPrice: Prisma.Decimal,
+      overridden: boolean,
+      suggested: { quantity: number; unitPrice: Prisma.Decimal },
+    ): PricingLine => ({
+      key,
+      description: key === 'TRUCKING' ? 'TRUCKING' : 'CLEARANCE',
+      note,
+      quantity,
+      unitPrice,
+      amount: unitPrice.times(quantity).toDecimalPlaces(2),
+      overridden,
+      suggested,
+      target: pricingTarget(
+        system,
+        key === 'TRUCKING' ? 'TRUCKING' : 'CLEARANCE',
+      ),
+    });
+    const out: PricingLine[] = [];
+    const basePrice = account?.clearanceBasePrice ?? null;
+    out.push({
+      ...line(
+        'CLEARANCE_BASE',
+        q.containers > 1 ? 'الحاوية الأولى' : '',
+        1,
+        basePrice ?? new Prisma.Decimal(q.base),
+        basePrice !== null,
+        { quantity: 1, unitPrice: new Prisma.Decimal(q.base) },
+      ),
+      // the quote does not price it (company settings): typed on the statement
+      needsPrice: !quoted && basePrice === null,
+    });
+    const extraCount = account?.clearanceExtraCount ?? q.containers - 1;
+    const extraPrice =
+      account?.clearanceExtraPrice ?? new Prisma.Decimal(q.extra);
+    if (extraCount > 0 || account?.clearanceExtraCount != null)
+      out.push(
+        line(
+          'CLEARANCE_EXTRA',
+          'حاويات إضافية',
+          extraCount,
+          extraPrice,
+          account?.clearanceExtraCount != null ||
+            account?.clearanceExtraPrice != null,
+          {
+            quantity: q.containers - 1,
+            unitPrice: new Prisma.Decimal(q.extra),
+          },
+        ),
+      );
+    const trucking = this.truckingSuggested(shipment, truckingTotal);
+    if (account?.truckingPrice != null) {
+      out.push(
+        line(
+          'TRUCKING',
+          '',
+          account.truckingCount ?? 1,
+          account.truckingPrice,
+          true,
+          trucking,
+        ),
+      );
+    } else {
+      // none on the suppliers' invoices yet: shown at 0, the client accountant may price it
+      out.push(
+        line(
+          'TRUCKING',
+          '',
+          trucking.quantity,
+          trucking.unitPrice,
+          false,
+          trucking,
+        ),
+      );
+    }
+    return out;
+  }
+
+  /** The TRUCKING price suggested: the containers × an equal share, else 1 × the total. */
+  private truckingSuggested(shipment: HeaderShipment, total: Prisma.Decimal) {
+    const count = Math.max(shipment.containers.length, 1);
+    const share = total.dividedBy(count).toDecimalPlaces(2);
+    return share.times(count).equals(total)
+      ? { quantity: count, unitPrice: share }
+      : { quantity: 1, unitPrice: total };
   }
 
   // ───── editing the client statement (while the account is open) ─────
@@ -1064,12 +1383,25 @@ export class ShipmentAccountService {
   async addExtra(actor: AuthUser, shipmentId: number, dto: ExtraLineDto) {
     await this.prisma.$transaction(async (tx) => {
       await this.assertOpen(tx, shipmentId);
+      const quantity = new Prisma.Decimal(dto.quantity ?? 1);
+      const amount =
+        dto.unitPrice !== undefined
+          ? decimal(dto.unitPrice).times(quantity).toDecimalPlaces(2)
+          : dto.amount !== undefined
+            ? decimal(dto.amount)
+            : null;
+      if (!amount?.greaterThan(0))
+        throw new BadRequestException('أدخل سعر البند');
+      const target = dto.target ?? 'STATEMENT';
+      await this.assertTarget(tx, shipmentId, dto.currency, target);
       const line = await tx.statementExtraLine.create({
         data: {
           shipmentId,
           currency: dto.currency,
           description: dto.description,
-          amount: decimal(dto.amount),
+          quantity,
+          amount,
+          target,
           createdById: actor.id,
         },
       });
@@ -1080,6 +1412,209 @@ export class ShipmentAccountService {
           entity: 'statement_extra_line',
           entityId: line.id,
           after: line,
+        },
+        tx,
+      );
+    });
+    return this.get(shipmentId);
+  }
+
+  /** A line's invoice must be one of the factory's billing system (EGP lines: any of them). */
+  private async assertTarget(
+    tx: Tx,
+    shipmentId: number,
+    currency: Currency,
+    target: InvoiceType,
+  ) {
+    const { factory } = await tx.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+      select: { factory: { select: { billingSystem: true } } },
+    });
+    if (!targetsFor(factory.billingSystem, currency).includes(target))
+      throw new BadRequestException(
+        currency !== 'EGP'
+          ? 'البنود بغير الجنيه على الـ STATEMENT فقط'
+          : `${INVOICE_LABEL[target]} ليست من فواتير هذا المصنع (${BILLING_SYSTEM_LABEL[factory.billingSystem]})`,
+      );
+  }
+
+  /**
+   * The invoice a statement line goes on, and a transport line's count × price as billed;
+   * null puts it back (the system's default, the supplier's invoice).
+   */
+  async setLine(actor: AuthUser, shipmentId: number, dto: StatementLineDto) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, shipmentId);
+      const pricedHere =
+        dto.source === 'T_ITEM' || dto.source === 'T_DEMURRAGE';
+      if (
+        !pricedHere &&
+        dto.source !== 'EXTRA' &&
+        (dto.quantity != null || dto.unitPrice != null)
+      )
+        throw new BadRequestException('لا يُعدَّل العدد والسعر لهذا البند هنا');
+
+      if (dto.source === 'EXTRA') {
+        const before = await tx.statementExtraLine.findFirst({
+          where: { id: dto.id, shipmentId },
+        });
+        if (!before) throw new NotFoundException('البند غير موجود');
+        const target =
+          dto.target === undefined
+            ? before.target
+            : (dto.target ?? 'STATEMENT');
+        await this.assertTarget(tx, shipmentId, before.currency, target);
+        const quantity =
+          dto.quantity != null
+            ? new Prisma.Decimal(dto.quantity)
+            : before.quantity;
+        const amount =
+          dto.unitPrice != null
+            ? decimal(dto.unitPrice).times(quantity).toDecimalPlaces(2)
+            : dto.quantity != null
+              ? before.amount
+                  .dividedBy(before.quantity)
+                  .times(quantity)
+                  .toDecimalPlaces(2)
+              : before.amount;
+        if (!amount.greaterThan(0))
+          throw new BadRequestException('يجب أن يكون المبلغ أكبر من صفر');
+        const after = await tx.statementExtraLine.update({
+          where: { id: dto.id },
+          data: { target, quantity, amount },
+        });
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'UPDATE',
+            entity: 'statement_extra_line',
+            entityId: dto.id,
+            before,
+            after,
+          },
+          tx,
+        );
+        return;
+      }
+
+      // the line must be one of this shipment's
+      const ref = { id: dto.id, shipmentId };
+      let currency: Currency = 'EGP';
+      if (dto.source === 'ITEM') {
+        const item = await tx.custodyItem.findFirst({
+          where: {
+            id: dto.id,
+            OR: [{ custody: { shipmentId } }, { settlement: { shipmentId } }],
+          },
+          select: { custody: { select: { currency: true } } },
+        });
+        if (!item)
+          throw new NotFoundException('البند غير موجود على هذه الشحنة');
+        currency = item.custody?.currency ?? 'EGP';
+      } else {
+        const found =
+          dto.source === 'CARD' || dto.source === 'CARD_FEE'
+            ? await tx.cardPayment.findFirst({
+                where: { ...ref, voidedAt: null },
+              })
+            : dto.source === 'PERMIT'
+              ? await tx.permitCopy.findFirst({ where: ref })
+              : dto.source === 'T_DEMURRAGE'
+                ? await tx.transportClaim.findFirst({ where: ref })
+                : await tx.transportClaimItem.findFirst({
+                    where: { id: dto.id, claim: { shipmentId } },
+                  });
+        if (!found)
+          throw new NotFoundException('البند غير موجود على هذه الشحنة');
+      }
+      if (dto.target)
+        await this.assertTarget(tx, shipmentId, currency, dto.target);
+      const key = { source_refId: { source: dto.source, refId: dto.id } };
+      const before = await tx.statementLineSetting.findUnique({ where: key });
+      const data = {
+        target:
+          dto.target === undefined ? (before?.target ?? null) : dto.target,
+        quantity:
+          dto.quantity === undefined
+            ? (before?.quantity ?? null)
+            : dto.quantity === null
+              ? null
+              : new Prisma.Decimal(dto.quantity),
+        unitPrice:
+          dto.unitPrice === undefined
+            ? (before?.unitPrice ?? null)
+            : dto.unitPrice === null
+              ? null
+              : decimal(dto.unitPrice),
+      };
+      // a count alone keeps the price per unit as it was
+      if (data.quantity && !data.unitPrice)
+        throw new BadRequestException('أدخل السعر مع العدد');
+      const empty = !data.target && !data.quantity && !data.unitPrice;
+      if (empty) {
+        if (before) await tx.statementLineSetting.delete({ where: key });
+      } else {
+        await tx.statementLineSetting.upsert({
+          where: key,
+          update: { ...data, updatedById: actor.id },
+          create: {
+            shipmentId,
+            source: dto.source,
+            refId: dto.id,
+            ...data,
+            updatedById: actor.id,
+          },
+        });
+      }
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'statement_line_setting',
+          entityId: dto.id,
+          before: { source: dto.source, ...before },
+          after: { source: dto.source, ...data },
+        },
+        tx,
+      );
+    });
+    return this.get(shipmentId);
+  }
+
+  /** The CLEARANCE and TRUCKING lines' counts and prices; null: back to the quote / suggestion. */
+  async setPricing(
+    actor: AuthUser,
+    shipmentId: number,
+    dto: StatementPricingDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.assertOpen(tx, shipmentId);
+      const before = await tx.shipmentAccount.upsert({
+        where: { shipmentId },
+        update: {},
+        create: { shipmentId },
+      });
+      const money = (v: number | null | undefined) =>
+        v === undefined ? undefined : v === null ? null : decimal(v);
+      const data = {
+        clearanceBasePrice: money(dto.clearanceBasePrice),
+        clearanceExtraCount: dto.clearanceExtraCount,
+        clearanceExtraPrice: money(dto.clearanceExtraPrice),
+        truckingCount: dto.truckingCount,
+        truckingPrice: money(dto.truckingPrice),
+      };
+      const after = await tx.shipmentAccount.update({
+        where: { shipmentId },
+        data,
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'shipment_account',
+          entityId: shipmentId,
+          before,
+          after,
         },
         tx,
       );
@@ -1190,86 +1725,7 @@ export class ShipmentAccountService {
         createdById: actor.id,
       };
 
-      const draft = await this.draft(tx, shipmentId);
-      for (const currency of CURRENCIES) {
-        const lines = draft[currency].lines.filter((l) => !l.excluded);
-        if (!lines.length) continue;
-        const subtotal = lines.reduce((t, l) => t.plus(l.amount), ZERO);
-        await tx.invoice.create({
-          data: {
-            ...common,
-            type: 'STATEMENT',
-            currency,
-            invoiceNo: await this.statementNo(
-              tx,
-              shipment,
-              currency,
-              invoiceDate,
-            ),
-            subtotal,
-            total: subtotal,
-            lines: {
-              create: lines.map((l, i) => ({
-                lineNo: i + 1,
-                description: l.description,
-                quantity: 1,
-                unitPrice: l.amount,
-                total: l.amount,
-                custodyItemId: l.source === 'ITEM' ? l.id : null,
-              })),
-            },
-          },
-        });
-      }
-
-      const quoted = await quoteClearanceOn(tx);
-      if (!quoted && dto.clearanceAmount === undefined) {
-        throw new BadRequestException('أدخل مبلغ التخليص (CLEARANCE)');
-      }
-      const clearanceLines = [
-        {
-          description: quoted
-            ? 'CLEARANCE'
-            : (dto.clearanceDescription ?? 'CLEARANCE'),
-          quantity: new Prisma.Decimal(1),
-          unitPrice: quoted
-            ? this.clearanceQuote(shipment).amount
-            : decimal(dto.clearanceAmount!),
-        },
-        ...(dto.clearanceLines ?? []).map((l) => ({
-          description: l.description,
-          quantity: new Prisma.Decimal(l.quantity),
-          unitPrice: decimal(l.unitPrice),
-        })),
-      ].map((l, i) => ({
-        ...l,
-        lineNo: i + 1,
-        total: l.quantity.times(l.unitPrice).toDecimalPlaces(2),
-      }));
-      const subtotal = clearanceLines.reduce((t, l) => t.plus(l.total), ZERO);
-      // the factory's invoices with VAT or without
-      const clearanceVat = shipment.factory.invoicesWithVat ? VAT_RATE : ZERO;
-      const vatAmount = subtotal
-        .times(clearanceVat)
-        .dividedBy(100)
-        .toDecimalPlaces(2);
-      const { invoiceNo, cycle } = await this.clearanceNo(tx, shipmentId);
-      await tx.invoice.create({
-        data: {
-          ...common,
-          type: 'CLEARANCE',
-          currency: 'EGP',
-          invoiceNo,
-          cycle,
-          subtotal,
-          vatRate: clearanceVat,
-          vatAmount,
-          wht: ZERO,
-          total: subtotal.plus(vatAmount),
-          lines: { create: clearanceLines },
-        },
-      });
-      await this.issueTrucking(tx, shipment, common, dto);
+      await this.issueAll(tx, shipment, common, dto);
 
       // issued: the general auditor reviews, then the accounts manager finishes it
       await tx.shipmentAccount.update({
@@ -1440,11 +1896,13 @@ export class ShipmentAccountService {
   }
 
   /**
-   * The TRUCKING invoice (HT0001 …): the trucking price (the suppliers' invoices + 15%
-   * unless typed); VAT 14% (a factory invoiced with VAT), less the tax the client
-   * withholds. None without a price.
+   * The invoices from the statement, each line on the invoice it was placed on: STATEMENT
+   * (EGP, USD), CLEARANCE 10% and TRUCKING 14% less the tax the client withholds, and the
+   * بيان سعر without VAT (numbered with the file number); none without lines. Our own
+   * price lines (CLEARANCE, TRUCKING) are marked as revenue, the rest are expenses billed
+   * back.
    */
-  private async issueTrucking(
+  private async issueAll(
     tx: Tx,
     shipment: HeaderShipment,
     common: {
@@ -1456,65 +1914,177 @@ export class ShipmentAccountService {
     },
     dto: FinishDto,
   ) {
-    const draft = await truckingDraft(tx, shipment.id);
-    const price =
-      dto.truckingAmount !== undefined
-        ? decimal(dto.truckingAmount)
-        : draft.suggested;
-    const lines = [
-      ...(price.greaterThan(0)
+    const draft = await this.draft(tx, shipment.id);
+    const system = shipment.factory.billingSystem;
+    const pricing = draft.EGP.pricing;
+    const priced = (
+      p: PricingLine | undefined,
+      revenue: 'CLEARANCE' | 'TRUCKING',
+    ): IssueLine[] =>
+      p && p.amount.gt(0)
         ? [
             {
-              description: 'TRUCKING',
-              quantity: new Prisma.Decimal(1),
-              unitPrice: price,
+              description: p.description,
+              quantity: new Prisma.Decimal(p.quantity),
+              unitPrice: p.unitPrice,
+              total: p.amount,
+              revenue,
             },
           ]
-        : []),
-      // البياتات are on the STATEMENT now, from the supplier's invoice (Dec 2026)
-    ].map((l, i) => ({
-      ...l,
-      lineNo: i + 1,
-      total: l.quantity.times(l.unitPrice).toDecimalPlaces(2),
-    }));
-    if (!lines.length) {
-      if (dto.truckingWht)
-        throw new BadRequestException('لا توجد فاتورة نقل ليُخصم منها W.H.T');
-      return;
+        : [];
+    const quoted = await quoteClearanceOn(tx);
+    const base = pricing.find((p) => p.key === 'CLEARANCE_BASE');
+    let clearance: IssueLine[];
+    if (!quoted && dto.clearanceAmount !== undefined) {
+      // typed at issuing (the quote does not price it)
+      const amount = decimal(dto.clearanceAmount);
+      clearance = [
+        {
+          description: dto.clearanceDescription ?? 'CLEARANCE',
+          quantity: new Prisma.Decimal(1),
+          unitPrice: amount,
+          total: amount,
+          revenue: 'CLEARANCE',
+        },
+      ];
+    } else {
+      if (base?.needsPrice)
+        throw new BadRequestException('أدخل مبلغ التخليص (CLEARANCE)');
+      clearance = [
+        ...priced(base, 'CLEARANCE'),
+        ...priced(
+          pricing.find((p) => p.key === 'CLEARANCE_EXTRA'),
+          'CLEARANCE',
+        ),
+      ];
     }
-    const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
-    const truckingVat = shipment.factory.invoicesWithVat
-      ? TRUCKING_VAT_RATE
-      : ZERO;
-    const vatAmount = subtotal
-      .times(truckingVat)
-      .dividedBy(100)
-      .toDecimalPlaces(2);
-    const wht = decimal(dto.truckingWht ?? 0);
-    if (wht.greaterThan(subtotal.plus(vatAmount)))
-      throw new BadRequestException('الـ W.H.T أكبر من فاتورة النقل');
-    const { invoiceNo, cycle } = await this.numbered(
-      tx,
-      shipment.id,
-      'TRUCKING',
-      'trucking_no',
-      'HT',
+    // lines added to the CLEARANCE invoice when issuing
+    clearance.push(
+      ...(dto.clearanceLines ?? []).map((l) => {
+        const quantity = new Prisma.Decimal(l.quantity);
+        const unitPrice = decimal(l.unitPrice);
+        return {
+          description: l.description,
+          quantity,
+          unitPrice,
+          total: quantity.times(unitPrice).toDecimalPlaces(2),
+          revenue: 'CLEARANCE' as const,
+        };
+      }),
     );
-    await tx.invoice.create({
-      data: {
-        ...common,
-        type: 'TRUCKING',
-        currency: 'EGP',
-        invoiceNo,
-        cycle,
-        subtotal,
-        vatRate: truckingVat,
-        vatAmount,
-        wht,
-        total: subtotal.plus(vatAmount).minus(wht),
-        lines: { create: lines },
-      },
+    const trucking: IssueLine[] =
+      dto.truckingAmount !== undefined
+        ? priced(
+            {
+              ...pricing.find((p) => p.key === 'TRUCKING')!,
+              description: 'TRUCKING',
+              quantity: 1,
+              unitPrice: decimal(dto.truckingAmount),
+              amount: decimal(dto.truckingAmount),
+            },
+            'TRUCKING',
+          )
+        : priced(
+            pricing.find((p) => p.key === 'TRUCKING'),
+            'TRUCKING',
+          );
+
+    let truckingIssued = false;
+    for (const currency of CURRENCIES) {
+      for (const type of targetsFor(system, currency)) {
+        const own: IssueLine[] =
+          currency !== 'EGP'
+            ? []
+            : [
+                ...(pricingTarget(system, 'TRUCKING') === type ? trucking : []),
+                ...(pricingTarget(system, 'CLEARANCE') === type
+                  ? clearance
+                  : []),
+              ];
+        const lines: IssueLine[] = [
+          ...own,
+          ...draft[currency].lines
+            .filter((l) => !l.excluded && l.target === type)
+            .map((l) => ({
+              description: l.description,
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              total: l.amount,
+              custodyItemId: l.source === 'ITEM' ? l.id : null,
+              revenue: null,
+            })),
+        ];
+        if (!lines.length) continue;
+        const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
+        const vatRate = vatRateOf(type);
+        const vatAmount = subtotal
+          .times(vatRate)
+          .dividedBy(100)
+          .toDecimalPlaces(2);
+        const wht = type === 'TRUCKING' ? decimal(dto.truckingWht ?? 0) : ZERO;
+        if (wht.greaterThan(subtotal.plus(vatAmount)))
+          throw new BadRequestException('الـ W.H.T أكبر من فاتورة النقل');
+        if (type === 'TRUCKING') truckingIssued = true;
+        const { invoiceNo, cycle } =
+          type === 'STATEMENT'
+            ? {
+                invoiceNo: await this.statementNo(
+                  tx,
+                  shipment,
+                  currency,
+                  common.invoiceDate,
+                ),
+                cycle: 1,
+              }
+            : type === 'CLEARANCE'
+              ? await this.clearanceNo(tx, shipment.id)
+              : type === 'TRUCKING'
+                ? await this.numbered(
+                    tx,
+                    shipment.id,
+                    'TRUCKING',
+                    'trucking_no',
+                    'HT',
+                  )
+                : await this.priceStatementNo(tx, shipment);
+        await tx.invoice.create({
+          data: {
+            ...common,
+            type,
+            currency,
+            invoiceNo,
+            cycle,
+            subtotal,
+            vatRate,
+            vatAmount,
+            wht,
+            total: subtotal.plus(vatAmount).minus(wht),
+            lines: {
+              create: lines.map((l, i) => ({
+                lineNo: i + 1,
+                description: l.description,
+                quantity: l.quantity,
+                unitPrice: l.unitPrice,
+                total: l.total,
+                custodyItemId: l.custodyItemId ?? null,
+                revenue: l.revenue,
+              })),
+            },
+          },
+        });
+      }
+    }
+    if (dto.truckingWht && !truckingIssued)
+      throw new BadRequestException('لا توجد فاتورة نقل ليُخصم منها W.H.T');
+  }
+
+  /** The بيان سعر: the file number, kept on a reissue. */
+  private async priceStatementNo(tx: Tx, s: HeaderShipment) {
+    const previous = await tx.invoice.findFirst({
+      where: { shipmentId: s.id, type: 'PRICE_STATEMENT' },
+      orderBy: { id: 'desc' },
     });
+    return { invoiceNo: previous?.invoiceNo ?? s.fileNo, cycle: 1 };
   }
 
   /** HL0001 … HL9999, then from HL0001 again with the next cycle; kept on a reissue. */

@@ -90,7 +90,7 @@ describe('General ledger (e2e)', () => {
   it('reports the VAT of the live invoices by rate, matching the VAT account', async () => {
     const res = await ctx.api(ctx.ceoToken).get('/api/finance/gl/vat?currency=EGP').expect(200);
     // an invoice is in the books once the accounts manager approved it
-    const live = await ctx.prisma.invoice.findMany({ where: { voidedAt: null, approvalStatus: 'APPROVED', currency: 'EGP', type: { not: 'STATEMENT' } } });
+    const live = await ctx.prisma.invoice.findMany({ where: { voidedAt: null, approvalStatus: 'APPROVED', currency: 'EGP', type: { notIn: ['STATEMENT', 'PRICE_STATEMENT'] } } });
     expect(res.body.totals.count).toBe(live.length);
     const vat = live.reduce((s, i) => s + Number(i.vatAmount), 0);
     expect(Number(res.body.totals.vat)).toBeCloseTo(vat, 2);

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SIGNATURE_FONT, SIGNATURE_INK, signatureSize } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { amount, containersText, lineWithVat, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { amount, containersText, invoiceTitle, lineWithVat, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 function Field({ label, children, small }: { label: string; children?: ReactNode; small?: boolean }) {
   return (
@@ -106,7 +106,9 @@ function Signatures({ invoice }: { invoice: PrintableInvoice }) {
 
 export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoice; company: CompanySettings }) {
   const s = invoice.shipment;
-  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE and TRUCKING print alike
+  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE, TRUCKING and the بيان سعر print alike
+  const priceStatement = invoice.type === 'PRICE_STATEMENT';
+  const parties = partiesOf(s);
   const stamp = stampOf(invoice);
   const [c40, c20, lcl] = containersText(s.containers);
 
@@ -131,7 +133,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
       </header>
 
       <h1 className="mt-4 text-center text-3xl underline underline-offset-4">
-        {clearance ? 'INVOICE' : <>STATEMENT {invoice.invoiceNo}</>}
+        {invoiceTitle(invoice)}
       </h1>
       {!clearance && <div className="mt-3 font-bold">Date {printDate(invoice.invoiceDate)}</div>}
 
@@ -153,7 +155,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
           <Field label="Container Numbers :" small>
             {s.containerNumbers.join(' - ')}
           </Field>
-          <Field label="Shipper :">{s.factory.name}</Field>
+          <Field label="Shipper :">{parties.shipper}</Field>
           <Field label="Notify :" />
           <Field label="Certificate No:">{s.certificateNo}</Field>
           <Field label="RELEASE DATE :">{printDate(s.releaseDate)}</Field>
@@ -180,7 +182,7 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
             <span className="border-l-2 border-black pl-1">{lcl}</span>
           </div>
           <Field label="Commodity :">{s.commodity}</Field>
-          <Field label="Consignee :">{s.consignee}</Field>
+          <Field label="Consignee :">{parties.consignee}</Field>
           <Field label="Weight :">{plain(s.weight)}</Field>
         </div>
       </section>
@@ -212,8 +214,8 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
           <table className="mt-0 ml-auto w-[45%] border-collapse">
             <tbody>
               <TotalRow label="SubTotal" value={amount(invoice.subtotal)} />
-              <TotalRow label={`VAT ${plain(invoice.vatRate)}%`} value={amount(invoice.vatAmount)} />
-              <TotalRow label="W.H.T" value={amount(invoice.wht)} />
+              <TotalRow label={priceStatement ? 'VAT' : `VAT ${plain(invoice.vatRate)}%`} value={amount(invoice.vatAmount)} />
+              {!priceStatement && <TotalRow label="W.H.T" value={amount(invoice.wht)} />}
               <TotalRow label="Invoice Total (Currency)" value={`${amount(invoice.total)}      (${invoice.currency})`} />
               <TotalRow label={`Currency: ${invoice.currency}`} />
               <TotalRow label="Total In words:" value={amountInWords(invoice.total, invoice.currency)} />

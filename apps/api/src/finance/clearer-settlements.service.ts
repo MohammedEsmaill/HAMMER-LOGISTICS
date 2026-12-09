@@ -147,7 +147,13 @@ export class ClearerSettlementsService {
       this.prisma.settlementItem.findMany({
         where: { isActive: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        select: { id: true, name: true, price: true, perContainer: true },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          price: true,
+          perContainer: true,
+        },
       }),
       this.prisma.moneyAccount.findMany({
         where: {
@@ -286,10 +292,22 @@ export class ClearerSettlementsService {
             cardPaymentIds: ownCards.map((o) => o.id),
           },
         );
-        // a tip has no receipt
+        // a tip has no receipt, nor a customs offer
+        const offers = new Set(
+          (
+            await tx.settlementItem.findMany({
+              where: { kind: 'OFFER' },
+              select: { id: true },
+            })
+          ).map((o) => o.id),
+        );
         const missing =
-          items.filter((i) => !i.receiptNo && !i.notBillable).length +
-          cardLines.filter((c) => !c.receiptNo).length;
+          items.filter(
+            (i) =>
+              !i.receiptNo &&
+              !i.notBillable &&
+              !(i.settlementItemId && offers.has(i.settlementItemId)),
+          ).length + cardLines.filter((c) => !c.receiptNo).length;
         if (missing && !dto.confirmNoReceipt)
           throw new BadRequestException(
             `يوجد ${missing} إيصال بدون رقم: أكّد أنك تريد الحفظ بدون رقم`,
@@ -516,6 +534,9 @@ export class ClearerSettlementsService {
           );
         if (!fixed.isActive)
           throw new BadRequestException(`«${fixed.name}» موقوف`);
+        // a receipt from the list is saved with its number; an offer has none
+        if (fixed.kind === 'RECEIPT' && !line.receiptNo)
+          throw new BadRequestException(`«${fixed.name}»: أدخل رقم الإيصال`);
         const quantity = fixed.perContainer ? containers : 1;
         out.push({
           ...common,

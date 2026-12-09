@@ -40,7 +40,7 @@ export function ClaimDrawer({
 }: {
   claim: TransportClaim | null;
   /** a new one from the shipment's transport tab */
-  shipment?: { id: number; fileNo: string; supplierId?: number };
+  shipment?: { id: number; fileNo: string; supplierId?: number; containers?: number };
   open: boolean;
   onClose: () => void;
 }) {
@@ -245,7 +245,15 @@ export function ClaimDrawer({
                   label={isTip(l) ? 'البند · لا يُحمَّل على العميل' : 'البند'}
                   options={options.map((i) => ({ value: i.id, label: i.name }))}
                   value={l.itemId}
-                  onChange={(e) => setLine(l.key, { itemId: e.target.value ? Number(e.target.value) : '' })}
+                  onChange={(e) => {
+                    const id = e.target.value ? Number(e.target.value) : '';
+                    // an item with a fixed price (the container weight): its price, × the containers
+                    const fixed = receiptItems.find((i) => i.id === id && i.price);
+                    setLine(l.key, {
+                      itemId: id,
+                      ...(fixed && !l.unitPrice ? { unitPrice: String(Number(fixed.price)), ...(fixed.perContainer && shipment?.containers ? { quantity: String(shipment.containers) } : {}) } : {}),
+                    });
+                  }}
                 />
                 <TextField label="الكمية" dir="ltr" inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/\D/g, '') })} />
                 <TextField label="السعر" dir="ltr" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: digits(e.target.value) })} />

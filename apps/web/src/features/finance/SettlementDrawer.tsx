@@ -97,7 +97,10 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     const name = c.settlementItemId ? items.find((it) => it.id === c.settlementItemId)?.name : c.expenseType.trim();
     return types.some((t) => t.notBillable && t.name === name);
   };
-  const missing = cash.filter((c) => !c.receiptNo.trim() && !offStatement(c)).length;
+  // a customs offer has no receipt; a receipt from the list must have its number
+  const kindOf = (c: Cash) => (c.settlementItemId ? items.find((it) => it.id === c.settlementItemId)?.kind : undefined);
+  const noNumber = (c: Cash) => offStatement(c) || kindOf(c) === 'OFFER';
+  const missing = cash.filter((c) => !c.receiptNo.trim() && !noNumber(c)).length;
 
   const body = (confirmNoReceipt: boolean) => ({
     shipmentId: shipmentId!,
@@ -109,7 +112,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
         ? {
             settlementItemId: c.settlementItemId,
             amount: priceOf(c),
-            receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
+            receiptNo: noNumber(c) ? undefined : c.receiptNo.trim() || undefined,
           }
         : {
             expenseType: c.expenseType.trim(),
@@ -132,6 +135,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     for (const [i, c] of cash.entries()) {
       if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: أدخل البند والمبلغ`);
       if (c.settlementItemId && !(priceOf(c) > 0)) return setProblem(`الإيصال النقدي ${i + 1}: أدخل المبلغ`);
+      if (kindOf(c) === 'RECEIPT' && !c.receiptNo.trim()) return setProblem(`الإيصال النقدي ${i + 1}: أدخل رقم الإيصال`);
     }
     if (total.trim() === '') return setProblem('أدخل قيمة التسوية الموجودة في ورقة المستخلص');
     if (Math.abs(remaining) > 0.004) return setProblem(`المتبقي من قيمة التسوية ${money(remaining, 'EGP')}: يجب أن يساوي صفراً قبل الإغلاق`);
@@ -227,7 +231,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   placeholder="بند حر"
                   options={items.map((it) => ({
                     value: it.id,
-                    label: `${it.name} · ${money(it.price, 'EGP')}${it.perContainer ? ' للحاوية' : ''}`,
+                    label: `${it.kind === 'OFFER' ? 'عرض' : 'إيصال'} · ${it.name} · ${money(it.price, 'EGP')}${it.perContainer ? ' للحاوية' : ''}`,
                   }))}
                   value={c.settlementItemId}
                   onChange={(e) =>
@@ -250,8 +254,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   value={c.amount === '' && c.settlementItemId ? String(listPrice(c.settlementItemId)) : c.amount}
                   onChange={(e) => setCashAt(c.key, { amount: digits(e.target.value) })}
                 />
-                {offStatement(c) ? (
-                  <TextField label="رقم الإيصال" value="" placeholder="بدون رقم" disabled />
+                {noNumber(c) ? (
+                  <TextField label="رقم الإيصال" value="" placeholder={kindOf(c) === 'OFFER' ? 'عرض · بدون رقم' : 'بدون رقم'} disabled />
                 ) : (
                   <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
                 )}

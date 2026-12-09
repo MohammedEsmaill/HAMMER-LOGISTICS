@@ -185,7 +185,7 @@ export class FinancialStatementsService {
         FROM "invoices" i
         JOIN "shipments" s ON s."id" = i."shipment_id"
         JOIN "clients" c ON c."id" = s."client_id"
-       WHERE i."voided_at" IS NULL AND i."approval_status" = 'APPROVED' AND i."type"::text <> 'STATEMENT' AND i."currency"::text = ${currency}
+       WHERE i."voided_at" IS NULL AND i."approval_status" = 'APPROVED' AND i."type"::text NOT IN ('STATEMENT', 'PRICE_STATEMENT') AND i."currency"::text = ${currency}
          AND (${from ?? null}::date IS NULL OR i."invoice_date" >= ${from ?? null}::date)
          AND (${to ?? null}::date IS NULL OR i."invoice_date" <= ${to ?? null}::date)
        ORDER BY i."invoice_date", i."invoice_no"`;

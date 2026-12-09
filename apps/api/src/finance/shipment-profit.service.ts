@@ -75,28 +75,32 @@ export class ShipmentProfitService {
     const sum = (xs: Prisma.Decimal[]) => xs.reduce((t, x) => t.plus(x), ZERO);
 
     const currencies = CURRENCIES.map((currency) => {
-      const ofType = (type: 'STATEMENT' | 'CLEARANCE' | 'TRUCKING') =>
-        live.filter((i) => i.type === type && i.currency === currency);
-      const statementInvoices = ofType('STATEMENT');
-      const clearanceInvoices = ofType('CLEARANCE');
-      const truckingInvoices = ofType('TRUCKING');
-      // before VAT: the tax is the government's, not ours
-      const statement = statementInvoices.length
-        ? sum(statementInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
+      // issued: what the invoices carry, our own price lines (CLEARANCE, TRUCKING) apart
+      // from the expenses billed back, before VAT (the tax is the government's)
+      const issued = live.filter((i) => i.currency === currency);
+      const pricing = acc.draft[currency].pricing;
+      const own = (key: 'CLEARANCE' | 'TRUCKING') =>
+        issued.length
+          ? sum(
+              issued.flatMap((i) =>
+                i.lines
+                  .filter((l) => l.revenue === key)
+                  .map((l) => new Prisma.Decimal(l.total)),
+              ),
+            )
+          : // before issuing: the price lines on the statement
+            sum(
+              pricing
+                .filter((p) => (key === 'TRUCKING') === (p.key === 'TRUCKING'))
+                .map((p) => p.amount),
+            );
+      const clearance = own('CLEARANCE');
+      const truckingRevenue = own('TRUCKING');
+      const statement = issued.length
+        ? sum(issued.map((i) => new Prisma.Decimal(i.subtotal)))
+            .minus(clearance)
+            .minus(truckingRevenue)
         : acc.draft[currency].total;
-      const clearance = clearanceInvoices.length
-        ? sum(clearanceInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
-        : // before issuing: the quote, when it prices the invoice (company settings)
-          currency === 'EGP' && acc.quoteClearance
-          ? new Prisma.Decimal(acc.clearanceQuote.amount)
-          : ZERO;
-
-      // before issuing: the suggested price
-      const truckingRevenue = truckingInvoices.length
-        ? sum(truckingInvoices.map((i) => new Prisma.Decimal(i.subtotal)))
-        : currency === 'EGP'
-          ? trucking.suggested
-          : ZERO;
       // the freight without its VAT; the بياتات and receipts are billed on the statement
       const transportCost = currency === 'EGP' ? trucking.cost : ZERO;
 

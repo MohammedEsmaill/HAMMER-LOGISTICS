@@ -539,11 +539,6 @@ const SETTLEMENT_ITEMS: {
   { name: 'عرض واردات', price: 500 },
   { name: 'عرض طاقة ذرية', price: 400 },
   { name: 'عرض مخدرات', price: 500 },
-  {
-    name: 'مصاريف وزن الحاوية أثناء السير في الإجراءات',
-    price: 2500,
-    perContainer: true,
-  },
 ];
 
 const CASH_BOXES = [
@@ -742,6 +737,12 @@ async function main() {
       skipDuplicates: true,
     });
   }
+  // the container weight: on the transport settlement at a fixed price per container
+  await prisma.transportReceiptItem.upsert({
+    where: { name: 'مصاريف وزن الحاوية' },
+    update: {},
+    create: { name: 'مصاريف وزن الحاوية', price: 2500, perContainer: true },
+  });
 
   // إكراميات: out of the custody, not billed to the client
   if (

@@ -12,8 +12,8 @@ import { toastError } from '@/lib/mutations';
 import { transportApi, useReceiptItems, type ReceiptItem } from '../transport/api';
 
 /**
- * The receipt names on the transport suppliers' invoices (ميزان، نفق، كارتة…): only the
- * names, the price is typed each time. «مش بيتحمّل على العميل» (إكراميات) keeps one off the
+ * The receipt names on the transport suppliers' invoices (ميزان، نفق، كارتة…): the price is
+ * typed each time, unless the item has a fixed one (the container weight, per container). «مش بيتحمّل على العميل» (إكراميات) keeps one off the
  * client's statement. The CEO and the moderator edit the list.
  */
 export function TransportItemsTab() {
@@ -24,6 +24,8 @@ export function TransportItemsTab() {
   const [editing, setEditing] = useState<ReceiptItem | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ReceiptItem | null>(null);
   const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [perContainer, setPerContainer] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['transport', 'receipt-items'] });
@@ -44,11 +46,14 @@ export function TransportItemsTab() {
   const open = (i: ReceiptItem | 'new') => {
     setEditing(i);
     setName(i === 'new' ? '' : i.name);
+    setPrice(i === 'new' || !i.price ? '' : String(Number(i.price)));
+    setPerContainer(i === 'new' ? false : i.perContainer);
     setProblem('');
   };
   const save = async () => {
     if (name.trim().length < 2) return setProblem('أدخل اسم البند');
-    const ok = await run(() => transportApi.saveReceiptItem(editing === 'new' ? null : editing!.id, { name: name.trim() }));
+    if (price && !(Number(price) > 0)) return setProblem('أدخل سعراً صحيحاً أو اتركه فارغاً');
+    const ok = await run(() => transportApi.saveReceiptItem(editing === 'new' ? null : editing!.id, { name: name.trim(), price: price ? Number(price) : null, perContainer }));
     if (ok) setEditing(null);
   };
 
@@ -71,6 +76,12 @@ export function TransportItemsTab() {
           <div key={i.id} className={`flex items-center justify-between gap-2 px-4 py-2.5 ${i.isActive ? '' : 'opacity-50'}`}>
             <span className="flex items-center gap-2">
               {i.name}
+              {i.price && (
+                <span className="text-xs text-muted" dir="ltr">
+                  {Number(i.price).toLocaleString('en-US')}
+                  {i.perContainer ? ' / حاوية' : ''}
+                </span>
+              )}
               {i.notBillable && <Badge tone="gold">لا يُحمَّل على العميل</Badge>}
               {!i.isActive && <Badge tone="muted">موقوف</Badge>}
             </span>
@@ -95,7 +106,7 @@ export function TransportItemsTab() {
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted">الأسماء فقط، ويُكتب السعر في كل فاتورة. البنود المحددة تُقيَّد على «إكراميات تخليص».</p>
+      <p className="text-xs text-muted">يُكتب السعر في كل فاتورة إلا البند ذو السعر الثابت، فيُقترح سعره (× عدد الحاويات إذا كان للحاوية). البنود المحددة «لا يُحمَّل على العميل» تُقيَّد على «إكراميات تخليص».</p>
       <ConfirmDialog
         open={!!deleting}
         title="مسح بند"
@@ -124,6 +135,11 @@ export function TransportItemsTab() {
       >
         <div className="space-y-4">
           <TextField label="اسم البند" value={name} onChange={(e) => setName(e.target.value)} error={problem} />
+          <TextField label="السعر الثابت (اختياري)" type="number" step="0.01" min="0" dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <label className="flex items-center justify-between rounded-xl border border-line p-3">
+            <span className="font-semibold">السعر للحاوية</span>
+            <Switch checked={perContainer} onChange={setPerContainer} label="السعر للحاوية" />
+          </label>
         </div>
       </Drawer>
     </div>

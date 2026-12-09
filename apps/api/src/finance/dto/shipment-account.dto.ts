@@ -1,4 +1,9 @@
-import { Currency, CollectionMethod, PaymentStatus } from '@prisma/client';
+import {
+  Currency,
+  CollectionMethod,
+  InvoiceType,
+  PaymentStatus,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -61,8 +66,91 @@ export class ExtraLineDto {
   @MaxLength(200)
   description!: string;
 
+  /** the total; or the count × the unit price */
+  @IsOptional()
   @PositiveMoney()
-  amount!: number;
+  amount?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'العدد رقم' })
+  @Min(0.01, { message: 'العدد أكبر من صفر' })
+  quantity?: number;
+
+  @IsOptional()
+  @PositiveMoney()
+  unitPrice?: number;
+
+  /** the invoice it is billed on (STATEMENT when left out) */
+  @IsOptional()
+  @IsEnum(InvoiceType)
+  target?: InvoiceType;
+}
+
+/**
+ * A statement line's invoice, and a transport line's count × price as billed (null puts
+ * either back as it was).
+ */
+export class StatementLineDto {
+  @IsIn([
+    'ITEM',
+    'EXTRA',
+    'CARD',
+    'CARD_FEE',
+    'PERMIT',
+    'T_ITEM',
+    'T_DEMURRAGE',
+  ])
+  source!:
+    | 'ITEM'
+    | 'EXTRA'
+    | 'CARD'
+    | 'CARD_FEE'
+    | 'PERMIT'
+    | 'T_ITEM'
+    | 'T_DEMURRAGE';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @IsOptional()
+  @IsEnum(InvoiceType)
+  target?: InvoiceType | null;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'العدد رقم' })
+  @Min(0.01, { message: 'العدد أكبر من صفر' })
+  quantity?: number | null;
+
+  @IsOptional()
+  @Money()
+  unitPrice?: number | null;
+}
+
+/** The CLEARANCE and TRUCKING lines on the statement (null: back to the quote / suggestion). */
+export class StatementPricingDto {
+  @IsOptional()
+  @Money()
+  clearanceBasePrice?: number | null;
+
+  @IsOptional()
+  @IsInt({ message: 'عدد الحاويات رقم صحيح' })
+  @Min(0)
+  clearanceExtraCount?: number | null;
+
+  @IsOptional()
+  @Money()
+  clearanceExtraPrice?: number | null;
+
+  @IsOptional()
+  @IsInt({ message: 'عدد الحاويات رقم صحيح' })
+  @Min(1, { message: 'العدد أكبر من صفر' })
+  truckingCount?: number | null;
+
+  @IsOptional()
+  @Money()
+  truckingPrice?: number | null;
 }
 
 export class ClearanceLineDto {

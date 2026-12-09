@@ -1,7 +1,7 @@
 import { signatureImage } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { containersText, lineWithVat, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { containersText, invoiceTitle, lineWithVat, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 /**
  * The invoice as an Excel sheet laid out like the office's current .xls files:
@@ -18,7 +18,9 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   const WIDTHS = [22, 18, 18, 22, 20, 20];
   ws.columns = WIDTHS.map((width) => ({ width }));
   const s = invoice.shipment;
-  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE and TRUCKING print alike
+  const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE, TRUCKING and the بيان سعر print alike
+  const priceStatement = invoice.type === 'PRICE_STATEMENT';
+  const parties = partiesOf(s);
   const border = { style: 'thin' as const };
   const box = { top: border, left: border, bottom: border, right: border };
   const bold = { bold: true };
@@ -45,7 +47,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
 
   ws.mergeCells('A8:F8');
   const title = ws.getCell('A8');
-  title.value = clearance ? 'INVOICE' : `STATEMENT ${invoice.invoiceNo}`;
+  title.value = invoiceTitle(invoice);
   title.font = { size: 18, underline: true };
   title.alignment = { horizontal: 'center' };
   ws.getCell('A9').value = stampOf(invoice).text;
@@ -66,7 +68,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
     ['HB/L NO. :', s.hblNumber ?? ''],
     ['POD :', s.pod ?? ''],
     ['Container Numbers :', s.containerNumbers.join(' - ')],
-    ['Shipper :', s.factory.name],
+    ['Shipper :', parties.shipper],
     ['Notify :', ''],
     ['Certificate No:', s.certificateNo ?? ''],
     ['RELEASE DATE :', printDate(s.releaseDate)],
@@ -82,7 +84,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
     ['Vessel :', s.vessel ?? ''],
     ['Containers :', `${c40} | ${c20} | ${lcl}`],
     ['Commodity :', s.commodity],
-    ['Consignee :', s.consignee],
+    ['Consignee :', parties.consignee],
     ['Weight :', plain(s.weight)],
   ];
   /**
@@ -165,8 +167,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
     // the totals under Quantity … Total: the label in D, the value over E:F
     const totals: [string, string | number][] = [
       ['SubTotal', Number(invoice.subtotal)],
-      [`VAT ${plain(invoice.vatRate)}%`, Number(invoice.vatAmount)],
-      ['W.H.T', Number(invoice.wht)],
+      [priceStatement ? 'VAT' : `VAT ${plain(invoice.vatRate)}%`, Number(invoice.vatAmount)],
+      ...(priceStatement ? [] : ([['W.H.T', Number(invoice.wht)]] as [string, number][])),
       ['Invoice Total (Currency)', `${Number(invoice.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${invoice.currency})`],
       [`Currency: ${invoice.currency}`, ''],
       ['Total In words:', amountInWords(invoice.total, invoice.currency)],

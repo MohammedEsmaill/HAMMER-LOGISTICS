@@ -12,12 +12,20 @@ export const QUOTE_FIELDS = [
 export type QuoteKey = (typeof QUOTE_FIELDS)[number]['key'];
 
 /** The quotation (CLEARANCE prices) is the factory's own; seen by who manages clients. */
+/** How a factory is billed: which invoices it gets, and where the statement lines go. */
+export type BillingSystem = 'NON_TAX' | 'TAX' | 'TAX_SPECIAL';
+export const BILLING_SYSTEMS: { value: BillingSystem; label: string; hint: string }[] = [
+  { value: 'NON_TAX', label: 'غير ضريبي', hint: 'بيان سعر (CLEARANCE + TRUCKING + العروض + البنود بدون إيصال + البياتات) · STATEMENT' },
+  { value: 'TAX', label: 'ضريبي', hint: 'CLEARANCE 10% · TRUCKING 14% · بيان سعر (العروض + البنود بدون إيصال + البياتات) · STATEMENT' },
+  { value: 'TAX_SPECIAL', label: 'ضريبي خاص', hint: 'CLEARANCE 10% (ومعه العروض والبنود بدون إيصال) · TRUCKING 14% (ومعه البياتات) · STATEMENT' },
+];
+
 export interface Factory extends Partial<Record<QuoteKey, string>> {
   /** the area it is in: the trucking route's end */
   zone?: { id: number; name: string } | null;
   zoneId?: number | null;
   /** its TRUCKING and CLEARANCE invoices carry VAT */
-  invoicesWithVat?: boolean;
+  billingSystem?: BillingSystem;
   /** مواعيد التعتيق, "08:00" to "18:00" */
   unloadingFrom?: string | null;
   unloadingTo?: string | null;

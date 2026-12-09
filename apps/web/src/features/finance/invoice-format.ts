@@ -37,3 +37,14 @@ export function stampOf(inv: Invoice): { text: string; color: string } {
   return { text: 'DRAFT', color: '#9ca3af' };
 }
 
+
+/**
+ * Who ships and who receives, as the bill of lading has it: on an import the foreign
+ * party ships to the factory; on an export the factory ships to it.
+ */
+export function partiesOf(s: { direction: 'IMPORT' | 'EXPORT'; consignee: string; factory: { name: string } }) {
+  return s.direction === 'IMPORT' ? { shipper: s.consignee, consignee: s.factory.name } : { shipper: s.factory.name, consignee: s.consignee };
+}
+
+/** The heading of a printed invoice: INVOICE, the بيان سعر, or the STATEMENT with its number. */
+export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? 'بيان سعر' : inv.type === 'STATEMENT' ? `STATEMENT ${inv.invoiceNo}` : 'INVOICE');

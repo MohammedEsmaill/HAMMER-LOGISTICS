@@ -14,7 +14,22 @@ import { formatDate } from '@/lib/format';
 import { toastError, useAction } from '@/lib/mutations';
 import { Drawer } from '@/components/ui/Drawer';
 import { FormTabs } from '../shipments/FormTabs';
-import { ACCOUNT_STATUS, accountApi, accountKeys, PAYMENT_STATUS, useShipmentAccount, type Collection, type DraftLine, type ExcludableSource, type Invoice, type ShipmentAccountView } from './account-api';
+import {
+  ACCOUNT_STATUS,
+  accountApi,
+  accountKeys,
+  BILLING_SYSTEM_LABEL,
+  INVOICE_TYPES,
+  PAYMENT_STATUS,
+  useShipmentAccount,
+  type Collection,
+  type DraftLine,
+  type ExcludableSource,
+  type Invoice,
+  type InvoiceType,
+  type PricingLine,
+  type ShipmentAccountView,
+} from './account-api';
 import { CollectionDrawer, FinishDrawer, ReopenDrawer } from './AccountActionDrawers';
 import { CURRENCIES, financeApi, financeKeys, money, STATUS, type Currency } from './api';
 import { ClearanceTab } from './ClearanceTab';
@@ -44,42 +59,83 @@ function useApply(shipmentId: number) {
   };
 }
 
-/** One client statement line: include / exclude, re-word, re-price; the actual amount stays beside it. */
+/** The invoice a line goes on: a colour each, the same in the summary. */
+const TARGET_TONE: Record<InvoiceType, string> = {
+  STATEMENT: 'border-success/40 text-success',
+  CLEARANCE: 'border-sky-500/40 text-sky-400',
+  TRUCKING: 'border-violet-500/40 text-violet-300',
+  PRICE_STATEMENT: 'border-gold/50 text-gold',
+};
+const targetLabel = (t: InvoiceType) => (INVOICE_TYPES[t].vat ? `${INVOICE_TYPES[t].label} · ${INVOICE_TYPES[t].vat}%` : INVOICE_TYPES[t].label);
+
+/** The invoice chooser on a statement line; a single choice is shown locked. */
+function TargetPicker({ value, options, fallback, disabled, onChange }: { value: InvoiceType; options: InvoiceType[]; fallback?: InvoiceType; disabled: boolean; onChange: (t: InvoiceType) => void }) {
+  if (options.length < 2 || disabled)
+    return (
+      <span className={`inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed px-2.5 text-xs font-medium whitespace-nowrap ${TARGET_TONE[value]}`}>
+        {options.length < 2 && <Lock className="size-3" />}
+        {targetLabel(value)}
+      </span>
+    );
+  return (
+    <select
+      aria-label="الفاتورة"
+      value={value}
+      onChange={(e) => onChange(e.target.value as InvoiceType)}
+      className={`h-8 min-w-36 rounded-lg border bg-surface-2 px-2 text-xs font-semibold outline-none focus:border-gold ${TARGET_TONE[value]}`}
+    >
+      {options.map((t) => (
+        <option key={t} value={t}>
+          {targetLabel(t)}
+          {t === fallback ? ' (الافتراضي)' : ''}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const cellInput = 'h-9 w-full rounded-lg border border-line bg-surface-2 px-2 text-sm outline-none focus:border-gold';
+
+/** One client statement line: on the client or off, re-word, count × price, its invoice; the actual amount stays beside it. */
 function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; editable: boolean; shipmentId: number; onOpenCard: (id: number) => void }) {
   const apply = useApply(shipmentId);
   const [description, setDescription] = useState(line.description);
-  const [amount, setAmount] = useState(line.amount);
+  const [quantity, setQuantity] = useState(line.quantity);
+  const [unitPrice, setUnitPrice] = useState(line.unitPrice);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setDescription(line.description);
-    setAmount(line.amount);
-  }, [line.description, line.amount]);
-  const changed = description !== line.description || Number(amount) !== Number(line.amount);
+    setQuantity(line.quantity);
+    setUnitPrice(line.unitPrice);
+  }, [line.description, line.quantity, line.unitPrice]);
+  const changed = description !== line.description || Number(quantity) !== Number(line.quantity) || Number(unitPrice) !== Number(line.unitPrice);
   const run = async (fn: () => Promise<ShipmentAccountView>) => {
     setBusy(true);
     await apply(fn);
     setBusy(false);
   };
-  // the transport supplier's بياتات: the client's accountant sets their price
-  const queryClient = useQueryClient();
-  const transportDemurrage = line.source === 'T_DEMURRAGE';
-  const billDemurrage = async (value: number | null) => {
-    setBusy(true);
-    try {
-      await transportApi.setDemurrageBilled(line.id, value);
-      await queryClient.invalidateQueries({ queryKey: accountKeys.one(shipmentId) });
-    } catch (e) {
-      toastError(e);
-    } finally {
-      setBusy(false);
-    }
+  const live = editable && !line.excluded;
+  const transport = line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM';
+  const total = Math.round(Number(quantity) * Number(unitPrice) * 100) / 100;
+  const save = () => {
+    if (!(Number(unitPrice) > 0) || !(Number(quantity) > 0)) return toastError(new Error('أدخل عدداً وسعراً أكبر من صفر'));
+    if (line.source === 'ITEM') return run(() => accountApi.override(line.id, { description: description.trim(), amount: total }));
+    return run(() => accountApi.setLine(shipmentId, { source: line.source, id: line.id, quantity: Number(quantity), unitPrice: Number(unitPrice) }));
   };
+  const reset = () =>
+    line.source === 'ITEM'
+      ? run(() => accountApi.override(line.id, { description: null, amount: null }))
+      : run(async () => {
+          // the بياتات priced before the count × price came: back as on the supplier's invoice
+          if (line.source === 'T_DEMURRAGE') await transportApi.setDemurrageBilled(line.id, null);
+          return accountApi.setLine(shipmentId, { source: line.source, id: line.id, quantity: null, unitPrice: null });
+        });
 
   return (
     <tr className={`border-t border-line ${line.excluded ? 'opacity-45' : ''}`}>
       <td className="px-2 py-2">
         {line.source === 'EXTRA' ? (
-          <Badge tone="gold">إضافي</Badge>
+          <Badge tone="gold">مضاف</Badge>
         ) : (
           // every line goes on the client's account unless the client accountant takes it off
           <div className="flex items-center gap-2">
@@ -100,23 +156,19 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
             />
             {line.source === 'PERMIT' ? (
               <Badge tone="muted">نسخة سماح</Badge>
-            ) : line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM' ? (
+            ) : transport ? (
               <Badge tone="muted">نقل</Badge>
             ) : line.source === 'CARD' || line.source === 'CARD_FEE' ? (
               <Badge tone="info">فيزا</Badge>
+            ) : line.offer ? (
+              <Badge tone="gold">عرض</Badge>
             ) : null}
           </div>
         )}
       </td>
       <td className="px-2 py-2">
-        {editable && !line.excluded ? (
-          <input
-            dir="ltr"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="h-9 w-full rounded-lg border border-line bg-surface-2 px-2 text-sm outline-none focus:border-gold"
-            disabled={line.source !== 'ITEM'}
-          />
+        {live && line.source === 'ITEM' ? (
+          <input dir="ltr" value={description} onChange={(e) => setDescription(e.target.value)} className={cellInput} />
         ) : (
           <span dir="ltr" className={line.excluded ? 'line-through' : ''}>
             {line.description}
@@ -127,69 +179,144 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
             {line.expenseType} · {line.custodyNo}
           </div>
         )}
-        {(line.source === 'T_DEMURRAGE' || line.source === 'T_ITEM') && <div className="text-xs text-muted">{line.expenseType}</div>}
+        {line.source === 'T_ITEM' && <div className="text-xs text-muted">{line.expenseType}</div>}
         {(line.source === 'CARD' || line.source === 'CARD_FEE') && (
           <button type="button" onClick={() => onOpenCard(line.id)} className="text-xs text-muted hover:text-gold hover:underline">
             {line.expenseType} · إيصال فيزا VC-{line.id} (فتح)
           </button>
         )}
       </td>
-      <td className="w-32 px-2 py-2">
-        {editable && !line.excluded && (line.source === 'ITEM' || transportDemurrage) ? (
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
-            dir="ltr"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="h-9 w-full rounded-lg border border-line bg-surface-2 px-2 text-sm outline-none focus:border-gold"
-          />
+      <td className="w-20 px-2 py-2">
+        {live && line.priceEditable === 'BOTH' ? (
+          <input type="number" step="1" min="1" dir="ltr" aria-label="العدد" value={quantity} onChange={(e) => setQuantity(e.target.value)} className={cellInput} />
         ) : (
-          <b dir="ltr">{money(line.amount)}</b>
+          <span dir="ltr">{Number(line.quantity)}</span>
         )}
       </td>
-      <td className="px-2 py-2 text-sm text-muted" dir="ltr">
-        {line.actualAmount !== undefined && Number(line.actualAmount) !== Number(line.amount) ? money(line.actualAmount) : ''}
+      <td className="w-32 px-2 py-2">
+        {live && line.priceEditable ? (
+          <input type="number" step="0.01" min="0.01" dir="ltr" aria-label="سعر الوحدة" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} className={cellInput} />
+        ) : (
+          <span dir="ltr">{money(line.unitPrice)}</span>
+        )}
+      </td>
+      <td className="px-2 py-2 whitespace-nowrap">
+        <b dir="ltr">{money(changed ? total : line.amount)}</b>
+        {line.actualAmount !== undefined && Number(line.actualAmount) !== Number(line.amount) && (
+          <div className="text-xs text-muted" dir="ltr" title="الفعلي">
+            {money(line.actualAmount)}
+          </div>
+        )}
+      </td>
+      <td className="px-2 py-2">
+        <TargetPicker
+          value={line.target}
+          options={line.targets}
+          fallback={line.defaultTarget}
+          disabled={!live || busy}
+          onChange={(target) => run(() => accountApi.setLine(shipmentId, { source: line.source, id: line.id, target: target === line.defaultTarget && line.source !== 'EXTRA' ? null : target }))}
+        />
       </td>
       <td className="w-0 px-2 py-2 whitespace-nowrap">
-        {editable && changed && transportDemurrage && (
-          <Button
-            className="h-8 px-3 text-xs"
-            loading={busy}
-            onClick={() => {
-              if (!(Number(amount) >= 0) || amount === '') return toastError(new Error('أدخل مبلغاً صحيحاً'));
-              void billDemurrage(Number(amount));
-            }}
-          >
+        {editable && changed && (
+          <Button className="h-8 px-3 text-xs" loading={busy} onClick={() => void save()}>
             حفظ
           </Button>
         )}
-        {editable && transportDemurrage && line.overridden && !changed && (
-          <IconButton label="الإعادة كما في فاتورة المورد" onClick={() => void billDemurrage(null)}>
-            <RotateCcw className="size-4" />
-          </IconButton>
-        )}
-        {editable && changed && line.source === 'ITEM' && (
-          <Button
-            className="h-8 px-3 text-xs"
-            loading={busy}
-            onClick={() => {
-              if (!(Number(amount) > 0)) return toastError(new Error('يجب أن يكون المبلغ أكبر من صفر'));
-              void run(() => accountApi.override(line.id, { description: description.trim(), amount: Number(amount) }));
-            }}
-          >
-            حفظ
-          </Button>
-        )}
-        {editable && line.source === 'ITEM' && line.overridden && !line.excluded && !changed && (
-          <IconButton label="الإعادة كما في المصروف" onClick={() => run(() => accountApi.override(line.id, { description: null, amount: null }))}>
+        {editable && line.overridden && !line.excluded && !changed && line.source !== 'EXTRA' && (
+          <IconButton label={transport ? 'الإعادة كما في فاتورة المورد' : 'الإعادة كما في المصروف'} onClick={() => void reset()}>
             <RotateCcw className="size-4" />
           </IconButton>
         )}
         {editable && line.source === 'EXTRA' && (
           <IconButton label="حذف البند" tone="danger" onClick={() => run(() => accountApi.removeExtra(line.id))}>
             <Trash2 className="size-4" />
+          </IconButton>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+const PRICING_FIELDS: Record<PricingLine['key'], { count?: 'clearanceExtraCount' | 'truckingCount'; price: 'clearanceBasePrice' | 'clearanceExtraPrice' | 'truckingPrice' }> = {
+  CLEARANCE_BASE: { price: 'clearanceBasePrice' },
+  CLEARANCE_EXTRA: { count: 'clearanceExtraCount', price: 'clearanceExtraPrice' },
+  TRUCKING: { count: 'truckingCount', price: 'truckingPrice' },
+};
+
+/** One of our own price lines (CLEARANCE, TRUCKING): its count and price; its invoice is fixed. */
+function PricingRow({ line, editable, shipmentId }: { line: PricingLine; editable: boolean; shipmentId: number }) {
+  const apply = useApply(shipmentId);
+  const [quantity, setQuantity] = useState(String(line.quantity));
+  const [unitPrice, setUnitPrice] = useState(line.unitPrice);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setQuantity(String(line.quantity));
+    setUnitPrice(line.unitPrice);
+  }, [line.quantity, line.unitPrice]);
+  const fields = PRICING_FIELDS[line.key];
+  const changed = Number(quantity) !== line.quantity || Number(unitPrice) !== Number(line.unitPrice);
+  const run = async (input: Parameters<typeof accountApi.setPricing>[1]) => {
+    setBusy(true);
+    await apply(() => accountApi.setPricing(shipmentId, input));
+    setBusy(false);
+  };
+  const total = Math.round(Number(quantity) * Number(unitPrice) * 100) / 100;
+  return (
+    <tr className="border-t border-line bg-gold/[0.04]">
+      <td className="px-2 py-2">
+        <Badge tone="gold">سعرنا</Badge>
+      </td>
+      <td className="px-2 py-2">
+        <b dir="ltr">{line.description}</b>
+        {line.note && <span className="ms-2 text-xs text-muted">{line.note}</span>}
+        {line.needsPrice && (
+          <div className="mt-0.5">
+            <Badge tone="warning">أدخل السعر</Badge>
+          </div>
+        )}
+        {line.overridden && (
+          <div className="text-xs text-muted" dir="ltr">
+            المقترح {line.suggested.quantity} × {money(line.suggested.unitPrice)}
+          </div>
+        )}
+      </td>
+      <td className="w-20 px-2 py-2">
+        {editable && fields.count ? (
+          <input type="number" step="1" min="0" dir="ltr" aria-label="العدد" value={quantity} onChange={(e) => setQuantity(e.target.value)} className={cellInput} />
+        ) : (
+          <span dir="ltr">{line.quantity}</span>
+        )}
+      </td>
+      <td className="w-32 px-2 py-2">
+        {editable ? (
+          <input type="number" step="0.01" min="0" dir="ltr" aria-label="سعر الوحدة" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} className={cellInput} />
+        ) : (
+          <span dir="ltr">{money(line.unitPrice)}</span>
+        )}
+      </td>
+      <td className="px-2 py-2">
+        <b dir="ltr">{money(changed ? total : line.amount)}</b>
+      </td>
+      <td className="px-2 py-2">
+        <TargetPicker value={line.target} options={[line.target]} disabled onChange={() => undefined} />
+      </td>
+      <td className="w-0 px-2 py-2 whitespace-nowrap">
+        {editable && (changed || line.needsPrice) && (
+          <Button
+            className="h-8 px-3 text-xs"
+            loading={busy}
+            onClick={() => {
+              if (!(Number(unitPrice) >= 0) || unitPrice === '' || (fields.count && !(Number(quantity) >= 0))) return toastError(new Error('أدخل عدداً وسعراً صحيحين'));
+              void run({ [fields.price]: Number(unitPrice), ...(fields.count ? { [fields.count]: Number(quantity) } : {}) });
+            }}
+          >
+            {changed ? 'حفظ' : 'تأكيد'}
+          </Button>
+        )}
+        {editable && line.overridden && !changed && (
+          <IconButton label="الإعادة إلى السعر المقترح" onClick={() => void run({ [fields.price]: null, ...(fields.count ? { [fields.count]: null } : {}) })}>
+            <RotateCcw className="size-4" />
           </IconButton>
         )}
       </td>
@@ -279,13 +406,29 @@ function InvoiceApprovalBar({ view }: { view: ShipmentAccountView }) {
   );
 }
 
+/** The invoices of each billing system (EGP; the other currencies are on the STATEMENT only). */
+const SYSTEM_INVOICES: Record<ShipmentAccountView['billingSystem'], InvoiceType[]> = {
+  NON_TAX: ['STATEMENT', 'PRICE_STATEMENT'],
+  TAX: ['STATEMENT', 'CLEARANCE', 'TRUCKING', 'PRICE_STATEMENT'],
+  TAX_SPECIAL: ['STATEMENT', 'CLEARANCE', 'TRUCKING'],
+};
+
 function StatementTab({ view, editable }: { view: ShipmentAccountView; editable: boolean }) {
   // a line paid with the visa card opens its payment, with its receipts
   const [cardId, setCardId] = useState<number | null>(null);
   const apply = useApply(view.shipment.id);
   const [adding, setAdding] = useState<Currency | null>(null);
   const [desc, setDesc] = useState('');
-  const [amt, setAmt] = useState('');
+  const [qty, setQty] = useState('1');
+  const [price, setPrice] = useState('');
+  const [target, setTarget] = useState<InvoiceType>('STATEMENT');
+  const open = (c: Currency) => {
+    setAdding(c);
+    setDesc('');
+    setQty('1');
+    setPrice('');
+    setTarget('STATEMENT');
+  };
   return (
     <div className="space-y-6">
       {!editable && view.account.status !== 'OPEN' && (
@@ -296,31 +439,43 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
             : 'الكشف مغلق. صدرت منه الفواتير، وأي تعديل يتطلب إعادة فتح الحساب.'}
         </p>
       )}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <Badge tone="gold">نظام الفوترة: {BILLING_SYSTEM_LABEL[view.billingSystem]}</Badge>
+        <span className="text-muted">الفاتورة الافتراضية لكل بند من نظام فوترة المصنع، ويمكن تغييرها قبل إصدار الفواتير.</span>
+      </div>
       {(['EGP', 'USD'] as Currency[]).map((c) => {
         const d = view.draft[c];
-        if (!d.lines.length && adding !== c && !editable) return null;
+        const pricing = d.pricing ?? [];
+        if (!d.lines.length && !pricing.length && adding !== c && !editable) return null;
+        const targets = c === 'EGP' ? SYSTEM_INVOICES[view.billingSystem] : (['STATEMENT'] as InvoiceType[]);
+        const forClient = Number(d.total) + Number(d.pricingTotal ?? 0);
         return (
           <section key={c} className="space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-semibold text-gold">كشف العميل بال{CURRENCIES[c].label}</h3>
               <div className="text-sm">
-                للعميل <b dir="ltr" className="text-gold">{money(d.total, c)}</b>
+                للعميل قبل الضريبة <b dir="ltr" className="text-gold">{money(forClient, c)}</b>
                 <span className="text-muted"> · المصروف الفعلي {money(d.actualTotal, c)}</span>
               </div>
             </div>
-            {d.lines.length > 0 && (
+            {(d.lines.length > 0 || pricing.length > 0) && (
               <div className="overflow-x-auto rounded-xl border border-line">
                 <table className="w-full text-sm">
                   <thead className="bg-surface-2 text-muted">
                     <tr>
                       <th className="w-28 px-2 py-2 text-start font-medium">على العميل</th>
-                      <th className="px-2 py-2 text-start font-medium">السطر في الكشف</th>
-                      <th className="px-2 py-2 text-start font-medium">المبلغ للعميل</th>
-                      <th className="px-2 py-2 text-start font-medium">الفعلي</th>
+                      <th className="px-2 py-2 text-start font-medium">البند</th>
+                      <th className="px-2 py-2 text-start font-medium">العدد</th>
+                      <th className="px-2 py-2 text-start font-medium">سعر الوحدة</th>
+                      <th className="px-2 py-2 text-start font-medium">الإجمالي</th>
+                      <th className="px-2 py-2 text-start font-medium">الفاتورة</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
+                    {pricing.map((p) => (
+                      <PricingRow key={p.key} line={p} editable={editable} shipmentId={view.shipment.id} />
+                    ))}
                     {d.lines.map((l) => (
                       <LineRow key={`${l.source}-${l.id}`} line={l} editable={editable} shipmentId={view.shipment.id} onOpenCard={setCardId} />
                     ))}
@@ -328,19 +483,42 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                 </table>
               </div>
             )}
+            {(d.invoices ?? []).length > 0 && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                {d.invoices.map((i) => (
+                  <span key={i.type} className={`rounded-lg border px-2.5 py-1 ${TARGET_TONE[i.type]}`}>
+                    {INVOICE_TYPES[i.type].label} · {i.lines} {i.lines === 1 ? 'بند' : 'بنود'} ·{' '}
+                    <b dir="ltr">{money(i.subtotal, c)}</b>
+                    {Number(i.vat) > 0 && (
+                      <span className="text-muted">
+                        {' '}
+                        + {Number(i.vatRate)}% = <span dir="ltr">{money(i.total, c)}</span>
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             {editable &&
               (adding === c ? (
-                <div className="grid items-end gap-2 rounded-xl border border-dashed border-gold/40 p-3 sm:grid-cols-[1fr_9rem_auto_auto]">
-                  <TextField label="الوصف" value={desc} onChange={(e) => setDesc(e.target.value)} />
-                  <TextField label="المبلغ" type="number" step="0.01" min="0.01" dir="ltr" value={amt} onChange={(e) => setAmt(e.target.value)} />
+                <div className="grid items-end gap-2 rounded-xl border border-dashed border-gold/40 p-3 sm:grid-cols-[1fr_6rem_9rem_11rem_auto_auto]">
+                  <TextField label="الوصف" dir="ltr" value={desc} onChange={(e) => setDesc(e.target.value)} />
+                  <TextField label="العدد" type="number" step="1" min="1" dir="ltr" value={qty} onChange={(e) => setQty(e.target.value)} />
+                  <TextField label="سعر الوحدة" type="number" step="0.01" min="0.01" dir="ltr" value={price} onChange={(e) => setPrice(e.target.value)} />
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm text-muted">الفاتورة</span>
+                    <select value={target} onChange={(e) => setTarget(e.target.value as InvoiceType)} className={`h-11 w-full rounded-xl border bg-surface-2 px-3 text-sm font-semibold outline-none ${TARGET_TONE[target]}`}>
+                      {targets.map((t) => (
+                        <option key={t} value={t}>
+                          {targetLabel(t)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <Button
                     onClick={async () => {
-                      if (desc.trim().length < 2 || !(Number(amt) > 0)) return toastError(new Error('أدخل الوصف والمبلغ'));
-                      if (await apply(() => accountApi.addExtra(view.shipment.id, { currency: c, description: desc.trim(), amount: Number(amt) }))) {
-                        setAdding(null);
-                        setDesc('');
-                        setAmt('');
-                      }
+                      if (desc.trim().length < 2 || !(Number(price) > 0) || !(Number(qty) > 0)) return toastError(new Error('أدخل الوصف والعدد والسعر'));
+                      if (await apply(() => accountApi.addExtra(view.shipment.id, { currency: c, description: desc.trim(), quantity: Number(qty), unitPrice: Number(price), target }))) setAdding(null);
                     }}
                   >
                     إضافة
@@ -350,8 +528,8 @@ function StatementTab({ view, editable }: { view: ShipmentAccountView; editable:
                   </Button>
                 </div>
               ) : (
-                <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(c)}>
-                  بند ليس من العهد ({CURRENCIES[c].label})
+                <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => open(c)}>
+                  إضافة بند ({CURRENCIES[c].label})
                 </Button>
               ))}
           </section>

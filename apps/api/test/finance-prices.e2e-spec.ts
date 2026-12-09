@@ -111,13 +111,15 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
       ]),
     );
     items = res.body.items;
-    // the eight seeded items (other files may add their own)
-    expect(items.length).toBeGreaterThanOrEqual(8);
-    expect(item('الزراعة').price).toBe('200');
-    expect(item('وزن الحاوية')).toMatchObject({
-      price: '2500',
-      perContainer: true,
+    // the seven seeded customs offers (other files may add their own)
+    expect(items.length).toBeGreaterThanOrEqual(7);
+    expect(item('الزراعة')).toMatchObject({ price: '200', kind: 'OFFER' });
+    // the container weight is the transport settlement's, per container
+    const transport = await ctx.prisma.transportReceiptItem.findUniqueOrThrow({
+      where: { name: 'مصاريف وزن الحاوية' },
     });
+    expect(transport).toMatchObject({ perContainer: true });
+    expect(transport.price?.toString()).toBe('2500');
   });
 
   it('only the CEO changes them', async () => {
@@ -160,10 +162,31 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
   });
 
   it('settles a clearer custody with listed items: the amount paid as typed, the list price (per container where so) when none is', async () => {
+    // a receipt from the list, priced per container: its number is required
+    const gate = await ctx
+      .api(ctx.ceoToken)
+      .post('/api/finance/prices/items', {
+        name: 'ميزان البوابة للحاوية',
+        price: 2500,
+        perContainer: true,
+        kind: 'RECEIPT',
+      })
+      .expect(201);
+    items.push(gate.body);
     await issue('CLEARER');
     // temporary admission through Alexandria: 2650 + 700 × 1, proposed by the form
     const form = await ctx.api(accountant).get(`/api/finance/settlements/shipment/${shipmentId}`).expect(200);
     expect(form.body.defaultFee.amount).toBe('3350');
+    const unnumbered = await ctx
+      .api(accountant)
+      .post('/api/finance/settlements', {
+        shipmentId,
+        fee: 3350,
+        confirmNoReceipt: true,
+        items: [{ settlementItemId: item('ميزان البوابة').id }],
+      })
+      .expect(400);
+    expect(unnumbered.body.message).toContain('أدخل رقم الإيصال');
     const res = await ctx
       .api(accountant)
       .post('/api/finance/settlements', {
@@ -174,8 +197,9 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
           // the price changes from one shipment to the next: the amount paid is typed
           { settlementItemId: item('الزراعة').id, amount: 180, receiptNo: '501' },
           {
-            settlementItemId: item('وزن الحاوية').id,
+            settlementItemId: item('ميزان البوابة').id,
             description: 'ميزان البوابة',
+            receiptNo: '503',
           },
           { expenseType: 'إذن إفراج', amount: 350, receiptNo: '502' },
         ],

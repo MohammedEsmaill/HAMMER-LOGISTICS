@@ -14,9 +14,13 @@ export interface FeeRate {
 }
 
 /** A fixed-price item a clearer's custody is settled with (once per shipment). */
+/** إيصالات تصفية المستخلص (a receipt number at settling) or العروض الرقابية الجمركية (none). */
+export type SettlementItemKind = 'RECEIPT' | 'OFFER';
+
 export interface SettlementItem {
   id: number;
   name: string;
+  kind: SettlementItemKind;
   price: string;
   perContainer: boolean;
   isActive: boolean;
@@ -51,7 +55,7 @@ export const pricesApi = {
     api.patch<FactoryPrices>(`/finance/prices/factories/${factoryId}`, { prices }),
   updateFeeRate: (regime: Regime, body: { firstContainer: number; extraContainer: number }) =>
     api.patch<FeeRate>(`/finance/prices/fee-rates/${regime}`, body),
-  createItem: (body: { name: string; price: number; perContainer: boolean }) => api.post<SettlementItem>('/finance/prices/items', body),
+  createItem: (body: { name: string; price: number; perContainer: boolean; kind: SettlementItemKind }) => api.post<SettlementItem>('/finance/prices/items', body),
   updateItem: (id: number, body: Partial<{ name: string; price: number; perContainer: boolean; isActive: boolean }>) =>
     api.patch<SettlementItem>(`/finance/prices/items/${id}`, body),
 };

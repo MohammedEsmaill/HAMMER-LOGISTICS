@@ -344,7 +344,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
       <ClaimDrawer
         claim={claim}
         open={!!claim || adding}
-        shipment={{ id: shipment.id, fileNo: shipment.fileNo, supplierId: data.supplier?.id }}
+        shipment={{ id: shipment.id, fileNo: shipment.fileNo, supplierId: data.supplier?.id, containers: data.trips.length }}
         onClose={() => {
           setClaim(null);
           setAdding(false);
