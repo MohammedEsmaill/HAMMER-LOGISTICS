@@ -618,7 +618,7 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
             <FileText className="size-5 text-gold" />
             <div className="flex-1">
               <div className="font-bold">
-                {i.type} <span dir="ltr">{i.invoiceNo}</span>
+                {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type} <span dir="ltr">{i.invoiceNo}</span></>}
               </div>
               <div className="text-xs text-muted">
                 {formatDate(i.invoiceDate)}

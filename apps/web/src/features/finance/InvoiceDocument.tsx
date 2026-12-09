@@ -132,16 +132,19 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
         </div>
       </header>
 
-      <h1 className="mt-4 text-center text-3xl underline underline-offset-4">
-        {invoiceTitle(invoice)}
-      </h1>
+      {priceStatement ? (
+        <div className="mt-4" />
+      ) : (
+        <h1 className="mt-4 text-center text-3xl underline underline-offset-4">{invoiceTitle(invoice)}</h1>
+      )}
       {!clearance && <div className="mt-3 font-bold">Date {printDate(invoice.invoiceDate)}</div>}
 
       <section className="mt-2 grid grid-cols-2 border-2 border-black px-1 py-1">
         <div>
           {clearance ? (
             <>
-              <Field label="Invoice Number:">{invoice.invoiceNo}</Field>
+              {/* the بيان سعر is not an invoice: no number on it */}
+              {!priceStatement && <Field label="Invoice Number:">{invoice.invoiceNo}</Field>}
               {invoice.taxSerial && <Field label="E-Invoice Serial:">{invoice.taxSerial}</Field>}
               <Field label="Invoice Date:">{printDate(invoice.invoiceDate)}</Field>
               <Field label="Value Date:">{printDate(invoice.valueDate)}</Field>

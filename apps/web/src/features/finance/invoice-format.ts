@@ -46,5 +46,5 @@ export function partiesOf(s: { direction: 'IMPORT' | 'EXPORT'; consignee: string
   return s.direction === 'IMPORT' ? { shipper: s.consignee, consignee: s.factory.name } : { shipper: s.factory.name, consignee: s.consignee };
 }
 
-/** The heading of a printed invoice: INVOICE, the بيان سعر, or the STATEMENT with its number. */
-export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? 'بيان سعر' : inv.type === 'STATEMENT' ? `STATEMENT ${inv.invoiceNo}` : 'INVOICE');
+/** The heading of a printed invoice: INVOICE, or the STATEMENT with its number; the بيان سعر has none. */
+export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? '' : inv.type === 'STATEMENT' ? `STATEMENT ${inv.invoiceNo}` : 'INVOICE');

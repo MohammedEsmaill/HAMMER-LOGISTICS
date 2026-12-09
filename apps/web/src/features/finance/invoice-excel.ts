@@ -56,7 +56,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   const [c40, c20, lcl] = containersText(s.containers);
   const left: [string, string][] = clearance
     ? [
-        ['Invoice Number:', invoice.invoiceNo],
+        // the بيان سعر is not an invoice: no number on it
+        ...(priceStatement ? [] : ([['Invoice Number:', invoice.invoiceNo]] as [string, string][])),
         // the serial the client accountant uploads it with to the tax portal
         ...(invoice.taxSerial ? ([['E-Invoice Serial:', invoice.taxSerial]] as [string, string][]) : []),
         ['Invoice Date:', printDate(invoice.invoiceDate)],
