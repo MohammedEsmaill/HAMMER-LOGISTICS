@@ -54,7 +54,7 @@ pushd apps\api
 rem the key that encrypts national IDs and phones: made once, never replaced
 findstr /b /c:"FIELD_ENCRYPTION_KEY=" .env >nul 2>&1
 if errorlevel 1 call :newkey
-call npm install --no-audit --no-fund || (popd & goto rollback)
+call npm install --no-audit --no-fund || call :retryinstall || (popd & goto rollback)
 call npx prisma migrate deploy || (popd & goto rollback)
 call npx prisma db seed || (popd & goto rollback)
 call npm run build || (popd & goto rollback)
@@ -94,6 +94,21 @@ powershell -NoProfile -Command ^
   "foreach ($d in 'apps\api\dist','apps\web\dist') { for ($i = 0; $i -lt 10 -and (Test-Path $d); $i++) { Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue; if (Test-Path $d) { Start-Sleep 2 } } };" ^
   "if ((Test-Path 'apps\api\dist') -or (Test-Path 'apps\web\dist')) { Write-Host 'Some old build files are still held by Windows: building over them.' }"
 exit /b %errorlevel%
+
+rem npm install failed: most often Windows still holds the database engine file of the
+rem API (EPERM on query_engine-windows.dll.node): a node process of the system left
+rem running, or the antivirus scanning the new file. Stops the system's node processes,
+rem waits, and tries again twice (run from apps\api).
+:retryinstall
+for /l %%n in (1,1,2) do (
+  echo       A file is held by Windows: stopping the system's node processes and trying again...
+  powershell -NoProfile -Command ^
+    "$root = (Resolve-Path '..\..').Path;" ^
+    "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -and ($_.CommandLine -like ('*' + $root + '*') -or $_.CommandLine -match 'dist[\\/]main\.js|prisma') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+  timeout /t 10 /nobreak >nul
+  call npm install --no-audit --no-fund && exit /b 0
+)
+exit /b 1
 
 rem Starts the API hidden, waits up to 2 minutes for it to answer, then stops it.
 :trystart
