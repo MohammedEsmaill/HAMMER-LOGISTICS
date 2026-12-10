@@ -134,6 +134,14 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             {issuer && Number(issuer) === view.issuingCompanyId && <Badge tone="gold">الشركة المُعتادة للمصنع</Badge>}
           </div>
         )}
+        {view.tripsMissingDates.length > 0 && (
+          <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>
+              تواريخ النقل ناقصة للحاويات: <span dir="ltr">{view.tripsMissingDates.join('، ')}</span>. تُقفَل التواريخ مع إصدار الفواتير، وسيصل تنبيه لموظف التشغيل.
+            </span>
+          </p>
+        )}
         {view.shipment.direction === 'EXPORT' && view.billingSystem !== 'NON_TAX' && (
           <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">شحنة صادر: الفواتير بدون ضريبة.</p>
         )}

@@ -220,6 +220,15 @@ describe('Billing systems: the statement lines on their invoices (e2e)', () => {
   it('issues them: VAT on the CLEARANCE only, the بيان سعر with the file number, our prices as revenue', async () => {
     const { fileNo } = (await view(first)).shipment;
     const invoices = await finish(first);
+    // its trips had no dates: the operation employee is told (they close with the invoices)
+    const alert = await ctx.prisma.inboxItem.findFirst({
+      where: {
+        kind: 'TRIP_DATES_MISSING',
+        dedupeKey: { startsWith: `TRIP_DATES_MISSING:${first}:` },
+        user: { employeeId: fx.employees.opsA },
+      },
+    });
+    expect(alert?.body).toContain('MKLU6500118');
     const of = (type: string) =>
       invoices.find((i) => i.type === type && i.currency === 'EGP')!;
     expect(invoices.map((i) => i.type).sort()).toEqual([

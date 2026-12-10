@@ -198,7 +198,15 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
       .api(ctx.ceoToken)
       .get(`/api/shipments/${shipmentId}/transport`)
       .expect(200);
-    expect(overview.body.finance.billed).toBe(true);
+    expect(overview.body.billed).toBe(true);
+    // and the trip dates close with the invoices
+    const trip = await ctx
+      .api(ctx.ceoToken)
+      .put(`/api/shipments/${shipmentId}/trips/1`, {
+        portLeftAt: new Date().toISOString(),
+      })
+      .expect(400);
+    expect(JSON.stringify(trip.body)).toContain('تواريخ النقلات');
     const ask = await transfer().expect(409);
     expect(ask.body.message).toContain('فاتورة استكمالية');
   });

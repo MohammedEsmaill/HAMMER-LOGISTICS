@@ -180,7 +180,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
   const editable = mine && canAny('shipments.operation.update', 'shipments.basic.update');
   const record = canAny('finance.custody.manage', 'finance.bank.record');
   // the invoices are out: the supplier and its invoices wait for the account to be reopened
-  const billed = !!data?.finance?.billed;
+  const billed = !!data?.billed;
   const [claim, setClaim] = useState<TransportClaim | null>(null);
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -238,7 +238,14 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
           )}
 
           <div className="space-y-2">
-            <h4 className="font-semibold">النقلات ({data.trips.length})</h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold">النقلات ({data.trips.length})</h4>
+              {billed && editable && (
+                <span className="flex items-center gap-1 text-xs text-muted">
+                  <Lock className="size-3.5" /> التواريخ مقفلة بعد صدور الفواتير
+                </span>
+              )}
+            </div>
             {data.trips.length ? (
               <div className="overflow-x-auto rounded-xl border border-line">
                 <table className="w-full text-sm">
@@ -253,7 +260,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
                   </thead>
                   <tbody>
                     {data.trips.map((t) => (
-                      <TripRow key={t.seq} shipmentId={shipment.id} trip={t} editable={editable} />
+                      <TripRow key={t.seq} shipmentId={shipment.id} trip={t} editable={editable && !billed} />
                     ))}
                   </tbody>
                 </table>

@@ -82,3 +82,35 @@ export async function truckingDraft(
     suggested: cost.times(TRUCKING_MARKUP).toDecimalPlaces(2),
   };
 }
+
+/**
+ * The containers of an import by sea whose trip is not complete yet (left the port,
+ * reached the factory, left it): what the issuing warns about, since the dates close
+ * with the invoices.
+ */
+export async function tripsMissingDates(
+  db: Tx | PrismaService,
+  shipmentId: number,
+): Promise<string[]> {
+  const shipment = await db.shipment.findUniqueOrThrow({
+    where: { id: shipmentId },
+    select: {
+      direction: true,
+      mode: true,
+      containers: {
+        select: { seq: true, containerNo: true },
+        orderBy: { seq: 'asc' },
+      },
+      trips: {
+        select: { seq: true, portLeftAt: true, arrivedAt: true, leftAt: true },
+      },
+    },
+  });
+  if (shipment.direction !== 'IMPORT' || shipment.mode !== 'SEA') return [];
+  return shipment.containers
+    .filter((c) => {
+      const t = shipment.trips.find((x) => x.seq === c.seq);
+      return !t?.portLeftAt || !t.arrivedAt || !t.leftAt;
+    })
+    .map((c) => c.containerNo ?? `#${c.seq}`);
+}

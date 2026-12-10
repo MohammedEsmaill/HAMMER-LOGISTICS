@@ -139,6 +139,9 @@ export class TransportService {
       factory: shipment.factory,
       route: draft.route,
       trips: draft.trips,
+      // its invoices are issued: no trip dates, no supplier change and no supplier
+      // invoice until its account is reopened
+      billed: !!account && account.status !== 'OPEN',
     };
     if (!money) return { ...base, finance: null };
     const [claims, invoice] = await Promise.all([
@@ -161,8 +164,6 @@ export class TransportService {
     return {
       ...base,
       finance: {
-        // its invoices are issued: no supplier change and no supplier invoice until reopened
-        billed: !!account && account.status !== 'OPEN',
         cost: draft.cost,
         supplierDemurrage: draft.supplierDemurrage,
         suggested: draft.suggested,
@@ -191,6 +192,15 @@ export class TransportService {
       });
       if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
       assertMayEdit(actor, shipment);
+      // the dates close with the invoices (they priced the بياتات)
+      const account = await tx.shipmentAccount.findUnique({
+        where: { shipmentId },
+        select: { status: true },
+      });
+      if (account && account.status !== 'OPEN')
+        throw new BadRequestException(
+          'صدرت فواتير هذه الشحنة: تُعدَّل تواريخ النقلات بعد إعادة فتح حساب الشحنة',
+        );
       if (!shipment.containers.length)
         throw new NotFoundException('الحاوية غير مسجلة على الشحنة');
       const before = shipment.trips[0] ?? null;

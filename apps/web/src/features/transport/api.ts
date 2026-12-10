@@ -71,9 +71,9 @@ export interface ShipmentTransport {
   /** the arrival port to the factory's address */
   route: { port: string | null; address: string | null; zone: string | null };
   trips: Trip[];
+  /** its invoices are issued: no trip dates, no supplier change, no supplier invoice until reopened */
+  billed: boolean;
   finance: {
-    /** its invoices are issued: no supplier change and no supplier invoice until reopened */
-    billed: boolean;
     cost: string;
     supplierDemurrage: string;
     suggested: string;

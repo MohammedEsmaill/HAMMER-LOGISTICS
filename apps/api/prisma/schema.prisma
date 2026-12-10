@@ -2192,6 +2192,8 @@ enum InboxKind {
   DOCUMENTS_MISSING
   INVOICE_SUPPLEMENT
   INVOICE_ADJUSTMENT
+  /// invoices issued while some containers' trip dates are missing (they close with them)
+  TRIP_DATES_MISSING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

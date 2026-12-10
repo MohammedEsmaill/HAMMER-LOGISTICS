@@ -250,6 +250,8 @@ export interface ShipmentAccountView {
   billingSystem: BillingSystem;
   /** the company the invoices go out in the name of: the factory's (chosen again when issuing) */
   issuingCompanyId: number | null;
+  /** the containers whose trip dates are missing (they close with the invoices) */
+  tripsMissingDates: string[];
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */

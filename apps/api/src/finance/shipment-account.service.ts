@@ -7,6 +7,7 @@ import {
 import { clientAccount, recomputeClientPayments } from './client-allocation';
 import * as QRCode from 'qrcode';
 import { etaPublicUrl } from '../einvoice/eta-client';
+import { alertUsers } from '../inbox/alert-users';
 import { defaultIssuerId } from '../settings/issuing-companies';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
@@ -44,7 +45,7 @@ import {
   StatementPricingDto,
 } from './dto/shipment-account.dto';
 import { businessDate, decimal } from './money';
-import { truckingDraft } from '../transport/trucking';
+import { truckingDraft, tripsMissingDates } from '../transport/trucking';
 import { statementNumber } from './supplementary';
 import {
   BILLING_SYSTEM_LABEL,
@@ -640,6 +641,8 @@ export class ShipmentAccountService {
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
       trucking: await this.truckingSummary(shipmentId),
+      // the containers whose trip dates are missing: the issuing warns (they close with it)
+      tripsMissingDates: await tripsMissingDates(this.prisma, shipmentId),
       // invoices before the shipment is released: the issuing asks to confirm
       release: await this.releaseState(shipmentId),
       // تصفية العهدة: open by itself from the permit (import) or registration (export)
@@ -1900,6 +1903,37 @@ export class ShipmentAccountService {
       };
 
       await this.issueAll(tx, shipment, common, dto);
+
+      // trip dates still missing: they close with the invoices, so who records them is told
+      const missingTrips = await tripsMissingDates(tx, shipmentId);
+      if (missingTrips.length) {
+        const ops = await tx.shipment.findUniqueOrThrow({
+          where: { id: shipmentId },
+          select: {
+            operationEmployee: {
+              select: {
+                users: {
+                  where: { deletedAt: null, isActive: true },
+                  select: { id: true },
+                },
+              },
+            },
+          },
+        });
+        await alertUsers(
+          tx,
+          ops.operationEmployee.users.map((u) => u.id),
+          {
+            kind: 'TRIP_DATES_MISSING',
+            key: `TRIP_DATES_MISSING:${shipmentId}:${account.version}`,
+            title: `تواريخ نقلات ناقصة: ${shipment.fileNo}`,
+            body: `صدرت فواتير الشحنة وتواريخ النقل ناقصة للحاويات: ${missingTrips.join('، ')}. لا تُسجَّل بعد الآن إلا بإعادة فتح حساب الشحنة`,
+            link: `/shipments/${shipmentId}`,
+            shipmentId,
+            exceptUserId: actor.id,
+          },
+        );
+      }
 
       // issued: the general auditor reviews, then the accounts manager finishes it
       await tx.shipmentAccount.update({
