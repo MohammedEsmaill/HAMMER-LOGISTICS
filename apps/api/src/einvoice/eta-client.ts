@@ -1,0 +1,218 @@
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import type { EtaDocument } from './eta-document';
+
+/** What the portal said of a sent document. */
+export interface EtaAccepted {
+  uuid: string;
+  longId: string;
+  internalId: string;
+}
+export interface EtaRejected {
+  internalId: string;
+  error: string;
+}
+
+/** A sent document's state, as the portal checked it. */
+export interface EtaDetails {
+  status: 'Submitted' | 'Valid' | 'Invalid' | 'Rejected' | 'Cancelled';
+  longId?: string;
+  errors: string[];
+}
+
+type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+
+const PORTAL = {
+  preprod: {
+    id: 'https://id.preprod.eta.gov.eg',
+    api: 'https://api.preprod.invoicing.eta.gov.eg',
+  },
+  prod: {
+    id: 'https://id.eta.gov.eg',
+    api: 'https://api.invoicing.eta.gov.eg',
+  },
+} as const;
+
+/** The details of an error the portal returned, in one line. */
+function errorText(error: unknown): string {
+  if (typeof error === 'string') return error;
+  if (!error || typeof error !== 'object') return '';
+  const e = error as { message?: string; details?: unknown[] };
+  const details = (e.details ?? []).map((d) => errorText(d)).filter(Boolean);
+  return [e.message, ...details].filter(Boolean).join(' · ');
+}
+
+/**
+ * The tax portal's API (e-invoice): a token per company (its ERP keys, from the
+ * environment, by its tax number), sending documents and reading their state. The
+ * signature (version 1.0) comes from the signing service on the computer the USB
+ * tokens are in; without it only the test portal takes the documents, unsigned (0.9).
+ */
+@Injectable()
+export class EtaClient {
+  /** Replaced in the tests: nothing reaches the portal from them. */
+  fetcher: Fetcher = (url, init) => fetch(url, init);
+
+  private tokens = new Map<string, { token: string; until: number }>();
+
+  get env(): 'preprod' | 'prod' {
+    return process.env.ETA_ENV === 'prod' ? 'prod' : 'preprod';
+  }
+
+  /** The document version it sends: 1.0 (signed), or 0.9 on the test portal without a signer. */
+  get version(): '1.0' | '0.9' {
+    return process.env.ETA_SIGNER_URL ? '1.0' : '0.9';
+  }
+
+  /** Why this company's invoices cannot be sent now, or null. */
+  unavailable(taxNumber: string): string | null {
+    if (!this.keys(taxNumber))
+      return `مفاتيح منظومة الضرائب لهذه الشركة غير موجودة في ملف .env (ETA_CLIENT_ID_${taxNumber} وETA_CLIENT_SECRET_${taxNumber})`;
+    if (this.env === 'prod' && !process.env.ETA_SIGNER_URL)
+      return 'خدمة التوقيع الإلكتروني غير متصلة: لا تُرسَل الفواتير إلى المنظومة الحقيقية بدون توقيع';
+    return null;
+  }
+
+  private keys(taxNumber: string) {
+    const id = process.env[`ETA_CLIENT_ID_${taxNumber}`];
+    const secret = process.env[`ETA_CLIENT_SECRET_${taxNumber}`];
+    return id && secret ? { id, secret } : null;
+  }
+
+  private async token(taxNumber: string): Promise<string> {
+    const cached = this.tokens.get(taxNumber);
+    if (cached && cached.until > Date.now()) return cached.token;
+    const keys = this.keys(taxNumber);
+    if (!keys)
+      throw new ServiceUnavailableException(this.unavailable(taxNumber));
+    const res = await this.fetcher(`${PORTAL[this.env].id}/connect/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: keys.id,
+        client_secret: keys.secret,
+        scope: 'InvoicingAPI',
+      }).toString(),
+    });
+    if (!res.ok)
+      throw new ServiceUnavailableException(
+        `رفضت منظومة الضرائب الدخول (${res.status}): راجع مفاتيح الشركة في ملف .env`,
+      );
+    const body = (await res.json()) as {
+      access_token: string;
+      expires_in?: number;
+    };
+    this.tokens.set(taxNumber, {
+      token: body.access_token,
+      // a minute early, so a token never runs out in the middle of a request
+      until: Date.now() + ((body.expires_in ?? 3600) - 60) * 1000,
+    });
+    return body.access_token;
+  }
+
+  /** The document with its signature from the signing service (1.0), or as it is (0.9). */
+  private async signed(doc: EtaDocument, taxNumber: string) {
+    const url = process.env.ETA_SIGNER_URL;
+    if (!url) return doc;
+    let res: Response;
+    try {
+      res = await this.fetcher(`${url.replace(/\/$/, '')}/sign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taxNumber, document: doc }),
+      });
+    } catch {
+      throw new ServiceUnavailableException(
+        'خدمة التوقيع الإلكتروني لا تستجيب: تأكد من تشغيلها وتركيب التوكن',
+      );
+    }
+    if (!res.ok)
+      throw new ServiceUnavailableException(
+        `تعذّر توقيع الفاتورة: ${(await res.text()).slice(0, 300)}`,
+      );
+    const { signature } = (await res.json()) as { signature: string };
+    return { ...doc, signatures: [{ signatureType: 'I', value: signature }] };
+  }
+
+  /** Sends one company's documents together. */
+  async submit(
+    taxNumber: string,
+    docs: EtaDocument[],
+  ): Promise<{
+    submissionId: string;
+    accepted: EtaAccepted[];
+    rejected: EtaRejected[];
+  }> {
+    const token = await this.token(taxNumber);
+    const documents = [];
+    for (const d of docs) documents.push(await this.signed(d, taxNumber));
+    const res = await this.fetcher(
+      `${PORTAL[this.env].api}/api/v1/documentsubmissions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ documents }),
+      },
+    );
+    const body = (await res.json().catch(() => ({}))) as {
+      submissionId?: string;
+      acceptedDocuments?: EtaAccepted[];
+      rejectedDocuments?: { internalId: string; error: unknown }[];
+      error?: unknown;
+    };
+    if (!res.ok && !body.rejectedDocuments)
+      throw new ServiceUnavailableException(
+        `رفضت منظومة الضرائب الإرسال (${res.status}): ${errorText(body.error ?? body) || 'بدون تفاصيل'}`,
+      );
+    return {
+      submissionId: body.submissionId ?? '',
+      accepted: body.acceptedDocuments ?? [],
+      rejected: (body.rejectedDocuments ?? []).map((r) => ({
+        internalId: r.internalId,
+        error: errorText(r.error),
+      })),
+    };
+  }
+
+  /** A sent document's state, with the errors of the steps that failed. */
+  async details(taxNumber: string, uuid: string): Promise<EtaDetails> {
+    const token = await this.token(taxNumber);
+    const res = await this.fetcher(
+      `${PORTAL[this.env].api}/api/v1/documents/${uuid}/details`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (!res.ok)
+      throw new ServiceUnavailableException(
+        `تعذّرت قراءة حالة الفاتورة من منظومة الضرائب (${res.status})`,
+      );
+    const body = (await res.json()) as {
+      status: EtaDetails['status'];
+      longId?: string;
+      validationResults?: {
+        validationSteps?: { status: string; error?: unknown }[];
+      };
+    };
+    return {
+      status: body.status,
+      longId: body.longId,
+      errors: (body.validationResults?.validationSteps ?? [])
+        .filter((s) => s.status === 'Invalid' && s.error)
+        .map((s) => errorText(s.error)),
+    };
+  }
+
+  /** The portal's page of a valid document (its QR code points there). */
+  publicUrl(uuid: string, longId: string) {
+    const host =
+      this.env === 'prod'
+        ? 'invoicing.eta.gov.eg'
+        : 'preprod.invoicing.eta.gov.eg';
+    return `https://${host}/documents/${uuid}/share/${longId}`;
+  }
+}

@@ -615,6 +615,17 @@ model Client {
 
 /// A company the invoices are issued in the name of (HAMMER LINE, HORUS NEW): its print
 /// data and its e-invoice data (the tax portal's taxpayer, address and item codes).
+/// An invoice's state on the tax portal (e-invoice); none until it is sent.
+enum EtaStatus {
+  /// sent and accepted for checking; the portal validates it in a few seconds
+  SUBMITTED
+  VALID
+  INVALID
+  /// refused at sending (the portal named the errors)
+  REJECTED
+  CANCELLED
+}
+
 model IssuingCompany {
   id                Int      @id @default(autoincrement())
   /// the English name and address printed on the invoices
@@ -651,6 +662,11 @@ model Factory {
   taxNumber                 String        @map("tax_number")
   commercialRegister        String        @map("commercial_register")
   address                   String
+  /// its address as the tax portal wants it (the e-invoice's receiver)
+  etaGovernorate            String?       @map("eta_governorate")
+  etaCity                   String?       @map("eta_city")
+  etaStreet                 String?       @map("eta_street")
+  etaBuildingNumber         String?       @map("eta_building_number")
   /// the area it is in (العبور، العاشر من رمضان ...): the trucking route's end and price
   zoneId                    Int?          @map("zone_id")
   /// مواعيد التعتيق: the hours it unloads, "08:00" to "18:00"; outside them the truck waits free
@@ -1814,6 +1830,14 @@ model Invoice {
   notes            String?
   /// the company it is issued in the name of (the factory's, or chosen when issuing)
   issuingCompanyId Int?        @map("issuing_company_id")
+  /// on the tax portal (e-invoice): its state, uuid and long id (for the QR), the
+  /// submission, and the portal's errors when it refused it
+  etaStatus        EtaStatus?  @map("eta_status")
+  etaUuid          String?     @unique @map("eta_uuid")
+  etaLongId        String?     @map("eta_long_id")
+  etaSubmissionId  String?     @map("eta_submission_id")
+  etaSubmittedAt   DateTime?   @map("eta_submitted_at")
+  etaError         String?     @map("eta_error")
   voidedAt         DateTime?   @map("voided_at")
   voidedById       Int?        @map("voided_by")
 

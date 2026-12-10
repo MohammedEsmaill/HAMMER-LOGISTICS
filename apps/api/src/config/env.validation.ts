@@ -96,6 +96,20 @@ class EnvironmentVariables {
   @IsOptional()
   @IsString()
   BACKUP_COMPOSE_FILE?: string;
+
+  /**
+   * The tax portal (e-invoice): the test portal (preprod, default) or the real one
+   * (prod). Each company's ERP keys are ETA_CLIENT_ID_<its tax number> and
+   * ETA_CLIENT_SECRET_<its tax number>.
+   */
+  @IsOptional()
+  @IsIn(['preprod', 'prod'])
+  ETA_ENV?: 'preprod' | 'prod';
+
+  /** The signing service on the computer the USB tokens are in (e-invoice 1.0). */
+  @IsOptional()
+  @IsString()
+  ETA_SIGNER_URL?: string;
 }
 
 export type AppConfig = EnvironmentVariables;

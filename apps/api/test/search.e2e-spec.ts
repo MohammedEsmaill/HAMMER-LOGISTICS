@@ -67,7 +67,8 @@ describe('Search: the numbers as typed, the names shown (e2e)', () => {
     );
     expect(clients.items.length).toBeGreaterThan(0);
     const employees = await found(
-      `/api/employees?search=${encodeURIComponent(ops.jobTitle)}`,
+      // every test file adds employees with this title: all of them on one page
+      `/api/employees?search=${encodeURIComponent(ops.jobTitle)}&pageSize=200`,
     );
     expect(employees.items.map((e: { id: number }) => e.id)).toContain(ops.id);
   });

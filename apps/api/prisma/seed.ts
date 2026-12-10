@@ -487,6 +487,15 @@ const GRANTS: {
       FINANCIAL_RELATIONS: ['finance.collections.deposit'],
     },
   },
+  {
+    // Dec 2026: sending the approved invoices to the tax portal (e-invoice)
+    id: 'einvoice-submit',
+    roles: {
+      ACCOUNTS_MANAGER: ['finance.einvoice.submit'],
+      FINANCIAL_RELATIONS: ['finance.einvoice.submit'],
+      CLIENT_ACCOUNTANT: ['finance.einvoice.submit'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

@@ -1,3 +1,4 @@
+import { EinvoiceModule } from './einvoice/einvoice.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -45,6 +46,7 @@ import { UsersModule } from './users/users.module';
     ShipmentsModule,
     BlReaderModule,
     FinanceModule,
+    EinvoiceModule,
     SettingsModule,
     NotificationsModule,
     BackupsModule,

@@ -57,6 +57,10 @@ const QUOTE_SELECT = {
   quoteExportExtraContainer: true,
   billingSystem: true,
   issuingCompanyId: true,
+  etaGovernorate: true,
+  etaCity: true,
+  etaStreet: true,
+  etaBuildingNumber: true,
 } satisfies Prisma.FactorySelect;
 const WITH_QUOTE = { ...FACTORY_SELECT, ...QUOTE_SELECT };
 const factorySelect = (actor: AuthUser) =>

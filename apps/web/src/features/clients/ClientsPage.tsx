@@ -62,6 +62,11 @@ const factorySchema = z.object({
   billingSystem: z.enum(['NON_TAX', 'TAX', 'TAX_SPECIAL']).default('TAX'),
   /** the company its invoices are issued in the name of (empty: the first) */
   issuingCompanyId: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : Number(v)), z.number().int().positive().nullable()),
+  /** its address on the e-invoice (the tax portal's receiver) */
+  etaGovernorate: emptyNull(z.string().trim().max(100)),
+  etaCity: emptyNull(z.string().trim().max(100)),
+  etaStreet: emptyNull(z.string().trim().max(200)),
+  etaBuildingNumber: emptyNull(z.string().trim().max(50)),
   zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
 });
 
@@ -73,6 +78,10 @@ const EMPTY_FACTORY = {
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
   billingSystem: 'TAX',
   issuingCompanyId: '',
+  etaGovernorate: '',
+  etaCity: '',
+  etaStreet: '',
+  etaBuildingNumber: '',
   zone: '',
 } as unknown as z.input<typeof factorySchema>;
 
@@ -373,6 +382,15 @@ function FactoryDrawer({
             {...register('issuingCompanyId')}
           />
         )}
+        <fieldset className="space-y-3 rounded-xl border border-line p-3">
+          <legend className="px-1 text-sm text-muted">عنوان المصنع في الفاتورة الإلكترونية</legend>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextField label="المحافظة" {...register('etaGovernorate')} />
+            <TextField label="المدينة" {...register('etaCity')} />
+            <TextField label="رقم المبنى" dir="ltr" {...register('etaBuildingNumber')} />
+          </div>
+          <TextField label="الشارع" {...register('etaStreet')} />
+        </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>

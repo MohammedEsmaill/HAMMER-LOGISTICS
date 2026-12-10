@@ -115,6 +115,31 @@ export class CreateFactoryDto {
   @IsInt()
   @Min(1)
   issuingCompanyId?: number | null;
+
+  /** its address as the tax portal wants it (the e-invoice's receiver) */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  etaGovernorate?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  etaCity?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(200)
+  etaStreet?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(50)
+  etaBuildingNumber?: string | null;
 }
 
 export class UpdateFactoryDto {
@@ -209,6 +234,31 @@ export class UpdateFactoryDto {
   @IsInt()
   @Min(1)
   issuingCompanyId?: number | null;
+
+  /** its address as the tax portal wants it (the e-invoice's receiver) */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  etaGovernorate?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  etaCity?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(200)
+  etaStreet?: string | null;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(50)
+  etaBuildingNumber?: string | null;
 }
 
 export class CreateClientDto {

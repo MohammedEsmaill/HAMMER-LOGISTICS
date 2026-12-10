@@ -28,6 +28,11 @@ export interface Factory extends Partial<Record<QuoteKey, string>> {
   billingSystem?: BillingSystem;
   /** the company its invoices are issued in the name of (the first when none) */
   issuingCompanyId?: number | null;
+  /** its address on the e-invoice (the tax portal's receiver) */
+  etaGovernorate?: string | null;
+  etaCity?: string | null;
+  etaStreet?: string | null;
+  etaBuildingNumber?: string | null;
   /** مواعيد التعتيق, "08:00" to "18:00" */
   unloadingFrom?: string | null;
   unloadingTo?: string | null;

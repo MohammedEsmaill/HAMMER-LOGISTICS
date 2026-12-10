@@ -49,6 +49,7 @@ export type Permission =
   | 'finance.statement.manage'
   | 'finance.collections.manage'
   | 'finance.collections.deposit'
+  | 'finance.einvoice.submit'
   | 'finance.client-ledger.view'
   | 'finance.journal.view'
   | 'finance.prices.manage'

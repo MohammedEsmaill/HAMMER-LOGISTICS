@@ -1,0 +1,114 @@
+import { Prisma } from '@prisma/client';
+import { etaDocument, etaProblems, issuedAt } from './eta-document';
+
+const D = (v: number | string) => new Prisma.Decimal(v);
+const issuer = {
+  taxNumber: '100000001',
+  etaName: 'شركة تجريبية',
+  activityCode: '4923',
+  governorate: 'الاسكندرية',
+  city: 'الاسكندرية',
+  street: 'شارع تجريبي',
+  buildingNumber: '1',
+  branchId: '0',
+  clearanceItemCode: 'EG-100000001-C',
+  truckingItemCode: 'EG-100000001-N',
+};
+const receiver = {
+  name: 'مصنع تجريبي',
+  taxNumber: '200000002',
+  governorate: 'الشرقية',
+  city: 'العاشر من رمضان',
+  street: 'المنطقة الصناعية',
+  buildingNumber: '254',
+};
+const invoice = (
+  type: 'CLEARANCE' | 'TRUCKING',
+  rate: number,
+  total: number,
+) => ({
+  type,
+  invoiceNo: 'HL0002',
+  invoiceDate: new Date('2026-12-02T00:00:00Z'),
+  vatRate: D(rate),
+  lines: [
+    { description: type, quantity: D(1), unitPrice: D(total), total: D(total) },
+  ],
+  fileNo: 'HL26-0001',
+  certificateNo: '632564',
+});
+
+describe('the e-invoice document', () => {
+  it('issues at midnight in Cairo (22:00 UTC the day before, as the portal prints it)', () => {
+    expect(issuedAt(new Date('2026-12-02T00:00:00Z'))).toBe(
+      '2026-12-01T22:00:00Z',
+    );
+  });
+
+  it('CLEARANCE: the table tax 10% (T2 Tbl01), like the office’s invoices on the portal', () => {
+    const doc = etaDocument(
+      invoice('CLEARANCE', 10, 6000),
+      issuer,
+      receiver,
+      '1.0',
+    );
+    expect(doc.issuer).toMatchObject({ id: '100000001', type: 'B' });
+    expect(doc.receiver).toMatchObject({ id: '200000002', type: 'B' });
+    expect(doc.invoiceLines[0]).toMatchObject({
+      itemType: 'EGS',
+      itemCode: 'EG-100000001-C',
+      salesTotal: 6000,
+      netTotal: 6000,
+      total: 6600,
+      taxableItems: [
+        { taxType: 'T2', subType: 'Tbl01', rate: 10, amount: 600 },
+      ],
+    });
+    expect(doc.taxTotals).toEqual([{ taxType: 'T2', amount: 600 }]);
+    expect(doc.totalAmount).toBe(6600);
+    expect(doc.salesOrderDescription).toBe(
+      'تخليص عملية HL26-0001 شهادة 632564',
+    );
+  });
+
+  it('TRUCKING: VAT 14% (T1 V009)', () => {
+    const doc = etaDocument(
+      invoice('TRUCKING', 14, 21275),
+      issuer,
+      receiver,
+      '1.0',
+    );
+    expect(doc.invoiceLines[0].taxableItems).toEqual([
+      { taxType: 'T1', subType: 'V009', rate: 14, amount: 2978.5 },
+    ]);
+    expect(doc.totalAmount).toBe(24253.5);
+  });
+
+  it('an export shipment’s invoice: no tax line at all', () => {
+    const doc = etaDocument(
+      invoice('TRUCKING', 0, 21125),
+      issuer,
+      receiver,
+      '0.9',
+    );
+    expect(doc.invoiceLines[0].taxableItems).toEqual([]);
+    expect(doc.taxTotals).toEqual([]);
+    expect(doc.totalAmount).toBe(21125);
+    expect(doc.documentTypeVersion).toBe('0.9');
+  });
+
+  it('names what keeps it from being sent', () => {
+    expect(etaProblems(issuer, receiver, 'CLEARANCE')).toEqual([]);
+    expect(
+      etaProblems(
+        issuer,
+        { ...receiver, taxNumber: '12', street: null },
+        'STATEMENT',
+      ),
+    ).toEqual([
+      'تُرسَل فواتير CLEARANCE وTRUCKING فقط',
+      'الرقم الضريبي للمصنع ليس 9 أرقام',
+      'عنوان المصنع للفاتورة الإلكترونية غير مكتمل (المحافظة، المدينة، الشارع، رقم المبنى)',
+    ]);
+  });
+});

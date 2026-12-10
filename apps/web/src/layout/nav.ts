@@ -23,6 +23,7 @@ import {
   NotebookPen,
   FileBarChart,
   FileWarning,
+  ReceiptText,
   ShieldCheck,
   UserCog,
   Users,
@@ -150,6 +151,13 @@ export const NAV: NavItem[] = [
     icon: Contact,
     group: 'finance',
     any: ['finance.client-ledger.view'],
+  },
+  {
+    to: '/einvoice',
+    label: 'الفاتورة الإلكترونية',
+    icon: ReceiptText,
+    group: 'finance',
+    any: ['finance.einvoice.submit'],
   },
   {
     to: '/general-ledger',
