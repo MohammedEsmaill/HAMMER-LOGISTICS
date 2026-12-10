@@ -69,6 +69,8 @@ export const PERMISSIONS = {
   'finance.parties.record': 'تسجيل حركة الحسابات الداخلية',
   'finance.parties.manage': 'إضافة وتعديل جهات الحسابات الداخلية',
   'settings.manage': 'إعدادات الشركة (بيانات الفواتير)',
+  'settings.issuers':
+    'تعديل بيانات الشركات المُصدِرة للفواتير (الطباعة والفاتورة الإلكترونية)',
   'notifications.manage': 'ربط واتساب وإدارة إشعارات مجموعة الموظفين',
   'backups.manage': 'النسخ الاحتياطي واسترجاع البيانات',
   'records.own_only': 'يعدّل ما سجّله فقط (بيانات الشحنة ومستنداتها)',
@@ -116,6 +118,7 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'users.manage',
   'users.signatures',
   'settings.manage',
+  'settings.issuers',
   'notifications.manage',
   'backups.manage',
   'finance.months.close',

@@ -64,6 +64,7 @@ export type Permission =
   | 'finance.parties.record'
   | 'finance.parties.manage'
   | 'settings.manage'
+  | 'settings.issuers'
   | 'notifications.manage'
   | 'backups.manage'
   /** a restriction: edits only what the user recorded (the TESTER role) */

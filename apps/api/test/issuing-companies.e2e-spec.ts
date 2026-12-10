@@ -179,4 +179,42 @@ describe('Issuing companies and export invoices without tax (e2e)', () => {
       expect(i.issuingCompanyId).toBe(hammer.id);
     }
   });
+
+  it('the accounts manager and financial relations add and edit the companies', async () => {
+    const relations = (
+      await ctx.userWithRole('5508', 'FINANCIAL_RELATIONS', 'ACCOUNTS')
+    ).token;
+    await ctx
+      .api(clientAccountant)
+      .post('/api/settings/issuing-companies', { name: 'THIRD CO' })
+      .expect(403);
+    const added = await ctx
+      .api(relations)
+      .post('/api/settings/issuing-companies', {
+        name: 'Third Co',
+        taxNumber: '300000003',
+        activityCode: '5229',
+      })
+      .expect(201);
+    expect(added.body).toMatchObject({ name: 'THIRD CO', branchId: '0' });
+    await ctx
+      .api(relations)
+      .post('/api/settings/issuing-companies', { name: 'Third Co' })
+      .expect(409);
+    await ctx
+      .api(relations)
+      .patch(`/api/settings/issuing-companies/${added.body.id}`, {
+        crNumber: '999',
+      })
+      .expect(200);
+    const all = (
+      await ctx
+        .api(relations)
+        .get('/api/settings/issuing-companies')
+        .expect(200)
+    ).body as Company[];
+    // the new one comes after the two
+    expect(all.at(-1)!.id).toBe(added.body.id);
+    await ctx.prisma.issuingCompany.delete({ where: { id: added.body.id } });
+  });
 });

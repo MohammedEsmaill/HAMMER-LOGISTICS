@@ -549,6 +549,7 @@ export const accountApi = {
   ) =>
     api.patch<Collection>(`/finance/collections/${id}`, input),
   updateCompany: (input: Partial<CompanySettings>) => api.patch<CompanySettings>('/settings/company', input),
+  createIssuingCompany: (input: Omit<IssuingCompany, 'id'>) => api.post<IssuingCompany>('/settings/issuing-companies', input),
   updateIssuingCompany: (id: number, input: Partial<Omit<IssuingCompany, 'id'>>) =>
     api.patch<IssuingCompany>(`/settings/issuing-companies/${id}`, input),
 };

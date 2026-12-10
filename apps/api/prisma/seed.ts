@@ -496,6 +496,14 @@ const GRANTS: {
       CLIENT_ACCOUNTANT: ['finance.einvoice.submit'],
     },
   },
+  {
+    // Dec 2026: the accounts manager and financial relations edit the issuing companies
+    id: 'issuing-companies-edit',
+    roles: {
+      ACCOUNTS_MANAGER: ['settings.issuers'],
+      FINANCIAL_RELATIONS: ['settings.issuers'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -22,17 +23,21 @@ const FIELDS: (keyof Form)[] = [
   'clearanceItemCode',
   'truckingItemCode',
 ];
-const formOf = (c: IssuingCompany): Form => Object.fromEntries(FIELDS.map((k) => [k, c[k] ?? ''])) as Form;
+const formOf = (c: IssuingCompany | null): Form =>
+  Object.fromEntries(FIELDS.map((k) => [k, c?.[k] ?? (k === 'branchId' ? '0' : '')])) as Form;
 
 /** One company the invoices are issued in the name of: what is printed, and what the tax portal knows it by. */
-function CompanyCard({ company }: { company: IssuingCompany }) {
+function CompanyCard({ company, onDone }: { company: IssuingCompany | null; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const [f, setF] = useState<Form>(() => formOf(company));
   const [problem, setProblem] = useState('');
   useEffect(() => setF(formOf(company)), [company]);
   const save = useAction(
-    () => accountApi.updateIssuingCompany(company.id, Object.fromEntries(FIELDS.map((k) => [k, f[k].trim()])) as Form),
-    { success: 'تم حفظ بيانات الشركة' },
+    () => {
+      const input = Object.fromEntries(FIELDS.map((k) => [k, f[k].trim()])) as Form;
+      return company ? accountApi.updateIssuingCompany(company.id, input) : accountApi.createIssuingCompany(input);
+    },
+    { success: company ? 'تم حفظ بيانات الشركة' : 'تمت إضافة الشركة' },
   );
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = (e: React.FormEvent) => {
@@ -41,12 +46,18 @@ function CompanyCard({ company }: { company: IssuingCompany }) {
     if (f.taxNumber.trim() && !/^\d{9}$/.test(f.taxNumber.trim())) return setProblem('رقم التسجيل الضريبي 9 أرقام');
     if (f.activityCode.trim() && !/^\d{4}$/.test(f.activityCode.trim())) return setProblem('كود النشاط 4 أرقام');
     setProblem('');
-    save.mutateAsync(undefined).then(() => queryClient.invalidateQueries({ queryKey: ['issuing-companies'] }), () => undefined);
+    save.mutateAsync(undefined).then(
+      () => {
+        void queryClient.invalidateQueries({ queryKey: ['issuing-companies'] });
+        onDone?.();
+      },
+      () => undefined,
+    );
   };
   return (
     <form noValidate onSubmit={submit} className="card space-y-4 p-5">
       <h2 className="text-lg font-bold text-gold" dir="ltr">
-        {company.name}
+        {company?.name ?? 'شركة جديدة'}
       </h2>
       <div className="text-sm font-semibold text-gold/80">بيانات الطباعة</div>
       <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
@@ -73,9 +84,14 @@ function CompanyCard({ company }: { company: IssuingCompany }) {
       </div>
       {problem && <p className="text-sm text-danger">{problem}</p>}
       {save.error ? <ErrorBox error={save.error} /> : null}
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {!company && onDone && (
+          <Button variant="ghost" onClick={onDone}>
+            إلغاء
+          </Button>
+        )}
         <Button type="submit" loading={save.isPending}>
-          حفظ
+          {company ? 'حفظ' : 'إضافة'}
         </Button>
       </div>
     </form>
@@ -85,14 +101,22 @@ function CompanyCard({ company }: { company: IssuingCompany }) {
 /** The companies the invoices are issued in the name of: each factory has one, changeable when issuing. */
 export function IssuingCompanies() {
   const { data = [] } = useIssuingCompanies();
-  if (!data.length) return null;
+  const [adding, setAdding] = useState(false);
   return (
     <section className="mt-8 space-y-4">
-      <div>
-        <h2 className="text-xl font-bold">الشركات المُصدِرة للفواتير</h2>
-        <p className="text-sm text-muted">تُطبَع الفاتورة باسم الشركة التي صدرت باسمها. تُحدَّد الشركة لكل مصنع، ويمكن تغييرها عند إصدار الفواتير.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">الشركات المُصدِرة للفواتير</h2>
+          <p className="text-sm text-muted">تُطبَع الفاتورة باسم الشركة التي صدرت باسمها. تُحدَّد الشركة لكل مصنع، ويمكن تغييرها عند إصدار الفواتير.</p>
+        </div>
+        {!adding && (
+          <Button variant="ghost" onClick={() => setAdding(true)}>
+            <Plus className="size-4" /> إضافة شركة
+          </Button>
+        )}
       </div>
       <div className="grid gap-5 xl:grid-cols-2">
+        {adding && <CompanyCard company={null} onDone={() => setAdding(false)} />}
         {data.map((c) => (
           <CompanyCard key={c.id} company={c} />
         ))}

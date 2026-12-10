@@ -5,12 +5,15 @@ import { ErrorBox } from '@/components/ui/ErrorBox';
 import { PageHeader } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
+import { useAuth } from '@/auth/auth-context';
 import { accountApi, accountKeys, useCompany } from '../finance/account-api';
 import { IssuingCompanies } from './IssuingCompanies';
 
 /** CEO: the company data printed on invoices and statements. */
 export default function SettingsPage() {
   const queryClient = useQueryClient();
+  // the accounts manager and financial relations edit the issuing companies only
+  const all = useAuth().can('settings.manage');
   const { data } = useCompany();
   const [f, setF] = useState({ name: '', address: '', taxNumber: '', crNumber: '', emails: '' });
   const [quote, setQuote] = useState(false);
@@ -45,32 +48,34 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="إعدادات الشركة" />
-      <form noValidate onSubmit={submit} className="card max-w-2xl space-y-4 p-5">
-        <TextField label="اسم الشركة" value={f.name} onChange={set('name')} />
-        <TextField label="العنوان (بالإنجليزي زي ما بيتطبع)" dir="ltr" value={f.address} onChange={set('address')} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="الرقم الضريبي" dir="ltr" value={f.taxNumber} onChange={set('taxNumber')} />
-          <TextField label="السجل التجاري" dir="ltr" value={f.crNumber} onChange={set('crNumber')} />
-        </div>
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-medium text-muted">الإيميلات (واحد في كل سطر)</span>
-          <textarea dir="ltr" rows={4} value={f.emails} onChange={set('emails')} className="w-full rounded-xl border border-line bg-surface-2 p-3 outline-none focus:border-gold" />
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
-          <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" checked={quote} onChange={(e) => setQuote(e.target.checked)} />
-          <span>
-            <span className="block font-semibold">تسعير التخليص من الكوتيشن</span>
-            <span className="text-sm text-muted">لو مقفول: مبلغ CLEARANCE بيتكتب بالإيد وقت إصدار الفواتير، والكوتيشن بيطلع كاقتراح</span>
-          </span>
-        </label>
-        {problem && <p className="text-sm text-danger">{problem}</p>}
-        {save.error ? <ErrorBox error={save.error} /> : null}
-        <div className="flex justify-end">
-          <Button type="submit" loading={save.isPending}>
-            حفظ
-          </Button>
-        </div>
-      </form>
+      {all && (
+        <form noValidate onSubmit={submit} className="card max-w-2xl space-y-4 p-5">
+          <TextField label="اسم الشركة" value={f.name} onChange={set('name')} />
+          <TextField label="العنوان (بالإنجليزي زي ما بيتطبع)" dir="ltr" value={f.address} onChange={set('address')} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField label="الرقم الضريبي" dir="ltr" value={f.taxNumber} onChange={set('taxNumber')} />
+            <TextField label="السجل التجاري" dir="ltr" value={f.crNumber} onChange={set('crNumber')} />
+          </div>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-muted">الإيميلات (واحد في كل سطر)</span>
+            <textarea dir="ltr" rows={4} value={f.emails} onChange={set('emails')} className="w-full rounded-xl border border-line bg-surface-2 p-3 outline-none focus:border-gold" />
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+            <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" checked={quote} onChange={(e) => setQuote(e.target.checked)} />
+            <span>
+              <span className="block font-semibold">تسعير التخليص من الكوتيشن</span>
+              <span className="text-sm text-muted">لو مقفول: مبلغ CLEARANCE بيتكتب بالإيد وقت إصدار الفواتير، والكوتيشن بيطلع كاقتراح</span>
+            </span>
+          </label>
+          {problem && <p className="text-sm text-danger">{problem}</p>}
+          {save.error ? <ErrorBox error={save.error} /> : null}
+          <div className="flex justify-end">
+            <Button type="submit" loading={save.isPending}>
+              حفظ
+            </Button>
+          </div>
+        </form>
+      )}
       <IssuingCompanies />
     </>
   );

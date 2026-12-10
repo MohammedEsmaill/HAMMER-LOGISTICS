@@ -192,7 +192,7 @@ export const NAV: NavItem[] = [
     group: 'admin',
     any: ['lookups.add', 'lookups.manage'],
   },
-  { to: '/settings', label: 'إعدادات الشركة', icon: Settings, group: 'admin', any: ['settings.manage'] },
+  { to: '/settings', label: 'إعدادات الشركة', icon: Settings, group: 'admin', any: ['settings.manage', 'settings.issuers'] },
   {
     to: '/notifications',
     label: 'إشعارات واتساب',

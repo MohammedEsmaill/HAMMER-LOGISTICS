@@ -7,12 +7,20 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Post,
+  ConflictException,
 } from '@nestjs/common';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import { Trim } from '../common/validation';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 
@@ -94,6 +102,14 @@ export class UpdateIssuingCompanyDto {
   truckingItemCode?: string;
 }
 
+export class CreateIssuingCompanyDto extends UpdateIssuingCompanyDto {
+  @Trim()
+  @IsString()
+  @MinLength(2, { message: 'اكتب اسم الشركة' })
+  @MaxLength(150)
+  declare name: string;
+}
+
 /** The company an invoice goes out in the name of when none was chosen: the first. */
 export async function defaultIssuerId(db: Tx | PrismaService) {
   const first = await db.issuingCompany.findFirst({
@@ -114,6 +130,39 @@ export class IssuingCompaniesService {
   list() {
     return this.prisma.issuingCompany.findMany({
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** Another company the invoices may go out in the name of, after the others. */
+  async create(actor: AuthUser, dto: CreateIssuingCompanyDto) {
+    return this.prisma.$transaction(async (tx) => {
+      if (await tx.issuingCompany.findUnique({ where: { name: dto.name } }))
+        throw new ConflictException('توجد شركة بهذا الاسم');
+      if (
+        dto.taxNumber &&
+        (await tx.issuingCompany.findFirst({
+          where: { taxNumber: dto.taxNumber },
+        }))
+      )
+        throw new ConflictException('توجد شركة بهذا الرقم الضريبي');
+      const last = await tx.issuingCompany.findFirst({
+        orderBy: { sortOrder: 'desc' },
+        select: { sortOrder: true },
+      });
+      const after = await tx.issuingCompany.create({
+        data: { ...dto, sortOrder: (last?.sortOrder ?? 0) + 1 },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'issuing_company',
+          entityId: after.id,
+          after,
+        },
+        tx,
+      );
+      return after;
     });
   }
 
@@ -151,8 +200,14 @@ export class IssuingCompaniesController {
     return this.companies.list();
   }
 
+  @Post()
+  @RequireAnyPermission('settings.manage', 'settings.issuers')
+  create(@CurrentUser() actor: AuthUser, @Body() dto: CreateIssuingCompanyDto) {
+    return this.companies.create(actor, dto);
+  }
+
   @Patch(':id')
-  @RequirePermissions('settings.manage')
+  @RequireAnyPermission('settings.manage', 'settings.issuers')
   update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
