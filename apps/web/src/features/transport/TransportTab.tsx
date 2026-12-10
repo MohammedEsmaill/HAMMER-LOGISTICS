@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -179,6 +179,8 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
   const mine = useMayEdit(shipment);
   const editable = mine && canAny('shipments.operation.update', 'shipments.basic.update');
   const record = canAny('finance.custody.manage', 'finance.bank.record');
+  // the invoices are out: the supplier and its invoices wait for the account to be reopened
+  const billed = !!data?.finance?.billed;
   const [claim, setClaim] = useState<TransportClaim | null>(null);
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -215,7 +217,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
             </div>
             <div className="flex items-center gap-2">
               {atFactory > 0 && <Badge tone="warning">{atFactory === 1 ? 'حاوية داخل المصنع' : `${atFactory} حاويات داخل المصنع`}</Badge>}
-              {record && !picking && (
+              {record && !billed && !picking && (
                 <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setPicking(true)}>
                   تغيير المورد
                 </Button>
@@ -265,10 +267,15 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="font-semibold">فواتير موردي النقل ({f.claims.length})</h4>
-                {record && (
+                {record && !billed && (
                   <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>
                     فاتورة مورد
                   </Button>
+                )}
+                {record && billed && (
+                  <span className="flex items-center gap-1 text-xs text-muted">
+                    <Lock className="size-3.5" /> صدرت فواتير الشحنة: يُعاد فتح الحساب للتعديل
+                  </span>
                 )}
               </div>
               {f.claims.length ? (

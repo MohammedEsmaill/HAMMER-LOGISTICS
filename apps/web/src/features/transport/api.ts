@@ -72,6 +72,8 @@ export interface ShipmentTransport {
   route: { port: string | null; address: string | null; zone: string | null };
   trips: Trip[];
   finance: {
+    /** its invoices are issued: no supplier change and no supplier invoice until reopened */
+    billed: boolean;
     cost: string;
     supplierDemurrage: string;
     suggested: string;

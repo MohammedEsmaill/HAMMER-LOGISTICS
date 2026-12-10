@@ -185,7 +185,20 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
         total: 1000,
       })
       .expect(400);
-    expect(JSON.stringify(claim.body)).toContain('تحويلات الخطوط الملاحية');
+    expect(JSON.stringify(claim.body)).toContain('إعادة فتح حساب الشحنة');
+    // nor another transport supplier, until the account is reopened
+    const supplier = await ctx
+      .api(ctx.ceoToken)
+      .put(`/api/shipments/${shipmentId}/transport-supplier`, {
+        supplierId: null,
+      })
+      .expect(400);
+    expect(JSON.stringify(supplier.body)).toContain('إعادة فتح حساب الشحنة');
+    const overview = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/shipments/${shipmentId}/transport`)
+      .expect(200);
+    expect(overview.body.finance.billed).toBe(true);
     const ask = await transfer().expect(409);
     expect(ask.body.message).toContain('فاتورة استكمالية');
   });

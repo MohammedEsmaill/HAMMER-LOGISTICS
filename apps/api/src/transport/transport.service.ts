@@ -83,7 +83,10 @@ const PAYMENT_INCLUDE = {
  * recorded and reviewed like the other documents; the payments to them out of a cash box
  * or a bank; and each supplier's statement.
  */
-/** A shipment billed already takes no transport supplier's invoice (its statement is frozen). */
+/**
+ * A shipment billed already takes no transport supplier's invoice and no other supplier
+ * (its statement is frozen) until its account is reopened.
+ */
 async function assertNotBilled(tx: Tx, shipmentId: number) {
   const account = await tx.shipmentAccount.findUnique({
     where: { shipmentId },
@@ -91,7 +94,7 @@ async function assertNotBilled(tx: Tx, shipmentId: number) {
   });
   if (account && account.status !== 'OPEN')
     throw new BadRequestException(
-      'صدرت فواتير هذه الشحنة، ولا يُسجَّل عليها إلا تحويلات الخطوط الملاحية (تحويل بنكي أو سداد مندوب)',
+      'صدرت فواتير هذه الشحنة: لا يُغيَّر مورد النقل ولا تُسجَّل عليها فاتورة مورد إلا بعد إعادة فتح حساب الشحنة',
     );
 }
 
@@ -122,9 +125,13 @@ export class TransportService {
       },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-    const [supplier, draft] = await Promise.all([
+    const [supplier, draft, account] = await Promise.all([
       transportSupplierOf(this.prisma, shipment),
       truckingDraft(this.prisma, shipmentId),
+      this.prisma.shipmentAccount.findUnique({
+        where: { shipmentId },
+        select: { status: true },
+      }),
     ]);
     const money = TRANSPORT_FINANCE.some((p) => can(actor, p));
     const base = {
@@ -154,6 +161,8 @@ export class TransportService {
     return {
       ...base,
       finance: {
+        // its invoices are issued: no supplier change and no supplier invoice until reopened
+        billed: !!account && account.status !== 'OPEN',
         cost: draft.cost,
         supplierDemurrage: draft.supplierDemurrage,
         suggested: draft.suggested,
@@ -251,6 +260,7 @@ export class TransportService {
         select: { id: true, transportSupplierId: true },
       });
       if (!before) throw new NotFoundException('الشحنة غير موجودة');
+      await assertNotBilled(tx, shipmentId);
       if (supplierId) {
         const supplier = await tx.transportSupplier.findUnique({
           where: { id: supplierId },
