@@ -31,6 +31,12 @@ import {
   TRANSPORT_SUPPLIERS,
   ZONES,
 } from './seed-data/lookups';
+import {
+  MORE_AIRLINES,
+  MORE_AIRPORTS,
+  MORE_SEA_PORTS,
+  MORE_SHIPPING_LINES,
+} from './seed-data/world-ports';
 
 const prisma = new PrismaClient();
 
@@ -849,6 +855,46 @@ async function seedLookups() {
     });
   }
 
+  // more ports and airports: only where no row has that name or that code yet (the
+  // users may have added a port by hand, under another spelling)
+  {
+    const have = await prisma.port.findMany({
+      select: { kind: true, name: true, code: true },
+    });
+    const names = new Set(have.map((p) => `${p.kind}:${U(p.name)}`));
+    const codes = new Set(have.flatMap((p) => (p.code ? [p.code] : [])));
+    const more = [
+      ...MORE_SEA_PORTS.map(([name, code, country]) => ({
+        name,
+        code,
+        country,
+        kind: 'SEA' as const,
+      })),
+      ...MORE_AIRPORTS.map(([name, code, country]) => ({
+        name,
+        code,
+        country,
+        kind: 'AIR' as const,
+      })),
+    ];
+    const rows = more.filter(
+      (p) =>
+        !names.has(`${p.kind}:${U(p.name)}`) &&
+        !(p.code && codes.has(p.code)) &&
+        countryId.has(p.country),
+    );
+    await prisma.port.createMany({
+      data: rows.map((p) => ({
+        name: U(p.name),
+        code: p.code,
+        kind: p.kind,
+        countryId: countryId.get(p.country)!,
+        isEgyptian: false,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
   // the trucking groups of the Egyptian sea ports (only where none is set yet)
   for (const [name, group] of Object.entries(PORT_TRANSPORT_GROUPS)) {
     await prisma.port.updateMany({
@@ -897,6 +943,38 @@ async function seedLookups() {
       where: { kind_name: { kind, name: U(name) } },
       update: {},
       create: { name: U(name), kind, sortOrder },
+    });
+  }
+  // more lines and airlines, after those (a name the users wrote another way, such as
+  // with or without spaces, is not added twice)
+  {
+    const squash = (s: string) => U(s).replace(/[^A-Z0-9]/g, '');
+    const have = new Set(
+      (
+        await prisma.carrier.findMany({ select: { kind: true, name: true } })
+      ).map((c) => `${c.kind}:${squash(c.name)}`),
+    );
+    const more = [
+      ...MORE_SHIPPING_LINES.map((name, i) => ({
+        name,
+        kind: 'SEA' as const,
+        sortOrder: SHIPPING_LINES.length + i + 1,
+      })),
+      ...MORE_AIRLINES.map((name, i) => ({
+        name,
+        kind: 'AIR' as const,
+        sortOrder: AIRLINES.length + i + 1,
+      })),
+    ];
+    await prisma.carrier.createMany({
+      data: more
+        .filter((c) => !have.has(`${c.kind}:${squash(c.name)}`))
+        .map((c) => ({
+          name: U(c.name),
+          kind: c.kind,
+          sortOrder: c.sortOrder,
+        })),
+      skipDuplicates: true,
     });
   }
 

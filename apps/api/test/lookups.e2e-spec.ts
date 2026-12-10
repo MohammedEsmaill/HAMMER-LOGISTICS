@@ -1,3 +1,4 @@
+import { shipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
 describe('Lookups (e2e)', () => {
@@ -145,35 +146,70 @@ describe('Lookups (e2e)', () => {
     await ctx
       .api(nafeza)
       .post('/api/lookups/ports', {
-        name: 'Lianyungang',
+        name: 'Tangshan',
         kind: 'SEA',
         countryId: china.id,
       })
       .expect(201);
   });
 
-  it('lists shipping lines busiest first, and the CEO reorders them', async () => {
-    const res = await ctx
-      .api(scan)
-      .get('/api/lookups/carriers?kind=SEA')
-      .expect(200);
-    expect(res.body.slice(0, 3).map((c: { name: string }) => c.name)).toEqual([
-      'MSC',
-      'MAERSK',
-      'CMA CGM',
-    ]);
-    const nutic = res.body.find((c: { name: string }) => c.name === 'NUTIC');
-    await ctx
-      .api(ctx.ceoToken)
-      .patch(`/api/lookups/carriers/${nutic.id}`, { sortOrder: 1 })
-      .expect(200);
-    const reordered = await ctx
-      .api(scan)
-      .get('/api/lookups/carriers?kind=SEA')
-      .expect(200);
+  it('lists ports and lines by their shipments in the last 12 months', async () => {
+    const fx = await shipmentFixtures(ctx, '56');
+    const nutic = await ctx.prisma.carrier.findFirstOrThrow({
+      where: { name: 'NUTIC' },
+    });
+    const taicang = await ctx.prisma.port.findFirstOrThrow({
+      where: { code: 'CNTAG' },
+    });
+    for (let i = 0; i < 2; i++)
+      await ctx
+        .api(fx.tokens.scan)
+        .post(
+          '/api/shipments',
+          fx.seaImport({
+            carrierId: nutic.id,
+            loadingPortId: taicang.id,
+            referenceNumber: `56${String(i + 1).padStart(17, '0')}`,
+          }),
+        )
+        .expect(201);
+
+    type Counted = { name: string; shipments: number; isEgyptian?: boolean };
+    const sortedDesc = (rows: Counted[]) =>
+      rows.every((r, i) => i === 0 || rows[i - 1].shipments >= r.shipments);
+
+    const lines = (
+      await ctx.api(scan).get('/api/lookups/carriers?kind=SEA').expect(200)
+    ).body as Counted[];
+    expect(sortedDesc(lines)).toBe(true);
     expect(
-      reordered.body.slice(0, 2).map((c: { name: string }) => c.name),
-    ).toContain('NUTIC');
+      lines.find((c) => c.name === 'NUTIC')!.shipments,
+    ).toBeGreaterThanOrEqual(2);
+    // the lines with no shipments keep their order: the biggest first
+    const idle = lines.filter((c) => c.shipments === 0).map((c) => c.name);
+    expect(idle.indexOf('SITC')).toBeLessThan(idle.indexOf('HYUNDAI GLOVIS'));
+
+    const ports = (
+      await ctx.api(scan).get('/api/lookups/ports?kind=SEA').expect(200)
+    ).body as Counted[];
+    const firstForeign = ports.findIndex((p) => !p.isEgyptian);
+    expect(ports.slice(0, firstForeign).every((p) => p.isEgyptian)).toBe(true);
+    const foreign = ports.slice(firstForeign);
+    expect(foreign.every((p) => !p.isEgyptian)).toBe(true);
+    expect(sortedDesc(foreign)).toBe(true);
+    expect(foreign[0].shipments).toBeGreaterThanOrEqual(2);
+    expect(foreign.find((p) => p.name === 'TAICANG')!.shipments).toBe(2);
+  });
+
+  it('adds the world ports, airports and lines once', async () => {
+    const count = (kind: 'SEA' | 'AIR', code: string) =>
+      ctx.prisma.port.count({ where: { kind, code } });
+    expect(await count('SEA', 'ILASH')).toBe(1);
+    expect(await count('SEA', 'AEKHL')).toBe(1);
+    expect(await count('AIR', 'TAS')).toBe(1);
+    expect(
+      await ctx.prisma.carrier.count({ where: { name: 'SITC', kind: 'SEA' } }),
+    ).toBe(1);
   });
 
   it('serves the yards of one port, and a yard must sit in an Egyptian port', async () => {

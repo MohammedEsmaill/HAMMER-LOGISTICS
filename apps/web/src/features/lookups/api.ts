@@ -23,6 +23,8 @@ export interface Port {
   /** the trucking group (الإسكندرية, السخنة ...): picks the transport supplier */
   transportGroup?: string | null;
   country: { code: string; nameAr: string };
+  /** shipments in the last 12 months (the list is ordered by it) */
+  shipments?: number;
 }
 
 export interface LookupRow {
@@ -30,6 +32,8 @@ export interface LookupRow {
   name: string;
   kind?: TransportKind;
   sortOrder?: number;
+  /** shipments in the last 12 months (carriers; the list is ordered by it) */
+  shipments?: number;
   portId?: number | null;
   port?: { id: number; name: string; code: string | null } | null;
 }

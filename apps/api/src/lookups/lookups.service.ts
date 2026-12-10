@@ -59,23 +59,96 @@ export class LookupsService {
     });
   }
 
-  ports(query: PortsQueryDto) {
-    return this.prisma.port.findMany({
-      where: {
-        kind: query.kind,
-        isEgyptian: query.egyptian,
-        ...(query.search
-          ? {
-              OR: [
-                { name: contains(query.search) },
-                { code: query.search.toUpperCase() },
-              ],
-            }
-          : {}),
-      },
-      include: { country: { select: { code: true, nameAr: true } } },
-      orderBy: [{ isEgyptian: 'desc' }, { name: 'asc' }],
-    });
+  /**
+   * How many shipments each port (loading or discharge) and each carrier had in the
+   * last 12 months: the lists show the busiest first.
+   */
+  private async usage(): Promise<{
+    ports: Map<number, number>;
+    carriers: Map<number, number>;
+  }> {
+    const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    const where = { createdAt: { gte: since } };
+    const [loading, discharge, carriers] = await Promise.all([
+      this.prisma.shipment.groupBy({
+        by: ['loadingPortId'],
+        where,
+        _count: { _all: true },
+      }),
+      this.prisma.shipment.groupBy({
+        by: ['dischargePortId'],
+        where,
+        _count: { _all: true },
+      }),
+      this.prisma.shipment.groupBy({
+        by: ['carrierId'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+    const ports = new Map<number, number>();
+    for (const r of loading)
+      if (r.loadingPortId !== null) ports.set(r.loadingPortId, r._count._all);
+    for (const r of discharge)
+      if (r.dischargePortId !== null)
+        ports.set(
+          r.dischargePortId,
+          (ports.get(r.dischargePortId) ?? 0) + r._count._all,
+        );
+    const byCarrier = new Map<number, number>();
+    for (const r of carriers)
+      if (r.carrierId !== null) byCarrier.set(r.carrierId, r._count._all);
+    return { ports, carriers: byCarrier };
+  }
+
+  /** Egypt's first, then the busiest in the last 12 months, then by name. */
+  async ports(query: PortsQueryDto) {
+    const [rows, { ports }] = await Promise.all([
+      this.prisma.port.findMany({
+        where: {
+          kind: query.kind,
+          isEgyptian: query.egyptian,
+          ...(query.search
+            ? {
+                OR: [
+                  { name: contains(query.search) },
+                  { code: query.search.toUpperCase() },
+                ],
+              }
+            : {}),
+        },
+        include: { country: { select: { code: true, nameAr: true } } },
+        orderBy: [{ isEgyptian: 'desc' }, { name: 'asc' }],
+      }),
+      this.usage(),
+    ]);
+    return rows
+      .map((p) => ({ ...p, shipments: ports.get(p.id) ?? 0 }))
+      .sort(
+        (a, b) =>
+          Number(b.isEgyptian) - Number(a.isEgyptian) ||
+          b.shipments - a.shipments,
+      );
+  }
+
+  /**
+   * The busiest in the last 12 months first; the others keep their order (the global
+   * lines by fleet size), then by name.
+   */
+  private async carriers(
+    kind: TransportKind | undefined,
+    name: ReturnType<typeof contains>,
+  ) {
+    const [rows, { carriers }] = await Promise.all([
+      this.prisma.carrier.findMany({
+        where: { kind, name },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+      this.usage(),
+    ]);
+    return rows
+      .map((c) => ({ ...c, shipments: carriers.get(c.id) ?? 0 }))
+      .sort((a, b) => b.shipments - a.shipments);
   }
 
   list(lookup: SimpleLookup, query: KindQueryDto) {
@@ -84,10 +157,7 @@ export class LookupsService {
     const orderBy = { name: 'asc' } as const;
     switch (lookup) {
       case 'carriers':
-        return this.prisma.carrier.findMany({
-          where: { kind, name },
-          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        });
+        return this.carriers(kind, name);
       case 'storage-yards':
         return this.prisma.storageYard.findMany({
           where: { kind, name, portId },

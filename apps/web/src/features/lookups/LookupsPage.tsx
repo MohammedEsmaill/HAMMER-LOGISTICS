@@ -93,7 +93,6 @@ const formSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
   countryId: optionalId,
-  sortOrder: optionalId,
   portId: optionalId,
   transportGroup: z.string().trim().max(60).optional(),
 });
@@ -130,7 +129,6 @@ function LookupFormDrawer({
           : lookupsApi.createPort({ name: f.name, kind: f.kind!, code: f.code, countryId: f.countryId! });
       }
       const extra = {
-        ...(tab === 'carriers' && f.sortOrder ? { sortOrder: f.sortOrder } : {}),
         ...(tab === 'storage-yards' ? { portId: f.portId ?? (row ? null : undefined) } : {}),
       };
       return row
@@ -151,7 +149,6 @@ function LookupFormDrawer({
       kind: r?.kind ?? 'SEA',
       code: r?.code ?? '',
       countryId: r?.countryId ?? countries.find((c: Country) => c.code === 'EG')?.id ?? '',
-      sortOrder: r?.sortOrder ?? '',
       portId: r?.portId ?? '',
       transportGroup: r?.transportGroup ?? '',
     } as FormIn);
@@ -214,16 +211,6 @@ function LookupFormDrawer({
               />
             )}
           </>
-        )}
-        {tab === 'carriers' && (
-          <TextField
-            label="الترتيب في القائمة (اختياري)"
-            type="number"
-            min={1}
-            dir="ltr"
-            error={errors.sortOrder?.message}
-            {...register('sortOrder')}
-          />
         )}
         {tab === 'storage-yards' && (
           <SelectField
@@ -330,9 +317,10 @@ export default function LookupsPage() {
         ),
       },
       { header: 'مجموعة النقل', cell: (r) => (r as Port).transportGroup ?? '—' },
+      { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' },
       actions,
     ],
-    carriers: [{ header: '#', className: 'w-0', cell: (r) => (r as LookupRow).sortOrder ?? '—' }, name, kindCol, actions],
+    carriers: [name, kindCol, { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' }, actions],
     'storage-yards': [name, kindCol, { header: 'الميناء / المطار', cell: (r) => (r as LookupRow).port?.name ?? '—' }, actions],
     'free-zones': [name, actions],
     'inspection-authorities': [name, actions],
