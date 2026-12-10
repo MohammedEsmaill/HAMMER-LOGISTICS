@@ -41,6 +41,8 @@ interface Row {
 interface Overview {
   env: 'preprod' | 'prod';
   version: '1.0' | '0.9';
+  /** the signing service on the computer the tokens are in */
+  signer: { configured: boolean; ok: boolean; companies: { taxNumber: string; found: boolean; subject: string | null; notAfter: string | null }[] };
   counts: { notSent: number; ready: number; submitted: number; refused: number; valid: number };
   invoices: Row[];
 }
@@ -207,6 +209,16 @@ export default function EinvoicePage() {
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={data.env === 'prod' ? 'success' : 'info'}>{data.env === 'prod' ? 'المنظومة الحقيقية' : 'المنظومة التجريبية'}</Badge>
           <Badge tone={data.version === '1.0' ? 'success' : 'warning'}>{data.version === '1.0' ? 'موقَّعة (1.0)' : 'بدون توقيع (0.9)'}</Badge>
+          {data.signer.configured &&
+            (data.signer.ok ? (
+              data.signer.companies.map((c) => (
+                <Badge key={c.taxNumber} tone={c.found ? 'success' : 'danger'}>
+                  {c.found ? `توكن ${c.taxNumber} متصل · حتى ${c.notAfter}` : `توكن ${c.taxNumber} غير متصل`}
+                </Badge>
+              ))
+            ) : (
+              <Badge tone="danger">خدمة التوقيع لا تستجيب: شغّلها من start.bat</Badge>
+            ))}
         </div>
       )}
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">

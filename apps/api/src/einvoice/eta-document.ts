@@ -222,3 +222,27 @@ export function etaDocument(
 }
 
 export type EtaDocument = ReturnType<typeof etaDocument>;
+
+/**
+ * The document as the tax portal signs and checks it (its "serialization"): each
+ * property's name in capitals in quotes, then its value; a value in quotes as it is in
+ * the JSON sent (numbers as JSON writes them); an array's name once, then before each
+ * of its items again. The signatures are left out. The signing service signs this text.
+ */
+export function etaCanonical(value: unknown): string {
+  if (value === null || value === undefined) return '""';
+  if (typeof value === 'string') return `"${value}"`;
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return `"${String(value)}"`;
+  if (typeof value !== 'object') return '""';
+  let out = '';
+  for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'signatures') continue;
+    const name = `"${key.toUpperCase()}"`;
+    if (Array.isArray(v)) {
+      out += name;
+      for (const item of v) out += name + etaCanonical(item);
+    } else out += name + etaCanonical(v);
+  }
+  return out;
+}

@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { etaDocument, etaProblems, issuedAt } from './eta-document';
+import {
+  etaCanonical,
+  etaDocument,
+  etaProblems,
+  issuedAt,
+} from './eta-document';
 
 const D = (v: number | string) => new Prisma.Decimal(v);
 const issuer = {
@@ -129,5 +134,24 @@ describe('the credit and debit notes', () => {
     expect(doc.documentType).toBe('C');
     expect(doc.references).toEqual(['UUID-OF-HL0002']);
     expect(doc.totalAmount).toBe(1100);
+  });
+});
+
+describe('the text the portal signs', () => {
+  it('names in capitals, values in quotes, an array’s name before each item', () => {
+    expect(
+      etaCanonical({
+        issuer: { type: 'B', id: '100' },
+        documentType: 'I',
+        totalAmount: 6600.5,
+        taxTotals: [{ taxType: 'T2', amount: 600 }],
+        references: ['U1', 'U2'],
+        signatures: [{ value: 'x' }],
+      }),
+    ).toBe(
+      '"ISSUER""TYPE""B""ID""100""DOCUMENTTYPE""I""TOTALAMOUNT""6600.5"' +
+        '"TAXTOTALS""TAXTOTALS""TAXTYPE""T2""AMOUNT""600"' +
+        '"REFERENCES""REFERENCES""U1""REFERENCES""U2"',
+    );
   });
 });

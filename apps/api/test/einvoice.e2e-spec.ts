@@ -1,4 +1,5 @@
 import { EtaClient } from '../src/einvoice/eta-client';
+import { etaCanonical } from '../src/einvoice/eta-document';
 import { ShipmentFixtures, shipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
 
@@ -99,6 +100,18 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
         );
       }
       if (url.endsWith('/state')) return json({});
+      if (url.endsWith('/sign')) return json({ signature: 'SIGNED' });
+      if (url.endsWith('/health'))
+        return json({
+          companies: [
+            {
+              taxNumber: HAMMER,
+              found: true,
+              subject: 'CN=T',
+              notAfter: '2027-01-01',
+            },
+          ],
+        });
       if (url.endsWith('/details'))
         return json({ status: 'Valid', longId: 'LONG2' });
       return json({}, 404);
@@ -312,5 +325,35 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       .expect(201);
     expect((await row(clearance)).etaStatus).toBe('CANCELLED');
     expect(sent.at(-1)!.body).toContain('cancelled');
+  });
+
+  it('with the signing service: version 1.0, the signature over the document’s text', async () => {
+    process.env.ETA_SIGNER_URL = 'http://localhost:4590';
+    try {
+      const over = await overview();
+      expect(over.version).toBe('1.0');
+      expect((over as unknown as { signer: { ok: boolean } }).signer.ok).toBe(
+        true,
+      );
+      // the refused invoice, sent again (now signed)
+      const res = await ctx
+        .api(accountant)
+        .post('/api/finance/einvoice/submit', { invoiceIds: [trucking] })
+        .expect(201);
+      expect(res.body[0].message ?? '').not.toContain('توقيع');
+      const sign = sent.filter((x) => x.url.endsWith('/sign')).at(-1)!;
+      const doc = JSON.parse(
+        sent.filter((x) => x.url.endsWith('/documentsubmissions')).at(-1)!.body,
+      ).documents[0];
+      expect(doc.documentTypeVersion).toBe('1.0');
+      expect(doc.signatures).toEqual([{ signatureType: 'I', value: 'SIGNED' }]);
+      // what was signed is the text of the very document sent (without its signatures)
+      expect(JSON.parse(sign.body)).toEqual({
+        taxNumber: HAMMER,
+        data: etaCanonical(doc),
+      });
+    } finally {
+      delete process.env.ETA_SIGNER_URL;
+    }
   });
 });

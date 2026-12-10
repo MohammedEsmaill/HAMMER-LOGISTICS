@@ -328,6 +328,7 @@ export class EinvoiceService {
     return {
       env: this.eta.env,
       version: this.eta.version,
+      signer: await this.eta.signerStatus(),
       counts: {
         notSent: count((r) => !r.etaStatus),
         ready: count((r) => r.ready),

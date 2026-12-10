@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import type { EtaDocument } from './eta-document';
+import { etaCanonical, type EtaDocument } from './eta-document';
 
 /** What the portal said of a sent document. */
 export interface EtaAccepted {
@@ -119,7 +119,8 @@ export class EtaClient {
       res = await this.fetcher(`${url.replace(/\/$/, '')}/sign`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taxNumber, document: doc }),
+        // the text the portal checks the signature against, built from the same document
+        body: JSON.stringify({ taxNumber, data: etaCanonical(doc) }),
       });
     } catch {
       throw new ServiceUnavailableException(
@@ -132,6 +133,42 @@ export class EtaClient {
       );
     const { signature } = (await res.json()) as { signature: string };
     return { ...doc, signatures: [{ signatureType: 'I', value: signature }] };
+  }
+
+  /**
+   * The signing service's state: off (no ETA_SIGNER_URL), not answering, or the
+   * companies it signs for and whether each one's token is plugged in.
+   */
+  async signerStatus(): Promise<{
+    configured: boolean;
+    ok: boolean;
+    companies: {
+      taxNumber: string;
+      found: boolean;
+      subject: string | null;
+      notAfter: string | null;
+    }[];
+  }> {
+    const url = process.env.ETA_SIGNER_URL;
+    if (!url) return { configured: false, ok: false, companies: [] };
+    try {
+      const res = await this.fetcher(`${url.replace(/\/$/, '')}/health`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) return { configured: true, ok: false, companies: [] };
+      const body = (await res.json()) as {
+        companies?: {
+          taxNumber: string;
+          found: boolean;
+          subject: string | null;
+          notAfter: string | null;
+        }[];
+      };
+      return { configured: true, ok: true, companies: body.companies ?? [] };
+    } catch {
+      return { configured: true, ok: false, companies: [] };
+    }
   }
 
   /** Sends one company's documents together. */

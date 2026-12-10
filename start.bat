@@ -77,6 +77,13 @@ start "HAMMER - API" %MIN% /d "%~dp0apps\api" cmd /k node dist/main.js
 echo [3/4] Web app on http://localhost:4173 ...
 start "HAMMER - WEB" %MIN% /d "%~dp0apps\web" cmd /k npx vite preview
 
+rem the e-invoice signing service (the USB tokens), once it is set up (tools\eta-signer\setup.bat);
+rem not minimized: Windows asks for the token's PIN in its own window the first time
+if exist "%~dp0tools\eta-signer\signer.json" (
+  taskkill /fi "WINDOWTITLE eq HAMMER - SIGNER*" /t /f >nul 2>&1
+  start "HAMMER - SIGNER" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\eta-signer\eta-signer.ps1"
+)
+
 rem the watchdog: after a sleep or a drop, it starts Docker, the database, the API and the
 rem web app again by itself (tools\watchdog.ps1, its notes in watchdog.log)
 taskkill /fi "WINDOWTITLE eq HAMMER - WATCHDOG*" /t /f >nul 2>&1

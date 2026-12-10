@@ -11,3 +11,6 @@ apps/api/share-link.txt
 # client data sent to the office, never in git
 tools/import-clients.sql
 tools/client-balances.csv
+
+# the e-invoice signing service: which certificate signs for which company (this computer)
+tools/eta-signer/signer.json
