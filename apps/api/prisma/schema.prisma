@@ -2194,6 +2194,8 @@ enum InboxKind {
   INVOICE_ADJUSTMENT
   /// invoices issued while some containers' trip dates are missing (they close with them)
   TRIP_DATES_MISSING
+  /// each morning, to the client accountant: approved invoices not on the tax portal yet
+  EINVOICE_PENDING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

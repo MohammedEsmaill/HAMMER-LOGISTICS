@@ -1,4 +1,5 @@
 import { EtaClient } from '../src/einvoice/eta-client';
+import { NotificationsService } from '../src/notifications/notifications.service';
 import { etaCanonical } from '../src/einvoice/eta-document';
 import { ShipmentFixtures, shipmentFixtures } from './fixtures';
 import { closeTestContext, createTestContext, TestContext } from './helpers';
@@ -355,5 +356,29 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
     } finally {
       delete process.env.ETA_SIGNER_URL;
     }
+  });
+
+  it('each morning, the client accountant hears of the invoices not sent or refused', async () => {
+    await ctx.prisma.invoice.update({
+      where: { id: trucking },
+      data: { etaStatus: 'REJECTED' },
+    });
+    const notifications = ctx.app.get(NotificationsService);
+    expect(await notifications.einvoicePending()).toBeGreaterThanOrEqual(1);
+    const accountantUser = await ctx.prisma.user.findFirstOrThrow({
+      where: { employee: { code: '5407' } },
+    });
+    const alert = await ctx.prisma.inboxItem.findFirst({
+      where: { userId: accountantUser.id, kind: 'EINVOICE_PENDING' },
+    });
+    expect(alert).toMatchObject({ link: '/einvoice' });
+    expect(alert!.body).toContain('مرفوضة');
+    // once a day
+    await notifications.einvoicePending();
+    expect(
+      await ctx.prisma.inboxItem.count({
+        where: { userId: accountantUser.id, kind: 'EINVOICE_PENDING' },
+      }),
+    ).toBe(1);
   });
 });

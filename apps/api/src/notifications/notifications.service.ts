@@ -265,6 +265,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.openCustodies(now);
       await this.awaitingDeposits(now);
       await this.documentsMissing(now);
+      await this.einvoicePending(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
@@ -678,6 +679,90 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       link: '/missing-documents',
     });
     return count;
+  }
+
+  /**
+   * Each morning, to each client accountant: their clients' approved CLEARANCE and
+   * TRUCKING invoices not on the tax portal yet, or refused there. Counted from the
+   * day the office first sent an invoice: the
+   * invoices before it went with the old system. The clients with no accountant go to
+   * the client accountants' role.
+   */
+  async einvoicePending(now = new Date()): Promise<number> {
+    const first = await this.prisma.invoice.findFirst({
+      where: { etaSubmittedAt: { not: null } },
+      orderBy: { invoiceDate: 'asc' },
+      select: { invoiceDate: true },
+    });
+    if (!first) return 0;
+    const open = { in: ['REJECTED', 'INVALID'] as ('REJECTED' | 'INVALID')[] };
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        type: { in: ['CLEARANCE', 'TRUCKING'] },
+        voidedAt: null,
+        approvalStatus: 'APPROVED',
+        invoiceDate: { gte: first.invoiceDate },
+        OR: [{ etaStatus: null }, { etaStatus: open }],
+      },
+      select: {
+        etaStatus: true,
+        shipment: {
+          select: {
+            client: {
+              select: {
+                accountantEmployee: {
+                  select: {
+                    users: {
+                      where: { deletedAt: null, isActive: true },
+                      select: { id: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!invoices.length) return 0;
+    const role = { name: 'CLIENT_ACCOUNTANT' };
+    const fallback = (
+      await this.prisma.user.findMany({
+        where: {
+          deletedAt: null,
+          isActive: true,
+          OR: [{ role }, { extraRoles: { some: { role } } }],
+        },
+        select: { id: true },
+      })
+    ).map((u) => u.id);
+    // per accountant: not sent, refused
+    const counts = new Map<number, { todo: number; refused: number }>();
+    for (const i of invoices) {
+      const users =
+        i.shipment.client.accountantEmployee?.users.map((u) => u.id) ?? [];
+      for (const id of users.length ? users : fallback) {
+        const c = counts.get(id) ?? { todo: 0, refused: 0 };
+        if (i.etaStatus) c.refused++;
+        else c.todo++;
+        counts.set(id, c);
+      }
+    }
+    const today = todayCairo(now).toISOString().slice(0, 10);
+    for (const [userId, c] of counts)
+      await this.inbox.forUsers(this.prisma, [userId], {
+        kind: 'EINVOICE_PENDING',
+        key: `EINVOICE_PENDING:${today}`,
+        title: `${c.todo + c.refused} فاتورة بانتظار منظومة الضرائب`,
+        body: [
+          c.todo ? `${c.todo} لم تُرسَل` : '',
+          c.refused ? `${c.refused} مرفوضة تحتاج تصحيحًا` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        link: '/einvoice',
+      });
+    return invoices.length;
   }
 
   /**
