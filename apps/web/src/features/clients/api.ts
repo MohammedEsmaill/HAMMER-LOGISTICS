@@ -26,6 +26,8 @@ export interface Factory extends Partial<Record<QuoteKey, string>> {
   zoneId?: number | null;
   /** its TRUCKING and CLEARANCE invoices carry VAT */
   billingSystem?: BillingSystem;
+  /** the company its invoices are issued in the name of (the first when none) */
+  issuingCompanyId?: number | null;
   /** مواعيد التعتيق, "08:00" to "18:00" */
   unloadingFrom?: string | null;
   unloadingTo?: string | null;

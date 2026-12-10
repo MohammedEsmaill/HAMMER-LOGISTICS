@@ -1,4 +1,4 @@
-import type { Invoice, PrintHeader } from './account-api';
+import type { CompanySettings, Invoice, IssuingCompany, PrintHeader } from './account-api';
 
 /** Who took a step on the invoice: their name, the name they sign with (in Ruqaa), and when. */
 export interface Signer {
@@ -9,6 +9,8 @@ export interface Signer {
 
 export type PrintableInvoice = Invoice & {
   shipment: PrintHeader;
+  /** the company it was issued in the name of (none on the invoices from before) */
+  issuingCompany?: IssuingCompany | null;
   /** The three boxes at the foot: issued (client accountant), reviewed (general auditor), approved (accounts manager). */
   signers?: { issued: Signer | null; reviewed: Signer | null; approved: Signer | null };
 };
@@ -48,3 +50,16 @@ export function partiesOf(s: { direction: 'IMPORT' | 'EXPORT'; consignee: string
 
 /** The heading of a printed invoice: INVOICE, or the STATEMENT with its number; the بيان سعر has none. */
 export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? '' : inv.type === 'STATEMENT' ? `STATEMENT ${inv.invoiceNo}` : 'INVOICE');
+
+/**
+ * The company printed at the head of an invoice: the one it was issued in the name of
+ * (its name, address, numbers), with the e-mails of the company settings; the company
+ * settings themselves for an invoice from before.
+ */
+export function issuerOf(invoice: PrintableInvoice, company: CompanySettings): CompanySettings {
+  const c = invoice.issuingCompany;
+  return c ? { ...company, name: c.name, address: c.address, taxNumber: c.taxNumber, crNumber: c.crNumber } : company;
+}
+
+/** HAMMER LINE prints its logo; another company prints its name in its place. */
+export const printsLogo = (name: string) => /HAMMER/i.test(name);

@@ -88,7 +88,7 @@ export async function issueSupplementary(
     if (!mine.length) continue;
     const statements = await tx.invoice.findMany({
       where: { shipmentId, type: 'STATEMENT', currency },
-      select: { invoiceNo: true, supplement: true },
+      select: { invoiceNo: true, supplement: true, issuingCompanyId: true },
       orderBy: { id: 'asc' },
     });
     const base = statements.find((s) => s.supplement === null);
@@ -114,6 +114,8 @@ export async function issueSupplementary(
         supplement: seq,
         currency,
         invoiceNo,
+        // in the name of the company of the shipment's invoices
+        issuingCompanyId: base?.issuingCompanyId ?? null,
         invoiceDate: today,
         valueDate: today,
         subtotal,

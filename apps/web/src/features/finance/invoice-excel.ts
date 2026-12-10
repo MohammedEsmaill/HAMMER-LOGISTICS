@@ -1,14 +1,16 @@
 import { signatureImage } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { containersText, invoiceTitle, lineWithVat, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { containersText, invoiceTitle, issuerOf, lineWithVat, printsLogo, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 /**
  * The invoice as an Excel sheet laid out like the office's current .xls files:
  * company block, the shipment box, the lines, totals, the signature row.
  * exceljs is loaded only when someone exports.
  */
-export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: CompanySettings) {
+export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: CompanySettings) {
+  // the company it was issued in the name of (HAMMER LINE, HORUS NEW)
+  const company = issuerOf(invoice, settings);
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(invoice.invoiceNo.replace(/[\\/*?:[\]]/g, '-').slice(0, 31), {
@@ -25,17 +27,23 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, company: C
   const box = { top: border, left: border, bottom: border, right: border };
   const bold = { bold: true };
 
-  try {
-    const blob = await (await fetch('/logo-full.png')).blob();
-    const base64 = await new Promise<string>((resolve) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result).split(',')[1]);
-      r.readAsDataURL(blob);
-    });
-    const id = wb.addImage({ base64, extension: 'png' });
-    ws.addImage(id, { tl: { col: 0, row: 0 }, ext: { width: 230, height: 110 } });
-  } catch {
-    // the sheet is still useful without the logo
+  if (!printsLogo(company.name)) {
+    // another company than HAMMER LINE: its name in place of the logo
+    ws.getCell('A2').value = company.name;
+    ws.getCell('A2').font = { bold: true, size: 16 };
+  } else {
+    try {
+      const blob = await (await fetch('/logo-full.png')).blob();
+      const base64 = await new Promise<string>((resolve) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1]);
+        r.readAsDataURL(blob);
+      });
+      const id = wb.addImage({ base64, extension: 'png' });
+      ws.addImage(id, { tl: { col: 0, row: 0 }, ext: { width: 230, height: 110 } });
+    } catch {
+      // the sheet is still useful without the logo
+    }
   }
 
   ws.getCell('C2').value = company.address;

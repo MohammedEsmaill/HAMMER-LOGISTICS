@@ -245,9 +245,11 @@ export interface ShipmentAccountView {
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; pricing: PricingLine[]; total: string; pricingTotal: string; actualTotal: string; tips: string; invoices: InvoicePreview[] }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };
-  /** the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not */
+  /** the invoices carry tax (10% CLEARANCE, 14% TRUCKING) or not: none on an export shipment */
   withVat: boolean;
   billingSystem: BillingSystem;
+  /** the company the invoices go out in the name of: the factory's (chosen again when issuing) */
+  issuingCompanyId: number | null;
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
@@ -308,6 +310,24 @@ export interface AccountRow {
   openCustodies: number;
   invoices: { type: string; currency: Currency; total: string; invoiceNo: string; approvalStatus: ApprovalStatus }[];
   totals: { currency: Currency; actual: string; billed: string; collected: string }[];
+}
+
+/** A company the invoices are issued in the name of: its print and e-invoice data. */
+export interface IssuingCompany {
+  id: number;
+  name: string;
+  address: string;
+  crNumber: string;
+  taxNumber: string;
+  etaName: string;
+  activityCode: string;
+  governorate: string;
+  city: string;
+  street: string;
+  buildingNumber: string;
+  branchId: string;
+  clearanceItemCode: string;
+  truckingItemCode: string;
 }
 
 export interface CompanySettings {
@@ -442,6 +462,9 @@ export const useInvoice = (id: number | null) =>
     enabled: !!id,
   });
 
+export const useIssuingCompanies = () =>
+  useQuery({ queryKey: ['issuing-companies'], queryFn: () => api.get<IssuingCompany[]>('/settings/issuing-companies'), staleTime: 10 * 60_000 });
+
 export const useCompany = () =>
   useQuery({ queryKey: accountKeys.company, queryFn: () => api.get<CompanySettings>('/settings/company'), staleTime: 10 * 60_000 });
 
@@ -486,6 +509,7 @@ export const accountApi = {
       clearanceDescription?: string;
       truckingAmount?: number;
       truckingWht?: number;
+      issuingCompanyId?: number;
       invoiceDate?: string;
       valueDate?: string;
       customerRef?: string;
@@ -525,4 +549,6 @@ export const accountApi = {
   ) =>
     api.patch<Collection>(`/finance/collections/${id}`, input),
   updateCompany: (input: Partial<CompanySettings>) => api.patch<CompanySettings>('/settings/company', input),
+  updateIssuingCompany: (id: number, input: Partial<Omit<IssuingCompany, 'id'>>) =>
+    api.patch<IssuingCompany>(`/settings/issuing-companies/${id}`, input),
 };

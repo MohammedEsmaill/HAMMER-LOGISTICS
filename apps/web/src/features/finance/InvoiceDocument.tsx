@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SIGNATURE_FONT, SIGNATURE_INK, signatureSize } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { amount, containersText, invoiceTitle, lineWithVat, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { amount, containersText, invoiceTitle, issuerOf, lineWithVat, partiesOf, plain, printDate, printsLogo, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 function Field({ label, children, small }: { label: string; children?: ReactNode; small?: boolean }) {
   return (
@@ -104,7 +104,9 @@ function Signatures({ invoice }: { invoice: PrintableInvoice }) {
   );
 }
 
-export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoice; company: CompanySettings }) {
+export function InvoiceDocument({ invoice, company: settings }: { invoice: PrintableInvoice; company: CompanySettings }) {
+  // the company it was issued in the name of (HAMMER LINE, HORUS NEW)
+  const company = issuerOf(invoice, settings);
   const s = invoice.shipment;
   const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE, TRUCKING and the بيان سعر print alike
   const priceStatement = invoice.type === 'PRICE_STATEMENT';
@@ -123,7 +125,11 @@ export function InvoiceDocument({ invoice, company }: { invoice: PrintableInvoic
       </div>
 
       <header className="flex items-start justify-between gap-6">
-        <img src="/logo-full.png" alt={company.name} className="h-28 w-auto object-contain" />
+        {printsLogo(company.name) ? (
+          <img src="/logo-full.png" alt={company.name} className="h-28 w-auto object-contain" />
+        ) : (
+          <div className="max-w-[40%] text-[22px] font-extrabold leading-tight">{company.name}</div>
+        )}
         <div className="max-w-[58%] space-y-2 text-[13px]">
           <div>{company.address}</div>
           <div>Tax Number.:{company.taxNumber}</div>

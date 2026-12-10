@@ -26,6 +26,7 @@ import { useAction } from '@/lib/mutations';
 import { egyptMobile, money, requiredId, taxNumber } from '@/lib/schemas';
 import { useEmployeeOptions } from '../employees/api';
 import { FactoryPricesDrawer } from './FactoryPricesDrawer';
+import { useIssuingCompanies } from '../finance/account-api';
 import {
   BILLING_SYSTEMS,
   clientKeys,
@@ -59,6 +60,8 @@ const factorySchema = z.object({
   quoteExportExtraContainer: optionalQuote,
   /** which invoices it gets, with VAT or not */
   billingSystem: z.enum(['NON_TAX', 'TAX', 'TAX_SPECIAL']).default('TAX'),
+  /** the company its invoices are issued in the name of (empty: the first) */
+  issuingCompanyId: z.preprocess((v) => (v === '' || v === null || v === undefined ? null : Number(v)), z.number().int().positive().nullable()),
   zone: emptyNull(z.string().trim().max(60, 'اسم المنطقة طويل')),
 });
 
@@ -69,6 +72,7 @@ const EMPTY_FACTORY = {
   address: '',
   ...Object.fromEntries(QUOTE_FIELDS.map((f) => [f.key, ''])),
   billingSystem: 'TAX',
+  issuingCompanyId: '',
   zone: '',
 } as unknown as z.input<typeof factorySchema>;
 
@@ -306,6 +310,7 @@ function FactoryDrawer({
   onClose: () => void;
 }) {
   const { register, handleSubmit, reset, formState } = useForm<z.input<typeof factorySchema>>({ resolver: zodResolver(factorySchema) });
+  const { data: issuers = [] } = useIssuingCompanies();
   const save = useAction(
     (form: z.output<typeof factorySchema>) => (factory ? clientsApi.updateFactory(factory.id, form) : clientsApi.addFactory(clientId, form)),
     { success: factory ? 'تم حفظ المصنع' : 'تمت إضافة المصنع', invalidate: [clientKeys.all] },
@@ -360,6 +365,14 @@ function FactoryDrawer({
             </label>
           ))}
         </fieldset>
+        {issuers.length > 1 && (
+          <SelectField
+            label="الشركة المُصدِرة للفواتير"
+            placeholder={`${issuers[0].name} (الافتراضية)`}
+            options={issuers.map((c) => ({ value: c.id, label: c.name }))}
+            {...register('issuingCompanyId')}
+          />
+        )}
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>

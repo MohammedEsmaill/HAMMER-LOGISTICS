@@ -5,6 +5,7 @@ import {
   settlementOpenedAt,
 } from './settlement-opening';
 import { clientAccount, recomputeClientPayments } from './client-allocation';
+import { defaultIssuerId } from '../settings/issuing-companies';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
 import { finalStage, shipmentKind, stageLabel } from '../shipments/stages';
@@ -19,6 +20,7 @@ import {
   BillingSystem,
   Currency,
   CustodyItem,
+  Direction,
   InvoiceType,
   Prisma,
   ReceiptKind,
@@ -149,6 +151,7 @@ export interface InvoicePreview {
 /** The invoices of the statement in one currency: the lines grouped on their invoice. */
 export function previewInvoices(
   system: BillingSystem,
+  direction: Direction,
   currency: Currency,
   lines: DraftLine[],
   pricing: PricingLine[],
@@ -160,7 +163,7 @@ export function previewInvoices(
     ].map((l) => l.amount);
     if (!amounts.length) return [];
     const subtotal = amounts.reduce((t, a) => t.plus(a), ZERO);
-    const vatRate = vatRateOf(type);
+    const vatRate = vatRateOf(type, direction);
     const vat = subtotal.times(vatRate).dividedBy(100).toDecimalPlaces(2);
     return [
       {
@@ -203,6 +206,7 @@ const SHIPMENT_HEADER = {
       quoteFinalBase: true,
       quoteTemporaryBase: true,
       billingSystem: true,
+      issuingCompanyId: true,
       quoteImportExtraContainer: true,
       quoteExportBase: true,
       quoteExportExtraContainer: true,
@@ -622,8 +626,15 @@ export class ShipmentAccountService {
       draft,
       clearanceQuote: clearance,
       // the factory's invoices carry VAT (10% CLEARANCE, 14% TRUCKING) or not
-      withVat: shipment.factory.billingSystem !== 'NON_TAX',
+      // none on an export shipment, whatever the factory's system
+      withVat:
+        shipment.factory.billingSystem !== 'NON_TAX' &&
+        shipment.direction !== 'EXPORT',
       billingSystem: shipment.factory.billingSystem,
+      // the company the invoices go out in the name of (chosen again when issuing)
+      issuingCompanyId:
+        shipment.factory.issuingCompanyId ??
+        (await defaultIssuerId(this.prisma)),
       // off: the CLEARANCE amount is typed at issuing, the quote only suggests it
       quoteClearance: await quoteClearanceOn(this.prisma),
       trucking: await this.truckingSummary(shipmentId),
@@ -883,6 +894,7 @@ export class ShipmentAccountService {
       where: { id },
       include: {
         ...INVOICE_INCLUDE,
+        issuingCompany: true,
         reviewedBy: { select: { id: true, email: true } },
         managerBy: { select: { id: true, email: true } },
         approvedBy: { select: { id: true, email: true } },
@@ -1304,7 +1316,13 @@ export class ShipmentAccountService {
           .plus(tipsIn(currency)),
         /** إكراميات and copy tips: spent, not billed */
         tips: tipsIn(currency),
-        invoices: previewInvoices(system, currency, lines, mine),
+        invoices: previewInvoices(
+          system,
+          shipment.direction,
+          currency,
+          lines,
+          mine,
+        ),
       };
     }
     return result;
@@ -2064,6 +2082,16 @@ export class ShipmentAccountService {
     const draft = await this.draft(tx, shipment.id);
     const system = shipment.factory.billingSystem;
     const pricing = draft.EGP.pricing;
+    // the company they go out in the name of: chosen now, else the factory's, else the first
+    const issuingCompanyId =
+      dto.issuingCompanyId ??
+      shipment.factory.issuingCompanyId ??
+      (await defaultIssuerId(tx));
+    if (
+      dto.issuingCompanyId !== undefined &&
+      !(await tx.issuingCompany.count({ where: { id: dto.issuingCompanyId } }))
+    )
+      throw new BadRequestException('الشركة المُصدِرة غير موجودة');
     const priced = (
       p: PricingLine | undefined,
       revenue: 'CLEARANCE' | 'TRUCKING',
@@ -2163,7 +2191,7 @@ export class ShipmentAccountService {
         ];
         if (!lines.length) continue;
         const subtotal = lines.reduce((t, l) => t.plus(l.total), ZERO);
-        const vatRate = vatRateOf(type);
+        const vatRate = vatRateOf(type, shipment.direction);
         const vatAmount = subtotal
           .times(vatRate)
           .dividedBy(100)
@@ -2201,6 +2229,7 @@ export class ShipmentAccountService {
             currency,
             invoiceNo,
             cycle,
+            issuingCompanyId,
             subtotal,
             vatRate,
             vatAmount,

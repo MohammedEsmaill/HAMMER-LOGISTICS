@@ -895,6 +895,48 @@ async function seedLookups() {
     });
   }
 
+  // the two companies the invoices are issued in the name of, as registered on the tax
+  // portal (from their e-invoices); only when there are none yet: then they are edited
+  // from the company settings. HAMMER LINE keeps the settings' name and address.
+  if ((await prisma.issuingCompany.count()) === 0) {
+    const company = (
+      await prisma.setting.findUnique({ where: { key: 'company' } })
+    )?.value as { name?: string; address?: string } | undefined;
+    await prisma.issuingCompany.createMany({
+      data: [
+        {
+          name: company?.name || 'HAMMER LINE Shipping & Logistics',
+          address: company?.address ?? '',
+          crNumber: '25300',
+          taxNumber: '772516634',
+          etaName: 'هامر لاين للخدمات اللوجستيه',
+          activityCode: '4923',
+          governorate: 'الاسكندريه',
+          city: 'الاسكندرية',
+          street: 'تنظيم ورقم27صفيحه ش السلطان عبدالعزيزالازاريطه باب شرق',
+          buildingNumber: '39',
+          clearanceItemCode: 'EG-772516634-EG-772516634-C',
+          truckingItemCode: 'EG-772516634-EG-92347265-N',
+          sortOrder: 1,
+        },
+        {
+          name: 'HORUS NEW Shipping & Logistics',
+          crNumber: '11731',
+          taxNumber: '655517626',
+          etaName: 'شركة حورس نيو لوجيستك ش ذ',
+          activityCode: '5229',
+          governorate: 'الاسكندرية',
+          city: 'الاسكندرية',
+          street: 'ش المستشفى الايطالى الدور الثالث محرم بك الاسكندرية',
+          buildingNumber: '35',
+          clearanceItemCode: 'EG-655517626-2',
+          truckingItemCode: 'EG-655517626-3',
+          sortOrder: 2,
+        },
+      ],
+    });
+  }
+
   // the trucking groups of the Egyptian sea ports (only where none is set yet)
   for (const [name, group] of Object.entries(PORT_TRANSPORT_GROUPS)) {
     await prisma.port.updateMany({

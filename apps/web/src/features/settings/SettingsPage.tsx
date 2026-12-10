@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
 import { accountApi, accountKeys, useCompany } from '../finance/account-api';
+import { IssuingCompanies } from './IssuingCompanies';
 
 /** CEO: the company data printed on invoices and statements. */
 export default function SettingsPage() {
@@ -70,6 +71,7 @@ export default function SettingsPage() {
           </Button>
         </div>
       </form>
+      <IssuingCompanies />
     </>
   );
 }

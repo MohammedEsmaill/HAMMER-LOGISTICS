@@ -1,4 +1,10 @@
-import { BillingSystem, Currency, InvoiceType, Prisma } from '@prisma/client';
+import {
+  BillingSystem,
+  Currency,
+  Direction,
+  InvoiceType,
+  Prisma,
+} from '@prisma/client';
 
 /**
  * Where a client statement line is billed. Each factory has a billing system; it decides
@@ -78,8 +84,15 @@ export function pricingTarget(
 const CLEARANCE_VAT = new Prisma.Decimal(10);
 const TRUCKING_VAT = new Prisma.Decimal(14);
 
-/** The VAT of an invoice: 10% CLEARANCE, 14% TRUCKING, none on the others. */
-export function vatRateOf(type: InvoiceType): Prisma.Decimal {
+/**
+ * The tax of an invoice: 10% CLEARANCE (the table tax), 14% TRUCKING (VAT), none on the
+ * others, and none at all on an export shipment's (even for a factory billed with tax).
+ */
+export function vatRateOf(
+  type: InvoiceType,
+  direction: Direction,
+): Prisma.Decimal {
+  if (direction === 'EXPORT') return new Prisma.Decimal(0);
   return type === 'CLEARANCE'
     ? CLEARANCE_VAT
     : type === 'TRUCKING'

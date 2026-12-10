@@ -182,6 +182,12 @@ export class FinishDto {
   @IsBoolean()
   noSettlement?: boolean;
 
+  /** the company the invoices go out in the name of (the factory's when left out) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  issuingCompanyId?: number;
+
   /**
    * The CLEARANCE line typed by who issues the invoices, while the quote does not price
    * it (company settings): its amount, and its text (CLEARANCE when left out).

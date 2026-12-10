@@ -14,7 +14,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, useIssuingCompanies, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
@@ -33,6 +33,9 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [valueDate, setValueDate] = useState(today());
   const [customerRef, setCustomerRef] = useState('');
   const [wht, setWht] = useState('');
+  // the company they go out in the name of: the factory's, changeable for this time only
+  const { data: issuers = [] } = useIssuingCompanies();
+  const [issuer, setIssuer] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [confirmStage, setConfirmStage] = useState(false);
   // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
@@ -56,6 +59,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         confirmEarlyStage: confirmStage,
         noSettlement: needsSettlement && noSettlement ? true : undefined,
         truckingWht: trucking && Number(wht) > 0 ? Number(wht) : undefined,
+        issuingCompanyId: issuer ? Number(issuer) : undefined,
       }),
     { success: 'تم إصدار الفواتير وإرسالها للمراجعة', invalidate: [financeKeys.all] },
   );
@@ -66,6 +70,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setValueDate(today());
     setCustomerRef('');
     setWht('');
+    setIssuer(view.issuingCompanyId ? String(view.issuingCompanyId) : '');
     setConfirm(false);
     setConfirmStage(false);
     setNoSettlement(false);
@@ -118,6 +123,20 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
       }
     >
       <form id="finish-form" noValidate onSubmit={submit} className="space-y-5">
+        {issuers.length > 1 && (
+          <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
+            <SelectField
+              label="تُصدَر باسم"
+              options={issuers.map((c) => ({ value: c.id, label: c.name }))}
+              value={issuer}
+              onChange={(e) => setIssuer(e.target.value)}
+            />
+            {issuer && Number(issuer) === view.issuingCompanyId && <Badge tone="gold">الشركة المُعتادة للمصنع</Badge>}
+          </div>
+        )}
+        {view.shipment.direction === 'EXPORT' && view.billingSystem !== 'NON_TAX' && (
+          <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">شحنة صادر: الفواتير بدون ضريبة.</p>
+        )}
         <div className="grid gap-4 sm:grid-cols-4">
           <TextField label="Invoice Date" type="date" max={today()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
           <TextField label="Value Date" type="date" value={valueDate} onChange={(e) => setValueDate(e.target.value)} />

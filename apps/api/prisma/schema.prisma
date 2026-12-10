@@ -613,6 +613,37 @@ model Client {
   @@map("clients")
 }
 
+/// A company the invoices are issued in the name of (HAMMER LINE, HORUS NEW): its print
+/// data and its e-invoice data (the tax portal's taxpayer, address and item codes).
+model IssuingCompany {
+  id                Int      @id @default(autoincrement())
+  /// the English name and address printed on the invoices
+  name              String   @unique
+  address           String   @default("")
+  crNumber          String   @default("") @map("cr_number")
+  /// رقم التسجيل الضريبي (9 digits), the e-invoice issuer id
+  taxNumber         String   @default("") @map("tax_number")
+  /// the Arabic name as registered on the tax portal
+  etaName           String   @default("") @map("eta_name")
+  activityCode      String   @default("") @map("activity_code")
+  governorate       String   @default("")
+  city              String   @default("") @map("region_city")
+  street            String   @default("")
+  buildingNumber    String   @default("") @map("building_number")
+  branchId          String   @default("0") @map("branch_id")
+  /// the EGS item codes of the CLEARANCE and TRUCKING invoices
+  clearanceItemCode String   @default("") @map("clearance_item_code")
+  truckingItemCode  String   @default("") @map("trucking_item_code")
+  sortOrder         Int      @default(0) @map("sort_order")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  factories Factory[]
+  invoices  Invoice[]
+
+  @@map("issuing_companies")
+}
+
 model Factory {
   id                        Int           @id @default(autoincrement())
   clientId                  Int           @map("client_id")
@@ -635,17 +666,20 @@ model Factory {
   quoteExportExtraContainer Decimal       @map("quote_export_extra_container") @db.Decimal(14, 2)
   /// which invoices it gets (and with VAT or not), and where the statement lines go
   billingSystem             BillingSystem @default(TAX) @map("billing_system")
+  /// the company its invoices are issued in the name of (the first when none)
+  issuingCompanyId          Int?          @map("issuing_company_id")
   createdAt                 DateTime      @default(now()) @map("created_at")
   updatedAt                 DateTime      @updatedAt @map("updated_at")
   deletedAt                 DateTime?     @map("deleted_at")
   deletedById               Int?          @map("deleted_by")
 
-  client     Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  zone       Zone?              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
-  deletedBy  User?              @relation("FactoryDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
-  shipments  Shipment[]
-  documents  PartyDocument[]
-  itemPrices FactoryItemPrice[]
+  client         Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  zone           Zone?              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  issuingCompany IssuingCompany?    @relation(fields: [issuingCompanyId], references: [id], onDelete: Restrict)
+  deletedBy      User?              @relation("FactoryDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+  shipments      Shipment[]
+  documents      PartyDocument[]
+  itemPrices     FactoryItemPrice[]
 
   @@unique([id, clientId]) // target of the composite FK that ties a shipment's factory to its client
   @@index([clientId])
@@ -1759,27 +1793,29 @@ model StatementExtraLine {
 
 /// STATEMENT (EGP / USD) and CLEARANCE (EGP) of a shipment; a reopen voids them (kept in the record).
 model Invoice {
-  id          Int         @id @default(autoincrement())
-  shipmentId  Int         @map("shipment_id")
-  type        InvoiceType
-  currency    Currency
-  invoiceNo   String      @map("invoice_no") // IMP440944/2026[-USD] or HL0447
-  cycle       Int         @default(1) // CLEARANCE: HL0001 … HL9999, then again with the next cycle
+  id               Int         @id @default(autoincrement())
+  shipmentId       Int         @map("shipment_id")
+  type             InvoiceType
+  currency         Currency
+  invoiceNo        String      @map("invoice_no") // IMP440944/2026[-USD] or HL0447
+  cycle            Int         @default(1) // CLEARANCE: HL0001 … HL9999, then again with the next cycle
   /// a supplementary STATEMENT (2, 3 …): billed after the invoices, no VAT; null on the others
-  supplement  Int?
-  invoiceDate DateTime    @map("invoice_date") @db.Date
-  valueDate   DateTime?   @map("value_date") @db.Date
-  customerRef String?     @map("customer_ref")
+  supplement       Int?
+  invoiceDate      DateTime    @map("invoice_date") @db.Date
+  valueDate        DateTime?   @map("value_date") @db.Date
+  customerRef      String?     @map("customer_ref")
   /// the serial the client accountant uploads it with to the tax portal (VAT invoices only)
-  taxSerial   String?     @unique @map("tax_serial")
-  subtotal    Decimal     @db.Decimal(14, 2)
-  vatRate     Decimal     @default(0) @map("vat_rate") @db.Decimal(5, 2)
-  vatAmount   Decimal     @default(0) @map("vat_amount") @db.Decimal(14, 2)
-  wht         Decimal     @default(0) @db.Decimal(14, 2)
-  total       Decimal     @db.Decimal(14, 2)
-  notes       String?
-  voidedAt    DateTime?   @map("voided_at")
-  voidedById  Int?        @map("voided_by")
+  taxSerial        String?     @unique @map("tax_serial")
+  subtotal         Decimal     @db.Decimal(14, 2)
+  vatRate          Decimal     @default(0) @map("vat_rate") @db.Decimal(5, 2)
+  vatAmount        Decimal     @default(0) @map("vat_amount") @db.Decimal(14, 2)
+  wht              Decimal     @default(0) @db.Decimal(14, 2)
+  total            Decimal     @db.Decimal(14, 2)
+  notes            String?
+  /// the company it is issued in the name of (the factory's, or chosen when issuing)
+  issuingCompanyId Int?        @map("issuing_company_id")
+  voidedAt         DateTime?   @map("voided_at")
+  voidedById       Int?        @map("voided_by")
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1797,6 +1833,7 @@ model Invoice {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   shipment          Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+  issuingCompany    IssuingCompany?     @relation(fields: [issuingCompanyId], references: [id], onDelete: Restrict)
   voidedBy          User?               @relation("InvoiceVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
   lines             InvoiceLine[]
   adjustments       InvoiceAdjustment[]

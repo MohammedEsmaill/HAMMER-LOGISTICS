@@ -109,6 +109,12 @@ export class CreateFactoryDto {
   @IsOptional()
   @IsEnum(BillingSystem, { message: 'اختر نظام الفوترة' })
   billingSystem?: BillingSystem;
+
+  /** the company its invoices are issued in the name of (the first when left out) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  issuingCompanyId?: number | null;
 }
 
 export class UpdateFactoryDto {
@@ -197,6 +203,12 @@ export class UpdateFactoryDto {
   @IsOptional()
   @IsEnum(BillingSystem, { message: 'اختر نظام الفوترة' })
   billingSystem?: BillingSystem;
+
+  /** the company its invoices are issued in the name of (the first when left out) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  issuingCompanyId?: number | null;
 }
 
 export class CreateClientDto {
