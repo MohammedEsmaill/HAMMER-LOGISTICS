@@ -1,13 +1,43 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { EtaStatus, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { defaultIssuerId } from '../settings/issuing-companies';
-import { EtaClient } from './eta-client';
-import { etaDocument, EtaDocument, etaProblems } from './eta-document';
+import { EtaClient, EtaDetails } from './eta-client';
+import {
+  etaDocument,
+  EtaDocument,
+  EtaInvoice,
+  etaProblems,
+} from './eta-document';
 
 /** The invoices that go to the tax portal: our own CLEARANCE and TRUCKING. */
 const SENT_TYPES = ['CLEARANCE', 'TRUCKING'] as const;
+type SentType = (typeof SENT_TYPES)[number];
+
+const SHIPMENT = {
+  select: {
+    id: true,
+    fileNo: true,
+    certificateNo: true,
+    client: { select: { name: true } },
+    factory: {
+      select: {
+        name: true,
+        taxNumber: true,
+        etaGovernorate: true,
+        etaCity: true,
+        etaStreet: true,
+        etaBuildingNumber: true,
+      },
+    },
+  },
+} as const;
 
 const INVOICE = {
   id: true,
@@ -28,36 +58,71 @@ const INVOICE = {
     select: { description: true, quantity: true, unitPrice: true, total: true },
     orderBy: { lineNo: 'asc' as const },
   },
-  shipment: {
+  shipment: SHIPMENT,
+} satisfies Prisma.InvoiceSelect;
+
+/** An adjustment of an invoice already on the portal: a credit or a debit note. */
+const NOTE = {
+  id: true,
+  description: true,
+  quantity: true,
+  oldUnitPrice: true,
+  newUnitPrice: true,
+  deltaSubtotal: true,
+  deltaVat: true,
+  adjustmentDate: true,
+  decidedAt: true,
+  etaNo: true,
+  etaStatus: true,
+  etaUuid: true,
+  etaLongId: true,
+  etaSubmittedAt: true,
+  etaError: true,
+  invoice: {
     select: {
       id: true,
-      fileNo: true,
-      certificateNo: true,
-      client: { select: { name: true } },
-      factory: {
-        select: {
-          name: true,
-          taxNumber: true,
-          etaGovernorate: true,
-          etaCity: true,
-          etaStreet: true,
-          etaBuildingNumber: true,
-        },
-      },
+      type: true,
+      invoiceNo: true,
+      vatRate: true,
+      issuingCompanyId: true,
+      etaStatus: true,
+      etaUuid: true,
+      etaSubmittedAt: true,
+      shipment: SHIPMENT,
     },
   },
-};
+} satisfies Prisma.InvoiceAdjustmentSelect;
+
+type InvoiceRow = Prisma.InvoiceGetPayload<{ select: typeof INVOICE }>;
+type NoteRow = Prisma.InvoiceAdjustmentGetPayload<{ select: typeof NOTE }>;
+
+/** What the list and the sending deal with: an invoice, or a note on one. */
+type Kind = 'INVOICE' | 'NOTE';
 
 export interface SendResult {
+  kind: Kind;
   id: number;
   invoiceNo: string;
   ok: boolean;
   message?: string;
 }
 
+const FROM_PORTAL: Record<EtaDetails['status'], EtaStatus | null> = {
+  Submitted: null,
+  Valid: 'VALID',
+  Invalid: 'INVALID',
+  Rejected: 'REJECTED',
+  Cancelled: 'CANCELLED',
+};
+
+/** Not on the portal yet, or refused: may be sent (again). */
+const sendable = (s: EtaStatus | null) =>
+  !s || s === 'REJECTED' || s === 'INVALID';
+
 /**
  * The approved CLEARANCE and TRUCKING invoices sent to the tax portal (e-invoice), each
- * in the name of the company it was issued in, and their state read back.
+ * in the name of the company it was issued in, with the credit and debit notes of the
+ * adjustments made after they were sent; their state read back, and a cancelling.
  */
 @Injectable()
 export class EinvoiceService {
@@ -74,14 +139,7 @@ export class EinvoiceService {
       companies.find((c) => c.id === (id ?? first)) ?? null;
   }
 
-  private receiver(f: {
-    name: string;
-    taxNumber: string;
-    etaGovernorate: string | null;
-    etaCity: string | null;
-    etaStreet: string | null;
-    etaBuildingNumber: string | null;
-  }) {
+  private receiver(f: InvoiceRow['shipment']['factory']) {
     return {
       name: f.name,
       taxNumber: f.taxNumber.replace(/\D/g, ''),
@@ -92,13 +150,80 @@ export class EinvoiceService {
     };
   }
 
+  /** The adjustments made after their invoice was sent, on an invoice valid there. */
+  private notesWhere(ids?: number[]): Prisma.InvoiceAdjustmentWhereInput {
+    return {
+      ...(ids ? { id: { in: ids } } : {}),
+      status: 'APPLIED',
+      invoice: {
+        type: { in: [...SENT_TYPES] },
+        voidedAt: null,
+        etaStatus: { in: ['VALID', 'CANCELLED'] },
+      },
+    };
+  }
+
+  private isNote(n: NoteRow) {
+    return (
+      !!n.invoice.etaSubmittedAt &&
+      !!n.decidedAt &&
+      n.decidedAt > n.invoice.etaSubmittedAt &&
+      !n.deltaSubtotal.isZero()
+    );
+  }
+
+  /** The note's number: the invoice's -C1, -C2 … (credit) or -D1 … (debit). */
+  private async noteNo(n: NoteRow) {
+    if (n.etaNo) return n.etaNo;
+    const letter = n.deltaSubtotal.lt(0) ? 'C' : 'D';
+    const taken = await this.prisma.invoiceAdjustment.count({
+      where: {
+        invoiceId: n.invoice.id,
+        etaNo: { startsWith: `${n.invoice.invoiceNo}-${letter}` },
+      },
+    });
+    return `${n.invoice.invoiceNo}-${letter}${taken + 1}`;
+  }
+
+  private noteDocument(n: NoteRow, no: string): EtaInvoice {
+    const amount = n.deltaSubtotal.abs();
+    return {
+      type: n.invoice.type as SentType,
+      documentType: n.deltaSubtotal.lt(0) ? 'C' : 'D',
+      references: [n.invoice.etaUuid!],
+      invoiceNo: no,
+      invoiceDate: n.adjustmentDate ?? n.decidedAt!,
+      vatRate: n.invoice.vatRate,
+      lines: [
+        {
+          description: n.description,
+          quantity: n.quantity,
+          unitPrice: n.newUnitPrice.minus(n.oldUnitPrice).abs(),
+          total: amount,
+        },
+      ],
+      fileNo: n.invoice.shipment.fileNo,
+      certificateNo: n.invoice.shipment.certificateNo,
+    };
+  }
+
+  private url(
+    status: EtaStatus | null,
+    uuid: string | null,
+    longId: string | null,
+  ) {
+    return status === 'VALID' && uuid && longId
+      ? this.eta.publicUrl(uuid, longId)
+      : null;
+  }
+
   /**
-   * The approved invoices and where each stands on the portal: not sent yet, waiting
-   * for the portal's check, valid, or refused with the portal's reason; with what keeps
-   * an unsent one from going.
+   * The approved invoices (and the notes on the sent ones) and where each stands on the
+   * portal: not sent yet, waiting for the portal's check, valid, or refused with the
+   * portal's reason; with what keeps an unsent one from going.
    */
   async overview() {
-    const [invoices, issuerOf] = await Promise.all([
+    const [invoices, notes, issuerOf] = await Promise.all([
       this.prisma.invoice.findMany({
         where: {
           type: { in: [...SENT_TYPES] },
@@ -109,9 +234,33 @@ export class EinvoiceService {
         orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }],
         take: 500,
       }),
+      this.prisma.invoiceAdjustment.findMany({
+        where: this.notesWhere(),
+        select: NOTE,
+        orderBy: { id: 'desc' },
+        take: 500,
+      }),
       this.issuers(),
     ]);
-    const rows = invoices.map((i) => {
+    const row = (
+      kind: Kind,
+      i: {
+        id: number;
+        type: string;
+        no: string;
+        date: Date;
+        total: Prisma.Decimal;
+        issuingCompanyId: number | null;
+        etaStatus: EtaStatus | null;
+        etaUuid: string | null;
+        etaLongId: string | null;
+        etaSubmittedAt: Date | null;
+        etaError: string | null;
+        shipment: InvoiceRow['shipment'];
+        of?: string;
+        credit?: boolean;
+      },
+    ) => {
       const issuer = issuerOf(i.issuingCompanyId);
       const problems = i.etaStatus
         ? []
@@ -120,10 +269,14 @@ export class EinvoiceService {
         ? this.eta.unavailable(issuer.taxNumber)
         : null;
       return {
+        kind,
         id: i.id,
         type: i.type,
-        invoiceNo: i.invoiceNo,
-        invoiceDate: i.invoiceDate,
+        invoiceNo: i.no,
+        /** a note's invoice */
+        of: i.of ?? null,
+        credit: i.credit ?? null,
+        invoiceDate: i.date,
         total: i.total,
         shipment: { id: i.shipment.id, fileNo: i.shipment.fileNo },
         client: i.shipment.client.name,
@@ -133,21 +286,43 @@ export class EinvoiceService {
         etaUuid: i.etaUuid,
         etaSubmittedAt: i.etaSubmittedAt,
         etaError: i.etaError,
-        url:
-          i.etaStatus === 'VALID' && i.etaUuid && i.etaLongId
-            ? this.eta.publicUrl(i.etaUuid, i.etaLongId)
-            : null,
+        url: this.url(i.etaStatus, i.etaUuid, i.etaLongId),
         problems,
         // ready: not sent (or refused, to send again), nothing missing, keys in place
-        ready:
-          (!i.etaStatus ||
-            i.etaStatus === 'REJECTED' ||
-            i.etaStatus === 'INVALID') &&
-          !problems.length &&
-          !unavailable,
+        ready: sendable(i.etaStatus) && !problems.length && !unavailable,
         unavailable,
       };
-    });
+    };
+    const rows = [
+      ...notes
+        .filter((n) => this.isNote(n))
+        .map((n) => {
+          const credit = n.deltaSubtotal.lt(0);
+          return row('NOTE', {
+            id: n.id,
+            type: n.invoice.type,
+            no: n.etaNo ?? `${n.invoice.invoiceNo}-${credit ? 'C' : 'D'}`,
+            date: n.adjustmentDate ?? n.decidedAt!,
+            total: n.deltaSubtotal.plus(n.deltaVat).abs(),
+            issuingCompanyId: n.invoice.issuingCompanyId,
+            etaStatus: n.etaStatus,
+            etaUuid: n.etaUuid,
+            etaLongId: n.etaLongId,
+            etaSubmittedAt: n.etaSubmittedAt,
+            etaError: n.etaError,
+            shipment: n.invoice.shipment,
+            of: n.invoice.invoiceNo,
+            credit,
+          });
+        }),
+      ...invoices.map((i) =>
+        row('INVOICE', {
+          ...i,
+          no: i.invoiceNo,
+          date: i.invoiceDate,
+        }),
+      ),
+    ];
     const count = (f: (r: (typeof rows)[number]) => boolean) =>
       rows.filter(f).length;
     return {
@@ -167,74 +342,126 @@ export class EinvoiceService {
   }
 
   /**
-   * Sends the chosen invoices (each company's together, with its keys). An invoice not
-   * approved, not ours to send, already on the portal or with data missing is left out
-   * with its reason; the portal's refusal is kept on the invoice to fix and send again.
+   * Sends the chosen invoices and notes (each company's together, with its keys). One
+   * not approved, not ours to send, already on the portal or with data missing is left
+   * out with its reason; the portal's refusal is kept on it to fix and send again.
    */
-  async submit(actor: AuthUser, ids: number[]): Promise<SendResult[]> {
-    if (!ids.length)
+  async submit(
+    actor: AuthUser,
+    invoiceIds: number[],
+    noteIds: number[] = [],
+  ): Promise<SendResult[]> {
+    if (!invoiceIds.length && !noteIds.length)
       throw new BadRequestException('اختر فاتورة واحدة على الأقل');
-    const [invoices, issuerOf] = await Promise.all([
-      this.prisma.invoice.findMany({
-        where: { id: { in: ids } },
-        select: INVOICE,
-      }),
+    const [invoices, notes, issuerOf] = await Promise.all([
+      invoiceIds.length
+        ? this.prisma.invoice.findMany({
+            where: { id: { in: invoiceIds } },
+            select: INVOICE,
+          })
+        : [],
+      noteIds.length
+        ? this.prisma.invoiceAdjustment.findMany({
+            where: { id: { in: noteIds } },
+            select: NOTE,
+          })
+        : [],
       this.issuers(),
     ]);
     const results: SendResult[] = [];
-    const batches = new Map<
-      string,
-      { docs: EtaDocument[]; invoices: typeof invoices }
-    >();
+    type Item = {
+      kind: Kind;
+      id: number;
+      no: string;
+      before: EtaStatus | null;
+    };
+    const batches = new Map<string, { docs: EtaDocument[]; items: Item[] }>();
+    const queue = (
+      kind: Kind,
+      id: number,
+      no: string,
+      before: EtaStatus | null,
+      issuingCompanyId: number | null,
+      receiver: ReturnType<EinvoiceService['receiver']>,
+      type: string,
+      doc: () => EtaInvoice,
+    ) => {
+      const refuse = (message: string) =>
+        results.push({ kind, id, invoiceNo: no, ok: false, message });
+      const issuer = issuerOf(issuingCompanyId);
+      const problems = etaProblems(issuer, receiver, type);
+      if (problems.length || !issuer) return refuse(problems.join('، '));
+      const unavailable = this.eta.unavailable(issuer.taxNumber);
+      if (unavailable) return refuse(unavailable);
+      const batch = batches.get(issuer.taxNumber) ?? { docs: [], items: [] };
+      batch.docs.push(etaDocument(doc(), issuer, receiver, this.eta.version));
+      batch.items.push({ kind, id, no, before });
+      batches.set(issuer.taxNumber, batch);
+    };
+
     for (const i of invoices) {
       const refuse = (message: string) =>
-        results.push({ id: i.id, invoiceNo: i.invoiceNo, ok: false, message });
-      if (i.voidedAt) {
-        refuse('الفاتورة ملغاة');
-        continue;
-      }
-      if (i.approvalStatus !== 'APPROVED') {
-        refuse('تُرسَل الفاتورة بعد اعتمادها النهائي');
-        continue;
-      }
-      if (i.etaStatus === 'SUBMITTED' || i.etaStatus === 'VALID') {
-        refuse('أُرسلت الفاتورة إلى المنظومة من قبل');
-        continue;
-      }
-      if (i.etaStatus === 'CANCELLED') {
-        refuse('أُلغيت الفاتورة على المنظومة');
-        continue;
-      }
-      const issuer = issuerOf(i.issuingCompanyId);
-      const receiver = this.receiver(i.shipment.factory);
-      const problems = etaProblems(issuer, receiver, i.type);
-      if (problems.length || !issuer) {
-        refuse(problems.join('، '));
-        continue;
-      }
-      const unavailable = this.eta.unavailable(issuer.taxNumber);
-      if (unavailable) {
-        refuse(unavailable);
-        continue;
-      }
-      const doc = etaDocument(
-        {
-          type: i.type as (typeof SENT_TYPES)[number],
+        results.push({
+          kind: 'INVOICE',
+          id: i.id,
           invoiceNo: i.invoiceNo,
-          invoiceDate: i.invoiceDate,
-          vatRate: i.vatRate,
-          lines: i.lines,
-          fileNo: i.shipment.fileNo,
-          certificateNo: i.shipment.certificateNo,
-        },
-        issuer,
-        receiver,
-        this.eta.version,
-      );
-      const batch = batches.get(issuer.taxNumber) ?? { docs: [], invoices: [] };
-      batch.docs.push(doc);
-      batch.invoices.push(i);
-      batches.set(issuer.taxNumber, batch);
+          ok: false,
+          message,
+        });
+      if (i.voidedAt) refuse('الفاتورة ملغاة');
+      else if (i.approvalStatus !== 'APPROVED')
+        refuse('تُرسَل الفاتورة بعد اعتمادها النهائي');
+      else if (i.etaStatus === 'SUBMITTED' || i.etaStatus === 'VALID')
+        refuse('أُرسلت الفاتورة إلى المنظومة من قبل');
+      else if (i.etaStatus === 'CANCELLED')
+        refuse('أُلغيت الفاتورة على المنظومة');
+      else
+        queue(
+          'INVOICE',
+          i.id,
+          i.invoiceNo,
+          i.etaStatus,
+          i.issuingCompanyId,
+          this.receiver(i.shipment.factory),
+          i.type,
+          () => ({
+            type: i.type as SentType,
+            invoiceNo: i.invoiceNo,
+            invoiceDate: i.invoiceDate,
+            vatRate: i.vatRate,
+            lines: i.lines,
+            fileNo: i.shipment.fileNo,
+            certificateNo: i.shipment.certificateNo,
+          }),
+        );
+    }
+    for (const n of notes) {
+      const no = await this.noteNo(n);
+      const refuse = (message: string) =>
+        results.push({
+          kind: 'NOTE',
+          id: n.id,
+          invoiceNo: no,
+          ok: false,
+          message,
+        });
+      if (!this.isNote(n) || n.invoice.etaStatus !== 'VALID')
+        refuse(
+          'يُرسَل الإشعار على فاتورة صحيحة على المنظومة، عُدِّلت بعد إرسالها',
+        );
+      else if (!sendable(n.etaStatus))
+        refuse('أُرسل الإشعار إلى المنظومة من قبل');
+      else
+        queue(
+          'NOTE',
+          n.id,
+          no,
+          n.etaStatus,
+          n.invoice.issuingCompanyId,
+          this.receiver(n.invoice.shipment.factory),
+          n.invoice.type,
+          () => this.noteDocument(n, no),
+        );
     }
 
     for (const [taxNumber, batch] of batches) {
@@ -242,23 +469,20 @@ export class EinvoiceService {
       try {
         answer = await this.eta.submit(taxNumber, batch.docs);
       } catch (e) {
-        for (const i of batch.invoices)
+        for (const it of batch.items)
           results.push({
-            id: i.id,
-            invoiceNo: i.invoiceNo,
+            kind: it.kind,
+            id: it.id,
+            invoiceNo: it.no,
             ok: false,
             message: e instanceof Error ? e.message : String(e),
           });
         continue;
       }
       const now = new Date();
-      for (const i of batch.invoices) {
-        const accepted = answer.accepted.find(
-          (a) => a.internalId === i.invoiceNo,
-        );
-        const rejected = answer.rejected.find(
-          (r) => r.internalId === i.invoiceNo,
-        );
+      for (const it of batch.items) {
+        const accepted = answer.accepted.find((a) => a.internalId === it.no);
+        const rejected = answer.rejected.find((r) => r.internalId === it.no);
         const data = accepted
           ? {
               etaStatus: 'SUBMITTED' as const,
@@ -273,25 +497,32 @@ export class EinvoiceService {
               etaSubmissionId: answer.submissionId,
               etaSubmittedAt: now,
               etaError:
-                rejected?.error || 'لم تُرجع المنظومة الفاتورة ضمن المقبول',
+                rejected?.error || 'لم تُرجع المنظومة المستند ضمن المقبول',
             };
         await this.prisma.$transaction(async (tx) => {
-          await tx.invoice.update({ where: { id: i.id }, data });
+          if (it.kind === 'INVOICE')
+            await tx.invoice.update({ where: { id: it.id }, data });
+          else
+            await tx.invoiceAdjustment.update({
+              where: { id: it.id },
+              data: { ...data, etaNo: it.no },
+            });
           await this.audit.log(
             {
               userId: actor.id,
               action: 'UPDATE',
-              entity: 'invoice',
-              entityId: i.id,
-              before: { etaStatus: i.etaStatus },
+              entity: it.kind === 'INVOICE' ? 'invoice' : 'invoice_adjustment',
+              entityId: it.id,
+              before: { etaStatus: it.before },
               after: data,
             },
             tx,
           );
         });
         results.push({
-          id: i.id,
-          invoiceNo: i.invoiceNo,
+          kind: it.kind,
+          id: it.id,
+          invoiceNo: it.no,
           ok: !!accepted,
           message: accepted ? undefined : (data.etaError ?? undefined),
         });
@@ -301,47 +532,128 @@ export class EinvoiceService {
   }
 
   /**
-   * Reads back the state of the invoices waiting for the portal's check (the chosen
-   * ones, or all of them): valid, or invalid with the steps' errors.
+   * Reads back the state of the invoices and notes waiting for the portal's check (the
+   * chosen ones, or all of them): valid, or invalid with the steps' errors.
    */
-  async refresh(ids?: number[]) {
-    const [waiting, issuerOf] = await Promise.all([
+  async refresh(invoiceIds?: number[], noteIds?: number[]) {
+    const chosen = !!(invoiceIds?.length || noteIds?.length);
+    const [invoices, notes, issuerOf] = await Promise.all([
       this.prisma.invoice.findMany({
         where: {
           etaStatus: 'SUBMITTED',
           etaUuid: { not: null },
-          ...(ids?.length ? { id: { in: ids } } : {}),
+          ...(chosen ? { id: { in: invoiceIds ?? [] } } : {}),
         },
         select: { id: true, etaUuid: true, issuingCompanyId: true },
       }),
+      this.prisma.invoiceAdjustment.findMany({
+        where: {
+          etaStatus: 'SUBMITTED',
+          etaUuid: { not: null },
+          ...(chosen ? { id: { in: noteIds ?? [] } } : {}),
+        },
+        select: {
+          id: true,
+          etaUuid: true,
+          invoice: { select: { issuingCompanyId: true } },
+        },
+      }),
       this.issuers(),
     ]);
+    const waiting = [
+      ...invoices.map((i) => ({ kind: 'INVOICE' as const, ...i })),
+      ...notes.map((n) => ({
+        kind: 'NOTE' as const,
+        id: n.id,
+        etaUuid: n.etaUuid,
+        issuingCompanyId: n.invoice.issuingCompanyId,
+      })),
+    ];
     let changed = 0;
-    for (const i of waiting) {
-      const issuer = issuerOf(i.issuingCompanyId);
+    for (const w of waiting) {
+      const issuer = issuerOf(w.issuingCompanyId);
       if (!issuer || this.eta.unavailable(issuer.taxNumber)) continue;
-      const d = await this.eta.details(issuer.taxNumber, i.etaUuid!);
-      const status =
-        d.status === 'Valid'
-          ? 'VALID'
-          : d.status === 'Invalid'
-            ? 'INVALID'
-            : d.status === 'Rejected'
-              ? 'REJECTED'
-              : d.status === 'Cancelled'
-                ? 'CANCELLED'
-                : null;
+      const d = await this.eta.details(issuer.taxNumber, w.etaUuid!);
+      const status = FROM_PORTAL[d.status];
       if (!status) continue;
-      await this.prisma.invoice.update({
-        where: { id: i.id },
-        data: {
-          etaStatus: status,
-          ...(d.longId ? { etaLongId: d.longId } : {}),
-          etaError: d.errors.length ? d.errors.join(' | ') : null,
-        },
-      });
+      const data = {
+        etaStatus: status,
+        ...(d.longId ? { etaLongId: d.longId } : {}),
+        etaError: d.errors.length ? d.errors.join(' | ') : null,
+      };
+      if (w.kind === 'INVOICE')
+        await this.prisma.invoice.update({ where: { id: w.id }, data });
+      else
+        await this.prisma.invoiceAdjustment.update({
+          where: { id: w.id },
+          data,
+        });
       changed++;
     }
     return { checked: waiting.length, changed };
+  }
+
+  /**
+   * Cancels a valid invoice or note on the portal, with the reason (the portal allows it
+   * only for a few days after it was issued, and says so when it is too late).
+   */
+  async cancel(actor: AuthUser, kind: Kind, id: number, reason: string) {
+    const issuerOf = await this.issuers();
+    const doc =
+      kind === 'INVOICE'
+        ? await this.prisma.invoice.findUnique({
+            where: { id },
+            select: {
+              etaStatus: true,
+              etaUuid: true,
+              issuingCompanyId: true,
+            },
+          })
+        : await this.prisma.invoiceAdjustment
+            .findUnique({
+              where: { id },
+              select: {
+                etaStatus: true,
+                etaUuid: true,
+                invoice: { select: { issuingCompanyId: true } },
+              },
+            })
+            .then((n) =>
+              n
+                ? {
+                    etaStatus: n.etaStatus,
+                    etaUuid: n.etaUuid,
+                    issuingCompanyId: n.invoice.issuingCompanyId,
+                  }
+                : null,
+            );
+    if (!doc) throw new NotFoundException('المستند غير موجود');
+    if (doc.etaStatus !== 'VALID' || !doc.etaUuid)
+      throw new BadRequestException(
+        'يُلغى على المنظومة ما كان صحيحًا عليها فقط',
+      );
+    const issuer = issuerOf(doc.issuingCompanyId);
+    const unavailable = issuer
+      ? this.eta.unavailable(issuer.taxNumber)
+      : 'لا توجد شركة مُصدِرة';
+    if (unavailable || !issuer) throw new BadRequestException(unavailable);
+    await this.eta.cancel(issuer.taxNumber, doc.etaUuid, reason);
+    const data = { etaStatus: 'CANCELLED' as const, etaError: null };
+    await this.prisma.$transaction(async (tx) => {
+      if (kind === 'INVOICE') await tx.invoice.update({ where: { id }, data });
+      else await tx.invoiceAdjustment.update({ where: { id }, data });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: kind === 'INVOICE' ? 'invoice' : 'invoice_adjustment',
+          entityId: id,
+          before: { etaStatus: 'VALID' },
+          after: { ...data, reason },
+        },
+        tx,
+      );
+    });
+    return { ok: true };
   }
 }

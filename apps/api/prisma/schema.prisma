@@ -1905,6 +1905,15 @@ model InvoiceAdjustment {
   decidedById     Int?             @map("decided_by")
   decidedAt       DateTime?        @map("decided_at")
   rejectionReason String?          @map("rejection_reason")
+  /// on the tax portal: a credit (less) or debit (more) note on the invoice, when the
+  /// invoice was already there; its number is the invoice's -C1, -D1 …
+  etaNo           String?          @map("eta_no")
+  etaStatus       EtaStatus?       @map("eta_status")
+  etaUuid         String?          @unique @map("eta_uuid")
+  etaLongId       String?          @map("eta_long_id")
+  etaSubmissionId String?          @map("eta_submission_id")
+  etaSubmittedAt  DateTime?        @map("eta_submitted_at")
+  etaError        String?          @map("eta_error")
   createdAt       DateTime         @default(now()) @map("created_at")
 
   invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)

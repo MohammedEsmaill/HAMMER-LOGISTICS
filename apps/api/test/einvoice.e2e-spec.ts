@@ -39,8 +39,11 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       counts: Record<string, number>;
       invoices: Row[];
     };
+  // an invoice's row (a note may have the same id)
   const row = async (id: number) =>
-    (await overview()).invoices.find((r) => r.id === id)!;
+    (await overview()).invoices.find(
+      (r) => r.id === id && (r as Row & { kind: string }).kind === 'INVOICE',
+    )!;
 
   beforeAll(async () => {
     ctx = await createTestContext();
@@ -95,6 +98,7 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
           202,
         );
       }
+      if (url.endsWith('/state')) return json({});
       if (url.endsWith('/details'))
         return json({ status: 'Valid', longId: 'LONG2' });
       return json({}, 404);
@@ -228,5 +232,85 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       .get(`/api/finance/invoices/${clearance}`)
       .expect(200);
     expect(printed.body.etaUuid).toBe(`U-${valid.invoiceNo}`);
+  });
+
+  it('an adjustment after sending goes as a credit note on the invoice; the print has the QR; a cancel', async () => {
+    const invoice = await ctx.prisma.invoice.findUniqueOrThrow({
+      where: { id: clearance },
+      include: { lines: true },
+    });
+    const ceo = await ctx.prisma.user.findFirstOrThrow({
+      where: { email: 'ceo@hammerline.com' },
+    });
+    const note = await ctx.prisma.invoiceAdjustment.create({
+      data: {
+        invoiceId: clearance,
+        lineId: invoice.lines[0].id,
+        description: invoice.lines[0].description,
+        quantity: 1,
+        oldUnitPrice: 1000,
+        newUnitPrice: 900,
+        deltaSubtotal: -100,
+        deltaVat: -10,
+        revenue: 'CLEARANCE',
+        reason: 'خصم',
+        status: 'APPLIED',
+        adjustmentDate: new Date(),
+        requestedById: ceo.id,
+        decidedById: ceo.id,
+        decidedAt: new Date(),
+      },
+    });
+    const listed = (await overview()).invoices.find(
+      (r) => (r as Row & { kind: string }).kind === 'NOTE' && r.id === note.id,
+    ) as Row & { credit: boolean; of: string };
+    expect(listed).toMatchObject({
+      credit: true,
+      of: invoice.invoiceNo,
+      ready: true,
+    });
+
+    const res = await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/submit', { noteIds: [note.id] })
+      .expect(201);
+    expect(res.body[0]).toMatchObject({
+      ok: true,
+      invoiceNo: `${invoice.invoiceNo}-C1`,
+    });
+    const doc = JSON.parse(
+      sent.filter((x) => x.url.endsWith('/documentsubmissions')).at(-1)!.body,
+    ).documents[0];
+    expect(doc).toMatchObject({
+      documentType: 'C',
+      references: [`U-${invoice.invoiceNo}`],
+      totalAmount: 110,
+    });
+
+    const printed = await ctx
+      .api(accountant)
+      .get(`/api/finance/invoices/${clearance}`)
+      .expect(200);
+    expect(printed.body.etaQr).toMatch(/^data:image\/png;base64,/);
+    expect(printed.body.etaUrl).toContain('/LONG2');
+
+    await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/cancel', {
+        kind: 'INVOICE',
+        id: clearance,
+        reason: 'خ',
+      })
+      .expect(400);
+    await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/cancel', {
+        kind: 'INVOICE',
+        id: clearance,
+        reason: 'فاتورة مكررة',
+      })
+      .expect(201);
+    expect((await row(clearance)).etaStatus).toBe('CANCELLED');
+    expect(sent.at(-1)!.body).toContain('cancelled');
   });
 });

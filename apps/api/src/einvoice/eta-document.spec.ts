@@ -112,3 +112,22 @@ describe('the e-invoice document', () => {
     ]);
   });
 });
+
+describe('the credit and debit notes', () => {
+  it('a credit note references its invoice, its line the amount taken off', () => {
+    const doc = etaDocument(
+      {
+        ...invoice('CLEARANCE', 10, 1000),
+        invoiceNo: 'HL0002-C1',
+        documentType: 'C',
+        references: ['UUID-OF-HL0002'],
+      },
+      issuer,
+      receiver,
+      '1.0',
+    );
+    expect(doc.documentType).toBe('C');
+    expect(doc.references).toEqual(['UUID-OF-HL0002']);
+    expect(doc.totalAmount).toBe(1100);
+  });
+});

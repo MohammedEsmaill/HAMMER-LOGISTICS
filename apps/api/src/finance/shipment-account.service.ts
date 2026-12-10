@@ -5,6 +5,8 @@ import {
   settlementOpenedAt,
 } from './settlement-opening';
 import { clientAccount, recomputeClientPayments } from './client-allocation';
+import * as QRCode from 'qrcode';
+import { etaPublicUrl } from '../einvoice/eta-client';
 import { defaultIssuerId } from '../settings/issuing-companies';
 import { quoteClearanceOn } from '../settings/settings.service';
 import { missingDocuments } from '../shipments/shipment-documents.service';
@@ -934,8 +936,17 @@ export class ShipmentAccountService {
       // the signature is the name in Ruqaa: the one set for it, else the employee's
       return { name, signature: u.signatureName ?? name, at };
     };
+    // valid on the tax portal: its page there, and the QR code printed on the invoice
+    const etaUrl =
+      invoice.etaStatus === 'VALID' && invoice.etaUuid && invoice.etaLongId
+        ? etaPublicUrl(invoice.etaUuid, invoice.etaLongId)
+        : null;
     return {
       ...invoice,
+      etaUrl,
+      etaQr: etaUrl
+        ? await QRCode.toDataURL(etaUrl, { margin: 1, width: 240 })
+        : null,
       shipment: this.header(shipment),
       signers: {
         issued: signer(invoice.createdById, invoice.createdAt),

@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
+import { Drawer } from '@/components/ui/Drawer';
+import { TextField } from '@/components/ui/TextField';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, PageHeader } from '@/components/ui/misc';
 import { api } from '@/lib/api-client';
@@ -14,7 +16,12 @@ import { money } from './api';
 type EtaStatus = 'SUBMITTED' | 'VALID' | 'INVALID' | 'REJECTED' | 'CANCELLED';
 
 interface Row {
+  /** an invoice, or a credit/debit note on one (an adjustment made after it was sent) */
+  kind: 'INVOICE' | 'NOTE';
   id: number;
+  /** a note's invoice, and whether it is a credit (less) or a debit (more) note */
+  of: string | null;
+  credit: boolean | null;
   type: 'CLEARANCE' | 'TRUCKING';
   invoiceNo: string;
   invoiceDate: string;
@@ -38,6 +45,7 @@ interface Overview {
   invoices: Row[];
 }
 interface SendResult {
+  kind: 'INVOICE' | 'NOTE';
   id: number;
   invoiceNo: string;
   ok: boolean;
@@ -66,14 +74,25 @@ export default function EinvoicePage() {
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: KEY, queryFn: () => api.get<Overview>('/finance/einvoice') });
   const [filter, setFilter] = useState<Filter>('todo');
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  // picked by key: INVOICE-5, NOTE-3
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [cancelling, setCancelling] = useState<Row | null>(null);
+  const [reason, setReason] = useState('');
   const [results, setResults] = useState<SendResult[]>([]);
   const rows = useMemo(() => (data?.invoices ?? []).filter(FILTERS.find((f) => f.key === filter)!.of), [data, filter]);
   const ready = rows.filter((r) => r.ready);
 
-  const send = useAction((ids: number[]) => api.post<SendResult[]>('/finance/einvoice/submit', { invoiceIds: ids }), {
-    success: 'تم الإرسال إلى منظومة الضرائب',
-  });
+  const send = useAction(
+    (keys: string[]) => {
+      const ids = (kind: string) => keys.filter((k) => k.startsWith(`${kind}-`)).map((k) => Number(k.split('-')[1]));
+      return api.post<SendResult[]>('/finance/einvoice/submit', { invoiceIds: ids('INVOICE'), noteIds: ids('NOTE') });
+    },
+    { success: 'تم الإرسال إلى منظومة الضرائب' },
+  );
+  const cancel = useAction(
+    (r: Row) => api.post('/finance/einvoice/cancel', { kind: r.kind, id: r.id, reason: reason.trim() }),
+    { success: 'أُلغي المستند على منظومة الضرائب' },
+  );
   const refresh = useAction(() => api.post<{ checked: number; changed: number }>('/finance/einvoice/refresh', {}), {
     success: 'تم تحديث حالة الفواتير',
   });
@@ -81,11 +100,12 @@ export default function EinvoicePage() {
     setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: KEY });
   };
-  const toggle = (id: number) =>
+  const keyOf = (r: Row) => `${r.kind}-${r.id}`;
+  const toggle = (key: string) =>
     setPicked((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
       return n;
     });
 
@@ -95,16 +115,24 @@ export default function EinvoicePage() {
       className: 'w-0',
       cell: (r) =>
         r.ready ? (
-          <input type="checkbox" aria-label={`تحديد ${r.invoiceNo}`} className="size-4 accent-[var(--gold)]" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
+          <input type="checkbox" aria-label={`تحديد ${r.invoiceNo}`} className="size-4 accent-[var(--gold)]" checked={picked.has(keyOf(r))} onChange={() => toggle(keyOf(r))} />
         ) : null,
     },
     {
       header: 'الفاتورة',
-      cell: (r) => (
-        <span dir="ltr" className="font-semibold whitespace-nowrap">
-          {r.type} {r.invoiceNo}
-        </span>
-      ),
+      cell: (r) =>
+        r.kind === 'NOTE' ? (
+          <div className="space-y-1">
+            <Badge tone={r.credit ? 'info' : 'gold'}>{r.credit ? 'إشعار دائن (خصم)' : 'إشعار مدين (زيادة)'}</Badge>
+            <div dir="ltr" className="text-xs whitespace-nowrap text-muted">
+              {r.type} {r.of}
+            </div>
+          </div>
+        ) : (
+          <span dir="ltr" className="font-semibold whitespace-nowrap">
+            {r.type} {r.invoiceNo}
+          </span>
+        ),
     },
     { header: 'التاريخ', className: 'whitespace-nowrap', cell: (r) => formatDate(r.invoiceDate) },
     {
@@ -127,9 +155,21 @@ export default function EinvoicePage() {
           {!r.etaStatus && r.problems.length > 0 && <p className="max-w-md text-xs text-warning">{r.problems.join('، ')}</p>}
           {r.unavailable && !r.etaStatus && !r.problems.length && <p className="max-w-md text-xs text-muted">{r.unavailable}</p>}
           {r.url && (
-            <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-gold hover:underline">
-              عرضها على المنظومة <ExternalLink className="size-3" />
-            </a>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-gold hover:underline">
+                عرضها على المنظومة <ExternalLink className="size-3" />
+              </a>
+              <button
+                className="text-danger hover:underline"
+                onClick={() => {
+                  setReason('');
+                  cancel.reset();
+                  setCancelling(r);
+                }}
+              >
+                إلغاء على المنظومة
+              </button>
+            </div>
           )}
         </div>
       ),
@@ -185,7 +225,7 @@ export default function EinvoicePage() {
           );
         })}
         {ready.length > 0 && (
-          <button className="ms-auto text-sm text-gold hover:underline" onClick={() => setPicked(new Set(ready.map((r) => r.id)))}>
+          <button className="ms-auto text-sm text-gold hover:underline" onClick={() => setPicked(new Set(ready.map(keyOf)))}>
             تحديد كل الجاهز ({ready.length})
           </button>
         )}
@@ -195,7 +235,7 @@ export default function EinvoicePage() {
           {results
             .filter((r) => !r.ok)
             .map((r) => (
-              <p key={r.id}>
+              <p key={`${r.kind}-${r.id}`}>
                 <span dir="ltr" className="font-semibold">
                   {r.invoiceNo}
                 </span>
@@ -208,8 +248,43 @@ export default function EinvoicePage() {
       {send.error ? <ErrorBox error={send.error} /> : null}
       {refresh.error ? <ErrorBox error={refresh.error} /> : null}
       <div className="card p-2">
-        <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} loading={isLoading} empty="لا توجد فواتير هنا" />
+        <DataTable columns={columns} rows={rows} rowKey={keyOf} loading={isLoading} empty="لا توجد فواتير هنا" />
       </div>
+      <Drawer
+        open={!!cancelling}
+        onClose={() => setCancelling(null)}
+        title={`إلغاء ${cancelling?.invoiceNo ?? ''} على منظومة الضرائب`}
+        subtitle="تسمح المنظومة بالإلغاء خلال أيام قليلة من الإصدار فقط. لا يُلغي هذا الفاتورة في النظام."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setCancelling(null)}>
+              تراجع
+            </Button>
+            <Button
+              variant="danger"
+              disabled={reason.trim().length < 3}
+              loading={cancel.isPending}
+              onClick={() =>
+                cancelling &&
+                cancel.mutateAsync(cancelling).then(
+                  () => {
+                    setCancelling(null);
+                    after();
+                  },
+                  () => undefined,
+                )
+              }
+            >
+              إلغاء على المنظومة
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <TextField label="سبب الإلغاء" value={reason} onChange={(e) => setReason(e.target.value)} />
+          {cancel.error ? <ErrorBox error={cancel.error} /> : null}
+        </div>
+      </Drawer>
     </>
   );
 }

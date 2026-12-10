@@ -32,6 +32,10 @@ export interface EtaReceiver {
 
 export interface EtaInvoice {
   type: 'CLEARANCE' | 'TRUCKING';
+  /** I an invoice; C a credit note (less), D a debit note (more) on the invoice it references */
+  documentType?: 'I' | 'C' | 'D';
+  /** a note's invoice on the portal (its uuid) */
+  references?: string[];
   invoiceNo: string;
   invoiceDate: Date;
   vatRate: Prisma.Decimal;
@@ -191,7 +195,8 @@ export function etaDocument(
       id: receiver.taxNumber,
       name: receiver.name,
     },
-    documentType: 'I',
+    documentType: invoice.documentType ?? 'I',
+    ...(invoice.references?.length ? { references: invoice.references } : {}),
     documentTypeVersion: version,
     dateTimeIssued: issuedAt(invoice.invoiceDate),
     taxpayerActivityCode: issuer.activityCode,

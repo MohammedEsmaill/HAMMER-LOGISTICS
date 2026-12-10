@@ -11,6 +11,10 @@ export type PrintableInvoice = Invoice & {
   shipment: PrintHeader;
   /** the company it was issued in the name of (none on the invoices from before) */
   issuingCompany?: IssuingCompany | null;
+  /** valid on the tax portal: its page there and the QR code (an image) that opens it */
+  etaUrl?: string | null;
+  etaQr?: string | null;
+  etaUuid?: string | null;
   /** The three boxes at the foot: issued (client accountant), reviewed (general auditor), approved (accounts manager). */
   signers?: { issued: Signer | null; reviewed: Signer | null; approved: Signer | null };
 };

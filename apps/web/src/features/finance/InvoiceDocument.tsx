@@ -136,6 +136,14 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
           <div>CR Number: {company.crNumber}</div>
           {company.emails.length > 0 && <div className="text-[12px]">E-mail: {company.emails.map((e) => e.toUpperCase()).join('-')}</div>}
         </div>
+        {invoice.etaQr && (
+          // valid on the tax portal: its QR code opens the invoice there
+          <div className="shrink-0 text-center text-[9px]">
+            <img src={invoice.etaQr} alt="E-INVOICE QR" className="size-24" />
+            <div>E-INVOICE</div>
+            {invoice.etaUuid && <div className="max-w-24 break-all">{invoice.etaUuid}</div>}
+          </div>
+        )}
       </header>
 
       {priceStatement ? (

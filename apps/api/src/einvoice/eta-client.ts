@@ -207,12 +207,39 @@ export class EtaClient {
     };
   }
 
+  /** Cancels a valid document on the portal, with the reason. */
+  async cancel(taxNumber: string, uuid: string, reason: string) {
+    const token = await this.token(taxNumber);
+    const res = await this.fetcher(
+      `${PORTAL[this.env].api}/api/v1.0/documents/state/${uuid}/state`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: 'cancelled', reason }),
+      },
+    );
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+      throw new ServiceUnavailableException(
+        `رفضت منظومة الضرائب الإلغاء (${res.status}): ${errorText(body.error ?? body) || 'ربما انتهت المدة المسموح فيها بالإلغاء'}`,
+      );
+    }
+  }
+
   /** The portal's page of a valid document (its QR code points there). */
   publicUrl(uuid: string, longId: string) {
-    const host =
-      this.env === 'prod'
-        ? 'invoicing.eta.gov.eg'
-        : 'preprod.invoicing.eta.gov.eg';
-    return `https://${host}/documents/${uuid}/share/${longId}`;
+    return etaPublicUrl(uuid, longId);
   }
+}
+
+/** The portal's page of a valid document: what its QR code on the invoice opens. */
+export function etaPublicUrl(uuid: string, longId: string) {
+  const host =
+    process.env.ETA_ENV === 'prod'
+      ? 'invoicing.eta.gov.eg'
+      : 'preprod.invoicing.eta.gov.eg';
+  return `https://${host}/documents/${uuid}/share/${longId}`;
 }
