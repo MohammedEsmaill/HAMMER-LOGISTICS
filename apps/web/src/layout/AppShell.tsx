@@ -7,6 +7,7 @@ import { Bell } from '@/features/inbox/Bell';
 import { HelpButton } from '@/features/guide/HelpButton';
 import { useWaitingCount } from '@/features/inbox/use-inbox';
 import { QuickSearch } from '@/features/search/QuickSearch';
+import { useLookupsSync } from '@/features/lookups/api';
 import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, type NavGroup, type NavItem } from './nav';
@@ -153,6 +154,7 @@ export function AppShell() {
   const location = useLocation();
   const outlet = useOutlet();
   const [drawer, setDrawer] = useState(false);
+  useLookupsSync();
   const current = NAV.find((n) =>
     n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to),
   );

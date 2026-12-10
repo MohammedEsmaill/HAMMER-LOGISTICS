@@ -17,6 +17,7 @@ import { toDecimal } from '../common/validation';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { activeShipmentWhere } from '../shipments/stages';
 import { ClientTeamIds, operationClientWhere } from './operation-team';
+import { lookupsVersion } from '../lookups/lookups-version';
 import {
   ClientsQueryDto,
   CreateClientDto,
@@ -512,6 +513,7 @@ export class ClientsService {
       create: { name },
       select: { id: true },
     });
+    lookupsVersion.bump(); // a new zone may have been added to the list
     return { ...rest, zoneId: found.id };
   }
 

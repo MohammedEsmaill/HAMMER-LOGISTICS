@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import { STATIC_DATA } from '@/lib/query-client';
 
@@ -87,3 +88,42 @@ export const lookupsApi = {
     api.patch<LookupRow>(`/lookups/${lookup}/${id}`, input),
   remove: (lookup: SimpleLookup, id: number) => api.delete(`/lookups/${lookup}/${id}`),
 };
+
+const VERSION_KEY = 'hl.lookups.version';
+
+/**
+ * Keeps the fixed lists the same on every device: asks for their version every minute
+ * (and when the window gets the focus back), and fetches them again when it changed, so
+ * what one user adds shows on the others within a minute, with no reload.
+ */
+export function useLookupsSync() {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ['lookups-version'],
+    queryFn: () => api.get<{ version: string }>('/lookups/version'),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const version = data?.version;
+  // the version this tab has its lists of: at first, the one the saved lists came with
+  const held = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!version) return;
+    if (held.current === undefined) {
+      try {
+        held.current = localStorage.getItem(VERSION_KEY);
+      } catch {
+        held.current = null;
+      }
+    }
+    if (held.current === version) return;
+    held.current = version;
+    try {
+      localStorage.setItem(VERSION_KEY, version);
+    } catch {
+      /* the lists are fetched again on the next load */
+    }
+    void qc.invalidateQueries({ queryKey: lookupKeys.all });
+  }, [version, qc]);
+}

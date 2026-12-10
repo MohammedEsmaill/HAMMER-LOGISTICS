@@ -11,6 +11,7 @@ import {
   Patch,
   Post,
   Query,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -27,6 +28,7 @@ import {
   UpdateLookupDto,
   UpdatePortDto,
 } from './dto/lookup.dto';
+import { BumpLookupsVersion, lookupsVersion } from './lookups-version';
 import { LookupsService, SIMPLE_LOOKUPS } from './lookups.service';
 import type { SimpleLookup } from './lookups.service';
 
@@ -39,8 +41,15 @@ const lookupPipe = new ParseEnumPipe(
  * (NAFEZA) or lookups.manage; editing and deleting need lookups.manage (CEO).
  */
 @Controller('lookups')
+@UseInterceptors(BumpLookupsVersion)
 export class LookupsController {
   constructor(private readonly lookups: LookupsService) {}
+
+  /** The lists' version: the browsers fetch the lists again when it changes. */
+  @Get('version')
+  version() {
+    return { version: lookupsVersion.get() };
+  }
 
   @Get('countries')
   countries(@Query() query: SearchQueryDto) {

@@ -77,6 +77,32 @@ describe('Lookups (e2e)', () => {
       .expect(409);
   });
 
+  it('the lists version changes on a write only, so other devices refetch', async () => {
+    const version = async () =>
+      (await ctx.api(scan).get('/api/lookups/version').expect(200)).body
+        .version as string;
+    const before = await version();
+    await ctx.api(scan).get('/api/lookups/carriers?kind=SEA').expect(200);
+    expect(await version()).toBe(before);
+    // a refused write leaves it
+    await ctx
+      .api(scan)
+      .post('/api/lookups/free-zones', { name: 'منطقة' })
+      .expect(403);
+    expect(await version()).toBe(before);
+    const zone = await ctx
+      .api(ctx.ceoToken)
+      .post('/api/lookups/free-zones', { name: 'منطقة الإصدار' })
+      .expect(201);
+    const after = await version();
+    expect(after).not.toBe(before);
+    await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/lookups/free-zones/${zone.body.id}`)
+      .expect(204);
+    expect(await version()).not.toBe(after);
+  });
+
   it('adds, edits and deletes an unused port', async () => {
     const egypt = await ctx.prisma.country.findUniqueOrThrow({
       where: { code: 'EG' },
