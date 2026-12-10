@@ -128,8 +128,16 @@ echo   The update failed. Going back to the previous version and data...
 echo ================================================================
 git reset --hard %PREV%
 call :cleandist
-docker compose exec -T db pg_restore -U hammer --clean --if-exists --no-owner --no-privileges --single-transaction -d hammer_logistics < "%DUMP%"
-if errorlevel 1 echo Could not restore the data. It is saved in %DUMP%
+rem the tables a new migration added are not in the backup, so --clean would leave them
+rem behind (and the next update would find them already there): empty the database first
+docker compose exec -T db psql -U hammer -d hammer_logistics -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" >nul
+docker compose exec -T db pg_restore -U hammer --no-owner --no-privileges --single-transaction -d hammer_logistics < "%DUMP%"
+if errorlevel 1 (
+  echo.
+  echo   COULD NOT RESTORE THE DATA. Do not use the system: the backup is saved in
+  echo   %DUMP%
+  echo   Send this message, and restore it from the backups page or with help.
+)
 pushd apps\api
 call npm install --no-audit --no-fund
 call npm run build
