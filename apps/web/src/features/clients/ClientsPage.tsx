@@ -565,7 +565,8 @@ export default function ClientsPage() {
   const [pageSize, setPageSize] = usePageSize();
   const [{ search, page }, setList] = useListState({ search: '', page: 1 });
   const { data, isLoading, error } = useClients(search, page, pageSize);
-  const [viewing, setViewing] = useState<number | null>(null);
+  // a link may open a client's details (/clients?client=12): the e-invoice page's factory
+  const [viewing, setViewing] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('client')) || null);
   const [editing, setEditing] = useState<Client | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState<Client | null>(null);

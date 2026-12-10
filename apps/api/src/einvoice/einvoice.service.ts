@@ -25,7 +25,7 @@ const SHIPMENT = {
     id: true,
     fileNo: true,
     certificateNo: true,
-    client: { select: { name: true } },
+    client: { select: { id: true, name: true } },
     factory: {
       select: {
         name: true,
@@ -257,6 +257,8 @@ export class EinvoiceService {
         etaSubmittedAt: Date | null;
         etaError: string | null;
         shipment: InvoiceRow['shipment'];
+        /** the invoice itself, or a note's invoice: what a click opens */
+        invoiceId: number;
         of?: string;
         credit?: boolean;
       },
@@ -275,11 +277,13 @@ export class EinvoiceService {
         invoiceNo: i.no,
         /** a note's invoice */
         of: i.of ?? null,
+        invoiceId: i.invoiceId,
         credit: i.credit ?? null,
         invoiceDate: i.date,
         total: i.total,
         shipment: { id: i.shipment.id, fileNo: i.shipment.fileNo },
         client: i.shipment.client.name,
+        clientId: i.shipment.client.id,
         factory: i.shipment.factory.name,
         issuer: issuer?.name ?? null,
         etaStatus: i.etaStatus,
@@ -300,6 +304,7 @@ export class EinvoiceService {
           const credit = n.deltaSubtotal.lt(0);
           return row('NOTE', {
             id: n.id,
+            invoiceId: n.invoice.id,
             type: n.invoice.type,
             no: n.etaNo ?? `${n.invoice.invoiceNo}-${credit ? 'C' : 'D'}`,
             date: n.adjustmentDate ?? n.decidedAt!,
@@ -318,6 +323,7 @@ export class EinvoiceService {
       ...invoices.map((i) =>
         row('INVOICE', {
           ...i,
+          invoiceId: i.id,
           no: i.invoiceNo,
           date: i.invoiceDate,
         }),

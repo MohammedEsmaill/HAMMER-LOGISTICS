@@ -12,6 +12,7 @@ import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { money } from './api';
+import { InvoiceDrawer } from './InvoiceDrawer';
 
 type EtaStatus = 'SUBMITTED' | 'VALID' | 'INVALID' | 'REJECTED' | 'CANCELLED';
 
@@ -27,7 +28,10 @@ interface Row {
   invoiceDate: string;
   total: string;
   shipment: { id: number; fileNo: string };
+  /** the invoice a click opens (a note's: its invoice) */
+  invoiceId: number;
   client: string;
+  clientId: number;
   factory: string;
   issuer: string | null;
   etaStatus: EtaStatus | null;
@@ -79,9 +83,19 @@ export default function EinvoicePage() {
   // picked by key: INVOICE-5, NOTE-3
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [cancelling, setCancelling] = useState<Row | null>(null);
+  const [opened, setOpened] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [reason, setReason] = useState('');
   const [results, setResults] = useState<SendResult[]>([]);
-  const rows = useMemo(() => (data?.invoices ?? []).filter(FILTERS.find((f) => f.key === filter)!.of), [data, filter]);
+  const rows = useMemo(() => {
+    const words = search.trim().toLowerCase();
+    return (data?.invoices ?? [])
+      .filter(FILTERS.find((f) => f.key === filter)!.of)
+      .filter((r) => (!from || r.invoiceDate.slice(0, 10) >= from) && (!to || r.invoiceDate.slice(0, 10) <= to))
+      .filter((r) => !words || [r.invoiceNo, r.of ?? '', r.shipment.fileNo, r.factory, r.client, r.issuer ?? ''].some((t) => t.toLowerCase().includes(words)));
+  }, [data, filter, search, from, to]);
   const ready = rows.filter((r) => r.ready);
 
   const send = useAction(
@@ -124,16 +138,16 @@ export default function EinvoicePage() {
       header: 'الفاتورة',
       cell: (r) =>
         r.kind === 'NOTE' ? (
-          <div className="space-y-1">
+          <button type="button" onClick={() => setOpened(r.invoiceId)} className="space-y-1 text-start hover:opacity-80">
             <Badge tone={r.credit ? 'info' : 'gold'}>{r.credit ? 'إشعار دائن (خصم)' : 'إشعار مدين (زيادة)'}</Badge>
-            <div dir="ltr" className="text-xs whitespace-nowrap text-muted">
+            <div dir="ltr" className="text-xs whitespace-nowrap text-muted underline-offset-2 hover:underline">
               {r.type} {r.of}
             </div>
-          </div>
+          </button>
         ) : (
-          <span dir="ltr" className="font-semibold whitespace-nowrap">
+          <button type="button" dir="ltr" onClick={() => setOpened(r.invoiceId)} className="font-semibold whitespace-nowrap text-gold hover:underline">
             {r.type} {r.invoiceNo}
-          </span>
+          </button>
         ),
     },
     { header: 'التاريخ', className: 'whitespace-nowrap', cell: (r) => formatDate(r.invoiceDate) },
@@ -145,7 +159,14 @@ export default function EinvoicePage() {
         </Link>
       ),
     },
-    { header: 'المصنع', cell: (r) => r.factory },
+    {
+      header: 'المصنع',
+      cell: (r) => (
+        <Link to={`/clients?client=${r.clientId}`} className="hover:text-gold hover:underline" title="فتح بيانات العميل ومصانعه">
+          {r.factory}
+        </Link>
+      ),
+    },
     { header: 'تُصدَر باسم', cell: (r) => <span dir="ltr">{r.issuer ?? '—'}</span> },
     { header: 'الإجمالي', className: 'whitespace-nowrap', cell: (r) => <span dir="ltr">{money(r.total, 'EGP')}</span> },
     {
@@ -242,6 +263,11 @@ export default function EinvoicePage() {
           </button>
         )}
       </div>
+      <div className="mb-4 grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+        <TextField label="بحث" placeholder="رقم الفاتورة أو الشحنة أو المصنع أو العميل" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <TextField label="من تاريخ" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <TextField label="إلى تاريخ" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </div>
       {results.some((r) => !r.ok) && (
         <div className="mb-4 space-y-1 rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm">
           {results
@@ -262,6 +288,7 @@ export default function EinvoicePage() {
       <div className="card p-2">
         <DataTable columns={columns} rows={rows} rowKey={keyOf} loading={isLoading} empty="لا توجد فواتير هنا" />
       </div>
+      <InvoiceDrawer invoiceId={opened} onClose={() => setOpened(null)} />
       <Drawer
         open={!!cancelling}
         onClose={() => setCancelling(null)}
