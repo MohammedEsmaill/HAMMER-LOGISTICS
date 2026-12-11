@@ -1,4 +1,5 @@
 import { EtaClient } from '../src/einvoice/eta-client';
+import { EinvoiceService } from '../src/einvoice/einvoice.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { etaCanonical } from '../src/einvoice/eta-document';
 import { ShipmentFixtures, shipmentFixtures } from './fixtures';
@@ -446,6 +447,41 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       eta.fetcher = real;
       delete process.env.ETA_CLIENT_ID;
       delete process.env.ETA_CLIENT_SECRET;
+    }
+  });
+
+  it('on the real portal, what went to the test one is forgotten; never the other way', async () => {
+    const service = ctx.app.get(EinvoiceService);
+    const sentOn = (id: number) =>
+      ctx.prisma.invoice.findUniqueOrThrow({
+        where: { id },
+        select: { etaStatus: true, etaUuid: true, etaEnv: true },
+      });
+    const trial = await sentOn(trucking);
+    expect(trial.etaStatus).not.toBeNull();
+    expect(trial.etaEnv).toBe('preprod');
+    // one sent to the real portal already
+    await ctx.prisma.invoice.update({
+      where: { id: clearance },
+      data: { etaEnv: 'prod' },
+    });
+    const real = await sentOn(clearance);
+    expect(await service.forgetTrials()).toBe(0);
+    process.env.ETA_ENV = 'prod';
+    try {
+      expect(await service.forgetTrials()).toBeGreaterThan(0);
+      expect(await sentOn(trucking)).toEqual({
+        etaStatus: null,
+        etaUuid: null,
+        etaEnv: null,
+      });
+      expect(await sentOn(clearance)).toEqual(real);
+      const notes = await ctx.prisma.invoiceAdjustment.findMany({
+        where: { invoiceId: clearance, etaEnv: { not: null } },
+      });
+      expect(notes.every((n) => n.etaEnv === 'prod')).toBe(true);
+    } finally {
+      delete process.env.ETA_ENV;
     }
   });
 });

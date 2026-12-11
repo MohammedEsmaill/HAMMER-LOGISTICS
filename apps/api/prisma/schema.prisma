@@ -1838,6 +1838,9 @@ model Invoice {
   etaSubmissionId  String?     @map("eta_submission_id")
   etaSubmittedAt   DateTime?   @map("eta_submitted_at")
   etaError         String?     @map("eta_error")
+  /// the portal it was sent to: preprod (the test one) or prod; the test sendings are
+  /// forgotten once the system works on the real portal
+  etaEnv           String?     @map("eta_env")
   voidedAt         DateTime?   @map("voided_at")
   voidedById       Int?        @map("voided_by")
 
@@ -1914,6 +1917,8 @@ model InvoiceAdjustment {
   etaSubmissionId String?          @map("eta_submission_id")
   etaSubmittedAt  DateTime?        @map("eta_submitted_at")
   etaError        String?          @map("eta_error")
+  /// the portal it was sent to (see Invoice.etaEnv)
+  etaEnv          String?          @map("eta_env")
   createdAt       DateTime         @default(now()) @map("created_at")
 
   invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)

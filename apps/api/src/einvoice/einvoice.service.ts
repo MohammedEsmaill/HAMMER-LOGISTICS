@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { EtaStatus, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
@@ -125,12 +127,52 @@ const sendable = (s: EtaStatus | null) =>
  * adjustments made after they were sent; their state read back, and a cancelling.
  */
 @Injectable()
-export class EinvoiceService {
+export class EinvoiceService implements OnModuleInit {
+  private readonly logger = new Logger(EinvoiceService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly eta: EtaClient,
   ) {}
+
+  async onModuleInit() {
+    await this.forgetTrials();
+  }
+
+  /**
+   * On the real portal, what was sent to the test one is forgotten: those invoices are
+   * not sent yet, and their notes start their numbers again. Never the other way: the
+   * real sendings stay whatever ETA_ENV says.
+   */
+  async forgetTrials() {
+    if (this.eta.env !== 'prod') return 0;
+    const cleared = {
+      etaStatus: null,
+      etaUuid: null,
+      etaLongId: null,
+      etaSubmissionId: null,
+      etaSubmittedAt: null,
+      etaError: null,
+      etaEnv: null,
+    };
+    const [notes, invoices] = await this.prisma.$transaction([
+      this.prisma.invoiceAdjustment.updateMany({
+        where: { etaEnv: 'preprod' },
+        data: { ...cleared, etaNo: null },
+      }),
+      this.prisma.invoice.updateMany({
+        where: { etaEnv: 'preprod' },
+        data: cleared,
+      }),
+    ]);
+    const n = notes.count + invoices.count;
+    if (n)
+      this.logger.log(
+        `forgot ${invoices.count} invoice(s) and ${notes.count} note(s) sent to the test portal`,
+      );
+    return n;
+  }
 
   private async issuers() {
     const companies = await this.prisma.issuingCompany.findMany();
@@ -498,11 +540,13 @@ export class EinvoiceService {
               etaSubmissionId: answer.submissionId,
               etaSubmittedAt: now,
               etaError: null,
+              etaEnv: this.eta.env,
             }
           : {
               etaStatus: 'REJECTED' as const,
               etaSubmissionId: answer.submissionId,
               etaSubmittedAt: now,
+              etaEnv: this.eta.env,
               etaError:
                 rejected?.error || 'لم تُرجع المنظومة المستند ضمن المقبول',
             };
