@@ -64,7 +64,7 @@ export function AdjustDrawer({ invoice, view, onClose }: { invoice: Invoice | nu
     if (!(Number(price) >= 0) || price === '') return setProblem('أدخل السعر الجديد');
     if (Number(price) === Number(line.unitPrice)) return setProblem('السعر الجديد هو السعر الحالي نفسه');
     if (reason.trim().length < 3) return setProblem('اكتب سبب التعديل');
-    if (invoice.taxSerial && !serial.trim()) return setProblem('أدخل سيريال الضرائب الجديد');
+    if (invoice.taxSerial && !invoice.etaStatus && !serial.trim()) return setProblem('أدخل سيريال الضرائب الجديد');
     setProblem('');
     setBusy(true);
     const ok = await apply(() => accountApi.adjust(invoice.id, { lineId: line.id, unitPrice: Number(price), reason: reason.trim(), taxSerial: serial.trim() || undefined }));
@@ -176,7 +176,7 @@ export function AdjustDrawer({ invoice, view, onClose }: { invoice: Invoice | nu
           </div>
           <div className="space-y-3">
             <TextField label="السبب" value={reason} onChange={(e) => setReason(e.target.value)} />
-            {invoice.taxSerial && <TextField label={`سيريال الضرائب الجديد (الحالي ${invoice.taxSerial})`} dir="ltr" value={serial} onChange={(e) => setSerial(e.target.value)} />}
+            {invoice.taxSerial && !invoice.etaStatus && <TextField label={`سيريال الضرائب الجديد (الحالي ${invoice.taxSerial})`} dir="ltr" value={serial} onChange={(e) => setSerial(e.target.value)} />}
           </div>
         </div>
         {problem && <p className="text-sm text-danger">{problem}</p>}

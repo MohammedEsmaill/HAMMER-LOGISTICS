@@ -94,6 +94,8 @@ export interface InvoiceAdjustment {
 export const personName = (u: { email: string; employee: { fullName: string } | null } | null | undefined) => u?.employee?.fullName ?? u?.email.split('@')[0] ?? '';
 
 export interface Invoice extends Approval {
+  /** on the tax portal (e-invoice): its serial comes from there, not typed */
+  etaStatus?: string | null;
   id: number;
   shipmentId: number;
   type: InvoiceType;

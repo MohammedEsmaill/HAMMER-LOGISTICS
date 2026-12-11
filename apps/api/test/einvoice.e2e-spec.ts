@@ -257,10 +257,114 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
     expect(printed.body.etaUuid).toBe(`U-${valid.invoiceNo}`);
   });
 
+  it('within the cancel days, a changed invoice is cancelled and sent again with its own date; the serial comes from the portal', async () => {
+    const invoice = await ctx.prisma.invoice.findUniqueOrThrow({
+      where: { id: clearance },
+      include: { lines: true },
+    });
+    // valid: its e-invoice serial is the portal's uuid
+    expect(invoice.taxSerial).toBe(`U-${invoice.invoiceNo}`);
+    const docOf = (no: string) =>
+      sent
+        .filter((x) => x.url.endsWith('/documentsubmissions'))
+        .flatMap(
+          (x) =>
+            (
+              JSON.parse(x.body) as {
+                documents: { internalID: string; dateTimeIssued: string }[];
+              }
+            ).documents,
+        )
+        .filter((d) => d.internalID === no);
+    const first = docOf(invoice.invoiceNo)[0];
+    // nothing changed yet: nothing to resend
+    await ctx
+      .api(accountant)
+      .post(`/api/finance/einvoice/invoices/${clearance}/resend`, {
+        reason: 'خصم متفق عليه',
+      })
+      .expect(400);
+    const ceo = await ctx.prisma.user.findFirstOrThrow({
+      where: { email: 'ceo@hammerline.com' },
+    });
+    const adjustment = await ctx.prisma.invoiceAdjustment.create({
+      data: {
+        invoiceId: clearance,
+        lineId: invoice.lines[0].id,
+        description: invoice.lines[0].description,
+        quantity: 1,
+        oldUnitPrice: 1000,
+        newUnitPrice: 950,
+        deltaSubtotal: -50,
+        deltaVat: -5,
+        revenue: 'CLEARANCE',
+        reason: 'خصم',
+        status: 'APPLIED',
+        adjustmentDate: new Date(),
+        requestedById: ceo.id,
+        decidedById: ceo.id,
+        decidedAt: new Date(),
+      },
+    });
+    const listed = await overview();
+    const r = listed.invoices.find(
+      (x) =>
+        (x as Row & { kind: string }).kind === 'INVOICE' && x.id === clearance,
+    ) as Row & {
+      changedAfterSending: { change: string; canResend: boolean } | null;
+    };
+    expect(r.changedAfterSending).toMatchObject({
+      change: '-55.00',
+      canResend: true,
+    });
+    // no note while it may be resent
+    expect(
+      listed.invoices.some(
+        (x) =>
+          (x as Row & { kind: string }).kind === 'NOTE' &&
+          x.id === adjustment.id,
+      ),
+    ).toBe(false);
+
+    const res = await ctx
+      .api(accountant)
+      .post(`/api/finance/einvoice/invoices/${clearance}/resend`, {
+        reason: 'خصم متفق عليه',
+      })
+      .expect(201);
+    expect(res.body).toMatchObject({ ok: true, invoiceNo: invoice.invoiceNo });
+    // cancelled first, then sent again with its own number and date
+    const cancelIndex = sent.findIndex((x) =>
+      x.url.endsWith(`U-${invoice.invoiceNo}/state`),
+    );
+    expect(cancelIndex).toBeGreaterThan(-1);
+    expect(sent[cancelIndex].body).toContain('خصم متفق عليه');
+    const again = docOf(invoice.invoiceNo).at(-1)!;
+    expect(again.dateTimeIssued).toBe(first.dateTimeIssued);
+    const after = await ctx.prisma.invoice.findUniqueOrThrow({
+      where: { id: clearance },
+    });
+    expect(after).toMatchObject({ etaStatus: 'SUBMITTED', taxSerial: null });
+    // the portal's check: valid, and the serial back by itself
+    await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/refresh', {})
+      .expect(201);
+    expect(
+      (await ctx.prisma.invoice.findUniqueOrThrow({ where: { id: clearance } }))
+        .taxSerial,
+    ).toBe(`U-${invoice.invoiceNo}`);
+  });
+
   it('an adjustment after sending goes as a credit note on the invoice; the print has the QR; a cancel', async () => {
     const invoice = await ctx.prisma.invoice.findUniqueOrThrow({
       where: { id: clearance },
       include: { lines: true },
+    });
+    // the portal's cancel days are over: the changes go as notes
+    await ctx.prisma.invoice.update({
+      where: { id: clearance },
+      data: { etaSubmittedAt: new Date(Date.now() - 8 * 86400000) },
     });
     const ceo = await ctx.prisma.user.findFirstOrThrow({
       where: { email: 'ceo@hammerline.com' },

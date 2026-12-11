@@ -38,6 +38,12 @@ interface Row {
   etaSubmittedAt: string | null;
   etaError: string | null;
   url: string | null;
+  /** the e-invoice serial: the portal's uuid, written when it is valid */
+  taxSerial: string | null;
+  /** a valid invoice changed after it was sent: resent within the portal's cancel days, or notes */
+  changedAfterSending: { change: string; resendUntil: string; canResend: boolean; why: string | null } | null;
+  /** not sent yet, and its date nearly too old for the portal */
+  ageWarning: string | null;
   problems: string[];
   ready: boolean;
   unavailable: string | null;
@@ -83,6 +89,7 @@ export default function EinvoicePage() {
   // picked by key: INVOICE-5, NOTE-3
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [cancelling, setCancelling] = useState<Row | null>(null);
+  const [resending, setResending] = useState<Row | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
@@ -108,6 +115,10 @@ export default function EinvoicePage() {
   const cancel = useAction(
     (r: Row) => api.post('/finance/einvoice/cancel', { kind: r.kind, id: r.id, reason: reason.trim() }),
     { success: 'أُلغي المستند على منظومة الضرائب' },
+  );
+  const resend = useAction(
+    (r: Row) => api.post<SendResult>(`/finance/einvoice/invoices/${r.id}/resend`, { reason: reason.trim() }),
+    { success: 'أُلغيت الفاتورة على المنظومة وأُرسلت معدّلة' },
   );
   const refresh = useAction(() => api.post<{ checked: number; changed: number }>('/finance/einvoice/refresh', {}), {
     success: 'تم تحديث حالة الفواتير',
@@ -170,11 +181,44 @@ export default function EinvoicePage() {
     { header: 'تُصدَر باسم', cell: (r) => <span dir="ltr">{r.issuer ?? '—'}</span> },
     { header: 'الإجمالي', className: 'whitespace-nowrap', cell: (r) => <span dir="ltr">{money(r.total, 'EGP')}</span> },
     {
+      header: 'سيريال الضرائب',
+      cell: (r) =>
+        r.taxSerial ? (
+          <span dir="ltr" className="font-mono text-xs" title={r.taxSerial}>
+            {r.taxSerial.length > 12 ? `${r.taxSerial.slice(0, 6)}…${r.taxSerial.slice(-4)}` : r.taxSerial}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    {
       header: 'الحالة',
       cell: (r) => (
         <div className="space-y-1">
           {r.etaStatus ? <Badge tone={STATUS[r.etaStatus].tone}>{STATUS[r.etaStatus].label}</Badge> : <Badge>لم تُرسَل</Badge>}
           {r.etaError && <p className="max-w-md text-xs text-danger">{r.etaError}</p>}
+          {r.ageWarning && <p className="max-w-md text-xs font-semibold text-warning">{r.ageWarning}</p>}
+          {r.changedAfterSending && (
+            <div className="max-w-md space-y-1 text-xs">
+              <p className="text-warning">
+                عُدِّلت بعد الإرسال ({Number(r.changedAfterSending.change) < 0 ? 'خصم' : 'زيادة'} <span dir="ltr">{money(Math.abs(Number(r.changedAfterSending.change)), 'EGP')}</span>)
+              </p>
+              {r.changedAfterSending.canResend ? (
+                <button
+                  className="font-semibold text-gold hover:underline"
+                  onClick={() => {
+                    setReason('');
+                    resend.reset();
+                    setResending(r);
+                  }}
+                >
+                  إلغاء وإعادة إرسال · متاح حتى {formatDate(r.changedAfterSending.resendUntil)}
+                </button>
+              ) : (
+                <p className="text-muted">{r.changedAfterSending.why}</p>
+              )}
+            </div>
+          )}
           {!r.etaStatus && r.problems.length > 0 && <p className="max-w-md text-xs text-warning">{r.problems.join('، ')}</p>}
           {r.unavailable && !r.etaStatus && !r.problems.length && <p className="max-w-md text-xs text-muted">{r.unavailable}</p>}
           {r.url && (
@@ -289,6 +333,41 @@ export default function EinvoicePage() {
         <DataTable columns={columns} rows={rows} rowKey={keyOf} loading={isLoading} empty="لا توجد فواتير هنا" />
       </div>
       <InvoiceDrawer invoiceId={opened} onClose={() => setOpened(null)} />
+      <Drawer
+        open={!!resending}
+        onClose={() => setResending(null)}
+        title={`إلغاء ${resending?.invoiceNo ?? ''} وإعادة إرسالها`}
+        subtitle={resending ? `تُلغى الفاتورة على المنظومة، ثم تُرسَل معدّلة بالرقم نفسه وتاريخها الأصلي ${formatDate(resending.invoiceDate)}. يتغير سيريال الضرائب تلقائيًا.` : undefined}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setResending(null)}>
+              تراجع
+            </Button>
+            <Button
+              disabled={reason.trim().length < 3}
+              loading={resend.isPending}
+              onClick={() =>
+                resending &&
+                resend.mutateAsync(resending).then(
+                  (r) => {
+                    setResending(null);
+                    setResults([r]);
+                    after();
+                  },
+                  () => undefined,
+                )
+              }
+            >
+              إلغاء وإعادة إرسال
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <TextField label="سبب الإلغاء (يظهر على المنظومة)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          {resend.error ? <ErrorBox error={resend.error} /> : null}
+        </div>
+      </Drawer>
       <Drawer
         open={!!cancelling}
         onClose={() => setCancelling(null)}

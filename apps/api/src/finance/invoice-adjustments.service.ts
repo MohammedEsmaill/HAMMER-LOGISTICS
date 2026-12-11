@@ -187,14 +187,17 @@ export class InvoiceAdjustmentsService {
     return invoice;
   }
 
-  /** An invoice with an e-invoice serial takes a new one, not used on another invoice. */
+  /**
+   * An invoice with an e-invoice serial typed by hand takes a new one, not used on
+   * another invoice. One on the tax portal takes it from there by itself.
+   */
   private async newSerial(
     tx: Tx,
-    invoice: { id: number; taxSerial: string | null },
+    invoice: { id: number; taxSerial: string | null; etaStatus: string | null },
     serial?: string | null,
   ) {
     const value = serial?.trim() || null;
-    if (!invoice.taxSerial) return null;
+    if (!invoice.taxSerial || invoice.etaStatus) return null;
     if (!value)
       throw new BadRequestException(
         `للفاتورة سيريال ضرائب (${invoice.taxSerial}): أدخل السيريال الجديد بعد التعديل`,

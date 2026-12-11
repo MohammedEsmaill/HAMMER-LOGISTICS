@@ -1,4 +1,11 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+} from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -51,6 +58,14 @@ export class EinvoiceCancelDto {
   reason!: string;
 }
 
+export class EinvoiceResendDto {
+  @Trim()
+  @IsString()
+  @MinLength(3, { message: 'اكتب سبب الإلغاء' })
+  @MaxLength(300)
+  reason!: string;
+}
+
 export class EinvoiceRefreshDto {
   @IsOptional()
   @IsArray()
@@ -86,6 +101,16 @@ export class EinvoiceController {
   @Post('cancel')
   cancel(@CurrentUser() actor: AuthUser, @Body() dto: EinvoiceCancelDto) {
     return this.einvoice.cancel(actor, dto.kind, dto.id, dto.reason);
+  }
+
+  /** A valid invoice changed after it was sent: cancelled on the portal and sent again. */
+  @Post('invoices/:id/resend')
+  resend(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EinvoiceResendDto,
+  ) {
+    return this.einvoice.resend(actor, id, dto.reason);
   }
 
   @Post('refresh')

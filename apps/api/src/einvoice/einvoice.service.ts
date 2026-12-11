@@ -51,6 +51,7 @@ const INVOICE = {
   approvalStatus: true,
   voidedAt: true,
   issuingCompanyId: true,
+  taxSerial: true,
   etaStatus: true,
   etaUuid: true,
   etaLongId: true,
@@ -59,6 +60,16 @@ const INVOICE = {
   lines: {
     select: { description: true, quantity: true, unitPrice: true, total: true },
     orderBy: { lineNo: 'asc' as const },
+  },
+  // the adjustments: after the sending, they go by a resend or by notes
+  adjustments: {
+    where: { status: 'APPLIED' },
+    select: {
+      deltaSubtotal: true,
+      deltaVat: true,
+      decidedAt: true,
+      etaStatus: true,
+    },
   },
   shipment: SHIPMENT,
 } satisfies Prisma.InvoiceSelect;
@@ -87,9 +98,11 @@ const NOTE = {
       invoiceNo: true,
       vatRate: true,
       issuingCompanyId: true,
+      invoiceDate: true,
       etaStatus: true,
       etaUuid: true,
       etaSubmittedAt: true,
+      adjustments: INVOICE.adjustments,
       shipment: SHIPMENT,
     },
   },
@@ -116,6 +129,22 @@ const FROM_PORTAL: Record<EtaDetails['status'], EtaStatus | null> = {
   Rejected: 'REJECTED',
   Cancelled: 'CANCELLED',
 };
+
+/** The portal takes an issuer's cancel this many days after the document was sent; then a note. */
+export const ETA_CANCEL_DAYS = 7;
+/** The oldest invoice date the portal takes on a document sent today. */
+export const ETA_MAX_AGE_DAYS = 7;
+/** An unsent invoice this many days from that limit is flagged: send it today. */
+const AGE_WARN_DAYS = 2;
+const DAY_MS = 86_400_000;
+
+/** Whole days from one date to another (dates only, Cairo). */
+const daysBetween = (from: Date, to: Date) =>
+  Math.floor(
+    (Date.parse(to.toISOString().slice(0, 10)) -
+      Date.parse(from.toISOString().slice(0, 10))) /
+      DAY_MS,
+  );
 
 /** Not on the portal yet, or refused: may be sent (again). */
 const sendable = (s: EtaStatus | null) =>
@@ -156,6 +185,9 @@ export class EinvoiceService implements OnModuleInit {
       etaError: null,
       etaEnv: null,
     };
+    // the e-invoice serials the test portal gave go with them
+    await this.prisma
+      .$executeRaw`UPDATE "invoices" SET "tax_serial" = NULL WHERE "eta_env" = 'preprod' AND "tax_serial" = "eta_uuid"`;
     const [notes, invoices] = await this.prisma.$transaction([
       this.prisma.invoiceAdjustment.updateMany({
         where: { etaEnv: 'preprod' },
@@ -205,13 +237,58 @@ export class EinvoiceService implements OnModuleInit {
     };
   }
 
+  /** An adjustment after its invoice was sent that goes as a note: the invoice may not be resent. */
   private isNote(n: NoteRow) {
     return (
       !!n.invoice.etaSubmittedAt &&
       !!n.decidedAt &&
       n.decidedAt > n.invoice.etaSubmittedAt &&
-      !n.deltaSubtotal.isZero()
+      !n.deltaSubtotal.isZero() &&
+      (!!n.etaStatus || !this.resendState(n.invoice)?.canResend)
     );
+  }
+
+  /**
+   * A valid invoice changed after it was sent: by how much, and until when it may be
+   * cancelled and sent again as it is now (within the portal's cancel days, its date
+   * still taken, no note sent on it); after that its changes go as notes.
+   */
+  resendState(
+    i: {
+      invoiceDate: Date;
+      etaStatus: EtaStatus | null;
+      etaUuid: string | null;
+      etaSubmittedAt: Date | null;
+      adjustments: {
+        deltaSubtotal: Prisma.Decimal;
+        deltaVat: Prisma.Decimal;
+        decidedAt: Date | null;
+        etaStatus: EtaStatus | null;
+      }[];
+    },
+    now = new Date(),
+  ) {
+    if (i.etaStatus !== 'VALID' || !i.etaUuid || !i.etaSubmittedAt) return null;
+    const after = i.adjustments.filter(
+      (a) => a.decidedAt && a.decidedAt > i.etaSubmittedAt!,
+    );
+    if (!after.length) return null;
+    const change = after.reduce(
+      (t, a) => t.plus(a.deltaSubtotal).plus(a.deltaVat),
+      new Prisma.Decimal(0),
+    );
+    const until = new Date(
+      i.etaSubmittedAt.getTime() + ETA_CANCEL_DAYS * DAY_MS,
+    );
+    const why =
+      until < now
+        ? 'مضت مهلة الإلغاء على البوابة: تُرسَل التعديلات إشعاراتٍ'
+        : daysBetween(i.invoiceDate, now) > ETA_MAX_AGE_DAYS
+          ? 'تاريخ الفاتورة أقدم مما تقبله البوابة: تُرسَل التعديلات إشعاراتٍ'
+          : after.some((a) => a.etaStatus)
+            ? 'أُرسل إشعار على الفاتورة: تُرسَل باقي التعديلات إشعاراتٍ'
+            : null;
+    return { change, until, canResend: !why, why };
   }
 
   /** The note's number: the invoice's -C1, -C2 … (credit) or -D1 … (debit). */
@@ -303,6 +380,8 @@ export class EinvoiceService implements OnModuleInit {
         invoiceId: number;
         of?: string;
         credit?: boolean;
+        taxSerial?: string | null;
+        resend?: ReturnType<EinvoiceService['resendState']>;
       },
     ) => {
       const issuer = issuerOf(i.issuingCompanyId);
@@ -312,6 +391,8 @@ export class EinvoiceService implements OnModuleInit {
       const unavailable = issuer
         ? this.eta.unavailable(issuer.taxNumber)
         : null;
+      // not on the portal yet: the days left before its date is too old for it
+      const daysLeft = ETA_MAX_AGE_DAYS - daysBetween(i.date, new Date());
       return {
         kind,
         id: i.id,
@@ -333,6 +414,22 @@ export class EinvoiceService implements OnModuleInit {
         etaSubmittedAt: i.etaSubmittedAt,
         etaError: i.etaError,
         url: this.url(i.etaStatus, i.etaUuid, i.etaLongId),
+        taxSerial: i.taxSerial ?? null,
+        /** a valid invoice changed after it was sent: resent within the cancel days, or notes */
+        changedAfterSending: i.resend
+          ? {
+              change: i.resend.change.toFixed(2),
+              resendUntil: i.resend.until,
+              canResend: i.resend.canResend,
+              why: i.resend.why,
+            }
+          : null,
+        ageWarning:
+          sendable(i.etaStatus) && daysLeft <= AGE_WARN_DAYS
+            ? daysLeft < 0
+              ? 'تاريخها أقدم مما تقبله البوابة: قد تُرفَض'
+              : 'تاريخها يقترب من حد البوابة: أرسلها اليوم'
+            : null,
         problems,
         // ready: not sent (or refused, to send again), nothing missing, keys in place
         ready: sendable(i.etaStatus) && !problems.length && !unavailable,
@@ -368,6 +465,7 @@ export class EinvoiceService implements OnModuleInit {
           invoiceId: i.id,
           no: i.invoiceNo,
           date: i.invoiceDate,
+          resend: this.resendState(i),
         }),
       ),
     ];
@@ -633,7 +731,14 @@ export class EinvoiceService implements OnModuleInit {
         etaError: d.errors.length ? d.errors.join(' | ') : null,
       };
       if (w.kind === 'INVOICE')
-        await this.prisma.invoice.update({ where: { id: w.id }, data });
+        await this.prisma.invoice.update({
+          where: { id: w.id },
+          // valid: its e-invoice serial is the portal's uuid, written by itself
+          data: {
+            ...data,
+            ...(status === 'VALID' ? { taxSerial: w.etaUuid } : {}),
+          },
+        });
       else
         await this.prisma.invoiceAdjustment.update({
           where: { id: w.id },
@@ -642,6 +747,67 @@ export class EinvoiceService implements OnModuleInit {
       changed++;
     }
     return { checked: waiting.length, changed };
+  }
+
+  /**
+   * A valid invoice changed after it was sent, within the portal's cancel days: cancelled
+   * there with the reason, then sent again as it is now, with its own number and date.
+   * Its notes are not needed; the portal gives it a new uuid (its e-invoice serial).
+   */
+  async resend(actor: AuthUser, id: number, reason: string) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id },
+      select: INVOICE,
+    });
+    if (!invoice) throw new NotFoundException('الفاتورة غير موجودة');
+    const state = this.resendState(invoice);
+    if (!state)
+      throw new BadRequestException(
+        'تُعاد إلى المنظومة فاتورةٌ صحيحة عليها عُدِّلت بعد إرسالها',
+      );
+    if (!state.canResend) throw new BadRequestException(state.why);
+    // what would stop it going again stops the cancel too
+    const issuer = (await this.issuers())(invoice.issuingCompanyId);
+    const problems = etaProblems(
+      issuer,
+      this.receiver(invoice.shipment.factory),
+      invoice.type,
+    );
+    if (problems.length || !issuer)
+      throw new BadRequestException(problems.join('، '));
+    const unavailable = this.eta.unavailable(issuer.taxNumber);
+    if (unavailable) throw new BadRequestException(unavailable);
+    await this.eta.cancel(issuer.taxNumber, invoice.etaUuid!, reason);
+    const cleared = {
+      etaStatus: null,
+      etaUuid: null,
+      etaLongId: null,
+      etaSubmissionId: null,
+      etaSubmittedAt: null,
+      etaError: null,
+      etaEnv: null,
+      taxSerial: null,
+    };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.invoice.update({ where: { id }, data: cleared });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'invoice',
+          entityId: id,
+          before: {
+            etaStatus: invoice.etaStatus,
+            etaUuid: invoice.etaUuid,
+            taxSerial: invoice.taxSerial,
+          },
+          after: { ...cleared, cancelledOnPortal: true, reason },
+        },
+        tx,
+      );
+    });
+    const [result] = await this.submit(actor, [id]);
+    return result;
   }
 
   /**
