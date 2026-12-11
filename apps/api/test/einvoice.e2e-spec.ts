@@ -414,4 +414,38 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       delete process.env.ETA_CLIENT_SECRET;
     }
   });
+
+  it('a refused sign-in says why, from the portal’s code', async () => {
+    const real = eta.fetcher;
+    const client = eta as unknown as {
+      tokens: Map<string, unknown>;
+      token: (taxNumber: string) => Promise<string>;
+    };
+    client.tokens.clear();
+    process.env.ETA_CLIENT_ID = 'delegated';
+    process.env.ETA_CLIENT_SECRET = 'wrong';
+    const refuse = (error: string) => {
+      eta.fetcher = () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+    };
+    try {
+      refuse('invalid_client');
+      await expect(client.token('1')).rejects.toThrow(
+        'المفاتيح غير صحيحة أو ليست من المنظومة التجريبية',
+      );
+      refuse('unauthorized_client');
+      await expect(client.token('1')).rejects.toThrow(
+        'الحساب غير مفوَّض من الشركة 1',
+      );
+    } finally {
+      eta.fetcher = real;
+      delete process.env.ETA_CLIENT_ID;
+      delete process.env.ETA_CLIENT_SECRET;
+    }
+  });
 });

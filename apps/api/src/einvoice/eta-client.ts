@@ -113,7 +113,7 @@ export class EtaClient {
     });
     if (!res.ok)
       throw new ServiceUnavailableException(
-        `رفضت منظومة الضرائب الدخول (${res.status}): راجع المفاتيح في ملف .env${keys.onBehalfOf ? '، وتفويض الشركة للحساب' : ''}`,
+        await this.loginRefused(res, keys.onBehalfOf),
       );
     const body = (await res.json()) as {
       access_token: string;
@@ -125,6 +125,28 @@ export class EtaClient {
       until: Date.now() + ((body.expires_in ?? 3600) - 60) * 1000,
     });
     return body.access_token;
+  }
+
+  /** Why the portal refused the sign-in, from its error code (never the keys). */
+  private async loginRefused(res: Response, onBehalfOf: string | null) {
+    let code = '';
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body.error === 'string') code = body.error;
+    } catch {
+      // no JSON body
+    }
+    const portal =
+      this.env === 'prod' ? 'المنظومة الحقيقية' : 'المنظومة التجريبية';
+    const reason =
+      code === 'invalid_client'
+        ? `المفاتيح غير صحيحة أو ليست من ${portal} (ETA_ENV=${this.env}): راجع ETA_CLIENT_ID وETA_CLIENT_SECRET في ملف .env`
+        : code === 'unauthorized_client' || code === 'invalid_grant'
+          ? onBehalfOf
+            ? `الحساب غير مفوَّض من الشركة ${onBehalfOf} على ${portal}، أو التفويض لا يشمل إرسال المستندات`
+            : 'هذا النظام غير مسموح له بالدخول: راجع تسجيل نظام الـ ERP'
+          : `راجع المفاتيح في ملف .env${onBehalfOf ? '، وتفويض الشركة للحساب' : ''}`;
+    return `رفضت منظومة الضرائب الدخول (${res.status}${code ? ` ${code}` : ''}): ${reason}`;
   }
 
   /** The document with its signature from the signing service (1.0), or as it is (0.9). */
