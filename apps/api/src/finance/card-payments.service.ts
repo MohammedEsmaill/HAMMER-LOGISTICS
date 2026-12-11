@@ -16,7 +16,7 @@ import {
 } from './dto/card-payment.dto';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
-import { assertReceiptsFree, receiptKey } from './receipts';
+import { assertReceiptsFree, receiptHeld, receiptKey } from './receipts';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -160,6 +160,7 @@ export class CardPaymentsService {
           commission: decimal(dto.commission ?? 0),
           paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
           reference: dto.reference ? receiptKey(dto.reference) : null,
+          ...receiptHeld(dto.receiptHeld, null, actor.id, !!dto.reference),
           notes: dto.notes,
           createdById: actor.id,
         },
@@ -224,6 +225,12 @@ export class CardPaymentsService {
               : dto.reference
                 ? receiptKey(dto.reference)
                 : null,
+          ...receiptHeld(
+            dto.receiptHeld,
+            before,
+            actor.id,
+            !!(dto.reference === undefined ? before.reference : dto.reference),
+          ),
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },

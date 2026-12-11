@@ -73,3 +73,52 @@ export async function assertReceiptsFree(
       `رقم الإيصال ${hit.no} مسجّل من قبل على شحنة ${hit.file_no} (${hit.what})`,
     );
 }
+
+/** Whether the original receipt is with the accountant, and when and by whom it came later. */
+export interface ReceiptHeld {
+  receiptHeld: boolean;
+  receiptHeldAt: Date | null;
+  receiptHeldById: number | null;
+}
+
+const HELD: ReceiptHeld = {
+  receiptHeld: true,
+  receiptHeldAt: null,
+  receiptHeldById: null,
+};
+
+/**
+ * The receipt's state after a save: `wanted` is the form's «الإيصال الأصلي معي» (left
+ * out: as it was). A receipt that was awaited and is now held records who took it; a
+ * line with no receipt number has nothing to wait for.
+ */
+export function receiptHeld(
+  wanted: boolean | undefined,
+  before: ReceiptHeld | null | undefined,
+  actorId: number,
+  hasNumber = true,
+): ReceiptHeld {
+  if (!hasNumber) return HELD;
+  const was = before
+    ? {
+        receiptHeld: before.receiptHeld,
+        receiptHeldAt: before.receiptHeldAt,
+        receiptHeldById: before.receiptHeldById,
+      }
+    : HELD;
+  if (wanted === undefined || wanted === was.receiptHeld) return was;
+  return wanted
+    ? { receiptHeld: true, receiptHeldAt: new Date(), receiptHeldById: actorId }
+    : { receiptHeld: false, receiptHeldAt: null, receiptHeldById: null };
+}
+
+/** Lines rewritten on a save keep their receipt's state, matched by its number. */
+export function heldByNumber(
+  lines: ({ receiptNo: string | null } & ReceiptHeld)[],
+) {
+  return new Map(
+    lines
+      .filter((l) => l.receiptNo)
+      .map((l) => [receiptKey(l.receiptNo), l] as const),
+  );
+}

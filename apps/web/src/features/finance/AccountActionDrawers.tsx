@@ -142,6 +142,21 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             </span>
           </p>
         )}
+        {(view.pendingReceipts?.length ?? 0) > 0 && (
+          <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {view.pendingReceipts!.length === 1 ? 'في هذه الشحنة إيصال لم يُستلم أصله بعد: ' : 'في هذه الشحنة إيصالات لم تُستلم أصولها بعد: '}
+              {view.pendingReceipts!.map((r, i) => (
+                <span key={`${r.receiptNo}-${i}`}>
+                  {i > 0 && '، '}
+                  <bdi dir="ltr" className="font-semibold">{r.receiptNo}</bdi> ({r.what})
+                </span>
+              ))}
+              . يمكنك إصدار الفاتورة.
+            </span>
+          </p>
+        )}
         {view.shipment.direction === 'EXPORT' && view.billingSystem !== 'NON_TAX' && (
           <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">شحنة صادر: الفواتير بدون ضريبة.</p>
         )}

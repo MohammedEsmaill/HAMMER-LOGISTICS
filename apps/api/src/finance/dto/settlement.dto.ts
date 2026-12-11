@@ -47,6 +47,10 @@ export class SettlementCashLineDto {
   @Trim()
   @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة فقط' })
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Trim()
@@ -86,6 +90,10 @@ export class SettlementCardLineDto {
   @Trim()
   @Matches(RECEIPT, { message: 'رقم الإيصال حروف وأرقام وشرطة فقط' })
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)

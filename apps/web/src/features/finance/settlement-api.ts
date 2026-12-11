@@ -41,6 +41,7 @@ export interface SettlementLine {
   quantity: number;
   amount: string;
   receiptNo: string | null;
+  receiptHeld?: boolean;
   description: string | null;
 }
 
@@ -49,6 +50,7 @@ export interface CashLineInput {
   expenseType?: string;
   amount?: number;
   receiptNo?: string;
+  receiptHeld?: boolean;
   description?: string;
 }
 
@@ -59,6 +61,7 @@ export interface CardLineInput {
   amount: number;
   commission?: number;
   receiptNo?: string;
+  receiptHeld?: boolean;
 }
 
 export interface Settlement extends Approval {

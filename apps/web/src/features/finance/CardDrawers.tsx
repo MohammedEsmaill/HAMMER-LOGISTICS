@@ -19,6 +19,7 @@ import { useShipmentSearch } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import { Attachments, PendingAttachments, uploadPending, type PendingFile } from './Attachments';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 /** أرضيات, the card's usual item, when it is on the list; the first one otherwise. */
 const defaultItem = (items: { id: number; name: string }[]) => (items.find((i) => i.name === 'أرضيات') ?? items[0])?.id ?? '';
@@ -62,6 +63,7 @@ export function CardPaymentDrawer({
   const [amount, setAmount] = useState('');
   const [commission, setCommission] = useState('');
   const [reference, setReference] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -89,6 +91,7 @@ export function CardPaymentDrawer({
             amount: Number(amount),
             commission: Number(commission) || 0,
             reference: reference.trim() || undefined,
+            receiptHeld: reference.trim() ? receiptHeld : undefined,
             paymentDate: date,
             notes: notes.trim() || null,
           })
@@ -100,6 +103,7 @@ export function CardPaymentDrawer({
             amount: Number(amount),
             commission: Number(commission) || 0,
             reference: reference.trim() || undefined,
+            receiptHeld: reference.trim() ? receiptHeld : undefined,
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
@@ -121,6 +125,7 @@ export function CardPaymentDrawer({
     setAmount(payment?.amount ?? '');
     setCommission(payment && Number(payment.commission) ? payment.commission : '');
     setReference(payment?.reference ?? '');
+    setReceiptHeld(payment?.receiptHeld ?? true);
     setDate(payment?.paymentDate.slice(0, 10) ?? today());
     setNotes(payment?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -267,7 +272,10 @@ export function CardPaymentDrawer({
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="العمولة" dir="ltr" inputMode="decimal" placeholder="0" value={commission} error={problems.commission} onChange={(e) => setCommission(e.target.value.replace(/[^\d.]/g, ''))} />
-            <TextField label="رقم الإيصال / العملية" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+            <div>
+              <TextField label="رقم الإيصال / العملية" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+              {reference.trim() && <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />}
+            </div>
             <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <TextField label="ملاحظات (الغرض)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />

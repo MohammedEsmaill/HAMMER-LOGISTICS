@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsBoolean,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { Trim } from '../../common/validation';
@@ -63,6 +64,10 @@ export class CreateExpenseDto extends BankPaymentDto {
     message: 'رقم الإيصال إجباري (حروف وأرقام)',
   })
   receiptNo!: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)
@@ -117,6 +122,10 @@ export class UpdateExpenseDto extends BankPaymentDto {
     message: 'رقم الإيصال إجباري (حروف وأرقام)',
   })
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)

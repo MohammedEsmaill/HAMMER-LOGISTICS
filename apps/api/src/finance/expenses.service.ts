@@ -25,6 +25,7 @@ import {
 import { egpCashBox, egpPayingAccount } from './paying-account';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
+import { receiptHeld } from './receipts';
 
 const TYPE = { select: { id: true, name: true, category: true } } as const;
 const HIDDEN_KEY = 'expenses.hiddenCategories';
@@ -424,6 +425,7 @@ export class ExpensesService {
           payee: dto.payee,
           amount: decimal(dto.amount),
           receiptNo: dto.receiptNo.toUpperCase(),
+          ...receiptHeld(dto.receiptHeld, null, actor.id),
           expenseDate: await openDate(tx, dto.expenseDate, 'تاريخ المصروف'),
           accountId: account.id,
           notes: dto.notes,
@@ -496,6 +498,7 @@ export class ExpensesService {
           payee: dto.payee,
           amount,
           receiptNo: dto.receiptNo?.toUpperCase(),
+          ...receiptHeld(dto.receiptHeld, before, actor.id),
           expenseDate,
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...bank,

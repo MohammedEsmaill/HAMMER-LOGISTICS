@@ -1316,21 +1316,26 @@ model ExpenseType {
 
 /// Office expenses (petty cash included), paid from an EGP cash box or bank account.
 model GeneralExpense {
-  id            Int                @id @default(autoincrement())
-  expenseTypeId Int                @map("expense_type_id")
-  payee         String?
-  amount        Decimal            @db.Decimal(14, 2)
-  receiptNo     String             @map("receipt_no")
-  expenseDate   DateTime           @map("expense_date") @db.Date
-  accountId     Int                @map("account_id")
-  currency      Currency           @default(EGP)
-  notes         String?
+  id              Int                @id @default(autoincrement())
+  expenseTypeId   Int                @map("expense_type_id")
+  payee           String?
+  amount          Decimal            @db.Decimal(14, 2)
+  receiptNo       String             @map("receipt_no")
+  /// the original receipt is with the accountant (false: paid before it came, waiting
+  /// for it); when it came later, and who took it
+  receiptHeld     Boolean            @default(true) @map("receipt_held")
+  receiptHeldAt   DateTime?          @map("receipt_held_at")
+  receiptHeldById Int?               @map("receipt_held_by")
+  expenseDate     DateTime           @map("expense_date") @db.Date
+  accountId       Int                @map("account_id")
+  currency        Currency           @default(EGP)
+  notes           String?
   /// Paid from a bank: the transfer reference or cheque number.
-  reference     String?
+  reference       String?
   /// Paid from a bank: by transfer or cheque (null when paid in cash).
-  paymentMethod BankPaymentMethod? @map("payment_method")
+  paymentMethod   BankPaymentMethod? @map("payment_method")
   /// The bank's charges on this payment, taken from the same account with it.
-  bankCharges   Decimal            @default(0) @map("bank_charges") @db.Decimal(14, 2)
+  bankCharges     Decimal            @default(0) @map("bank_charges") @db.Decimal(14, 2)
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1527,6 +1532,11 @@ model CustodyItem {
   amount           Decimal      @db.Decimal(14, 2)
   receiptNo        String?      @map("receipt_no") // "861-26": digits and dashes
   receiptKind      ReceiptKind? @map("receipt_kind")
+  /// the original receipt is with the accountant (false: paid before it came, waiting
+  /// for it); when it came later, and who took it
+  receiptHeld      Boolean      @default(true) @map("receipt_held")
+  receiptHeldAt    DateTime?    @map("receipt_held_at")
+  receiptHeldById  Int?         @map("receipt_held_by")
   description      String?
   /// its item was not billed to the client when it was entered (إكراميات): kept as it was
   notBillable      Boolean      @default(false) @map("not_billable")
@@ -2201,6 +2211,8 @@ enum InboxKind {
   TRIP_DATES_MISSING
   /// each morning, to the client accountant: approved invoices not on the tax portal yet
   EINVOICE_PENDING
+  /// each morning, to who recorded it: an original receipt not received for 2 days
+  RECEIPT_PENDING
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.
@@ -2571,23 +2583,28 @@ model AssetTransaction {
 /// by the amount and its commission; both are on the shipment's actual expenses and its
 /// statement at once, with no custody to settle.
 model CardPayment {
-  id            Int       @id @default(autoincrement())
-  accountId     Int       @map("account_id")
-  shipmentId    Int       @map("shipment_id")
+  id              Int       @id @default(autoincrement())
+  accountId       Int       @map("account_id")
+  shipmentId      Int       @map("shipment_id")
   /// the clearer who paid it with the card
-  clearerId     Int       @map("clearer_id")
-  expenseTypeId Int       @map("expense_type_id")
-  amount        Decimal   @db.Decimal(14, 2)
+  clearerId       Int       @map("clearer_id")
+  expenseTypeId   Int       @map("expense_type_id")
+  amount          Decimal   @db.Decimal(14, 2)
   /// the card's commission: its own line on the statement
-  commission    Decimal   @default(0) @db.Decimal(14, 2)
-  paymentDate   DateTime  @map("payment_date") @db.Date
+  commission      Decimal   @default(0) @db.Decimal(14, 2)
+  paymentDate     DateTime  @map("payment_date") @db.Date
   /// the receipt or operation number
-  reference     String?
+  reference       String?
+  /// the original receipt is with the accountant (false: paid before it came, waiting
+  /// for it); when it came later, and who took it
+  receiptHeld     Boolean   @default(true) @map("receipt_held")
+  receiptHeldAt   DateTime? @map("receipt_held_at")
+  receiptHeldById Int?      @map("receipt_held_by")
   /// the shipment's settlement it was entered with, or that took it in
-  settlementId  Int?      @map("settlement_id")
+  settlementId    Int?      @map("settlement_id")
   /// taken off a settlement after it was saved: its card line is reversed, the row kept
-  voidedAt      DateTime? @map("voided_at")
-  notes         String?
+  voidedAt        DateTime? @map("voided_at")
+  notes           String?
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -2831,17 +2848,22 @@ model TransportPayment {
 /// pays it from his own card. The copy is billed to the client; the tip is our cost
 /// («إكراميات تخليص»). Both are owed to the clearer (his dues).
 model PermitCopy {
-  id         Int      @id @default(autoincrement())
-  shipmentId Int      @map("shipment_id")
-  clearerId  Int      @map("clearer_id")
-  copyDate   DateTime @map("copy_date") @db.Date
+  id              Int       @id @default(autoincrement())
+  shipmentId      Int       @map("shipment_id")
+  clearerId       Int       @map("clearer_id")
+  copyDate        DateTime  @map("copy_date") @db.Date
   /// the receipt number: unique with every other receipt
-  reference  String?
+  reference       String?
+  /// the original receipt is with the accountant (false: paid before it came, waiting
+  /// for it); when it came later, and who took it
+  receiptHeld     Boolean   @default(true) @map("receipt_held")
+  receiptHeldAt   DateTime? @map("receipt_held_at")
+  receiptHeldById Int?      @map("receipt_held_by")
   /// the copy's price, billed to the client
-  amount     Decimal  @db.Decimal(14, 2)
+  amount          Decimal   @db.Decimal(14, 2)
   /// the tip: not billed
-  tip        Decimal  @default(0) @db.Decimal(14, 2)
-  notes      String?
+  tip             Decimal   @default(0) @db.Decimal(14, 2)
+  notes           String?
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -2890,16 +2912,21 @@ model TransportReceiptItem {
 
 /// A receipt on a transport supplier's invoice: quantity × price, its number when it has one.
 model TransportClaimItem {
-  id          Int     @id @default(autoincrement())
-  claimId     Int     @map("claim_id")
-  lineNo      Int     @map("line_no")
-  itemId      Int     @map("item_id")
-  quantity    Int     @default(1)
-  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
-  amount      Decimal @db.Decimal(14, 2)
-  receiptNo   String? @map("receipt_no")
+  id              Int       @id @default(autoincrement())
+  claimId         Int       @map("claim_id")
+  lineNo          Int       @map("line_no")
+  itemId          Int       @map("item_id")
+  quantity        Int       @default(1)
+  unitPrice       Decimal   @map("unit_price") @db.Decimal(14, 2)
+  amount          Decimal   @db.Decimal(14, 2)
+  receiptNo       String?   @map("receipt_no")
+  /// the original receipt is with the accountant (false: paid before it came, waiting
+  /// for it); when it came later, and who took it
+  receiptHeld     Boolean   @default(true) @map("receipt_held")
+  receiptHeldAt   DateTime? @map("receipt_held_at")
+  receiptHeldById Int?      @map("receipt_held_by")
   /// as the item was when entered (إكراميات): off the client's statement
-  notBillable Boolean @default(false) @map("not_billable")
+  notBillable     Boolean   @default(false) @map("not_billable")
 
   claim TransportClaim       @relation(fields: [claimId], references: [id], onDelete: Cascade)
   item  TransportReceiptItem @relation(fields: [itemId], references: [id], onDelete: Restrict)

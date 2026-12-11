@@ -39,6 +39,8 @@ import { DepositButtons, DepositsPanel } from './DepositActions';
 import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
+import { PendingReceiptsTable } from './PendingReceipts';
+import { usePendingReceipts } from './receipts-api';
 
 type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | 'COLLECT' | AccountantForm;
 
@@ -188,7 +190,10 @@ export default function JournalPage() {
   const salaryData = canAny('finance.payroll.manage', 'finance.approve');
   // a link may open a closed day: /journal?tab=archive&day=2026-11-14
   const [params] = useSearchParams();
-  const [view, setView] = useState<'today' | 'archive'>(params.get('tab') === 'archive' ? 'archive' : 'today');
+  const [view, setView] = useState<'today' | 'archive' | 'receipts'>(params.get('tab') === 'archive' ? 'archive' : params.get('tab') === 'receipts' ? 'receipts' : 'today');
+  // the original receipts not received yet: whoever records operations, and the managers
+  const recorder = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.movements.create', 'finance.bank.record', 'finance.custody.manage', 'finance.custody.settle', 'finance.expenses.manage');
+  const { data: pendingReceipts } = usePendingReceipts(recorder);
   const [pageSize, setPageSize] = usePageSize();
   // the filters live in the address; the types as a comma list
   const [list, setList] = useListState(
@@ -252,6 +257,7 @@ export default function JournalPage() {
           tabs={[
             { key: 'today', label: 'يومية اليوم' },
             { key: 'archive', label: 'سجل اليوميات' },
+            ...(recorder ? [{ key: 'receipts' as const, label: `بانتظار الإيصال${pendingReceipts?.length ? ` · ${pendingReceipts.length}` : ''}` }] : []),
           ]}
           active={view}
           onChange={setView}
@@ -261,7 +267,9 @@ export default function JournalPage() {
 
       <DepositsPanel />
 
-      {view === 'archive' ? (
+      {view === 'receipts' ? (
+        <PendingReceiptsTable />
+      ) : view === 'archive' ? (
         <JournalArchive onOpen={setOpen} initialDay={params.get('day')} />
       ) : (
         <>

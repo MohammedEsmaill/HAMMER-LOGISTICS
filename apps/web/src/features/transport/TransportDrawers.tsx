@@ -18,12 +18,13 @@ import { accountOptions, useEditable } from '../finance/finance-helpers';
 import { ApprovalTrail } from '../finance/MovementDrawers';
 import { useLookup } from '../lookups/api';
 import { transportApi, transportKeys, useReceiptItems, type TransportClaim, type TransportPayment } from './api';
+import { ReceiptHeldCheck } from '@/features/finance/ReceiptHeld';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validOptional = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
 const digits = (v: string) => v.replace(/[^\d.]/g, '');
 
-type Line = { key: number; itemId: number | ''; quantity: string; unitPrice: string; receiptNo: string };
+type Line = { key: number; itemId: number | ''; quantity: string; unitPrice: string; receiptNo: string; receiptHeld?: boolean };
 let lineSeq = 1;
 
 /**
@@ -83,7 +84,7 @@ export function ClaimDrawer({
     taxInvoiceNo: taxInvoiceNo.trim() || null,
     demurrage: n(demurrage),
     demurrageCount: demurrageCount ? Number(demurrageCount) : null,
-    items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined })),
+    items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined, receiptHeld: l.receiptNo.trim() ? (l.receiptHeld ?? true) : undefined })),
     total: n(total),
   });
   const save = useAction(
@@ -110,7 +111,7 @@ export function ClaimDrawer({
     setDemurrage(claim && Number(claim.demurrage) ? claim.demurrage : '');
     setDemurrageCount(claim?.demurrageCount ? String(claim.demurrageCount) : '');
     setLines(
-      (claim?.items ?? []).map((i) => ({ key: lineSeq++, itemId: i.item.id, quantity: String(i.quantity), unitPrice: i.unitPrice, receiptNo: i.receiptNo ?? '' })),
+      (claim?.items ?? []).map((i) => ({ key: lineSeq++, itemId: i.item.id, quantity: String(i.quantity), unitPrice: i.unitPrice, receiptNo: i.receiptNo ?? '', receiptHeld: i.receiptHeld ?? true })),
     );
     setTotal(claim ? String(Number(claim.amount) + Number(claim.demurrage) + Number(claim.itemsTotal)) : '');
     setNotes(claim?.notes ?? '');
@@ -257,7 +258,10 @@ export function ClaimDrawer({
                 />
                 <TextField label="الكمية" dir="ltr" inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/\D/g, '') })} />
                 <TextField label="السعر" dir="ltr" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: digits(e.target.value) })} />
-                <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'بدون رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
+                <div>
+                  <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'بدون رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
+                  {l.receiptNo.trim() && <ReceiptHeldCheck compact held={l.receiptHeld ?? true} onChange={(held) => setLine(l.key, { receiptHeld: held })} />}
+                </div>
                 <IconButton label="حذف الإيصال" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>

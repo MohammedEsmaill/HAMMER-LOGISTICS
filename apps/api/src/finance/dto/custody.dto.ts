@@ -91,6 +91,10 @@ export class IssueCustodyDto extends BankPaymentDto {
   })
   @MaxLength(30)
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   /** A transfer to a shipping line paid by the agencies' representative's visa: who */
   @IsOptional()
@@ -144,6 +148,10 @@ export class UpdateIssueDto extends BankPaymentDto {
   })
   @MaxLength(30)
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   /** A transfer to a shipping line: paid by the representative's visa (null: by bank to the agency) */
   @IsOptional()
@@ -202,6 +210,10 @@ export class CustodyItemDto {
   })
   @MaxLength(30)
   receiptNo?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   /** What the receipt is: it sets the statement line (default PAYMENT RECEIPT NO). */
   @IsOptional()

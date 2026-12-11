@@ -32,7 +32,7 @@ export interface TransportClaim extends Approval {
   demurrageBilled: string | null;
   itemsTotal: string;
   tipsTotal: string;
-  items: { id: number; quantity: number; unitPrice: string; amount: string; receiptNo: string | null; notBillable: boolean; item: { id: number; name: string } }[];
+  items: { id: number; quantity: number; unitPrice: string; amount: string; receiptNo: string | null; receiptHeld?: boolean; notBillable: boolean; item: { id: number; name: string } }[];
 }
 
 /** A receipt name on the transport suppliers' invoices (its price changes each time). */
@@ -145,7 +145,7 @@ export interface ClaimInput {
   freightVatIncluded?: boolean;
   taxInvoiceNo?: string | null;
   demurrageCount?: number | null;
-  items?: { itemId?: number; name?: string; quantity: number; unitPrice: number; receiptNo?: string }[];
+  items?: { itemId?: number; name?: string; quantity: number; unitPrice: number; receiptNo?: string; receiptHeld?: boolean }[];
   /** the invoice's total: the parts must add up to it */
   total?: number;
 }

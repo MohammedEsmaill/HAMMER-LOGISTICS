@@ -13,6 +13,7 @@ import { financeKeys, money } from './api';
 import { useShipmentExpenseTypes } from './custody-api';
 import { ApprovalTrail } from './MovementDrawers';
 import { dueTone, settlementApi, sideOf, useSettlementForm, type SettlementForm } from './settlement-api';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 type Cash = {
   key: number;
@@ -20,6 +21,8 @@ type Cash = {
   expenseType: string;
   amount: string;
   receiptNo: string;
+  /** «الإيصال الأصلي معي» (left out: held) */
+  receiptHeld?: boolean;
 };
 
 let seq = 1;
@@ -37,6 +40,7 @@ function initial(form: SettlementForm) {
         expenseType: i.expenseType.name,
         amount: i.amount,
         receiptNo: i.receiptNo ?? '',
+        receiptHeld: i.receiptHeld ?? true,
       })),
     };
   const d = s?.status === 'DRAFT' ? s.draft : null;
@@ -113,11 +117,13 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             settlementItemId: c.settlementItemId,
             amount: priceOf(c),
             receiptNo: noNumber(c) ? undefined : c.receiptNo.trim() || undefined,
+            receiptHeld: noNumber(c) || !c.receiptNo.trim() ? undefined : (c.receiptHeld ?? true),
           }
         : {
             expenseType: c.expenseType.trim(),
             amount: num(c.amount),
             receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
+            receiptHeld: offStatement(c) || !c.receiptNo.trim() ? undefined : (c.receiptHeld ?? true),
           },
     ),
   });
@@ -257,7 +263,10 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                 {noNumber(c) ? (
                   <TextField label="رقم الإيصال" value="" placeholder={kindOf(c) === 'OFFER' ? 'عرض · بدون رقم' : 'بدون رقم'} disabled />
                 ) : (
-                  <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                  <div>
+                    <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                    {c.receiptNo.trim() && <ReceiptHeldCheck compact held={c.receiptHeld ?? true} onChange={(held) => setCashAt(c.key, { receiptHeld: held })} />}
+                  </div>
                 )}
                 <IconButton label="حذف الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>
                   <Trash2 className="size-4" />

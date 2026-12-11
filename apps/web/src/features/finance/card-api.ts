@@ -9,6 +9,7 @@ export interface CardPayment extends Approval {
   commission: string;
   paymentDate: string;
   reference: string | null;
+  receiptHeld?: boolean;
   notes: string | null;
   account: { id: number; name: string };
   shipment: { id: number; fileNo: string; certificateNo: string | null; client: { id: number; name: string } };
@@ -24,6 +25,7 @@ export interface CardPaymentInput {
   amount: number;
   commission?: number;
   reference?: string;
+  receiptHeld?: boolean;
   paymentDate?: string;
   notes?: string;
 }

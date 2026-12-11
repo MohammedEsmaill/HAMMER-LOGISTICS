@@ -35,6 +35,7 @@ import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
 import { ShippingLineDrawer } from './AccountantForms';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const validAmount = (v: number | string) => v !== '' && Number(v) > 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
@@ -319,6 +320,8 @@ interface ItemRow {
   amount: string;
   receiptNo: string;
   receiptKind: ReceiptKind;
+  /** «الإيصال الأصلي معي» (left out: held) */
+  receiptHeld?: boolean;
   description: string;
 }
 
@@ -368,6 +371,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             : { expenseType: i.expenseType.trim(), amount: Number(i.amount) }),
           receiptNo: i.receiptNo.trim() || undefined,
           receiptKind: i.receiptNo.trim() ? i.receiptKind : undefined,
+          receiptHeld: i.receiptNo.trim() ? (i.receiptHeld ?? true) : undefined,
           description: i.description.trim() || undefined,
         })),
         ...(totals.diff < 0 && extraAccount
@@ -397,6 +401,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             amount: i.amount,
             receiptNo: i.receiptNo ?? '',
             receiptKind: i.receiptKind ?? 'PAYMENT_RECEIPT',
+            receiptHeld: i.receiptHeld ?? true,
             description: i.description ?? '',
           }))
         : // a bank transfer is spent exactly: one line for the whole amount to start from
@@ -612,6 +617,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
                       ))}
                     </select>
                   )}
+                  {it.receiptNo.trim() && <ReceiptHeldCheck compact held={it.receiptHeld ?? true} onChange={(held) => setItem(i, { receiptHeld: held })} />}
                 </div>
                 <TextField label="ملاحظات" value={it.description} maxLength={300} onChange={(e) => setItem(i, { description: e.target.value })} />
                 <div className="sm:mt-8">

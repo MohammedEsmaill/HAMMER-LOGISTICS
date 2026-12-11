@@ -22,7 +22,12 @@ import { assertDayEditable, openDate } from '../finance/days';
 import { claimDocument } from '../finance/document-version';
 import { LedgerService } from '../finance/ledger.service';
 import { businessDate, decimal } from '../finance/money';
-import { assertReceiptsFree, receiptKey } from '../finance/receipts';
+import {
+  assertReceiptsFree,
+  heldByNumber,
+  receiptHeld,
+  receiptKey,
+} from '../finance/receipts';
 import { DOCUMENT_INCLUDE } from '../finance/transfers.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayEdit, shipmentScope } from '../shipments/access-scope';
@@ -361,7 +366,7 @@ export class TransportService {
             createdById: actor.id,
           },
         });
-        const after = await this.writeParts(tx, claim, dto);
+        const after = await this.writeParts(tx, claim, dto, actor.id);
         await this.audit.log(
           {
             userId: actor.id,
@@ -404,7 +409,7 @@ export class TransportService {
             ...(resetApproval ? APPROVAL_RESET : {}),
           },
         });
-        await this.writeParts(tx, after, dto);
+        await this.writeParts(tx, after, dto, actor.id);
         await this.audit.log(
           {
             userId: actor.id,
@@ -430,6 +435,7 @@ export class TransportService {
     tx: Tx,
     claim: Prisma.TransportClaimGetPayload<object>,
     dto: CreateClaimDto | UpdateClaimDto,
+    actorId: number,
   ) {
     const included = dto.freightVatIncluded ?? claim.freightVatIncluded;
     const freightVat = included
@@ -444,6 +450,10 @@ export class TransportService {
         tx,
         dto.items.map((l) => l.receiptNo),
         { transportClaimId: claim.id },
+      );
+      // each receipt keeps its state (held, awaited) by its number
+      const held = heldByNumber(
+        await tx.transportClaimItem.findMany({ where: { claimId: claim.id } }),
       );
       await tx.transportClaimItem.deleteMany({ where: { claimId: claim.id } });
       itemsTotal = ZERO;
@@ -473,6 +483,12 @@ export class TransportService {
             unitPrice,
             amount,
             receiptNo: line.receiptNo ? receiptKey(line.receiptNo) : null,
+            ...receiptHeld(
+              line.receiptHeld,
+              held.get(receiptKey(line.receiptNo)),
+              actorId,
+              !!line.receiptNo,
+            ),
             notBillable: item.notBillable,
           },
         });

@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { ListQueryDto, Page, pageArgs } from '../common/dto/list-query.dto';
 import { todayCairo } from '../finance/money';
+import { PendingReceiptsService } from '../finance/pending-receipts.service';
 import { depositAlert } from '../finance/collections.service';
 import { SCAN_ROLE } from '../shipments/access-scope';
 import {
@@ -49,6 +50,8 @@ export const OPEN_CUSTODY_DAYS = 5;
 export const OPEN_CLEARER_CUSTODY_DAYS = 20;
 /** A transfer or a cheque not confirmed in the account after this many days: reminded daily. */
 export const DEPOSIT_REMIND_DAYS = 2;
+/** An awaited original receipt: the recorder is reminded from this many days on. */
+export const RECEIPT_REMIND_DAYS = 2;
 /** How long a custody may stay open before it is late, by who holds it. */
 export const lateAfter = (holderType: string) =>
   holderType === 'CLEARER' ? OPEN_CLEARER_CUSTODY_DAYS : OPEN_CUSTODY_DAYS;
@@ -266,6 +269,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.awaitingDeposits(now);
       await this.documentsMissing(now);
       await this.einvoicePending(now);
+      await this.receiptsPending(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
@@ -763,6 +767,39 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         link: '/einvoice',
       });
     return invoices.length;
+  }
+
+  /**
+   * Each morning, to whoever recorded them: the original receipts not received two days
+   * after the operation was recorded (paid before the receipt came).
+   */
+  async receiptsPending(now = new Date()): Promise<number> {
+    const today = todayCairo(now);
+    const late = (
+      await new PendingReceiptsService(this.prisma, this.audit).rows()
+    ).filter(
+      (r) =>
+        todayCairo(r.since).getTime() <=
+        today.getTime() - RECEIPT_REMIND_DAYS * DAY_MS,
+    );
+    const byUser = new Map<number, typeof late>();
+    for (const r of late)
+      byUser.set(r.recordedById, [...(byUser.get(r.recordedById) ?? []), r]);
+    const day = today.toISOString().slice(0, 10);
+    for (const [userId, rows] of byUser) {
+      const shown = rows.slice(0, 5).map((r) => `${r.what} (${r.receiptNo})`);
+      await this.inbox.forUsers(this.prisma, [userId], {
+        kind: 'RECEIPT_PENDING',
+        key: `RECEIPT_PENDING:${day}`,
+        title:
+          rows.length === 1
+            ? 'إيصال لم يُستلم بعد'
+            : `${rows.length} إيصالات لم تُستلم بعد`,
+        body: `مضى يومان أو أكثر: ${shown.join(' · ')}${rows.length > shown.length ? ' …' : ''}`,
+        link: '/journal?tab=receipts',
+      });
+    }
+    return late.length;
   }
 
   /**

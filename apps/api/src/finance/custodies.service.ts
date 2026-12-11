@@ -39,6 +39,7 @@ import {
 } from './dto/custody.dto';
 import { LedgerService } from './ledger.service';
 import { markNotBillable } from './billing';
+import { heldByNumber, receiptHeld, receiptKey } from './receipts';
 import { issueSupplementary } from './supplementary';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
@@ -196,6 +197,8 @@ interface ResolvedItem {
   receiptNo: string | null;
   receiptKind: ReceiptKind | null;
   description: string | null;
+  /** «الإيصال الأصلي معي» as sent (left out: as it was) */
+  receiptHeld?: boolean;
 }
 
 @Injectable()
@@ -439,7 +442,13 @@ export class CustodiesService {
       });
       if (!custody.prior) await this.postIssue(tx, custody, actor.id);
       if (custody.holderType === 'BANK_TRANSFER') {
-        await this.closeTransfer(tx, custody, dto.receiptNo!);
+        await this.closeTransfer(
+          tx,
+          custody,
+          dto.receiptNo!,
+          dto.receiptHeld,
+          actor.id,
+        );
         if (billed)
           await issueSupplementary(
             tx,
@@ -582,7 +591,7 @@ export class CustodiesService {
           )?.receiptNo;
         if (!receipt)
           throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
-        await this.closeTransfer(tx, after, receipt);
+        await this.closeTransfer(tx, after, receipt, dto.receiptHeld, actor.id);
       }
       await this.audit.log(
         {
@@ -681,8 +690,7 @@ export class CustodiesService {
       // the custody's lines are reversed and posted again: issue, then the rest back or the overspend out
       if (resettle)
         await this.ledger.reverseDocument(tx, 'CUSTODY', id, actor.id);
-      await tx.custodyItem.deleteMany({ where: { custodyId: id } });
-      await this.createItems(tx, id, items);
+      await this.createItems(tx, id, items, actor.id);
       const after = await tx.custody.update({
         where: { id },
         data: {
@@ -984,7 +992,13 @@ export class CustodiesService {
    * recorded, its one item (the purpose, the amount with the bank's charges, the receipt)
    * on the client's statement.
    */
-  private async closeTransfer(tx: Tx, c: Custody, receiptNo: string) {
+  private async closeTransfer(
+    tx: Tx,
+    c: Custody,
+    receiptNo: string,
+    receiptHeld: boolean | undefined,
+    actorId: number,
+  ) {
     const agency = c.beneficiaryId
       ? await tx.beneficiary.findUnique({ where: { id: c.beneficiaryId } })
       : null;
@@ -994,19 +1008,24 @@ export class CustodiesService {
       update: {},
       create: { scope: 'SHIPMENT', name },
     });
-    await tx.custodyItem.deleteMany({ where: { custodyId: c.id } });
-    await this.createItems(tx, c.id, [
-      {
-        expenseTypeId: type.id,
-        settlementItemId: null,
-        quantity: 1,
-        // the client pays it with the bank's charges, on one line
-        amount: c.amount.plus(c.bankCharges),
-        receiptNo,
-        receiptKind: 'PAYMENT_RECEIPT',
-        description: agency?.name ?? null,
-      },
-    ]);
+    await this.createItems(
+      tx,
+      c.id,
+      [
+        {
+          expenseTypeId: type.id,
+          settlementItemId: null,
+          quantity: 1,
+          // the client pays it with the bank's charges, on one line
+          amount: c.amount.plus(c.bankCharges),
+          receiptNo,
+          receiptKind: 'PAYMENT_RECEIPT',
+          description: agency?.name ?? null,
+          receiptHeld,
+        },
+      ],
+      actorId,
+    );
     await tx.custody.update({
       where: { id: c.id },
       data: {
@@ -1168,6 +1187,7 @@ export class CustodiesService {
           ? (item.receiptKind ?? 'PAYMENT_RECEIPT')
           : null,
         description: item.description ?? null,
+        receiptHeld: item.receiptHeld,
       };
       if (item.settlementItemId) {
         const fixed = listed.find((l) => l.id === item.settlementItemId);
@@ -1204,10 +1224,31 @@ export class CustodiesService {
     return out;
   }
 
-  private async createItems(tx: Tx, custodyId: number, items: ResolvedItem[]) {
-    for (const [i, item] of (await markNotBillable(tx, items)).entries()) {
+  /** Rewrites the custody's lines; a receipt keeps its state (held, awaited) by its number. */
+  private async createItems(
+    tx: Tx,
+    custodyId: number,
+    items: ResolvedItem[],
+    actorId: number,
+  ) {
+    const before = heldByNumber(
+      await tx.custodyItem.findMany({ where: { custodyId } }),
+    );
+    await tx.custodyItem.deleteMany({ where: { custodyId } });
+    for (const [i, line] of (await markNotBillable(tx, items)).entries()) {
+      const { receiptHeld: wanted, ...item } = line;
       await tx.custodyItem.create({
-        data: { custodyId, lineNo: i + 1, ...item },
+        data: {
+          custodyId,
+          lineNo: i + 1,
+          ...item,
+          ...receiptHeld(
+            wanted,
+            before.get(receiptKey(item.receiptNo)),
+            actorId,
+            !!item.receiptNo,
+          ),
+        },
       });
     }
   }

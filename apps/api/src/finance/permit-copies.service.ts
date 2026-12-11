@@ -15,7 +15,7 @@ import {
 } from './dto/permit-copy.dto';
 import { decimal } from './money';
 import { assertDayEditable, openDate } from './days';
-import { assertReceiptsFree, receiptKey } from './receipts';
+import { assertReceiptsFree, receiptHeld, receiptKey } from './receipts';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
 const INCLUDE = {
@@ -80,6 +80,7 @@ export class PermitCopiesService {
           tip: decimal(dto.tip ?? 0),
           copyDate: await openDate(tx, dto.copyDate, 'التاريخ'),
           reference: dto.reference ? receiptKey(dto.reference) : null,
+          ...receiptHeld(dto.receiptHeld, null, actor.id, !!dto.reference),
           notes: dto.notes,
           createdById: actor.id,
         },
@@ -125,6 +126,12 @@ export class PermitCopiesService {
               : dto.reference
                 ? receiptKey(dto.reference)
                 : null,
+          ...receiptHeld(
+            dto.receiptHeld,
+            before,
+            actor.id,
+            !!(dto.reference === undefined ? before.reference : dto.reference),
+          ),
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },

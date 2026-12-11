@@ -27,6 +27,7 @@ import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type ReportSection, type TableReport } from '@/components/report/table-report';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 /**
  * A general expense in EGP: from the cash box (the treasury manager) or a bank account
@@ -43,6 +44,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const listId = useId();
   const [f, setF] = useState({ expenseType: '', category: '' as ExpenseCategory | '', accountId: '', payee: '', amount: '', receiptNo: '', expenseDate: today(), notes: '' });
   const [bank, setBank] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
+  const [receiptHeld, setReceiptHeld] = useState(true);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const account = expense?.account ? accounts.find((a) => a.id === expense.account!.id) : accounts.find((a) => a.id === Number(f.accountId));
   const byBank = account?.type === 'BANK';
@@ -55,6 +57,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         payee: f.payee.trim(),
         amount: Number(f.amount),
         receiptNo: f.receiptNo.trim(),
+        receiptHeld,
         expenseDate: f.expenseDate,
         ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
       };
@@ -70,6 +73,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
     save.reset();
     setProblems({});
     setBank(bankPaymentOf(expense, expense?.reference));
+    setReceiptHeld(expense?.receiptHeld ?? true);
     setF({
       expenseType: expense?.expenseType.name ?? '',
       category: expense?.expenseType.category ?? '',
@@ -146,7 +150,10 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           />
           <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
-          <TextField label="رقم الإيصال" dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
+          <div>
+            <TextField label="رقم الإيصال" dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
+            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+          </div>
           <EntryDate label="التاريخ" type="date" editing={!!expense} max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
           {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={f.notes} onChange={set('notes')} />

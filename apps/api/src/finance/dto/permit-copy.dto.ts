@@ -7,6 +7,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsBoolean,
 } from 'class-validator';
 import { Money, NotFuture, Trim } from '../../common/validation';
 import { PositiveMoney } from '../money';
@@ -37,6 +38,10 @@ export class CreatePermitCopyDto {
   @MinLength(1, { message: 'اكتب رقم الإيصال' })
   @MaxLength(30)
   reference?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)
@@ -74,6 +79,10 @@ export class UpdatePermitCopyDto {
   @IsString()
   @MaxLength(30)
   reference?: string | null;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)

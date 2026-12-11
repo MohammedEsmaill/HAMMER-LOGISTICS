@@ -19,6 +19,7 @@ import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiar
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 /**
  * The accountant's four forms (bank only): a transfer to a shipping line, a clearer's
@@ -298,6 +299,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
   const [reference, setReference] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
   const [amount, setAmount] = useState('');
   const [charges, setCharges] = useState('');
   const [date, setDate] = useState(today());
@@ -320,6 +322,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     setMethod('TRANSFER');
     setReference('');
     setReceiptNo(custody?.items?.find((i) => i.receiptNo)?.receiptNo ?? '');
+    setReceiptHeld(custody?.items?.find((i) => i.receiptNo)?.receiptHeld ?? true);
     setAmount(custody ? String(Number(custody.amount)) : '');
     setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
     setDate(custody?.issueDate.slice(0, 10) ?? today());
@@ -342,6 +345,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             repId: viaRep ? Number(repId) : null,
             purpose: purpose as Purpose,
             receiptNo: receiptNo.trim(),
+            receiptHeld,
             bankCharges: Number(charges || 0),
             amount: Number(amount),
             ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
@@ -357,6 +361,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         paymentMethod: 'TRANSFER',
         repId: viaRep ? Number(repId) : undefined,
         receiptNo: receiptNo.trim(),
+        receiptHeld,
         bankCharges: Number(charges || 0),
         amount: Number(amount),
         issueDate: date,
@@ -475,7 +480,10 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-          <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+          <div>
+            <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+          </div>
           <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -651,6 +659,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const [reference, setReference] = useState('');
   const [charges, setCharges] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -671,6 +680,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
     setReference('');
     setCharges('');
     setReceiptNo('');
+    setReceiptHeld(true);
     setDate(today());
     setNotes('');
     setProblems({});
@@ -685,6 +695,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
           ? { accountId: Number(accountId), paymentMethod: method, reference: reference.trim(), bankCharges: Number(charges || 0) }
           : { accountId: box!.id }),
         receiptNo: receiptNo.trim(),
+        receiptHeld,
         expenseDate: date,
         notes: notes.trim() || undefined,
       }),
@@ -753,7 +764,10 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         />
         )}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label="رقم الإيصال" dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
+          <div>
+            <TextField label="رقم الإيصال" dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
+            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+          </div>
           <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />

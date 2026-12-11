@@ -57,6 +57,7 @@ import {
   targetsFor,
   vatRateOf,
 } from './invoice-targets';
+import { PendingReceiptsService } from './pending-receipts.service';
 
 const ZERO = new Prisma.Decimal(0);
 const CURRENCIES: Currency[] = ['EGP', 'USD'];
@@ -643,6 +644,13 @@ export class ShipmentAccountService {
       trucking: await this.truckingSummary(shipmentId),
       // the containers whose trip dates are missing: the issuing warns (they close with it)
       tripsMissingDates: await tripsMissingDates(this.prisma, shipmentId),
+      // the original receipts not received yet: the issuing warns, it does not stop
+      pendingReceipts: (
+        await new PendingReceiptsService(this.prisma, this.audit).rows(
+          this.prisma,
+          { shipmentId },
+        )
+      ).map((r) => ({ what: r.what, receiptNo: r.receiptNo })),
       // invoices before the shipment is released: the issuing asks to confirm
       release: await this.releaseState(shipmentId),
       // تصفية العهدة: open by itself from the permit (import) or registration (export)

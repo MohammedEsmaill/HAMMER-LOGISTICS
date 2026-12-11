@@ -7,6 +7,8 @@ import { PartiesService } from './parties.service';
 import { Module } from '@nestjs/common';
 import { ApprovalService } from './approvals/approval.service';
 import { ApprovalsController } from './approvals/approvals.controller';
+import { PendingReceiptsController } from './pending-receipts.controller';
+import { PendingReceiptsService } from './pending-receipts.service';
 import { BeneficiariesService } from './beneficiaries.service';
 import { ClearerFeesService } from './clearer-fees.service';
 import { ClientLedgerService } from './client-ledger.service';
@@ -84,6 +86,7 @@ import { AttachmentsService } from './attachments.service';
     TransfersController,
     OtherMovementsController,
     ApprovalsController,
+    PendingReceiptsController,
     PayrollController,
     ExpensesController,
     CustodiesController,
@@ -112,6 +115,7 @@ import { AttachmentsService } from './attachments.service';
     AttachmentsController,
   ],
   providers: [
+    PendingReceiptsService,
     LedgerService,
     MoneyAccountsService,
     TransfersService,
@@ -147,6 +151,7 @@ import { AttachmentsService } from './attachments.service';
     AttachmentsService,
   ],
   exports: [
+    PendingReceiptsService,
     LedgerService,
     ApprovalService,
     ClearerFeesService,

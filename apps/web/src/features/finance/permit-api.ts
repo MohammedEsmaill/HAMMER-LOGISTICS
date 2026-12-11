@@ -7,6 +7,7 @@ export interface PermitCopy extends Approval {
   id: number;
   copyDate: string;
   reference: string | null;
+  receiptHeld?: boolean;
   amount: string;
   tip: string;
   notes: string | null;
@@ -20,6 +21,7 @@ export interface PermitCopyInput {
   amount: number;
   tip?: number;
   reference?: string;
+  receiptHeld?: boolean;
   copyDate?: string;
   notes?: string;
 }

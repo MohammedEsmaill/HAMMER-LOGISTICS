@@ -14,6 +14,7 @@ import { useEditable } from './finance-helpers';
 import { useClearerStatement } from './ClearerLedger';
 import { ApprovalTrail } from './MovementDrawers';
 import { PERMIT_COPY_PRICE, PERMIT_COPY_TIP, permitApi, type PermitCopy } from './permit-api';
+import { ReceiptHeldCheck } from './ReceiptHeld';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validTip = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
@@ -41,6 +42,7 @@ export function PermitCopyDrawer({
   const { data: clearers = [] } = useClearerOptions();
   const [clearerId, setClearerId] = useState<number | ''>('');
   const [reference, setReference] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
   const [amount, setAmount] = useState('');
   const [tip, setTip] = useState('');
   const [date, setDate] = useState(today());
@@ -52,6 +54,7 @@ export function PermitCopyDrawer({
     setProblems({});
     setClearerId(copy?.clearer.id ?? defaultClearerId ?? '');
     setReference(copy?.reference ?? '');
+    setReceiptHeld(copy?.receiptHeld ?? true);
     setAmount(copy?.amount ?? String(PERMIT_COPY_PRICE));
     setTip(copy ? (Number(copy.tip) ? copy.tip : '') : String(PERMIT_COPY_TIP));
     setDate(copy?.copyDate.slice(0, 10) ?? today());
@@ -67,6 +70,7 @@ export function PermitCopyDrawer({
             amount: Number(amount),
             tip: Number(tip) || 0,
             reference: reference.trim() || null,
+            receiptHeld,
             copyDate: date,
           })
         : permitApi.create({
@@ -75,6 +79,7 @@ export function PermitCopyDrawer({
             amount: Number(amount),
             tip: Number(tip) || 0,
             reference: reference.trim() || undefined,
+            receiptHeld,
             copyDate: date,
           }),
     { success: copy ? 'تم حفظ نسخة السماح' : 'تم تسجيل نسخة السماح', invalidate: [financeKeys.all] },
@@ -145,7 +150,10 @@ export function PermitCopyDrawer({
             onChange={(e) => setClearerId(e.target.value ? Number(e.target.value) : '')}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField label="رقم الإيصال" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+            <div>
+              <TextField label="رقم الإيصال" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+              <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+            </div>
             <EntryDate label="التاريخ" type="date" editing={!!copy} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
             <TextField label="قيمة النسخة" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="الإكرامية" dir="ltr" inputMode="decimal" value={tip} error={problems.tip} onChange={(e) => setTip(e.target.value.replace(/[^\d.]/g, ''))} />

@@ -252,6 +252,8 @@ export interface ShipmentAccountView {
   issuingCompanyId: number | null;
   /** the containers whose trip dates are missing (they close with the invoices) */
   tripsMissingDates: string[];
+  /** the original receipts not received yet: the issuing warns, it does not stop */
+  pendingReceipts?: { what: string; receiptNo: string }[];
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */

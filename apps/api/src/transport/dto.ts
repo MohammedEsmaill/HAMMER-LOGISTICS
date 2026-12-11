@@ -70,6 +70,11 @@ export class ClaimItemDto {
   @IsString()
   @MaxLength(30)
   receiptNo?: string;
+
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 }
 
 /** The transport supplier's invoice for a shipment. */

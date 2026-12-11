@@ -21,7 +21,12 @@ import { factoryItemPrices } from './factory-prices';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
-import { assertReceiptsFree, receiptKey } from './receipts';
+import {
+  assertReceiptsFree,
+  heldByNumber,
+  receiptHeld,
+  receiptKey,
+} from './receipts';
 import { markNotBillable } from './billing';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 
@@ -64,6 +69,8 @@ interface CashLine {
   receiptNo: string | null;
   receiptKind: 'PAYMENT_RECEIPT' | null;
   description: string | null;
+  /** «الإيصال الأصلي معي» as sent (left out: as it was) */
+  receiptHeld?: boolean;
 }
 
 /**
@@ -354,13 +361,28 @@ export class ClearerSettlementsService {
               },
             });
 
-        // the cash lines: rewritten
+        // the cash lines: rewritten, each receipt keeping its state (held, awaited)
+        const held = heldByNumber(
+          await tx.custodyItem.findMany({
+            where: { settlementId: settlement.id },
+          }),
+        );
         await tx.custodyItem.deleteMany({
           where: { settlementId: settlement.id },
         });
-        for (const [i, item] of items.entries())
+        for (const [i, { receiptHeld: wanted, ...item }] of items.entries())
           await tx.custodyItem.create({
-            data: { settlementId: settlement.id, lineNo: i + 1, ...item },
+            data: {
+              settlementId: settlement.id,
+              lineNo: i + 1,
+              ...item,
+              ...receiptHeld(
+                wanted,
+                held.get(receiptKey(item.receiptNo)),
+                actor.id,
+                !!item.receiptNo,
+              ),
+            },
           });
 
         // the card lines: new ones paid, changed ones reversed and paid again, dropped ones voided
@@ -525,6 +547,7 @@ export class ClearerSettlementsService {
         receiptNo: line.receiptNo ? receiptKey(line.receiptNo) : null,
         receiptKind: line.receiptNo ? ('PAYMENT_RECEIPT' as const) : null,
         description: line.description ?? null,
+        receiptHeld: line.receiptHeld,
       };
       if (line.settlementItemId) {
         const fixed = listed.find((l) => l.id === line.settlementItemId);
@@ -634,6 +657,7 @@ export class ClearerSettlementsService {
         commission,
         paymentDate,
         reference: line.receiptNo ? receiptKey(line.receiptNo) : null,
+        ...receiptHeld(line.receiptHeld, before, actor.id, !!line.receiptNo),
       };
       const payment = before
         ? await tx.cardPayment.update({ where: { id: before.id }, data })

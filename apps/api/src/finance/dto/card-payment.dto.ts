@@ -9,6 +9,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsBoolean,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
 import { Money, NotFuture, Trim } from '../../common/validation';
@@ -50,6 +51,10 @@ export class CreateCardPaymentDto {
   @MinLength(1, { message: 'اكتب رقم الإيصال أو العملية' })
   @MaxLength(60)
   reference?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)
@@ -93,6 +98,10 @@ export class UpdateCardPaymentDto {
   @MinLength(1)
   @MaxLength(60)
   reference?: string;
+  /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
+  @IsOptional()
+  @IsBoolean()
+  receiptHeld?: boolean;
 
   @IsOptional()
   @Type(() => Date)

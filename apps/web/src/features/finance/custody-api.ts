@@ -37,6 +37,7 @@ export interface CustodyItem {
   quantity: number;
   amount: string;
   receiptNo: string | null;
+  receiptHeld?: boolean;
   receiptKind: ReceiptKind | null;
   description: string | null;
 }
@@ -263,6 +264,7 @@ export const useShipmentSearch = (search: string) =>
 /** A settlement line: a price-list item (by id), or a manual one (type and amount). */
 export type ItemInput = ({ settlementItemId: number } | { expenseType: string; amount: number }) & {
   receiptNo?: string;
+  receiptHeld?: boolean;
   receiptKind?: ReceiptKind;
   description?: string;
 };
@@ -278,6 +280,7 @@ export const custodyApi = {
     transferRef?: string;
     /** a transfer to a shipping line: the agency's receipt it pays */
     receiptNo?: string;
+    receiptHeld?: boolean;
     repId?: number;
     paymentMethod?: BankPaymentMethod;
     bankCharges?: number;
@@ -299,6 +302,7 @@ export const custodyApi = {
       beneficiaryId?: number;
       repId?: number | null;
       receiptNo?: string;
+      receiptHeld?: boolean;
       amount?: number;
       purpose?: Purpose;
       issueDate?: string;
