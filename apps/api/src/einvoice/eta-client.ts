@@ -66,16 +66,29 @@ export class EtaClient {
   /** Why this company's invoices cannot be sent now, or null. */
   unavailable(taxNumber: string): string | null {
     if (!this.keys(taxNumber))
-      return `مفاتيح منظومة الضرائب لهذه الشركة غير موجودة في ملف .env (ETA_CLIENT_ID_${taxNumber} وETA_CLIENT_SECRET_${taxNumber})`;
+      return `مفاتيح منظومة الضرائب غير موجودة في ملف .env: مفاتيح الحساب المفوَّض (ETA_CLIENT_ID وETA_CLIENT_SECRET)، أو مفاتيح هذه الشركة (ETA_CLIENT_ID_${taxNumber} وETA_CLIENT_SECRET_${taxNumber})`;
     if (this.env === 'prod' && !process.env.ETA_SIGNER_URL)
       return 'خدمة التوقيع الإلكتروني غير متصلة: لا تُرسَل الفواتير إلى المنظومة الحقيقية بدون توقيع';
     return null;
   }
 
-  private keys(taxNumber: string) {
-    const id = process.env[`ETA_CLIENT_ID_${taxNumber}`];
-    const secret = process.env[`ETA_CLIENT_SECRET_${taxNumber}`];
-    return id && secret ? { id, secret } : null;
+  /**
+   * The keys a company's invoices are sent with: its own ERP keys, or else the keys of
+   * the account the companies delegated (an intermediary), which signs in on behalf of
+   * the company (onbehalfof: its tax number).
+   */
+  private keys(
+    taxNumber: string,
+  ): { id: string; secret: string; onBehalfOf: string | null } | null {
+    const own = {
+      id: process.env[`ETA_CLIENT_ID_${taxNumber}`],
+      secret: process.env[`ETA_CLIENT_SECRET_${taxNumber}`],
+    };
+    if (own.id && own.secret)
+      return { id: own.id, secret: own.secret, onBehalfOf: null };
+    const id = process.env.ETA_CLIENT_ID;
+    const secret = process.env.ETA_CLIENT_SECRET;
+    return id && secret ? { id, secret, onBehalfOf: taxNumber } : null;
   }
 
   private async token(taxNumber: string): Promise<string> {
@@ -86,7 +99,11 @@ export class EtaClient {
       throw new ServiceUnavailableException(this.unavailable(taxNumber));
     const res = await this.fetcher(`${PORTAL[this.env].id}/connect/token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        // the delegated account signs in for the company
+        ...(keys.onBehalfOf ? { onbehalfof: keys.onBehalfOf } : {}),
+      },
       body: new URLSearchParams({
         grant_type: 'client_credentials',
         client_id: keys.id,
@@ -96,7 +113,7 @@ export class EtaClient {
     });
     if (!res.ok)
       throw new ServiceUnavailableException(
-        `رفضت منظومة الضرائب الدخول (${res.status}): راجع مفاتيح الشركة في ملف .env`,
+        `رفضت منظومة الضرائب الدخول (${res.status}): راجع المفاتيح في ملف .env${keys.onBehalfOf ? '، وتفويض الشركة للحساب' : ''}`,
       );
     const body = (await res.json()) as {
       access_token: string;

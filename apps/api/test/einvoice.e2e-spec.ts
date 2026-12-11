@@ -30,7 +30,11 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
   /** the second CLEARANCE: the fake portal refuses it */
   let trucking: number;
   let refusedNo = '';
-  const sent: { url: string; body: string }[] = [];
+  const sent: {
+    url: string;
+    body: string;
+    headers?: Record<string, string>;
+  }[] = [];
   const HAMMER = '772516634';
 
   const overview = async () =>
@@ -60,7 +64,11 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
     // the fake portal: a token, the first invoice accepted, the second refused, then valid
     eta.fetcher = (url, init) => {
       const sentBody = typeof init.body === 'string' ? init.body : '';
-      sent.push({ url, body: sentBody });
+      sent.push({
+        url,
+        body: sentBody,
+        headers: init.headers as Record<string, string> | undefined,
+      });
       const json = (body: object, status = 200) =>
         Promise.resolve(
           new Response(JSON.stringify(body), {
@@ -380,5 +388,30 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
         where: { userId: accountantUser.id, kind: 'EINVOICE_PENDING' },
       }),
     ).toBe(1);
+  });
+
+  it('the account the companies delegated signs in on behalf of each company', async () => {
+    delete process.env[`ETA_CLIENT_ID_${HAMMER}`];
+    delete process.env[`ETA_CLIENT_SECRET_${HAMMER}`];
+    expect((await row(trucking)).unavailable).toContain('ETA_CLIENT_ID');
+    process.env.ETA_CLIENT_ID = 'delegated';
+    process.env.ETA_CLIENT_SECRET = 'secret';
+    try {
+      expect((await row(trucking)).unavailable).toBeNull();
+      // a fresh client: no token kept from the company's own keys
+      (eta as unknown as { tokens: Map<string, unknown> }).tokens.clear();
+      await ctx
+        .api(accountant)
+        .post('/api/finance/einvoice/submit', { invoiceIds: [trucking] })
+        .expect(201);
+      const login = sent
+        .filter((x) => x.url.endsWith('/connect/token'))
+        .at(-1)!;
+      expect(login.headers?.onbehalfof).toBe(HAMMER);
+      expect(login.body).toContain('client_id=delegated');
+    } finally {
+      delete process.env.ETA_CLIENT_ID;
+      delete process.env.ETA_CLIENT_SECRET;
+    }
   });
 });

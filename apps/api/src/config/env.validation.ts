@@ -99,8 +99,9 @@ class EnvironmentVariables {
 
   /**
    * The tax portal (e-invoice): the test portal (preprod, default) or the real one
-   * (prod). Each company's ERP keys are ETA_CLIENT_ID_<its tax number> and
-   * ETA_CLIENT_SECRET_<its tax number>.
+   * (prod). The keys of the account the companies delegated are ETA_CLIENT_ID and
+   * ETA_CLIENT_SECRET (it signs in on behalf of each company); a company's own ERP keys,
+   * ETA_CLIENT_ID_<its tax number> and ETA_CLIENT_SECRET_<its tax number>, come first.
    */
   @IsOptional()
   @IsIn(['preprod', 'prod'])
