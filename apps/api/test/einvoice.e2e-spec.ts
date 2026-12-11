@@ -373,6 +373,13 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       data: { etaStatus: 'REJECTED' },
     });
     const notifications = ctx.app.get(NotificationsService);
+    // the test portal's sendings are only trials: nothing yet
+    expect(await notifications.einvoicePending()).toBe(0);
+    // the first one sent to the real portal
+    await ctx.prisma.invoice.update({
+      where: { id: clearance },
+      data: { etaEnv: 'prod' },
+    });
     expect(await notifications.einvoicePending()).toBeGreaterThanOrEqual(1);
     const accountantUser = await ctx.prisma.user.findFirstOrThrow({
       where: { employee: { code: '5407' } },

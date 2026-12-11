@@ -684,13 +684,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Each morning, to each client accountant: their clients' approved CLEARANCE and
    * TRUCKING invoices not on the tax portal yet, or refused there. Counted from the
-   * day the office first sent an invoice: the
-   * invoices before it went with the old system. The clients with no accountant go to
-   * the client accountants' role.
+   * day the office first sent an invoice to the real portal: the invoices before it
+   * went with the old system, and the test portal's sendings are only trials. The
+   * clients with no accountant go to the client accountants' role.
    */
   async einvoicePending(now = new Date()): Promise<number> {
     const first = await this.prisma.invoice.findFirst({
-      where: { etaSubmittedAt: { not: null } },
+      where: { etaSubmittedAt: { not: null }, etaEnv: 'prod' },
       orderBy: { invoiceDate: 'asc' },
       select: { invoiceDate: true },
     });
