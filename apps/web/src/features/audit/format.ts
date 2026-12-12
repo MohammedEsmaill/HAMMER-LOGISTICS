@@ -1,5 +1,6 @@
 import type { AuditRow } from './api';
 import { ENTITIES, FIELDS, NOISE, VALUES } from './labels';
+import { STAGE_LABELS } from '../shipments/rules';
 
 export const when = (v: string) =>
   new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' })
@@ -14,8 +15,10 @@ export type Data = Record<string, unknown> | null;
 
 const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 
-export function show(v: unknown): string {
+/** a value as read; `key` names its field, for the shipment stages (EXAMINATION → جاري الكشف) */
+export function show(v: unknown, key?: string): string {
   if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'string' && key && /stage$/i.test(key) && STAGE_LABELS[v]) return STAGE_LABELS[v];
   if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
   if (typeof v === 'string' && VALUES[v]) return VALUES[v];
   if (typeof v === 'string') return DATE.test(v) ? (v.endsWith('T00:00:00.000Z') ? v.slice(0, 10) : v.slice(0, 16).replace('T', ' ')) : v;

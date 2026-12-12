@@ -104,7 +104,7 @@ export function HistoryDrawer({ kind, id, title, onClose }: { kind: HistoryKind;
                     <div className="mt-2 space-y-1 rounded-xl bg-surface-2 px-3 py-2 text-xs leading-6">
                       {fields.slice(0, 5).map((f) => (
                         <div key={f.key}>
-                          {f.label}: <span className="text-danger/90 line-through decoration-danger/40">{show(f.before)}</span> ← <span className="font-semibold text-success">{show(f.after)}</span>
+                          {f.label}: <span className="text-danger/90 line-through decoration-danger/40">{show(f.before, f.key)}</span> ← <span className="font-semibold text-success">{show(f.after, f.key)}</span>
                         </div>
                       ))}
                       {fields.length > 5 && <div className="text-muted">و{fields.length - 5} تغييرات أخرى…</div>}
