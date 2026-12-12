@@ -65,6 +65,34 @@ interface SendResult {
   invoiceNo: string;
   ok: boolean;
   message?: string;
+  /** the sending it went in: its request and the portal's answer, as JSON */
+  exchangeId?: string;
+}
+
+/** Downloads a sending to the portal as it went (request and answer) as a JSON file. */
+async function downloadExchange(id: string, invoiceNo: string) {
+  const x = await api.get<{ sentAt: string }>(`/finance/einvoice/exchanges/${id}`);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `eta-${invoiceNo}-${x.sentAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function JsonButton({ r }: { r: SendResult }) {
+  if (!r.exchangeId) return null;
+  return (
+    <button
+      type="button"
+      className="ms-2 rounded-md border border-line px-1.5 py-0.5 text-xs font-semibold text-gold hover:bg-surface-2"
+      onClick={() => void downloadExchange(r.exchangeId!, r.invoiceNo).catch((e: unknown) => alert(e instanceof Error ? e.message : String(e)))}
+    >
+      JSON
+    </button>
+  );
 }
 
 const KEY = ['einvoice'];
@@ -411,6 +439,22 @@ export default function EinvoicePage() {
                   {r.invoiceNo}
                 </span>
                 : {r.message}
+                <JsonButton r={r} />
+              </p>
+            ))}
+        </div>
+      )}
+      {results.some((r) => r.ok && r.exchangeId) && (
+        <div className="mb-4 space-y-1 rounded-xl border border-success/40 bg-success/10 p-3 text-sm">
+          {results
+            .filter((r) => r.ok && r.exchangeId)
+            .map((r) => (
+              <p key={`${r.kind}-${r.id}`}>
+                <span dir="ltr" className="font-semibold">
+                  {r.invoiceNo}
+                </span>
+                : أُرسلت، بانتظار فحص المنظومة
+                <JsonButton r={r} />
               </p>
             ))}
         </div>

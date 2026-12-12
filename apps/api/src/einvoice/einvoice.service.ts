@@ -122,6 +122,8 @@ export interface SendResult {
   invoiceNo: string;
   ok: boolean;
   message?: string;
+  /** the sending it went in, to download as JSON (request and answer) */
+  exchangeId?: string;
 }
 
 /** A document signed in the browser, by the signing program on the user's computer. */
@@ -757,6 +759,16 @@ export class EinvoiceService implements OnModuleInit {
     };
   }
 
+  /** A sending to the portal as it went (request and answer), to download as JSON. */
+  exchange(id: string) {
+    const x = this.eta.exchange(id);
+    if (!x)
+      throw new NotFoundException(
+        'لم يعد هذا الإرسال محفوظًا (تُحفظ آخر 20 عملية إرسال حتى يُعاد تشغيل النظام)',
+      );
+    return x;
+  }
+
   /** Sends each company's documents together and keeps what the portal said of each. */
   private async send(
     actor: AuthUser,
@@ -776,6 +788,7 @@ export class EinvoiceService implements OnModuleInit {
             invoiceNo: it.no,
             ok: false,
             message: e instanceof Error ? e.message : String(e),
+            exchangeId: (e as { exchangeId?: string }).exchangeId,
           });
         continue;
       }
@@ -827,6 +840,7 @@ export class EinvoiceService implements OnModuleInit {
           invoiceNo: it.no,
           ok: !!accepted,
           message: accepted ? undefined : (data.etaError ?? undefined),
+          exchangeId: answer.exchangeId,
         });
       }
     }

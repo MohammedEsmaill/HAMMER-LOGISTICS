@@ -172,6 +172,12 @@ export class EinvoiceController {
     return this.einvoice.resend(actor, id, dto.reason, dto.signatures);
   }
 
+  /** A sending to the portal as it went: the request's body and the portal's answer. */
+  @Get('exchanges/:id')
+  exchange(@Param('id') id: string) {
+    return this.einvoice.exchange(id);
+  }
+
   @Post('refresh')
   refresh(@Body() dto: EinvoiceRefreshDto) {
     return this.einvoice.refresh(dto.invoiceIds, dto.noteIds);

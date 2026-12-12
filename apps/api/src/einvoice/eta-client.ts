@@ -1,4 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { etaCanonical, type EtaDocument } from './eta-document';
 
 /** What the portal said of a sent document. */
@@ -20,6 +23,19 @@ export interface EtaDetails {
 }
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+
+/** One sending to the portal as it went: the request's body and the portal's answer (no keys, no token). */
+export interface EtaExchange {
+  id: string;
+  sentAt: string;
+  taxNumber: string;
+  env: 'preprod' | 'prod';
+  request: unknown;
+  response: { status: number; body: unknown };
+}
+
+/** The sendings kept to download from the page: the latest only, while the server runs. */
+const KEPT_EXCHANGES = 20;
 
 const PORTAL = {
   preprod: {
@@ -51,6 +67,51 @@ function errorText(error: unknown): string {
 export class EtaClient {
   /** Replaced in the tests: nothing reaches the portal from them. */
   fetcher: Fetcher = (url, init) => fetch(url, init);
+
+  private exchanges: EtaExchange[] = [];
+
+  /** A sending kept, by its id (the page downloads it as JSON). */
+  exchange(id: string): EtaExchange | null {
+    return this.exchanges.find((x) => x.id === id) ?? null;
+  }
+
+  /**
+   * Keeps a sending: in memory for the page, and in two files (…_request.json,
+   * …_response.json) when ETA_SAVE_JSON=1, in ETA_JSON_DIR (eta-json by default).
+   */
+  private keep(x: Omit<EtaExchange, 'id' | 'sentAt'>): string {
+    const sent = new Date();
+    const id = randomUUID();
+    this.exchanges.unshift({ id, sentAt: sent.toISOString(), ...x });
+    this.exchanges.length = Math.min(this.exchanges.length, KEPT_EXCHANGES);
+    if (process.env.ETA_SAVE_JSON === '1') {
+      try {
+        const dir = resolve(process.env.ETA_JSON_DIR || 'eta-json');
+        mkdirSync(dir, { recursive: true });
+        // the time in Cairo, as a file name: 2026-12-12_19-05-33
+        const at = new Intl.DateTimeFormat('sv-SE', {
+          timeZone: 'Africa/Cairo',
+          dateStyle: 'short',
+          timeStyle: 'medium',
+        })
+          .format(sent)
+          .replace(' ', '_')
+          .replace(/:/g, '-');
+        const base = join(dir, `${at}_${x.taxNumber}`);
+        writeFileSync(
+          `${base}_request.json`,
+          JSON.stringify(x.request, null, 2),
+        );
+        writeFileSync(
+          `${base}_response.json`,
+          JSON.stringify(x.response, null, 2),
+        );
+      } catch {
+        // a file not written does not stop the sending
+      }
+    }
+    return id;
+  }
 
   private tokens = new Map<
     string,
@@ -232,6 +293,8 @@ export class EtaClient {
     submissionId: string;
     accepted: EtaAccepted[];
     rejected: EtaRejected[];
+    /** the sending kept, to download as JSON */
+    exchangeId: string;
   }> {
     const token = await this.token(taxNumber);
     const documents = [];
@@ -248,17 +311,36 @@ export class EtaClient {
         body: JSON.stringify({ documents }),
       },
     );
-    const body = (await res.json().catch(() => ({}))) as {
+    const text = await res.text().catch(() => '');
+    let body: {
       submissionId?: string;
       acceptedDocuments?: EtaAccepted[];
       rejectedDocuments?: { internalId: string; error: unknown }[];
       error?: unknown;
-    };
+    } = {};
+    try {
+      body = JSON.parse(text) as typeof body;
+    } catch {
+      body = {};
+    }
+    const exchangeId = this.keep({
+      taxNumber,
+      env: this.env,
+      request: { documents },
+      response: {
+        status: res.status,
+        body: text ? (safeJson(text) ?? text) : null,
+      },
+    });
     if (!res.ok && !body.rejectedDocuments)
-      throw new ServiceUnavailableException(
-        `رفضت منظومة الضرائب الإرسال (${res.status}): ${errorText(body.error ?? body) || 'بدون تفاصيل'}`,
+      throw Object.assign(
+        new ServiceUnavailableException(
+          `رفضت منظومة الضرائب الإرسال (${res.status}): ${errorText(body.error ?? body) || 'بدون تفاصيل'}`,
+        ),
+        { exchangeId },
       );
     return {
+      exchangeId,
       submissionId: body.submissionId ?? '',
       accepted: body.acceptedDocuments ?? [],
       rejected: (body.rejectedDocuments ?? []).map((r) => {
@@ -377,5 +459,13 @@ export function tokenWho(token: string): string {
     return said.length ? said.join('، ') : 'غير مذكور في تذكرة الدخول';
   } catch {
     return 'غير مذكور في تذكرة الدخول';
+  }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
   }
 }

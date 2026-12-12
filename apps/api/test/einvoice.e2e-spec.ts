@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { EtaClient } from '../src/einvoice/eta-client';
 import { EinvoiceService } from '../src/einvoice/einvoice.service';
@@ -546,6 +549,47 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       expect(unsigned.body[0].message).toContain('بدون توقيع');
     } finally {
       delete process.env.ETA_ENV;
+    }
+  });
+
+  it('each sending kept as it went: the request and the answer, to download, and in files when asked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'eta-json-'));
+    process.env.ETA_SAVE_JSON = '1';
+    process.env.ETA_JSON_DIR = dir;
+    try {
+      const res = await ctx
+        .api(accountant)
+        .post('/api/finance/einvoice/submit', { invoiceIds: [trucking] })
+        .expect(201);
+      const id = res.body[0].exchangeId as string;
+      expect(id).toBeTruthy();
+      const x = (
+        await ctx
+          .api(accountant)
+          .get(`/api/finance/einvoice/exchanges/${id}`)
+          .expect(200)
+      ).body;
+      expect(x.taxNumber).toBe(HAMMER);
+      expect(x.request.documents[0].internalID).toBe(refusedNo);
+      expect(x.response.status).toBe(202);
+      expect(x.response.body.submissionId).toBe('SUB1');
+      // no keys, no token
+      expect(JSON.stringify(x)).not.toMatch(/Bearer|client_secret/);
+      const files = readdirSync(dir);
+      expect(files.some((f) => f.endsWith(`_${HAMMER}_request.json`))).toBe(
+        true,
+      );
+      expect(files.some((f) => f.endsWith(`_${HAMMER}_response.json`))).toBe(
+        true,
+      );
+      await ctx
+        .api(accountant)
+        .get('/api/finance/einvoice/exchanges/not-kept')
+        .expect(404);
+    } finally {
+      delete process.env.ETA_SAVE_JSON;
+      delete process.env.ETA_JSON_DIR;
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
