@@ -13,7 +13,7 @@ import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { money } from './api';
 import { InvoiceDrawer } from './InvoiceDrawer';
-import { downloadSigner, localSigner, signLocally, type LocalToken, type Signed, type ToSign } from './local-signer';
+import { downloadSigner, localSigner, SignError, signLocally, type LocalToken, type Signed, type ToSign } from './local-signer';
 
 type EtaStatus = 'SUBMITTED' | 'VALID' | 'INVALID' | 'REJECTED' | 'CANCELLED';
 
@@ -76,11 +76,22 @@ const KEY = ['einvoice'];
 async function signHere(docs: ToSign[]): Promise<{ signed: Signed[]; failed: SendResult[] }> {
   const signed: Signed[] = [];
   const failed: SendResult[] = [];
+  // a company whose token refused the PIN, or the program not answering: the rest are not tried
+  const stopped = new Map<string, string>();
   for (const d of docs) {
+    const why = stopped.get(d.taxNumber) ?? stopped.get('*');
+    if (why) {
+      failed.push({ kind: d.kind, id: d.id, invoiceNo: d.invoiceNo, ok: false, message: why });
+      continue;
+    }
     try {
       signed.push({ kind: d.kind, id: d.id, hash: d.hash, signature: await signLocally(d.taxNumber, d.data) });
     } catch (e) {
-      failed.push({ kind: d.kind, id: d.id, invoiceNo: d.invoiceNo, ok: false, message: e instanceof Error ? e.message : String(e) });
+      const message = e instanceof Error ? e.message : String(e);
+      failed.push({ kind: d.kind, id: d.id, invoiceNo: d.invoiceNo, ok: false, message });
+      const code = e instanceof SignError ? e.code : undefined;
+      if (code === 'PIN_REFUSED') stopped.set(d.taxNumber, 'لم تُوقَّع: رفض التوكن الرقم السري في فاتورة قبلها، فلم يُجرَّب مرة أخرى');
+      if (code === 'NO_ANSWER' || code === 'ORIGIN') stopped.set('*', message);
     }
   }
   return { signed, failed };

@@ -239,6 +239,9 @@ function Sign-Text([string]$text, [System.Security.Cryptography.X509Certificates
   $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new($content, $true)
   $signer = [System.Security.Cryptography.Pkcs.CmsSigner]::new([System.Security.Cryptography.Pkcs.SubjectIdentifierType]::IssuerAndSerialNumber, $cert)
   $signer.DigestAlgorithm = [System.Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+  # the token's certificate only, as the portal takes it: no chain is built, so the
+  # issuer's root (Egypt Trust ...) need not be installed on this computer
+  $signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
   [void]$signer.SignedAttributes.Add([System.Security.Cryptography.Pkcs.Pkcs9SigningTime]::new([DateTime]::UtcNow))
   [void]$signer.SignedAttributes.Add([System.Security.Cryptography.AsnEncodedData]::new('1.2.840.113549.1.9.16.2.47', (SigningCertificateV2 $cert)))
   try { $cms.ComputeSignature($signer, $silent) }
@@ -253,16 +256,37 @@ function Sign-Text([string]$text, [System.Security.Cryptography.X509Certificates
   [Convert]::ToBase64String($cms.Encode())
 }
 
-# Tries a PIN with one signature (one try only: the token locks after a few wrong ones).
-# 'ok', 'asks' (accepted, but the driver asks on every signing all the same), or the refusal.
+# Smart card codes of a wrong PIN, and of a token locked by wrong ones
+$WrongPin = @((0x8010006B -as [int]), (0x8010006C -as [int]))
+
+# Whether a failure is the token refusing the PIN (and not anything else).
+function Is-WrongPin($exception) {
+  $e = $exception
+  while ($e) {
+    if ($WrongPin -contains $e.HResult) { return $true }
+    $e = $e.InnerException
+  }
+  $exception.Message -match 'PIN|password|CHV'
+}
+
+# Tries a PIN (one try only: the token locks after a few wrong ones), then one signature.
+#   ok        the token took the PIN and signed
+#   asks      took it, but its driver asks on every signing all the same
+#   refused   the token refused the PIN
+#   unsupported  the PIN could not be given this way (the driver's own window asks it)
+#   error     the PIN was taken, the signing failed for another reason (message)
 function Test-Pin($cert, [Security.SecureString]$pin) {
+  try { $key = Open-Key $cert $pin }
+  catch {
+    if (Is-WrongPin $_.Exception) { return @{ result = 'refused'; message = $_.Exception.Message } }
+    return @{ result = 'unsupported'; message = $_.Exception.Message }
+  }
   try {
-    $key = Open-Key $cert $pin
     [void](Sign-Text 'HAMMER LINE signing test' $cert $true $false)
     @{ result = 'ok'; key = $key }
   } catch {
-    if ($_.Exception.Message -eq 'TOKEN_ASKS') { @{ result = 'asks' } }
-    else { @{ result = 'refused'; message = $_.Exception.Message } }
+    if ($_.Exception.Message -eq 'TOKEN_ASKS') { return @{ result = 'asks' } }
+    @{ result = 'error'; key = $key; message = $_.Exception.Message }
   }
 }
 
@@ -295,6 +319,12 @@ if ($Setup) {
       Write-Host '  Test signature... OK. PIN saved (encrypted for this Windows user).'
     } elseif ($t.result -eq 'asks') {
       Write-Host '  The PIN was accepted, but this token driver asks for it on every signing all the same: not saved.'
+    } elseif ($t.result -eq 'error') {
+      $settings.pins[$tax] = ConvertFrom-SecureString $pin
+      Write-Host '  The PIN was accepted and saved, but the test signature failed:'
+      Write-Host ("  {0}" -f $t.message)
+    } elseif ($t.result -eq 'unsupported') {
+      Write-Host ("  The PIN could not be given to this token this way ({0}): not saved, its own window asks it." -f $t.message)
     } else {
       Write-Host ("  The token refused: {0}" -f $t.message)
       Write-Host '  PIN NOT saved. Check it and run setup again (the token locks after a few wrong tries).'
@@ -353,6 +383,8 @@ foreach ($tax in @($settings.pins.Keys)) {
 $openKeys = @{}
 # a company whose PIN window was cancelled: Windows asks from now on (until restart)
 $windowsAsks = @{}
+# when the token last refused a PIN: not asked again for a while (the rest of a sending)
+$refusedAt = @{}
 
 function Pin-State([string]$tax) {
   if ($unreadable[$tax]) { 'unreadable' } elseif ($savedPins[$tax]) { 'saved' } else { 'ask' }
@@ -369,10 +401,12 @@ function Forget-Pin([string]$tax) {
 function Send-Json($ctx, [int]$status, $body) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress))
   $response = $ctx.Response
-  $response.StatusCode = $status
-  $response.ContentType = 'application/json; charset=utf-8'
-  $response.OutputStream.Write($bytes, 0, $bytes.Length)
-  $response.Close()
+  try {
+    $response.StatusCode = $status
+    $response.ContentType = 'application/json; charset=utf-8'
+    $response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $response.Close()
+  } catch { }
 }
 
 # The system's page may call it from the browser: its address only (and a server on this
@@ -395,12 +429,19 @@ function Allow-Origin($ctx) {
 # 'silent' (the token has its PIN), 'windows' (Windows asks), or throws PIN_REFUSED.
 function Ready-To-Sign([string]$tax, $cert) {
   if ($openKeys[$tax]) { return 'silent' }
+  if ($refusedAt[$tax] -and ((Get-Date) - $refusedAt[$tax]).TotalSeconds -lt 120) { throw 'PIN_REFUSED' }
   if ($savedPins[$tax]) {
     try { $openKeys[$tax] = Open-Key $cert $savedPins[$tax]; return 'silent' }
     catch {
-      Log ("{0}: the token refused the saved PIN ({1}): forgotten, not tried again" -f $tax, $_.Exception.Message)
-      Forget-Pin $tax
-      throw 'PIN_REFUSED'
+      if (Is-WrongPin $_.Exception) {
+        Log ("{0}: the token refused the saved PIN ({1}): forgotten, not tried again" -f $tax, $_.Exception.Message)
+        Forget-Pin $tax
+        $refusedAt[$tax] = Get-Date
+        throw 'PIN_REFUSED'
+      }
+      Log ("{0}: the saved PIN could not be given to the token ({1}): its own window asks it" -f $tax, $_.Exception.Message)
+      $windowsAsks[$tax] = $true
+      return 'windows'
     }
   }
   if ($windowsAsks[$tax]) { return 'windows' }
@@ -409,15 +450,23 @@ function Ready-To-Sign([string]$tax, $cert) {
   $t = Test-Pin $cert $asked.pin
   if ($t.result -eq 'refused') {
     Log ("{0}: the token refused the PIN typed ({1})" -f $tax, $t.message)
+    $refusedAt[$tax] = Get-Date
     throw 'PIN_REFUSED'
   }
+  if ($t.result -eq 'unsupported') {
+    Log ("{0}: the PIN could not be given to the token this way ({1}): its own window asks it" -f $tax, $t.message)
+    $windowsAsks[$tax] = $true
+    return 'windows'
+  }
   if ($t.result -eq 'asks') { $windowsAsks[$tax] = $true; return 'windows' }
+  # the PIN was taken (also when the test signature then failed: that is not the PIN)
   $openKeys[$tax] = $t.key
   if ($asked.keep) {
     $savedPins[$tax] = $asked.pin
     $settings.pins[$tax] = ConvertFrom-SecureString $asked.pin
     try { Save-Settings $settings; Log "${tax}: PIN saved" } catch { }
   }
+  if ($t.result -eq 'error') { Log ("{0}: the PIN was taken; the signing failed: {1}" -f $tax, $t.message) }
   'silent'
 }
 
@@ -443,7 +492,7 @@ while ($listener.IsListening) {
     }
     if ($req.HttpMethod -eq 'OPTIONS') {
       $ctx.Response.StatusCode = 204
-      $ctx.Response.Close()
+      try { $ctx.Response.Close() } catch { }
       continue
     }
     if ($req.HttpMethod -eq 'GET' -and $req.Url.AbsolutePath -eq '/health') {

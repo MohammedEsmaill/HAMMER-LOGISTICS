@@ -54,6 +54,15 @@ export async function localSigner(): Promise<LocalSigner | null> {
   }
 }
 
+/** The signing program did not sign: why in words, and its code (PIN_REFUSED, TOKEN_MISSING ...). */
+export class SignError extends Error {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /** Why the signing program did not sign, in words. */
 function refusal(code: string | undefined, error: string | undefined, taxNumber: string): string {
   if (code === 'TOKEN_MISSING') return `توكن الشركة ${taxNumber} غير مركَّب في هذا الجهاز`;
@@ -75,10 +84,10 @@ export async function signLocally(taxNumber: string, data: string): Promise<stri
       signal: AbortSignal.timeout(180_000),
     });
   } catch {
-    throw new Error('برنامج التوقيع على جهازك لا يستجيب: نزّله وثبّته من هذه الصفحة، أو أعد تشغيل الجهاز');
+    throw new SignError('برنامج التوقيع على جهازك لا يستجيب: نزّله وثبّته من هذه الصفحة، أو أعد تشغيل الجهاز', 'NO_ANSWER');
   }
   const body = (await res.json().catch(() => ({}))) as { signature?: string; code?: string; error?: string };
-  if (!res.ok || !body.signature) throw new Error(refusal(body.code, body.error, taxNumber));
+  if (!res.ok || !body.signature) throw new SignError(refusal(body.code, body.error, taxNumber), body.code);
   return body.signature;
 }
 
