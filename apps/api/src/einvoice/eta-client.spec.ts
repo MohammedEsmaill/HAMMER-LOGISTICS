@@ -1,4 +1,4 @@
-import { signerRefusal } from './eta-client';
+import { signerRefusal, tokenWho } from './eta-client';
 
 describe('signerRefusal', () => {
   it('a PIN the token refused: run setup again, not retried', () => {
@@ -19,5 +19,23 @@ describe('signerRefusal', () => {
     expect(signerRefusal('plain text', '1')).toBe(
       'تعذّر توقيع الفاتورة: plain text',
     );
+  });
+});
+
+describe('tokenWho', () => {
+  const jwt = (claims: object) =>
+    `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+
+  it('names the taxpayer and the intermediary the sign-in is for', () => {
+    const who = tokenWho(
+      jwt({ taxpayerRIN: '772516634', IntermedRIN: '111111111', exp: 1 }),
+    );
+    expect(who).toContain('taxpayerRIN=772516634');
+    expect(who).toContain('IntermedRIN=111111111');
+    expect(who).not.toContain('exp');
+  });
+
+  it('a token it cannot read', () => {
+    expect(tokenWho('not-a-jwt')).toBe('غير مذكور في تذكرة الدخول');
   });
 });

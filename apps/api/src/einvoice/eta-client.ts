@@ -52,7 +52,10 @@ export class EtaClient {
   /** Replaced in the tests: nothing reaches the portal from them. */
   fetcher: Fetcher = (url, init) => fetch(url, init);
 
-  private tokens = new Map<string, { token: string; until: number }>();
+  private tokens = new Map<
+    string,
+    { token: string; until: number; who: string }
+  >();
 
   get env(): 'preprod' | 'prod' {
     return process.env.ETA_ENV === 'prod' ? 'prod' : 'preprod';
@@ -127,6 +130,7 @@ export class EtaClient {
     };
     this.tokens.set(taxNumber, {
       token: body.access_token,
+      who: tokenWho(body.access_token),
       // a minute early, so a token never runs out in the middle of a request
       until: Date.now() + ((body.expires_in ?? 3600) - 60) * 1000,
     });
@@ -257,10 +261,18 @@ export class EtaClient {
     return {
       submissionId: body.submissionId ?? '',
       accepted: body.acceptedDocuments ?? [],
-      rejected: (body.rejectedDocuments ?? []).map((r) => ({
-        internalId: r.internalId,
-        error: errorText(r.error),
-      })),
+      rejected: (body.rejectedDocuments ?? []).map((r) => {
+        const error = errorText(r.error);
+        // whom the portal took the sender for: the issuer, or an intermediary for it
+        const who = this.tokens.get(taxNumber)?.who;
+        return {
+          internalId: r.internalId,
+          error:
+            /submitter/i.test(error) && who
+              ? `${error} — دخلت المنظومة باسم: ${who}`
+              : error,
+        };
+      }),
     };
   }
 
@@ -344,4 +356,26 @@ export function signerRefusal(text: string, taxNumber: string): string {
   if (body.code === 'TOKEN_MISSING')
     return `توكن الشركة ${taxNumber} غير مركَّب: ركّبه ثم أعد الإرسال`;
   return `تعذّر توقيع الفاتورة: ${(body.error ?? text).slice(0, 300)}`;
+}
+
+/**
+ * Whom the portal's sign-in is for, read from its token (a JWT): the claims naming a
+ * taxpayer or an intermediary (registration numbers, names), never the token itself.
+ */
+export function tokenWho(token: string): string {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+    ) as Record<string, unknown>;
+    const said = Object.entries(payload)
+      .filter(
+        ([k, v]) =>
+          /rin|tax|intermed|behalf|taxpayer|name|profile/i.test(k) &&
+          (typeof v === 'string' || typeof v === 'number'),
+      )
+      .map(([k, v]) => `${k}=${String(v).slice(0, 80)}`);
+    return said.length ? said.join('، ') : 'غير مذكور في تذكرة الدخول';
+  } catch {
+    return 'غير مذكور في تذكرة الدخول';
+  }
 }
