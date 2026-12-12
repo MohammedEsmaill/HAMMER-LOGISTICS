@@ -25,6 +25,7 @@ import {
 } from './api';
 import { useShipmentAction } from './use-shipment-action';
 import { useOwnOnly } from './may-work-on';
+import { ShipmentInvoicesCard } from './ShipmentInvoicesCard';
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
@@ -79,7 +80,7 @@ function SectionChips({ value, onChange }: { value: DocumentSection | ''; onChan
   );
 }
 
-/** A shipment's PDF files in four sections: pick a section, upload into it, open, move, delete. */
+/** A shipment's PDF files in four sections (pick one, upload into it, open, move, delete), and its approved invoices. */
 export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   const { can, user } = useAuth();
   // TESTER: moves and deletes the files it uploaded only
@@ -239,6 +240,8 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
             </section>
           );
         })}
+        {/* the fifth: its invoices through their whole approval, for whom it is given */}
+        {can('shipments.invoices.view') && <ShipmentInvoicesCard shipmentId={shipment.id} />}
       </div>
 
       <UploadDrawer shipment={shipment} open={uploading} section={section} typeId={uploadType} onClose={() => setUploading(false)} onUploaded={setSection} />

@@ -253,9 +253,27 @@ export class InvoicesController {
     return this.accounts.removeSupplementary(actor, id);
   }
 
+  /**
+   * A shipment's invoices through their whole approval (not voided): the «الفواتير» card
+   * of its documents tab.
+   */
+  @Get('shipment/:shipmentId')
+  @RequirePermissions('shipments.invoices.view')
+  async ofShipment(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId });
+    return this.accounts.approvedInvoices(shipmentId);
+  }
+
   /** One invoice with the shipment header it prints with. */
   @Get(':id')
-  @RequireAnyPermission(...READ, 'finance.client-ledger.view')
+  @RequireAnyPermission(
+    ...READ,
+    'finance.client-ledger.view',
+    'shipments.invoices.view',
+  )
   async get(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

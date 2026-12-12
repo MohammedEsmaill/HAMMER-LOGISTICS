@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   'shipments.reassign': 'تغيير موظف الأوبريشن على شحنة',
   'shipments.documents.upload': 'رفع مستندات الشحنة',
   'shipments.documents.delete': 'حذف مستندات الشحنة',
+  'shipments.invoices.view':
+    'فواتير الشحنة المعتمدة في تاب المستندات (كارت «الفواتير»)',
   'audit.view': 'عرض سجل العمليات',
   'audit.history':
     'سجل التعديلات داخل كل صفحة (الشحنة، حساب الشحنة، العمليات، اليومية…)',

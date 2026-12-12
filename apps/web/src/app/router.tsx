@@ -56,6 +56,7 @@ const InvoicePrintPage = lazy(() => import('@/features/finance/InvoicePrintPage'
 const ShipmentPrintPage = lazy(() => import('@/features/shipments/ShipmentPrintPage'));
 const ReconciliationPrintPage = lazy(() => import('@/features/finance/ReconciliationPrintPage'));
 const StatementsPrintPage = lazy(() => import('@/features/finance/StatementsPrintPage'));
+const ShipmentInvoicesPrintPage = lazy(() => import('@/features/finance/ShipmentInvoicesPrintPage'));
 const ShipmentsReportPage = lazy(() => import('@/features/shipments/ShipmentsReportPage'));
 const GuidePrintPage = lazy(() => import('@/features/guide/GuidePrintPage'));
 const ClientLedgerPage = lazy(() => import('@/features/finance/ClientLedgerPage'));
@@ -108,9 +109,22 @@ export const router = createBrowserRouter([
     path: '/print/invoices/:id',
     element: (
       <RequireAuth>
-        <RequirePermission any={[...ACCOUNT_VIEW]}>
+        <RequirePermission any={[...ACCOUNT_VIEW, 'shipments.invoices.view']}>
           <Suspense fallback={null}>
             <InvoicePrintPage />
+          </Suspense>
+        </RequirePermission>
+      </RequireAuth>
+    ),
+  },
+  {
+    // a shipment's approved invoices together, one per page
+    path: '/print/shipment-invoices/:shipmentId',
+    element: (
+      <RequireAuth>
+        <RequirePermission any={['shipments.invoices.view']}>
+          <Suspense fallback={null}>
+            <ShipmentInvoicesPrintPage />
           </Suspense>
         </RequirePermission>
       </RequireAuth>

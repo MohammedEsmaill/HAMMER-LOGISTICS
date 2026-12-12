@@ -903,6 +903,26 @@ export class ShipmentAccountService {
     return custodies.map((c) => c.custodyNo);
   }
 
+  /** A shipment's invoices through their whole approval and not voided, oldest first. */
+  approvedInvoices(shipmentId: number) {
+    return this.prisma.invoice.findMany({
+      where: { shipmentId, approvalStatus: 'APPROVED', voidedAt: null },
+      orderBy: [{ invoiceDate: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        type: true,
+        invoiceNo: true,
+        invoiceDate: true,
+        currency: true,
+        total: true,
+        vatRate: true,
+        taxSerial: true,
+        etaStatus: true,
+        supplement: true,
+      },
+    });
+  }
+
   async invoice(id: number) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },

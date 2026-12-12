@@ -524,6 +524,15 @@ const GRANTS: {
       FINANCIAL_RELATIONS: ['users.attendance'],
     },
   },
+  {
+    // Dec 2026: the shipment's approved invoices, a card of its documents tab
+    id: 'shipment-invoices-card',
+    roles: {
+      CLIENT_ACCOUNTANT: ['shipments.invoices.view'],
+      ACCOUNTS_MANAGER: ['shipments.invoices.view'],
+      FINANCIAL_RELATIONS: ['shipments.invoices.view'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

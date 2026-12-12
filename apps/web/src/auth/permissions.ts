@@ -25,6 +25,7 @@ export type Permission =
   | 'shipments.reassign'
   | 'shipments.documents.upload'
   | 'shipments.documents.delete'
+  | 'shipments.invoices.view'
   | 'audit.view'
   | 'audit.history'
   | 'users.attendance'

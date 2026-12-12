@@ -1,0 +1,91 @@
+import { ExternalLink, Eye, FileText, Printer, Receipt } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Badge, IconButton } from '@/components/ui/misc';
+import { formatDate } from '@/lib/format';
+import { money } from '@/features/finance/api';
+import { useApprovedInvoices, type ApprovedInvoice, type EtaStatus } from './approved-invoices';
+import { InvoiceDrawer } from '@/features/finance/InvoiceDrawer';
+
+const ETA: Record<EtaStatus, { label: string; tone: 'success' | 'warning' | 'danger' | 'muted' }> = {
+  SUBMITTED: { label: 'بانتظار فحص المنظومة', tone: 'warning' },
+  VALID: { label: 'صحيحة على المنظومة', tone: 'success' },
+  INVALID: { label: 'غير صحيحة على المنظومة', tone: 'danger' },
+  REJECTED: { label: 'رفضتها المنظومة', tone: 'danger' },
+  CANCELLED: { label: 'ملغاة على المنظومة', tone: 'muted' },
+};
+
+const typeLabel = (i: ApprovedInvoice) =>
+  i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : i.supplement ? `${i.type} استكمالي ${i.supplement}` : i.type;
+
+/**
+ * The fifth card of the documents tab: the shipment's invoices once through their whole
+ * approval (never one waiting, refused or voided), shown as they print now. For whom it
+ * is given (shipments.invoices.view: the CEO, the client accountant, the accounts manager
+ * and financial relations).
+ */
+export function ShipmentInvoicesCard({ shipmentId }: { shipmentId: number }) {
+  const { data: invoices = [], isLoading } = useApprovedInvoices(shipmentId);
+  const [opened, setOpened] = useState<number | null>(null);
+  return (
+    <section className={`rounded-2xl border p-3 ${invoices.length ? 'border-success/40' : 'border-line'}`}>
+      <div className="mb-2 flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gold/10 text-gold">
+          <Receipt className="size-4" />
+        </span>
+        <h4 className="font-bold">الفواتير</h4>
+        <span className="ms-auto text-xs text-muted">{isLoading ? '…' : invoices.length ? `${invoices.length} معتمدة` : 'بعد الاعتماد النهائي'}</span>
+      </div>
+      {invoices.length === 0 ? (
+        <div className="py-2 text-center text-sm text-muted">{isLoading ? '' : 'تظهر هنا فواتير الشحنة بعد اعتمادها النهائي'}</div>
+      ) : (
+        <div className="space-y-2">
+          {invoices.map((i) => (
+            <div key={i.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/40 p-2.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold/10 text-gold">
+                <FileText className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold">
+                  <bdi dir="ltr">{i.invoiceNo}</bdi> <span className="text-xs font-normal text-muted">{typeLabel(i)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <bdi>{formatDate(i.invoiceDate)}</bdi>
+                  <span>·</span>
+                  <bdi dir="ltr">{money(i.total, i.currency)}</bdi>
+                  {i.taxSerial && (
+                    <>
+                      <span>·</span>
+                      <bdi dir="ltr">{i.taxSerial}</bdi>
+                    </>
+                  )}
+                  {i.etaStatus && <Badge tone={ETA[i.etaStatus].tone}>{ETA[i.etaStatus].label}</Badge>}
+                </div>
+              </div>
+              <IconButton label={`عرض ${i.invoiceNo}`} onClick={() => setOpened(i.id)}>
+                <Eye className="size-4" />
+              </IconButton>
+              <Link
+                to={`/print/invoices/${i.id}`}
+                target="_blank"
+                className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
+                title="طباعة / PDF"
+                aria-label={`طباعة ${i.invoiceNo} أو حفظها PDF`}
+              >
+                <ExternalLink className="size-4" />
+              </Link>
+            </div>
+          ))}
+          <Link
+            to={`/print/shipment-invoices/${shipmentId}`}
+            target="_blank"
+            className="flex items-center justify-center gap-2 rounded-xl border border-line py-2 text-sm font-semibold text-gold hover:bg-gold/10"
+          >
+            <Printer className="size-4" /> طباعة كل الفواتير / PDF
+          </Link>
+        </div>
+      )}
+      <InvoiceDrawer invoiceId={opened} onClose={() => setOpened(null)} />
+    </section>
+  );
+}
