@@ -11,6 +11,7 @@ import {
   PERMISSIONS_KEY,
   PermissionRequirement,
 } from '../decorators/permissions.decorator';
+import { PORTAL_KEY } from '../decorators/portal.decorator';
 
 /** Global guard, runs after JwtAuthGuard: checks @RequirePermissions / @RequireAnyPermission. */
 @Injectable()
@@ -18,14 +19,24 @@ export class PermissionsGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requirement = this.reflector.getAllAndOverride<
-      PermissionRequirement | undefined
-    >(PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
-    if (!requirement) return true;
-
+    const targets = [context.getHandler(), context.getClass()];
     const user = context
       .switchToHttp()
       .getRequest<Request & { user?: AuthUser }>().user;
+    // the client portal and the system keep apart: a client's account reaches the
+    // portal's routes only, and the staff never the portal's own
+    const portal = this.reflector.getAllAndOverride<
+      'only' | 'also' | undefined
+    >(PORTAL_KEY, targets);
+    if (user?.accountType === 'CLIENT' && !portal)
+      throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
+    if (user && user.accountType !== 'CLIENT' && portal === 'only')
+      throw new ForbiddenException('هذه الصفحة لعملاء بوابة العملاء');
+
+    const requirement = this.reflector.getAllAndOverride<
+      PermissionRequirement | undefined
+    >(PERMISSIONS_KEY, targets);
+    if (!requirement) return true;
     if (!user) return false;
 
     const check = (p: (typeof requirement.permissions)[number]) => can(user, p);

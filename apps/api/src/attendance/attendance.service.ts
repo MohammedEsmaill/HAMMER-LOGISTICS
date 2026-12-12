@@ -87,7 +87,8 @@ export class AttendanceService {
 
   private async users() {
     return this.prisma.user.findMany({
-      where: { deletedAt: null },
+      // the staff: not the clients' portal accounts
+      where: { deletedAt: null, accountType: { not: 'CLIENT' } },
       select: {
         id: true,
         email: true,

@@ -19,6 +19,8 @@ export interface AuthUser {
    * employee of any role named as a client's accountant), who sees their own clients only.
    */
   clientIds: number[] | null;
+  /** account CLIENT: the client whose portal it is (its shipments only); null for the staff */
+  portalClientId: number | null;
 }
 
 /** The role of the client accountants: their own clients only. */

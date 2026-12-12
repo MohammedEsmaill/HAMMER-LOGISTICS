@@ -31,6 +31,10 @@ export interface Profile {
   /** All the role names, the main one first. */
   roles: string[];
   permissions: string[];
+  /** a client's account (the portal): its client */
+  client: { id: number; name: string } | null;
+  /** given a temporary password: changes it before anything else */
+  mustChangePassword: boolean;
 }
 
 @Injectable()
@@ -143,7 +147,7 @@ export class AuthService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { passwordHash, sessionId: null },
+        data: { passwordHash, sessionId: null, mustChangePassword: false },
       });
       await this.audit.log(
         {
@@ -225,12 +229,23 @@ export class AuthService {
     record: {
       employee: { fullName: string } | null;
       clearer: { fullName: string } | null;
+      client: { id: number; name: string } | null;
+      displayName: string | null;
+      mustChangePassword: boolean;
     },
   ): Profile {
     return {
       id: user.id,
       email: user.email,
-      name: record.employee?.fullName ?? record.clearer?.fullName ?? user.email,
+      name:
+        record.employee?.fullName ??
+        record.clearer?.fullName ??
+        record.displayName ??
+        user.email,
+      client: record.client
+        ? { id: record.client.id, name: record.client.name }
+        : null,
+      mustChangePassword: record.mustChangePassword,
       accountType: user.accountType,
       role: { id: user.role.id, name: user.role.name, isSystem: user.role.isSystem },
       roles: user.roles,

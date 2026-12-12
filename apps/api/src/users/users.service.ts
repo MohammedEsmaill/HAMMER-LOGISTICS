@@ -40,7 +40,8 @@ export class UsersService {
 
   list() {
     return this.prisma.user.findMany({
-      where: { deletedAt: null },
+      // the clients' portal accounts are kept on each client's page
+      where: { deletedAt: null, accountType: { not: 'CLIENT' } },
       select: LIST_SELECT,
       orderBy: { id: 'asc' },
     });

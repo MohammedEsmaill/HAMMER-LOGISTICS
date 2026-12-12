@@ -30,6 +30,8 @@ enum EmployeeStatus {
 enum AccountType {
   EMPLOYEE
   CLEARER
+  /// a client's own account: the client portal only (its shipments, invoices, statement)
+  CLIENT
 }
 
 enum Direction {
@@ -396,33 +398,40 @@ model Clearer {
 }
 
 model User {
-  id             Int         @id @default(autoincrement())
-  email          String // login; must end with @hammerline.com
-  passwordHash   String      @map("password_hash")
-  roleId         Int         @map("role_id")
-  isActive       Boolean     @default(true) @map("is_active")
-  accountType    AccountType @map("account_type")
-  employeeId     Int?        @map("employee_id")
-  clearerId      Int?        @map("clearer_id")
-  failedAttempts Int         @default(0) @map("failed_attempts")
-  lockedUntil    DateTime?   @map("locked_until")
+  id                 Int         @id @default(autoincrement())
+  email              String // login; must end with @hammerline.com
+  passwordHash       String      @map("password_hash")
+  roleId             Int         @map("role_id")
+  isActive           Boolean     @default(true) @map("is_active")
+  accountType        AccountType @map("account_type")
+  employeeId         Int?        @map("employee_id")
+  clearerId          Int?        @map("clearer_id")
+  /// account CLIENT: the client it is for (all of its factories)
+  clientId           Int?        @map("client_id")
+  /// account CLIENT: the person's name (an employee's or clearer's comes from them)
+  displayName        String?     @map("display_name")
+  /// given a temporary password: changes it at the next sign-in
+  mustChangePassword Boolean     @default(false) @map("must_change_password")
+  failedAttempts     Int         @default(0) @map("failed_attempts")
+  lockedUntil        DateTime?   @map("locked_until")
   /// the last wrong password: attempts count within 15 minutes of each other
-  lastFailedAt   DateTime?   @map("last_failed_at")
+  lastFailedAt       DateTime?   @map("last_failed_at")
   /// locks in a row (15 min, 1 hour, 4 hours, a day); reset by a good login or an unlock
-  lockCount      Int         @default(0) @map("lock_count")
-  sessionId      String?     @map("session_id") // sha256 of the one active session; a new login replaces it
-  lastLoginAt    DateTime?   @map("last_login_at")
+  lockCount          Int         @default(0) @map("lock_count")
+  sessionId          String?     @map("session_id") // sha256 of the one active session; a new login replaces it
+  lastLoginAt        DateTime?   @map("last_login_at")
   /// the name written in Ruqaa as the user's signature on the invoices they issue,
   /// review or approve (the employee's name when not set)
-  signatureName  String?     @map("signature_name")
-  createdAt      DateTime    @default(now()) @map("created_at")
-  updatedAt      DateTime    @updatedAt @map("updated_at")
-  deletedAt      DateTime?   @map("deleted_at")
-  deletedById    Int?        @map("deleted_by")
+  signatureName      String?     @map("signature_name")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+  deletedAt          DateTime?   @map("deleted_at")
+  deletedById        Int?        @map("deleted_by")
 
   role      Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
   employee  Employee? @relation("UserEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
   clearer   Clearer?  @relation("UserClearer", fields: [clearerId], references: [id], onDelete: Restrict)
+  client    Client?   @relation("UserClient", fields: [clientId], references: [id], onDelete: Restrict)
   deletedBy User?     @relation("UserDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
 
   deletedUsers          User[]               @relation("UserDeletedBy")
@@ -610,6 +619,8 @@ model Client {
   shipments               Shipment[]
   collections             Collection[]
   documents               PartyDocument[]
+  /// its people's accounts on the client portal
+  portalUsers             User[]          @relation("UserClient")
 
   @@map("clients")
 }

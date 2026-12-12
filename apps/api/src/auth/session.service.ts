@@ -24,6 +24,7 @@ export const USER_WITH_OWNER = {
     },
   },
   clearer: { select: { fullName: true, isActive: true, deletedAt: true } },
+  client: { select: { id: true, name: true, deletedAt: true } },
 } satisfies Prisma.UserInclude;
 
 export type UserWithOwner = Prisma.UserGetPayload<{
@@ -60,7 +61,9 @@ export class SessionService {
     const ownerActive =
       user.accountType === 'EMPLOYEE'
         ? user.employee?.status === 'ACTIVE' && !user.employee.deletedAt
-        : !!user.clearer?.isActive && !user.clearer.deletedAt;
+        : user.accountType === 'CLIENT'
+          ? !!user.client && !user.client.deletedAt
+          : !!user.clearer?.isActive && !user.clearer.deletedAt;
     if (user.deletedAt || !user.isActive || !ownerActive) {
       throw new UnauthorizedException('هذا الحساب موقوف');
     }
@@ -95,6 +98,20 @@ export class SessionService {
   }
 
   toAuthUser(user: UserWithOwner): AuthUser {
+    // a client's account: no permission at all, its own client only (the portal)
+    if (user.accountType === 'CLIENT')
+      return {
+        id: user.id,
+        email: user.email,
+        accountType: user.accountType,
+        employeeId: null,
+        clearerId: null,
+        role: { id: user.role.id, name: user.role.name, isSystem: false },
+        roles: [user.role.name],
+        permissions: new Set(),
+        clientIds: user.clientId ? [user.clientId] : [],
+        portalClientId: user.clientId,
+      };
     // the main role and any extra roles: their permissions add up
     const roles = [user.role, ...user.extraRoles.map((r) => r.role)];
     const isSystem = roles.some((r) => r.isSystem);
@@ -126,6 +143,7 @@ export class SessionService {
       roles: roles.map((r) => r.name),
       permissions: new Set(permissions),
       clientIds: scoped ? own : null,
+      portalClientId: null,
     };
   }
 }

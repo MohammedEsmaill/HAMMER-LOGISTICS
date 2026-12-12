@@ -1,3 +1,4 @@
+import { Portal } from './decorators/portal.decorator';
 import {
   Body,
   Controller,
@@ -71,6 +72,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @Portal('also')
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
     @CurrentUser() user: AuthUser,
@@ -82,11 +84,13 @@ export class AuthController {
   }
 
   @Get('me')
+  @Portal('also')
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user);
   }
 
   @Post('change-password')
+  @Portal('also')
   @HttpCode(HttpStatus.NO_CONTENT)
   async changePassword(
     @CurrentUser() user: AuthUser,

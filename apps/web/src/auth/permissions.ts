@@ -26,6 +26,7 @@ export type Permission =
   | 'shipments.documents.upload'
   | 'shipments.documents.delete'
   | 'shipments.invoices.view'
+  | 'clients.portal.manage'
   | 'audit.view'
   | 'audit.history'
   | 'users.attendance'
@@ -77,10 +78,14 @@ export interface Profile {
   id: number;
   email: string;
   name: string;
-  accountType: 'EMPLOYEE' | 'CLEARER';
+  accountType: 'EMPLOYEE' | 'CLEARER' | 'CLIENT';
   /** isSystem: the CEO */
   role: { id: number; name: string; isSystem?: boolean };
   /** Every role's name: the main one first, then the extra ones. */
   roles: string[];
   permissions: Permission[];
+  /** a client's account on the client portal: its client */
+  client?: { id: number; name: string } | null;
+  /** given a temporary password: changes it before anything else */
+  mustChangePassword?: boolean;
 }

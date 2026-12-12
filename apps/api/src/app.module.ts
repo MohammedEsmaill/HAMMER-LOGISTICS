@@ -1,3 +1,4 @@
+import { PortalModule } from './portal/portal.module';
 import { EinvoiceModule } from './einvoice/einvoice.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { Module } from '@nestjs/common';
@@ -57,6 +58,7 @@ import { AttendanceModule } from './attendance/attendance.module';
     PartyDocumentsModule,
     DashboardModule,
     SearchModule,
+    PortalModule,
   ],
   controllers: [HealthController],
   providers: [

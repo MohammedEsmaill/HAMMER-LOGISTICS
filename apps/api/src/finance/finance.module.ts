@@ -151,6 +151,7 @@ import { AttachmentsService } from './attachments.service';
     AttachmentsService,
   ],
   exports: [
+    ShipmentAccountService,
     PendingReceiptsService,
     LedgerService,
     ApprovalService,

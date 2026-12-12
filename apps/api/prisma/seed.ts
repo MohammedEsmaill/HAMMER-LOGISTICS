@@ -525,6 +525,13 @@ const GRANTS: {
     },
   },
   {
+    // Dec 2026: the clients' accounts on the client portal, for financial relations (and the CEO)
+    id: 'client-portal-accounts',
+    roles: {
+      FINANCIAL_RELATIONS: ['clients.portal.manage'],
+    },
+  },
+  {
     // Dec 2026: the shipment's approved invoices, a card of its documents tab
     id: 'shipment-invoices-card',
     roles: {

@@ -8,15 +8,26 @@ import { BootLoader } from '@/components/BootLoader';
 import { persistOptions, queryClient } from '@/lib/query-client';
 import { ThemeProvider } from '@/lib/theme';
 import { useTheme } from '@/lib/use-theme';
+import { useEffect } from 'react';
+import { portalRouter } from '@/features/portal/PortalApp';
 import { router } from './router';
 
 /** The router mounts once the session is known, so no page flashes before a redirect. */
 function Boot() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { theme } = useTheme();
+  // a client's account: the client portal instead of the system
+  const portal = user?.accountType === 'CLIENT';
+  useEffect(() => {
+    // the system is Arabic, right to left (the portal sets its own language)
+    if (!portal) {
+      document.documentElement.lang = 'ar';
+      document.documentElement.dir = 'rtl';
+    }
+  }, [portal]);
   return (
     <>
-      {status !== 'booting' && <RouterProvider router={router} />}
+      {status !== 'booting' && <RouterProvider router={portal ? portalRouter : router} />}
       <AnimatePresence>{status === 'booting' && <BootLoader key="boot" />}</AnimatePresence>
       <Toaster
         dir="rtl"

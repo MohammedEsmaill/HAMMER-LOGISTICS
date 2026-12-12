@@ -1,11 +1,10 @@
-import { AccountType } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsEmail,
-  IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -20,9 +19,12 @@ const normaliseEmail = ({ value }: { value: unknown }) =>
 const COMPANY_EMAIL = /@hammerline\.com$/;
 const COMPANY_EMAIL_MESSAGE = 'يجب أن ينتهي الإيميل بـ @hammerline.com';
 
+/** The staff's accounts: a client's account is made from its page (the client portal). */
+const STAFF_ACCOUNTS = ['EMPLOYEE', 'CLEARER'] as const;
+
 export class CreateUserDto {
-  @IsEnum(AccountType)
-  accountType!: AccountType;
+  @IsIn(STAFF_ACCOUNTS)
+  accountType!: 'EMPLOYEE' | 'CLEARER';
 
   @IsInt()
   @Min(1)
@@ -80,6 +82,6 @@ export class ResetPasswordDto {
 }
 
 export class CandidatesQueryDto {
-  @IsEnum(AccountType)
-  type!: AccountType;
+  @IsIn(STAFF_ACCOUNTS)
+  type!: 'EMPLOYEE' | 'CLEARER';
 }

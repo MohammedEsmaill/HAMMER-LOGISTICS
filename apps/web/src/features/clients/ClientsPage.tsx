@@ -40,6 +40,7 @@ import {
   type Factory,
 } from './api';
 import { HistoryButton } from '../audit/HistoryButton';
+import { PortalUsersSection } from './PortalUsersSection';
 
 /** An optional field: empty is null (it removes what was there). */
 function emptyNull<T extends z.ZodTypeAny>(schema: T) {
@@ -539,6 +540,8 @@ function ClientDetailsDrawer({
                 {client.factories?.length === 0 && <EmptyState compact text="لا توجد مصانع بعد." />}
               </div>
             </section>
+
+            {can('clients.portal.manage') && <PortalUsersSection clientId={client.id} />}
 
             {manage && (
               <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => onEdit(client)}>

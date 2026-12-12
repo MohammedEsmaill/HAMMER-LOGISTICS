@@ -71,7 +71,7 @@ function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][]; foot
 
 const ltr = (v: ReactNode) => <span dir="ltr">{v}</span>;
 
-function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a: ClientAccount; company: CompanySettings; printedBy: string }) {
+export function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a: ClientAccount; company: CompanySettings; printedBy: string }) {
   const c = a.currency;
   return (
     <div className="report-page mx-auto bg-white px-9 py-8 text-[12px] leading-relaxed" dir="rtl" style={{ width: '210mm', minHeight: '297mm', color: INK }}>
