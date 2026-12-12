@@ -717,4 +717,41 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       delete process.env.ETA_ENV;
     }
   });
+  it('a tax serial typed for it: its number on the portal, kept once valid; sent with the time it was issued', async () => {
+    process.env[`ETA_CLIENT_ID_${HAMMER}`] = 'ID';
+    process.env[`ETA_CLIENT_SECRET_${HAMMER}`] = 'SECRET';
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/invoices/${trucking}/tax-serial`, {
+        serial: 'SI0500',
+      })
+      .expect(200);
+    const res = await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/submit', { invoiceIds: [trucking] })
+      .expect(201);
+    expect(res.body[0]).toMatchObject({ ok: true });
+    const doc = JSON.parse(
+      sent.filter((x) => x.url.endsWith('/documentsubmissions')).at(-1)!.body,
+    ).documents[0];
+    expect(doc.internalID).toBe('SI0500');
+    const { createdAt } = await ctx.prisma.invoice.findUniqueOrThrow({
+      where: { id: trucking },
+      select: { createdAt: true },
+    });
+    expect(doc.dateTimeIssued).toBe(
+      createdAt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    );
+    await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/refresh', {})
+      .expect(201);
+    const after = await ctx.prisma.invoice.findUniqueOrThrow({
+      where: { id: trucking },
+      select: { etaStatus: true, taxSerial: true, etaUuid: true },
+    });
+    expect(after.etaStatus).toBe('VALID');
+    expect(after.etaUuid).toBe('U-SI0500');
+    expect(after.taxSerial).toBe('SI0500');
+  });
 });

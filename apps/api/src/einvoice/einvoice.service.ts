@@ -45,6 +45,7 @@ const SHIPMENT = {
 
 const INVOICE = {
   id: true,
+  createdAt: true,
   type: true,
   invoiceNo: true,
   invoiceDate: true,
@@ -150,6 +151,8 @@ interface Queued {
   kind: Kind;
   id: number;
   no: string;
+  /** its number on the portal (the tax serial, or its own number) */
+  internalId: string;
   before: EtaStatus | null;
   taxNumber: string;
   doc: EtaDocument;
@@ -171,7 +174,7 @@ export const ETA_CANCEL_DAYS = 7;
 /** The oldest invoice date the portal takes on a document sent today. */
 export const ETA_MAX_AGE_DAYS = 7;
 /** An unsent invoice this many days from that limit is flagged: send it today. */
-const AGE_WARN_DAYS = 2;
+const AGE_WARN_DAYS = 3;
 const DAY_MS = 86_400_000;
 
 /** Whole days from one date to another (dates only, Cairo). */
@@ -348,6 +351,7 @@ export class EinvoiceService implements OnModuleInit {
       references: [n.invoice.etaUuid!],
       invoiceNo: no,
       invoiceDate: n.adjustmentDate ?? n.decidedAt!,
+      issuedOn: n.decidedAt ?? undefined,
       vatRate: n.invoice.vatRate,
       lines: [
         {
@@ -663,13 +667,15 @@ export class EinvoiceService implements OnModuleInit {
       if (problems.length || !issuer) return refuse(problems.join('، '));
       const unavailable = this.eta.unavailable(issuer.taxNumber);
       if (unavailable) return refuse(unavailable);
+      const built = etaDocument(doc(), issuer, receiver, version);
       queued.push({
         kind,
         id,
         no,
+        internalId: built.internalID,
         before,
         taxNumber: issuer.taxNumber,
-        doc: etaDocument(doc(), issuer, receiver, version),
+        doc: built,
       });
     };
 
@@ -751,7 +757,11 @@ export class EinvoiceService implements OnModuleInit {
     return {
       type: i.type as SentType,
       invoiceNo: i.invoiceNo,
+      // the tax serial typed for it (as the old system sent it); never the portal's uuid
+      internalId:
+        i.taxSerial && i.taxSerial !== i.etaUuid ? i.taxSerial : i.invoiceNo,
       invoiceDate: i.invoiceDate,
+      issuedOn: i.createdAt,
       vatRate: i.vatRate,
       lines: i.lines,
       fileNo: i.shipment.fileNo,
@@ -794,8 +804,12 @@ export class EinvoiceService implements OnModuleInit {
       }
       const now = new Date();
       for (const it of batch.items) {
-        const accepted = answer.accepted.find((a) => a.internalId === it.no);
-        const rejected = answer.rejected.find((r) => r.internalId === it.no);
+        const accepted = answer.accepted.find(
+          (a) => a.internalId === it.internalId,
+        );
+        const rejected = answer.rejected.find(
+          (r) => r.internalId === it.internalId,
+        );
         const data = accepted
           ? {
               etaStatus: 'SUBMITTED' as const,
@@ -897,16 +911,15 @@ export class EinvoiceService implements OnModuleInit {
         ...(d.longId ? { etaLongId: d.longId } : {}),
         etaError: d.errors.length ? d.errors.join(' | ') : null,
       };
-      if (w.kind === 'INVOICE')
-        await this.prisma.invoice.update({
-          where: { id: w.id },
-          // valid: its e-invoice serial is the portal's uuid, written by itself
-          data: {
-            ...data,
-            ...(status === 'VALID' ? { taxSerial: w.etaUuid } : {}),
-          },
-        });
-      else
+      if (w.kind === 'INVOICE') {
+        await this.prisma.invoice.update({ where: { id: w.id }, data });
+        // valid without a tax serial typed for it: the portal's uuid is its serial
+        if (status === 'VALID')
+          await this.prisma.invoice.updateMany({
+            where: { id: w.id, taxSerial: null },
+            data: { taxSerial: w.etaUuid },
+          });
+      } else
         await this.prisma.invoiceAdjustment.update({
           where: { id: w.id },
           data,
@@ -970,7 +983,8 @@ export class EinvoiceService implements OnModuleInit {
       etaSubmittedAt: null,
       etaError: null,
       etaEnv: null,
-      taxSerial: null,
+      // the serial typed for it stays (it goes again under it); the portal's uuid goes
+      ...(invoice.taxSerial === invoice.etaUuid ? { taxSerial: null } : {}),
     };
     await this.prisma.$transaction(async (tx) => {
       await tx.invoice.update({ where: { id }, data: cleared });

@@ -37,7 +37,11 @@ export interface EtaInvoice {
   /** a note's invoice on the portal (its uuid) */
   references?: string[];
   invoiceNo: string;
+  /** its number on the portal (internalID): the tax serial typed for it, else its number */
+  internalId?: string;
   invoiceDate: Date;
+  /** the moment it was issued: its time is sent when it is on the invoice's date */
+  issuedOn?: Date;
   vatRate: Prisma.Decimal;
   lines: {
     description: string;
@@ -100,9 +104,8 @@ export function etaProblems(
   return problems;
 }
 
-/** The date and time it was issued: midnight in Cairo of the invoice date, in UTC. */
-export function issuedAt(invoiceDate: Date): string {
-  const day = invoiceDate.toISOString().slice(0, 10);
+/** Midnight in Cairo of a day (YYYY-MM-DD), as a UTC moment. */
+function cairoMidnight(day: string): Date {
   // Cairo is UTC+2 (or +3 in summer time): its midnight is the evening before in UTC
   const probe = new Date(`${day}T12:00:00Z`);
   const offset =
@@ -115,7 +118,33 @@ export function issuedAt(invoiceDate: Date): string {
     ) - 12;
   const utc = new Date(`${day}T00:00:00Z`);
   utc.setUTCHours(utc.getUTCHours() - offset);
-  return utc.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  return utc;
+}
+
+const utcText = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+/**
+ * The date and time it was issued, in UTC: the moment it was issued when that is on the
+ * invoice's date (Cairo); the end of the invoice's day when it was issued later (a past
+ * date); else, or without the moment, the start of the invoice's day. The portal takes a
+ * document a few days after this, so the real time keeps the whole of its days.
+ */
+export function issuedAt(invoiceDate: Date, issuedOn?: Date): string {
+  const day = invoiceDate.toISOString().slice(0, 10);
+  if (issuedOn) {
+    const issuedDay = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Cairo',
+    }).format(issuedOn);
+    if (issuedDay === day) return utcText(issuedOn);
+    if (issuedDay > day) {
+      const next = new Date(`${day}T12:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      const end = cairoMidnight(next.toISOString().slice(0, 10));
+      end.setUTCSeconds(end.getUTCSeconds() - 1);
+      return utcText(end);
+    }
+  }
+  return utcText(cairoMidnight(day));
 }
 
 export function etaDocument(
@@ -198,9 +227,9 @@ export function etaDocument(
     documentType: invoice.documentType ?? 'I',
     ...(invoice.references?.length ? { references: invoice.references } : {}),
     documentTypeVersion: version,
-    dateTimeIssued: issuedAt(invoice.invoiceDate),
+    dateTimeIssued: issuedAt(invoice.invoiceDate, invoice.issuedOn),
     taxpayerActivityCode: issuer.activityCode,
-    internalID: invoice.invoiceNo,
+    internalID: invoice.internalId ?? invoice.invoiceNo,
     salesOrderReference: invoice.fileNo,
     salesOrderDescription: [
       kind,

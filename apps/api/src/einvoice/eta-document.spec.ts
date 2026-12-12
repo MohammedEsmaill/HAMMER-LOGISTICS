@@ -50,6 +50,52 @@ describe('the e-invoice document', () => {
     );
   });
 
+  it("issued on its date: the moment it was issued (the whole of the portal's days kept)", () => {
+    // 18:50 in Cairo on the invoice's date
+    expect(
+      issuedAt(
+        new Date('2026-12-12T00:00:00Z'),
+        new Date('2026-12-12T16:50:42.123Z'),
+      ),
+    ).toBe('2026-12-12T16:50:42Z');
+  });
+
+  it("issued after its date: the end of the invoice's day in Cairo", () => {
+    expect(
+      issuedAt(
+        new Date('2026-12-06T00:00:00Z'),
+        new Date('2026-12-12T09:00:00Z'),
+      ),
+    ).toBe('2026-12-06T21:59:59Z');
+  });
+
+  it('issued late in the evening in Cairo: still its date', () => {
+    // 23:30 in Cairo on the 12th is 21:30 UTC
+    expect(
+      issuedAt(
+        new Date('2026-12-12T00:00:00Z'),
+        new Date('2026-12-12T21:30:00Z'),
+      ),
+    ).toBe('2026-12-12T21:30:00Z');
+  });
+
+  it('its number on the portal: the tax serial typed for it, else its own number', () => {
+    const own = etaDocument(
+      invoice('CLEARANCE', 10, 1000),
+      issuer,
+      receiver,
+      '1.0',
+    );
+    expect(own.internalID).toBe(invoice('CLEARANCE', 10, 1000).invoiceNo);
+    const typed = etaDocument(
+      { ...invoice('CLEARANCE', 10, 1000), internalId: 'SI500' },
+      issuer,
+      receiver,
+      '1.0',
+    );
+    expect(typed.internalID).toBe('SI500');
+  });
+
   it('CLEARANCE: the table tax 10% (T2 Tbl01), like the office’s invoices on the portal', () => {
     const doc = etaDocument(
       invoice('CLEARANCE', 10, 6000),
