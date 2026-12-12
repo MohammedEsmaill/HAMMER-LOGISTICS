@@ -272,7 +272,7 @@ function AcidMatch({ form, rules }: { form: ShipmentForm; rules: TypeRules }) {
   );
 }
 
-export function ContainerFields({ form }: { form: ShipmentForm }) {
+export function ContainerFields({ form, later = false }: { form: ShipmentForm; later?: boolean }) {
   const { register, control } = form;
   const marks = useFieldMarks();
   const containers = useFieldArray({ control, name: 'containers' });
@@ -314,6 +314,11 @@ export function ContainerFields({ form }: { form: ShipmentForm }) {
         </div>
       </div>
 
+      {later && (
+        <p className="rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-gold">
+          صادر بحري: يمكن التسجيل قبل تخصيص الحاويات. سجّل عددها ونوعها إن عرفتها، وتُكمَّل الأرقام والأوزان من «تعديل بيانات الشحنة» قبل «تم تسليم الحاويات للميناء» وقبل إصدار الفواتير.
+        </p>
+      )}
       {containers.fields.map((field, i) => (
         <div key={field.id} className="grid items-start gap-3 rounded-xl border border-line p-3 sm:grid-cols-[2rem_1fr_9rem_9rem_auto]">
           <span className="grid size-8 place-items-center rounded-lg bg-gold/10 text-sm font-bold text-gold sm:mt-8">{i + 1}</span>

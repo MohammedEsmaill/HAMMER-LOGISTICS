@@ -57,8 +57,10 @@ export class ContainerDto {
   @IsEnum(ContainerType)
   type!: ContainerType;
 
+  /** a sea export's container may come without it (written later) */
+  @IsOptional()
   @Weight()
-  weight!: number;
+  weight?: number;
 }
 
 export class CreateShipmentDto {

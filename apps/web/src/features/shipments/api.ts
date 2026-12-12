@@ -25,6 +25,8 @@ export interface ShipmentListItem {
   currentStage: string;
   stageLabel: string;
   hblDisplay: string | null;
+  /** a sea export's containers still lacking (written later), in words */
+  containersMissing?: string[];
   referenceNumber: string | null;
   commodity: string;
   containersCount: number | null;
@@ -190,7 +192,8 @@ export interface ShipmentsQuery {
 export interface ContainerInput {
   containerNo?: string;
   type: ContainerType;
-  weight: number;
+  /** a sea export's container may come without it (written later) */
+  weight?: number;
 }
 
 /** The registration body; fields a type does not use must be left out. */

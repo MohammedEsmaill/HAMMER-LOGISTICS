@@ -16,6 +16,7 @@ import { StageHistoryEntry } from './stage-history';
 import { claimVersion } from './shipment-version';
 import { ShipmentsService } from './shipments.service';
 import { STAGE_FLOWS, StageGroup, shipmentKind, stageLabel } from './stages';
+import { containersMissing, needsContainers } from './export-containers';
 
 /** The permission that moves a shipment into a stage of each group. */
 export const GROUP_PERMISSION: Record<StageGroup, Permission> = {
@@ -79,6 +80,17 @@ export class ShipmentStageService {
         if (!dto.reason)
           throw new BadRequestException('أدخل سبب النقل رغم البيانات الناقصة');
       }
+    }
+    // a sea export: its containers complete before they are delivered to the port
+    if (
+      target > current &&
+      needsContainers(shipment.direction, shipment.mode, dto.to)
+    ) {
+      const missing = await containersMissing(this.prisma, shipment);
+      if (missing.length)
+        throw new BadRequestException(
+          `لا يمكن الانتقال إلى «${stageLabel(kind, dto.to)}»: أكمل بيانات الحاويات أولاً (${missing.join('، ')})`,
+        );
     }
     const now = new Date();
     if (dto.occurredAt && dto.occurredAt > now) {

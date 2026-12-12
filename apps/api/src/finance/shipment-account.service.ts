@@ -58,6 +58,7 @@ import {
   vatRateOf,
 } from './invoice-targets';
 import { PendingReceiptsService } from './pending-receipts.service';
+import { containersMissing } from '../shipments/export-containers';
 
 const ZERO = new Prisma.Decimal(0);
 const CURRENCIES: Currency[] = ['EGP', 'USD'];
@@ -1844,6 +1845,18 @@ export class ShipmentAccountService {
           account.status === 'ISSUED'
             ? 'تم إصدار الفواتير بالفعل وهي بانتظار الاعتماد'
             : 'حساب الشحنة منتهٍ بالفعل',
+        );
+      // a sea export: its containers complete first (fees and trips count them)
+      const missingContainers = await containersMissing(
+        tx,
+        await tx.shipment.findUniqueOrThrow({
+          where: { id: shipmentId },
+          select: { id: true, direction: true, mode: true, loadType: true },
+        }),
+      );
+      if (missingContainers.length)
+        throw new BadRequestException(
+          `لا تصدر فواتير الشحنة قبل اكتمال بيانات الحاويات: ${missingContainers.join('، ')}`,
         );
       const open = await tx.custody.findMany({
         where: { shipmentId, status: 'OPEN' },

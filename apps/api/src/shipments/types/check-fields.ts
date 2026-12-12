@@ -59,7 +59,7 @@ export function checkFields(
 
   if (rules.containers) {
     need('loadType', true);
-    errors.push(...checkContainers(dto));
+    errors.push(...checkContainers(dto, !!rules.containersLater));
   } else {
     need('loadType', false);
     need('containers', false);
@@ -68,10 +68,17 @@ export function checkFields(
   return errors;
 }
 
-function checkContainers(dto: CreateShipmentDto): string[] {
+/**
+ * later: a sea export, whose containers come later: none yet, or without their numbers
+ * and weights (they are completed before «تم تسليم الحاويات للميناء»).
+ */
+function checkContainers(dto: CreateShipmentDto, later: boolean): string[] {
   const containers = dto.containers ?? [];
-  if (containers.length === 0) return ['أضف حاوية واحدة على الأقل'];
+  if (containers.length === 0)
+    return later ? [] : ['أضف حاوية واحدة على الأقل'];
   const errors: string[] = [];
+  if (!later && containers.some((c) => c.weight === undefined))
+    errors.push('وزن الحاوية مطلوب');
 
   if (dto.loadType === 'LCL') {
     if (containers.length !== 1) errors.push('شحنة LCL لها حاوية واحدة فقط');
@@ -83,7 +90,7 @@ function checkContainers(dto: CreateShipmentDto): string[] {
     if (containers.some((c) => c.type === 'LCL')) {
       errors.push('يجب أن يكون نوع الحاوية في FCL هو 20HQ أو 40HQ');
     }
-    if (containers.some((c) => !c.containerNo)) {
+    if (!later && containers.some((c) => !c.containerNo)) {
       errors.push('رقم الحاوية مطلوب في FCL');
     }
   }

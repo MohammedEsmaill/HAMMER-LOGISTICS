@@ -48,6 +48,8 @@ export interface TypeRules {
   masterBill: 'required' | 'optional' | 'none';
   voyageAndBooking: boolean;
   containers: boolean;
+  /** sea export: registered before its containers are assigned (written later) */
+  containersLater?: boolean;
   customsRegime: boolean;
   customsFields: readonly CustomsField[];
 }
@@ -150,6 +152,7 @@ export const SHIPMENT_TYPES: Record<ShipmentKind, TypeRules> = {
     direction: 'EXPORT',
     mode: 'SEA',
     label: 'صادر بحري',
+    containersLater: true,
     hint: 'حاويات من ميناء مصري إلى ميناء عالمي',
     route: { loading: EGYPT_SEA, discharge: WORLD_SEA },
     carrierKind: 'SEA',

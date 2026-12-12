@@ -160,7 +160,7 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
     parties: <BasicFields form={form} rules={rules} part="parties" />,
     goods: <BasicFields form={form} rules={rules} part="goods" />,
     shipping: <ShippingFields form={form} rules={rules} withOperation />,
-    containers: <ContainerFields form={form} />,
+    containers: <ContainerFields form={form} later={rules.containersLater} />,
   };
   const submit = (
     <Button type="submit" className="flex-[2]" loading={save.isPending}>

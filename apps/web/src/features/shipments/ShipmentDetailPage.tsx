@@ -1,6 +1,6 @@
 import { MyShipmentAccount, useIsClearer } from '../finance/clearer-own';
 import { AR } from '@/lib/format';
-import { ArrowRight, Calculator, FileDown, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Calculator, FileDown, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/auth/auth-context';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
@@ -138,6 +138,15 @@ export default function ShipmentDetailPage() {
           <RefreshCw className={`size-5 ${isFetching ? 'animate-spin' : ''}`} />
         </button>
       </motion.header>
+
+      {(shipment.containersMissing?.length ?? 0) > 0 && (
+        <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>
+            بيانات الحاويات ناقصة: {shipment.containersMissing!.join('، ')}. أكملها من «تعديل بيانات الشحنة» قبل «تم تسليم الحاويات للميناء» وقبل إصدار الفواتير.
+          </span>
+        </p>
+      )}
 
       <FormTabs tabs={tabs} active={tab} onChange={setTab} layoutId="shipment-tab" />
       <div className="card p-5">

@@ -222,7 +222,7 @@ export class ShipmentValidator {
   ): BasicShipmentData {
     const containers = rules.containers ? (dto.containers ?? []) : [];
     const totalWeight = rules.containers
-      ? containers.reduce((sum, c) => sum + c.weight, 0)
+      ? containers.reduce((sum, c) => sum + (c.weight ?? 0), 0)
       : dto.totalWeight!;
     return {
       clientId: dto.clientId,

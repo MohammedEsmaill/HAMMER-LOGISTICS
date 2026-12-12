@@ -80,7 +80,7 @@ export class ShipmentRegistrationService {
               seq: i + 1,
               containerNo: c.containerNo,
               type: c.type,
-              weight: new Prisma.Decimal(c.weight.toFixed(3)),
+              weight: new Prisma.Decimal((c.weight ?? 0).toFixed(3)),
             })),
           },
           billNumbers: {

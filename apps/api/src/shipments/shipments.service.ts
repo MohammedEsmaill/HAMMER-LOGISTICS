@@ -14,6 +14,7 @@ import { shipmentScope } from './access-scope';
 import { DOCUMENT_SELECT } from './shipment-documents.service';
 import { ShipmentsQueryDto } from './dto/shipments-query.dto';
 import { STAGE_FLOWS, shipmentKind, stageLabel } from './stages';
+import { containersMissing } from './export-containers';
 
 const NAME = { select: { id: true, name: true } } as const;
 const FULL_NAME = { select: { id: true, fullName: true } } as const;
@@ -281,6 +282,8 @@ export class ShipmentsService {
       // the transport supplier: picked by hand, or by the rules
       transportSupplier: await transportSupplierOf(this.prisma, shipment),
       hblDisplay: shipment.hblNumber ?? shipment.mblNumber,
+      // a sea export's containers still lacking (written later): the page warns
+      containersMissing: await containersMissing(this.prisma, shipment),
       stageLabel: stageLabel(kind, shipment.currentStage),
       stages: flow.map((s, i) => ({
         stage: s.stage,

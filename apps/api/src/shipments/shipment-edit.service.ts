@@ -176,7 +176,7 @@ export class ShipmentEditService {
         stored.containers.map((c) => ({
           containerNo: c.containerNo ?? undefined,
           type: c.type,
-          weight: c.weight.toNumber(),
+          weight: c.weight.gt(0) ? c.weight.toNumber() : undefined,
         })),
     };
   }
@@ -189,7 +189,7 @@ export class ShipmentEditService {
         seq: i + 1,
         containerNo: c.containerNo,
         type: c.type,
-        weight: new Prisma.Decimal(c.weight.toFixed(3)),
+        weight: new Prisma.Decimal((c.weight ?? 0).toFixed(3)),
       })),
     });
   }

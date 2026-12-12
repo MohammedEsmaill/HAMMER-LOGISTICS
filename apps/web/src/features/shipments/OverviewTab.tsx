@@ -99,7 +99,7 @@ function EditBasicDrawer({ shipment, open, onClose }: { shipment: Shipment; open
         <FormTabs tabs={tabs} active={tab} onChange={setTab} errorCounts={errorCounts} layoutId="edit-shipment-tab" />
         {tab === 'basic' && <BasicFields form={form} rules={rules} />}
         {tab === 'shipping' && <ShippingFields form={form} rules={rules} withOperation={false} />}
-        {tab === 'containers' && <ContainerFields form={form} />}
+        {tab === 'containers' && <ContainerFields form={form} later={rules.containersLater} />}
         {save.error ? <ErrorBox error={save.error} /> : null}
       </form>
     </Drawer>

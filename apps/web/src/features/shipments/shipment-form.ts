@@ -101,14 +101,16 @@ export function shipmentSchema(rules: TypeRules) {
       return;
     }
     required('loadType', 'اختر FCL أو LCL');
-    if (v.containers.length === 0) fail(['containers'], 'أضف حاوية واحدة على الأقل');
+    // a sea export: the containers may come later (none yet, or no number and weight)
+    const later = !!rules.containersLater;
+    if (v.containers.length === 0 && !later) fail(['containers'], 'أضف حاوية واحدة على الأقل');
     if (v.loadType === 'LCL' && v.containers.length > 1) fail(['containers'], 'شحنة LCL لها حاوية واحدة فقط');
     const seen = new Set<string>();
     v.containers.forEach((c, i) => {
-      if (c.weight === undefined) fail(['containers', i, 'weight'], 'أدخل الوزن');
+      if (c.weight === undefined && !later) fail(['containers', i, 'weight'], 'أدخل الوزن');
       if (v.loadType === 'LCL' && c.type !== 'LCL') fail(['containers', i, 'type'], 'يجب أن يكون النوع في LCL هو LCL');
       if (v.loadType === 'FCL' && c.type === 'LCL') fail(['containers', i, 'type'], 'في FCL اختر 20HQ أو 40HQ');
-      if (v.loadType === 'FCL' && !c.containerNo) fail(['containers', i, 'containerNo'], 'رقم الحاوية مطلوب في FCL');
+      if (v.loadType === 'FCL' && !c.containerNo && !later) fail(['containers', i, 'containerNo'], 'رقم الحاوية مطلوب في FCL');
       if (c.containerNo && !isValidContainerNumber(c.containerNo)) {
         fail(['containers', i, 'containerNo'], 'رقم غير صحيح (4 حروف + 7 أرقام، ورقم التحقق غير مطابق)');
       }
@@ -146,7 +148,7 @@ export function toShipmentInput(rules: TypeRules, v: ShipmentFormOut): ShipmentI
     bookingNo: rules.voyageAndBooking ? opt(v.bookingNo) : undefined,
     loadType: rules.containers ? v.loadType : undefined,
     containers: rules.containers
-      ? v.containers.map((c) => ({ type: c.type, weight: c.weight!, containerNo: opt(c.containerNo) }))
+      ? v.containers.map((c) => ({ type: c.type, weight: c.weight || undefined, containerNo: opt(c.containerNo) }))
       : undefined,
     vesselName: opt(v.vesselName),
     eta: opt(v.eta),
@@ -179,7 +181,8 @@ export function toFormValues(s: Shipment): ShipmentFormIn {
     voyageNo: s.voyageNo ?? '',
     bookingNo: s.bookingNo ?? '',
     loadType: s.loadType ?? '',
-    containers: s.containers.map((c) => ({ containerNo: c.containerNo ?? '', type: c.type, weight: c.weight })),
+    // a weight not written yet (a sea export's container) is kept as 0: shown empty
+    containers: s.containers.map((c) => ({ containerNo: c.containerNo ?? '', type: c.type, weight: Number(c.weight) > 0 ? c.weight : '' })),
     vesselName: s.vesselName ?? '',
     eta: day(s.eta),
   };
