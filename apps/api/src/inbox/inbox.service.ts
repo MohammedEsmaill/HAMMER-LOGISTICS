@@ -111,12 +111,28 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     return alertUsers(db, userIds, alert);
   }
 
-  async list(actor: AuthUser) {
-    const [items, unread, approvals] = await Promise.all([
+  async list(
+    actor: AuthUser,
+    tab: 'alerts' | 'activity' = 'alerts',
+    read?: 'unread' | 'read',
+  ) {
+    const kind =
+      tab === 'activity'
+        ? { kind: 'ACTIVITY' as const }
+        : { kind: { not: 'ACTIVITY' as const } };
+    const [items, unread, unreadActivity, approvals] = await Promise.all([
       this.prisma.inboxItem.findMany({
-        where: { userId: actor.id },
+        where: {
+          userId: actor.id,
+          ...kind,
+          ...(read === 'unread'
+            ? { readAt: null }
+            : read === 'read'
+              ? { readAt: { not: null } }
+              : {}),
+        },
         orderBy: { id: 'desc' },
-        take: 30,
+        take: 50,
         select: {
           id: true,
           kind: true,
@@ -128,7 +144,10 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         },
       }),
       this.prisma.inboxItem.count({
-        where: { userId: actor.id, readAt: null },
+        where: { userId: actor.id, readAt: null, kind: { not: 'ACTIVITY' } },
+      }),
+      this.prisma.inboxItem.count({
+        where: { userId: actor.id, readAt: null, kind: 'ACTIVITY' },
       }),
       this.approvals.waiting(actor),
     ]);
@@ -154,7 +173,15 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
           count,
         });
     }
-    return { waiting, items, unread };
+    return {
+      waiting,
+      items,
+      unread,
+      /** «حركة النظام»: only the CEO and financial relations get it */
+      unreadActivity,
+      activity:
+        actor.role.isSystem || actor.roles.includes('FINANCIAL_RELATIONS'),
+    };
   }
 
   async read(actor: AuthUser, id: number) {
@@ -172,10 +199,26 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async readAll(actor: AuthUser) {
+  async readAll(actor: AuthUser, tab?: 'alerts' | 'activity') {
     await this.prisma.inboxItem.updateMany({
-      where: { userId: actor.id, readAt: null },
+      where: {
+        userId: actor.id,
+        readAt: null,
+        ...(tab === 'activity'
+          ? { kind: 'ACTIVITY' as const }
+          : tab === 'alerts'
+            ? { kind: { not: 'ACTIVITY' as const } }
+            : {}),
+      },
       data: { readAt: new Date() },
     });
+  }
+
+  async unread(actor: AuthUser, id: number) {
+    const { count } = await this.prisma.inboxItem.updateMany({
+      where: { id, userId: actor.id },
+      data: { readAt: null },
+    });
+    if (!count) throw new NotFoundException('التنبيه غير موجود');
   }
 }

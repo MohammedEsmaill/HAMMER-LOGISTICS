@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isEncrypted } from '../common/crypto/personal-data';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { feedActivity } from './activity-feed';
 
 /** Fields that never go into the audit trail. */
 const SECRET_FIELDS = new Set(['passwordHash', 'sessionId', 'nationalIdHash', 'phoneHash']);
@@ -24,7 +25,7 @@ export class AuditService {
 
   /** Pass the transaction client so the audit row commits or rolls back with the change. */
   async log(entry: AuditEntry, tx: Tx = this.prisma): Promise<void> {
-    await tx.auditLog.create({
+    const row = await tx.auditLog.create({
       data: {
         userId: entry.userId,
         action: entry.action,
@@ -35,6 +36,8 @@ export class AuditService {
         ip: entry.ip,
       },
     });
+    // «حركة النظام»: the CEO and financial relations hear of it
+    await feedActivity(tx, row);
   }
 
   private snapshot(

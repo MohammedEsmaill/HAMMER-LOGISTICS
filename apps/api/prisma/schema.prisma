@@ -2213,6 +2213,8 @@ enum InboxKind {
   EINVOICE_PENDING
   /// each morning, to who recorded it: an original receipt not received for 2 days
   RECEIPT_PENDING
+  /// «حركة النظام»: every recorded action, to the CEO and financial relations (no pop-up)
+  ACTIVITY
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

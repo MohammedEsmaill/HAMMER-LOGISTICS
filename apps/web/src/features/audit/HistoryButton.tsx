@@ -49,7 +49,7 @@ export function HistoryButton({ kind, id, title }: { kind: HistoryKind; id: numb
   );
 }
 
-function HistoryDrawer({ kind, id, title, onClose }: { kind: HistoryKind; id: number | string; title: string; onClose: () => void }) {
+export function HistoryDrawer({ kind, id, title, onClose }: { kind: HistoryKind; id: number | string; title: string; onClose: () => void }) {
   const { data, isLoading, error } = useRecordHistory(kind, id, true);
   const [filter, setFilter] = useState<Filter>('all');
   const [detail, setDetail] = useState<AuditRow | null>(null);

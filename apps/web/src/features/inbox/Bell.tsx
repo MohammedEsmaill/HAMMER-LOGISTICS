@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CalendarX, CheckCheck, ClipboardCheck, FilePen, FilePlus, FileWarning, Landmark, Package, ReceiptText, Ship } from 'lucide-react';
+import { Activity, AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CalendarX, CheckCheck, ClipboardCheck, FilePen, FilePlus, FileWarning, Landmark, MailOpen, Package, ReceiptText, Ship } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -7,7 +7,9 @@ import { toast } from 'sonner';
 import { api } from '@/lib/api-client';
 import { AR } from '@/lib/format';
 
-import { INBOX_KEY as KEY, useInbox, type InboxKind as Kind } from './use-inbox';
+import { HistoryDrawer } from '../audit/HistoryButton';
+import type { HistoryKind } from '../audit/api';
+import { INBOX_KEY as KEY, useInbox, useInboxList, type InboxKind as Kind, type InboxTab, type ReadFilter } from './use-inbox';
 
 const ICONS: Record<Kind, typeof Package> = {
   SHIPMENT_NEW: Package,
@@ -23,7 +25,14 @@ const ICONS: Record<Kind, typeof Package> = {
   INVOICE_ADJUSTMENT: FilePen,
   TRIP_DATES_MISSING: CalendarX,
   EINVOICE_PENDING: ReceiptText,
+  RECEIPT_PENDING: ReceiptText,
+  ACTIVITY: Activity,
 };
+const READ_FILTERS: { key: ReadFilter; label: string }[] = [
+  { key: '', label: 'الكل' },
+  { key: 'unread', label: 'غير مقروءة' },
+  { key: 'read', label: 'مقروءة' },
+];
 /** Alerts that need doing something soon show in red. */
 const URGENT: Kind[] = ['SHIPMENT_STUCK', 'SHIPMENT_ETA_PASSED', 'CUSTODY_OPEN', 'DEPOSIT_AWAITING'];
 
@@ -79,6 +88,11 @@ export function Bell() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const { data } = useInbox();
+  const [tab, setTab] = useState<InboxTab>('alerts');
+  const [readFilter, setReadFilter] = useState<ReadFilter>('');
+  // the open bell's list: its tab and read filter
+  const { data: list } = useInboxList(tab, readFilter, open);
+  const [history, setHistory] = useState<{ kind: HistoryKind; id: string; title: string } | null>(null);
   const seen = useRef<{ id: number; waiting: number } | null>(null);
 
   const waiting = data?.waiting.reduce((n, w) => n + w.count, 0) ?? 0;
@@ -91,7 +105,7 @@ export function Bell() {
       return acc;
     }, {}),
   ).sort((a, b) => b.count - a.count);
-  const badge = (data?.unread ?? 0) + waiting;
+  const badge = (data?.unread ?? 0) + (data?.unreadActivity ?? 0) + waiting;
 
   // what arrived since the last check: a message and a chime (not on the first load)
   useEffect(() => {
@@ -132,12 +146,19 @@ export function Bell() {
     };
   }, [open]);
 
-  const go = (link: string, id?: number) => {
+  const go = (link: string, id?: number, title = '') => {
     setOpen(false);
     if (id) void api.post(`/inbox/${id}/read`).then(() => queryClient.invalidateQueries({ queryKey: KEY }));
-    navigate(link);
+    // «حركة النظام»: a record with no page of its own opens its history
+    if (link.startsWith('history:')) {
+      const [, kind, recordId] = link.split(':');
+      setHistory({ kind: kind as HistoryKind, id: recordId, title });
+    } else if (link) navigate(link);
   };
-  const readAll = () => void api.post('/inbox/read-all').then(() => queryClient.invalidateQueries({ queryKey: KEY }));
+  const markUnread = (id: number) => void api.post(`/inbox/${id}/unread`).then(() => queryClient.invalidateQueries({ queryKey: KEY }));
+  const readAll = () => void api.post(`/inbox/read-all?tab=${tab}`).then(() => queryClient.invalidateQueries({ queryKey: KEY }));
+  const unreadHere = tab === 'activity' ? (data?.unreadActivity ?? 0) : (data?.unread ?? 0);
+  const items = list?.items ?? [];
 
   return (
     <div className="relative" ref={box}>
@@ -165,15 +186,48 @@ export function Bell() {
             className="card absolute end-0 top-12 z-40 w-[min(92vw,380px)] overflow-hidden p-0 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <span className="font-bold">التنبيهات</span>
-              {(data?.unread ?? 0) > 0 && (
+              <span className="font-bold">الإشعارات</span>
+              {unreadHere > 0 && (
                 <button onClick={readAll} className="flex items-center gap-1 text-xs text-gold hover:underline">
                   <CheckCheck className="size-4" /> تعليم الكل كمقروء
                 </button>
               )}
             </div>
+            {data?.activity && (
+              <div role="tablist" aria-label="نوع الإشعارات" className="flex border-b border-line">
+                {(
+                  [
+                    ['alerts', 'التنبيهات', data.unread],
+                    ['activity', 'حركة النظام', data.unreadActivity],
+                  ] as const
+                ).map(([key, label, n]) => (
+                  <button
+                    key={key}
+                    role="tab"
+                    aria-selected={tab === key}
+                    onClick={() => setTab(key)}
+                    className={`flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm ${tab === key ? 'border-b-2 border-gold font-semibold text-gold' : 'text-muted hover:text-ink'}`}
+                  >
+                    {label}
+                    {n > 0 && <span className="rounded-full bg-danger px-1.5 text-[11px] font-bold leading-5 text-white">{n > 99 ? '99+' : n}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-1.5 border-b border-line px-4 py-2" role="group" aria-label="المقروء وغير المقروء">
+              {READ_FILTERS.map((f) => (
+                <button
+                  key={f.key || 'all'}
+                  onClick={() => setReadFilter(f.key)}
+                  aria-pressed={readFilter === f.key}
+                  className={`rounded-lg border px-2.5 py-1 text-xs ${readFilter === f.key ? 'border-gold bg-gold/10 font-semibold text-gold' : 'border-line text-muted hover:text-ink'}`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
             <div className="max-h-[70vh] overflow-y-auto">
-              {groups.length > 0 && (
+              {tab === 'alerts' && groups.length > 0 && (
                 <div className="border-b border-line bg-gold/5 p-2">
                   <div className="px-2 pt-1 pb-2 text-xs font-semibold text-gold">قيد الانتظار</div>
                   {groups.map((g) => (
@@ -192,29 +246,36 @@ export function Bell() {
                   ))}
                 </div>
               )}
-              {data?.items.map((i) => {
+              {items.map((i) => {
                 const Icon = ICONS[i.kind] ?? Package;
                 return (
-                  <button
-                    key={i.id}
-                    onClick={() => go(i.link, i.readAt ? undefined : i.id)}
-                    className={`flex w-full items-start gap-3 border-b border-line/60 px-4 py-3 text-start hover:bg-surface-2 ${i.readAt ? 'opacity-60' : ''}`}
-                  >
-                    <Icon className={`mt-0.5 size-5 shrink-0 ${URGENT.includes(i.kind) ? 'text-danger' : 'text-gold'}`} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{i.title}</span>
-                      <span className="block text-xs text-muted">{i.body}</span>
-                      <span className="mt-0.5 block text-[11px] text-muted">{ago(i.createdAt)}</span>
-                    </span>
-                    {!i.readAt && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />}
-                  </button>
+                  <div key={i.id} className={`flex items-start gap-3 border-b border-line/60 px-4 py-3 hover:bg-surface-2 ${i.readAt ? 'opacity-50' : ''}`}>
+                    <button onClick={() => go(i.link, i.readAt ? undefined : i.id, i.title)} className="flex min-w-0 flex-1 items-start gap-3 text-start">
+                      <Icon className={`mt-0.5 size-5 shrink-0 ${URGENT.includes(i.kind) ? 'text-danger' : 'text-gold'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className={`block text-sm ${i.readAt ? 'font-normal' : 'font-bold'}`}>{i.title}</span>
+                        {i.body && <span className="block text-xs text-muted">{i.body}</span>}
+                        <span className="mt-0.5 block text-[11px] text-muted">{ago(i.createdAt)}</span>
+                      </span>
+                    </button>
+                    {i.readAt ? (
+                      <button onClick={() => markUnread(i.id)} title="تعليم كغير مقروء" aria-label="تعليم كغير مقروء" className="focus-ring shrink-0 rounded-lg p-1 text-muted hover:text-gold">
+                        <MailOpen className="size-4" />
+                      </button>
+                    ) : (
+                      <span className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />
+                    )}
+                  </div>
                 );
               })}
-              {data && !data.items.length && !groups.length && <p className="p-6 text-center text-sm text-muted">لا توجد تنبيهات</p>}
+              {list && !items.length && !(tab === 'alerts' && groups.length) && (
+                <p className="p-6 text-center text-sm text-muted">{readFilter === 'unread' ? 'لا توجد إشعارات غير مقروءة' : readFilter === 'read' ? 'لا توجد إشعارات مقروءة' : 'لا توجد إشعارات'}</p>
+              )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
+      {history && <HistoryDrawer kind={history.kind} id={history.id} title={history.title} onClose={() => setHistory(null)} />}
     </div>
   );
 }
