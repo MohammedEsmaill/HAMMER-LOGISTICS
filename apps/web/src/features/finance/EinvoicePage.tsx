@@ -52,7 +52,7 @@ interface Overview {
   env: 'preprod' | 'prod';
   version: '1.0' | '0.9';
   /** the signing service on the computer the tokens are in */
-  signer: { configured: boolean; ok: boolean; companies: { taxNumber: string; found: boolean; subject: string | null; notAfter: string | null }[] };
+  signer: { configured: boolean; ok: boolean; companies: { taxNumber: string; found: boolean; subject: string | null; notAfter: string | null; pin?: 'saved' | 'ask' | 'refused' | 'unreadable' }[] };
   counts: { notSent: number; ready: number; submitted: number; refused: number; valid: number };
   invoices: Row[];
 }
@@ -73,6 +73,13 @@ const STATUS: Record<EtaStatus, { label: string; tone: 'gold' | 'success' | 'dan
   CANCELLED: { label: 'ملغاة', tone: 'muted' },
 };
 type Filter = 'todo' | 'submitted' | 'refused' | 'valid' | 'all';
+/** the token's PIN, as the signing service keeps it */
+const PIN_STATE: Record<string, string> = {
+  saved: 'الرقم السري محفوظ',
+  refused: 'رفض التوكن الرقم السري المحفوظ: شغّل setup.bat',
+  unreadable: 'الرقم السري المحفوظ لا يُقرأ بهذا المستخدم: شغّل setup.bat',
+};
+
 const FILTERS: { key: Filter; label: string; of: (r: Row) => boolean }[] = [
   { key: 'todo', label: 'لم تُرسَل', of: (r) => !r.etaStatus },
   { key: 'submitted', label: 'بانتظار الفحص', of: (r) => r.etaStatus === 'SUBMITTED' },
@@ -277,8 +284,9 @@ export default function EinvoicePage() {
           {data.signer.configured &&
             (data.signer.ok ? (
               data.signer.companies.map((c) => (
-                <Badge key={c.taxNumber} tone={c.found ? 'success' : 'danger'}>
+                <Badge key={c.taxNumber} tone={!c.found || c.pin === 'refused' ? 'danger' : c.pin === 'unreadable' ? 'warning' : 'success'}>
                   {c.found ? `توكن ${c.taxNumber} متصل · حتى ${c.notAfter}` : `توكن ${c.taxNumber} غير متصل`}
+                  {c.pin && PIN_STATE[c.pin] ? ` · ${PIN_STATE[c.pin]}` : ''}
                 </Badge>
               ))
             ) : (

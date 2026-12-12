@@ -168,7 +168,7 @@ export class EtaClient {
     }
     if (!res.ok)
       throw new ServiceUnavailableException(
-        `تعذّر توقيع الفاتورة: ${(await res.text()).slice(0, 300)}`,
+        signerRefusal(await res.text(), taxNumber),
       );
     const { signature } = (await res.json()) as { signature: string };
     return { ...doc, signatures: [{ signatureType: 'I', value: signature }] };
@@ -186,6 +186,8 @@ export class EtaClient {
       found: boolean;
       subject: string | null;
       notAfter: string | null;
+      /** its PIN: saved, asked by Windows, refused by the token, or unreadable here */
+      pin?: 'saved' | 'ask' | 'refused' | 'unreadable';
     }[];
   }> {
     const url = process.env.ETA_SIGNER_URL;
@@ -202,6 +204,7 @@ export class EtaClient {
           found: boolean;
           subject: string | null;
           notAfter: string | null;
+          pin?: 'saved' | 'ask' | 'refused' | 'unreadable';
         }[];
       };
       return { configured: true, ok: true, companies: body.companies ?? [] };
@@ -318,4 +321,19 @@ export function etaPublicUrl(uuid: string, longId: string) {
       ? 'invoicing.eta.gov.eg'
       : 'preprod.invoicing.eta.gov.eg';
   return `https://${host}/documents/${uuid}/share/${longId}`;
+}
+
+/** The signing service's refusal, in words: its code when it gives one, else its message. */
+export function signerRefusal(text: string, taxNumber: string): string {
+  let body: { error?: string; code?: string } = {};
+  try {
+    body = JSON.parse(text) as { error?: string; code?: string };
+  } catch {
+    body = { error: text };
+  }
+  if (body.code === 'PIN_REFUSED')
+    return `رفض توكن الشركة ${taxNumber} الرقم السري المحفوظ، ولن يُجرَّب مرة أخرى حتى لا يُقفَل التوكن: شغّل tools\\eta-signer\\setup.bat واكتب الرقم الصحيح، ثم stop.bat وstart.bat`;
+  if (body.code === 'TOKEN_MISSING')
+    return `توكن الشركة ${taxNumber} غير مركَّب: ركّبه ثم أعد الإرسال`;
+  return `تعذّر توقيع الفاتورة: ${(body.error ?? text).slice(0, 300)}`;
 }
