@@ -1,4 +1,11 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseEnumPipe,
+  ParseIntPipe,
+  Query,
+} from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
   IsDate,
@@ -14,7 +21,8 @@ import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { Trim } from '../common/validation';
-import { AuditLogService, SECTIONS } from './audit-log.service';
+import { AuditLogService, HISTORY_KINDS, SECTIONS } from './audit-log.service';
+import type { HistoryKind } from './audit-log.service';
 
 export class AuditQueryDto {
   @IsOptional()
@@ -90,6 +98,21 @@ export class AuditLogController {
   @Get('users')
   users() {
     return this.log.users();
+  }
+
+  /** «سجل التعديلات» of one record, from inside its page (its own permission). */
+  @Get('history/:kind/:id')
+  @RequirePermissions('audit.history')
+  history(
+    @CurrentUser() actor: AuthUser,
+    @Param(
+      'kind',
+      new ParseEnumPipe(Object.fromEntries(HISTORY_KINDS.map((k) => [k, k]))),
+    )
+    kind: HistoryKind,
+    @Param('id') id: string,
+  ) {
+    return this.log.history(actor, kind, id);
   }
 
   @Get('shipments/:id')

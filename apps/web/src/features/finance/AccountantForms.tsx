@@ -1215,7 +1215,7 @@ export function InterestDrawer({ open, onClose, movement = null }: { open: boole
           <EntryDate editing={!!movement} label="التاريخ" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
-        {movement && <ApprovalTrail doc={movement} />}
+        {movement && <ApprovalTrail doc={movement} history="OTHER" />}
       </form>
     </Shell>
   );

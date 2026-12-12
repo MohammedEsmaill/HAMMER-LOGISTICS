@@ -25,6 +25,7 @@ import {
   type JournalDaysQuery,
 } from './journal-api';
 import { JournalTable } from './JournalPage';
+import { HistoryButton } from '../audit/HistoryButton';
 
 /** One past day: its state, the accounts as they closed, its operations, its report. */
 function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; search: string; onClose: () => void; onOpen: (d: OpenDocument) => void }) {
@@ -44,6 +45,7 @@ function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; sea
             <Badge tone={DAY_STATUS[day.status].tone}>{DAY_STATUS[day.status].label}</Badge>
             {day.status === 'REOPENED' && day.reopenedUntil && <span className="text-sm text-muted">حتى نهاية يوم {day.reopenedUntil}</span>}
             <div className="flex-1" />
+            <HistoryButton kind="JOURNAL_DAY" id={date} title={`يومية ${dayTitle(date)}`} />
             <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(date, date)}>
               تقرير اليوم
             </Button>

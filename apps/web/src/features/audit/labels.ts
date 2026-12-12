@@ -22,6 +22,23 @@ export const ACTIONS: Record<string, string> = {
   APPROVAL_MANAGER_APPROVE: 'موافقة مدير الحسابات',
   APPROVAL_APPROVE: 'اعتماد',
   APPROVAL_REJECT: 'رفض',
+  APPROVAL_UNAPPROVE: 'فك الاعتماد',
+  APPROVE: 'موافقة',
+  REJECT: 'رفض',
+  RESET: 'إعادة ضبط',
+  ISSUE_INVOICES: 'إصدار الفواتير',
+  INVOICES_REVIEWED: 'مراجعة الفواتير',
+  INVOICES_APPROVED: 'اعتماد الفواتير',
+  INVOICES_REJECTED: 'رفض الفواتير',
+  INVOICES_ISSUED: 'إصدار الفواتير',
+  INVOICES_OPEN: 'إعادة فتح الحساب',
+  DEPOSIT: 'تأكيد الإيداع',
+  UNDEPOSIT: 'إلغاء تأكيد الإيداع',
+  BOUNCE: 'ارتداد',
+  CLOSE: 'قفل',
+  SEND: 'إرسال',
+  UPDATE_NOTES: 'تعديل الملاحظات',
+  UPDATE_OPENING: 'تعديل الرصيد الافتتاحي',
   PASSWORD_CHANGE: 'تغيير كلمة السر',
   PASSWORD_RESET: 'كلمة سر جديدة',
   LOGIN: 'دخول',
@@ -81,6 +98,14 @@ export const ENTITIES: Record<string, string> = {
   role: 'دور',
   setting: 'إعدادات',
   backup: 'نسخة احتياطية',
+  invoice: 'فاتورة',
+  invoice_adjustment: 'تعديل فاتورة',
+  clearer_settlement: 'تصفية الشحنة',
+  party_movement: 'حركة حساب داخلي',
+  asset_transaction: 'حركة أصل ثابت',
+  statement_exclusion: 'استبعاد بند كشف حساب',
+  statement_line_setting: 'إعداد بند كشف حساب',
+  factory_item_prices: 'أسعار بنود المصنع',
 };
 
 export const SECTIONS: Record<string, string> = {
@@ -169,6 +194,9 @@ export const FIELDS: Record<string, string> = {
   reference: 'المرجع',
   method: 'الطريقة',
   approvalStatus: 'حالة الاعتماد',
+  clearanceBasePrice: 'سعر التخليص الأساسي',
+  receiptHeld: 'الإيصال الأصلي معي',
+  receiptHeldAt: 'وقت استلام الإيصال',
   rejectionReason: 'سبب الرفض',
   invoiceNo: 'رقم الفاتورة',
   total: 'الإجمالي',
@@ -268,6 +296,7 @@ export const FIELDS: Record<string, string> = {
 
 /** Bookkeeping fields that say nothing to a reader. */
 export const NOISE = new Set([
+  'receiptHeldById',
   'id',
   'version',
   'createdAt',
@@ -297,3 +326,19 @@ export const NOISE = new Set([
   'finishedById',
   'settledById',
 ]);
+
+/** Values the log keeps as codes, in words. */
+export const VALUES: Record<string, string> = {
+  PENDING: 'قيد المراجعة',
+  REVIEWED: 'تمت المراجعة',
+  MANAGER_APPROVED: 'موافقة مدير الحسابات',
+  APPROVED: 'معتمدة',
+  REJECTED: 'مرفوضة',
+  OPEN: 'مفتوح',
+  SETTLED: 'مصفّاة',
+  CLOSED: 'مقفول',
+  REOPENED: 'مُعاد فتحه',
+  VALID: 'صحيحة',
+  SUBMITTED: 'مُرسلة',
+  CANCELLED: 'ملغاة',
+};

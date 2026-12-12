@@ -12,6 +12,8 @@ interface DrawerProps {
   children: ReactNode;
   footer?: ReactNode;
   width?: string;
+  /** beside the title: an icon or two (the record's history) */
+  actions?: ReactNode;
 }
 
 /**
@@ -26,6 +28,7 @@ export function Drawer({
   children,
   footer,
   width = 'max-w-xl',
+  actions,
 }: DrawerProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -84,6 +87,7 @@ export function Drawer({
                 </h2>
                 {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
               </div>
+              {actions}
               <button
                 data-close
                 onClick={onClose}

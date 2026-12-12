@@ -78,6 +78,60 @@ export interface AuditQuery {
 const canSeePay = (actor: AuthUser) =>
   actor.role.isSystem || actor.roles.some((r) => PAY_ROLES.has(r));
 
+/** A financial operation's audit entities: its own (singular) and its approvals' (its table). */
+const DOC_ENTITIES: Record<string, string[]> = {
+  TRANSFER: ['transfer', 'transfers'],
+  OTHER: ['other_movement', 'other_movements'],
+  SALARY: ['salary_payment', 'salary_payments'],
+  ADVANCE: ['employee_advance', 'employee_advances'],
+  EXPENSE: ['general_expense', 'general_expenses'],
+  CUSTODY: ['custody', 'custodies'],
+  FEE_ADJUSTMENT: ['clearer_fee_adjustment', 'clearer_fee_adjustments'],
+  FEE_PAYMENT: ['clearer_fee_payment', 'clearer_fee_payments'],
+  INVOICE: ['invoice', 'invoices', 'invoice_adjustment'],
+  COLLECTION: ['collection', 'collections'],
+  PARTY: ['party_movement', 'party_movements'],
+  SETTLEMENT: ['clearer_settlement', 'clearer_settlements'],
+  CARD: ['card_payment', 'card_payments'],
+  PERMIT_COPY: ['permit_copy', 'permit_copies'],
+  TRANSPORT_CLAIM: ['transport_claim', 'transport_claims'],
+  TRANSPORT: ['transport_payment', 'transport_payments'],
+  ASSET: ['asset_transaction', 'asset_transactions'],
+};
+
+/** An approval's table, named as the document's own rows name it. */
+const SINGULAR: Record<string, string> = Object.fromEntries(
+  Object.values(DOC_ENTITIES)
+    .filter((e) => e.length > 1)
+    .map(([one, table]) => [table, one]),
+);
+
+/** What a shipment's account holds, found by the shipment named in the row. */
+const ACCOUNT_ENTITIES = [
+  'statement_extra_line',
+  'statement_override',
+  'statement_exclusion',
+  'statement_line_setting',
+  'clearer_fee',
+  'clearer_fee_adjustment',
+  'collection',
+  'transport_payment',
+];
+
+/** What a «سجل التعديلات» opens on: a page's record, or a financial operation's type. */
+export const HISTORY_KINDS = [
+  'SHIPMENT',
+  'SHIPMENT_ACCOUNT',
+  'JOURNAL_DAY',
+  'CLIENT',
+  'FACTORY',
+  'CLEARER',
+  'EMPLOYEE',
+  'USER',
+  ...Object.keys(DOC_ENTITIES),
+] as const;
+export type HistoryKind = (typeof HISTORY_KINDS)[number];
+
 /** A short name for what a record is about, from its own data. */
 function refOf(row: {
   before: Prisma.JsonValue;
@@ -240,6 +294,162 @@ export class AuditLogService implements OnModuleInit, OnModuleDestroy {
     return this.withShipmentRefs(
       rows.map((r) => this.row(r, canSeePay(actor))),
     );
+  }
+
+  /**
+   * Everything done to one record, from inside its own page (سجل التعديلات): who did
+   * what and when. A shipment with its documents and trips; a shipment's account with
+   * its invoices, adjustments and every operation on it; a financial operation with its
+   * approvals; a journal day with what was recorded on it; a client with its factories
+   * and papers; a factory, a clearer, an employee or a user.
+   */
+  async history(actor: AuthUser, kind: HistoryKind, key: string) {
+    if (!can(actor, 'audit.history')) throw new ForbiddenException();
+    const id = key;
+    const or: Prisma.Sql[] = [];
+    // the record's own rows, and those of the records it holds
+    const own = (entities: string[], ids: (string | number)[]) => {
+      if (!ids.length) return;
+      or.push(
+        Prisma.sql`(l."entity" IN (${Prisma.join(entities)}) AND l."entity_id" IN (${Prisma.join(ids.map(String))}))`,
+      );
+    };
+    // rows that name it inside their data (a document of a shipment, a factory of a client)
+    const naming = (entities: string[], field: string, value: string) =>
+      or.push(
+        Prisma.sql`(l."entity" IN (${Prisma.join(entities)}) AND ((l."after"->>${field}) = ${value} OR (l."before"->>${field}) = ${value}))`,
+      );
+    let day: Date | null = null;
+    switch (kind) {
+      case 'SHIPMENT':
+        own(['shipment'], [id]);
+        naming(['shipment_document', 'shipment_trip'], 'shipmentId', id);
+        break;
+      case 'SHIPMENT_ACCOUNT': {
+        const shipmentId = Number(id);
+        const [invoices, custodies, settlements, cards, copies, claims] =
+          await Promise.all([
+            this.prisma.invoice.findMany({
+              where: { shipmentId },
+              select: { id: true, adjustments: { select: { id: true } } },
+            }),
+            this.prisma.custody.findMany({
+              where: { shipmentId },
+              select: { id: true },
+            }),
+            this.prisma.clearerSettlement.findMany({
+              where: { shipmentId },
+              select: { id: true },
+            }),
+            this.prisma.cardPayment.findMany({
+              where: { shipmentId },
+              select: { id: true },
+            }),
+            this.prisma.permitCopy.findMany({
+              where: { shipmentId },
+              select: { id: true },
+            }),
+            this.prisma.transportClaim.findMany({
+              where: { shipmentId },
+              select: { id: true },
+            }),
+          ]);
+        own(['shipment_account'], [id]);
+        own(
+          ['invoice', 'invoices'],
+          invoices.map((i) => i.id),
+        );
+        own(
+          ['invoice_adjustment'],
+          invoices.flatMap((i) => i.adjustments.map((a) => a.id)),
+        );
+        own(
+          ['custody', 'custodies'],
+          custodies.map((c) => c.id),
+        );
+        own(
+          ['clearer_settlement', 'clearer_settlements'],
+          settlements.map((c) => c.id),
+        );
+        own(
+          ['card_payment', 'card_payments'],
+          cards.map((c) => c.id),
+        );
+        own(
+          ['permit_copy', 'permit_copies'],
+          copies.map((c) => c.id),
+        );
+        own(
+          ['transport_claim', 'transport_claims'],
+          claims.map((c) => c.id),
+        );
+        naming(ACCOUNT_ENTITIES, 'shipmentId', id);
+        break;
+      }
+      case 'JOURNAL_DAY': {
+        own(['journal_day'], [id]);
+        day = new Date(`${id}T00:00:00+02:00`);
+        if (Number.isNaN(day.getTime())) throw new ForbiddenException();
+        break;
+      }
+      case 'CLIENT':
+        own(['client'], [id]);
+        naming(['factory', 'party_document'], 'clientId', id);
+        break;
+      case 'FACTORY':
+        own(['factory', 'factory_item_prices'], [id]);
+        naming(['party_document'], 'factoryId', id);
+        break;
+      case 'CLEARER':
+        own(['clearer'], [id]);
+        naming(['clearer_fee_rate'], 'clearerId', id);
+        break;
+      case 'EMPLOYEE':
+        own(['employee'], [id]);
+        break;
+      case 'USER':
+        own(['user'], [id]);
+        break;
+      default: {
+        // a financial operation: its own rows (singular) and its approvals (its table)
+        const doc = DOC_ENTITIES[kind];
+        if (!doc) throw new ForbiddenException();
+        own(doc, [id]);
+      }
+    }
+    const pay = canSeePay(actor);
+    const hidden = pay
+      ? Prisma.empty
+      : Prisma.sql`AND l."entity" NOT IN (${Prisma.join(PAY_ENTITIES)})`;
+    // a journal day: what was recorded on it (Cairo's day), besides its closing and reopening
+    const onDay = day
+      ? Prisma.sql`OR (l."entity" IN (${Prisma.join(Object.values(DOC_ENTITIES).flat())}) AND l."action" = 'CREATE' AND l."created_at" >= ${day} AND l."created_at" < ${new Date(day.getTime() + 86_400_000)})`
+      : Prisma.empty;
+    if (!or.length && !day) return [];
+    const ids = await this.prisma.$queryRaw<{ id: bigint }[]>`
+      SELECT l."id" FROM "audit_logs" l
+       WHERE (${or.length ? Prisma.join(or, ' OR ') : Prisma.sql`FALSE`} ${onDay})
+         AND l."action" NOT IN (${Prisma.join(LOGIN_ACTIONS)}) ${hidden}
+       ORDER BY l."id" DESC LIMIT 1000`;
+    const rows = await this.prisma.auditLog.findMany({
+      where: { id: { in: ids.map((r) => r.id) } },
+      orderBy: { id: 'desc' },
+      include: USER,
+    });
+    const out = await this.withShipmentRefs(rows.map((r) => this.row(r, pay)));
+    // an approval row names no number: it takes its document's from the document's own rows
+    const refs = new Map<string, string>();
+    for (const r of out)
+      if (r.ref)
+        refs.set(`${SINGULAR[r.entity] ?? r.entity}:${r.entityId}`, r.ref);
+    return out.map((r) => ({
+      ...r,
+      entity: SINGULAR[r.entity] ?? r.entity,
+      ref:
+        r.ref ??
+        refs.get(`${SINGULAR[r.entity] ?? r.entity}:${r.entityId}`) ??
+        null,
+    }));
   }
 
   /** The users who appear in the log, for the filter. */

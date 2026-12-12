@@ -160,7 +160,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {expense && <Attachments type="EXPENSE" id={expense.id} />}
-        {expense && <ApprovalTrail doc={expense} />}
+        {expense && <ApprovalTrail doc={expense} history="EXPENSE" />}
       </form>
     </Drawer>
   );

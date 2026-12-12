@@ -322,7 +322,7 @@ export class PendingReceiptsService {
           entity: ENTITY[kind],
           entityId: id,
           before: { receiptHeld: false, receiptNo: row.receiptNo },
-          after: data,
+          after: { ...data, receiptNo: row.receiptNo },
         },
         tx,
       );

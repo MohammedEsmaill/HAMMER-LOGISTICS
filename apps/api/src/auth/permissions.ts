@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   'shipments.documents.upload': 'رفع مستندات الشحنة',
   'shipments.documents.delete': 'حذف مستندات الشحنة',
   'audit.view': 'عرض سجل العمليات',
+  'audit.history':
+    'سجل التعديلات داخل كل صفحة (الشحنة، حساب الشحنة، العمليات، اليومية…)',
   'documents.view.all': 'مركز المستندات: كل العملاء',
   'documents.view.own': 'مركز المستندات: عملائي فقط',
   'documents.manage': 'رفع وتعديل وحذف مستندات العملاء والمصانع',
@@ -119,6 +121,7 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'users.signatures',
   'settings.manage',
   'settings.issuers',
+  'audit.history',
   'notifications.manage',
   'backups.manage',
   'finance.months.close',

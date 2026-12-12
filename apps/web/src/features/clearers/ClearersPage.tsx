@@ -32,6 +32,7 @@ import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { WorkplacePicker, type Workplaces } from './WorkplacePicker';
+import { HistoryButton } from '../audit/HistoryButton';
 
 const pricesSchema = z.object(
   Object.fromEntries(PRICE_FIELDS.map((f) => [f.key, money])) as Record<keyof Prices, typeof money>,
@@ -173,6 +174,7 @@ function EditClearerDrawer({ clearer, onClose }: { clearer: Clearer | null; onCl
       open={!!clearer}
       onClose={onClose}
       title={`تعديل ${clearer?.fullName ?? ''}`}
+      actions={clearer ? <HistoryButton kind="CLEARER" id={clearer.id} title={`المستخلص ${clearer.fullName}`} /> : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

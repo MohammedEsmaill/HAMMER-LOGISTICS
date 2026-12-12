@@ -41,6 +41,7 @@ import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 import { PendingReceiptsTable } from './PendingReceipts';
 import { usePendingReceipts } from './receipts-api';
+import { HistoryButton } from '../audit/HistoryButton';
 
 type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'CARD' | 'TRUCK' | 'COLLECT' | AccountantForm;
 
@@ -281,6 +282,8 @@ export default function JournalPage() {
           <>
             <span className="text-lg font-bold">يومية {dayTitle(day)}</span>
             <Badge tone="success">مفتوحة</Badge>
+            <span className="flex-1" />
+            <HistoryButton kind="JOURNAL_DAY" id={day} title={`يومية ${dayTitle(day)}`} />
           </>
         )}
       </div>

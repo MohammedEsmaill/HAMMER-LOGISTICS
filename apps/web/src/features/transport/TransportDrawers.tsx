@@ -288,7 +288,7 @@ export function ClaimDrawer({
         {save.error ? <ErrorBox error={save.error} /> : null}
         {claim ? <Attachments type="TRANSPORT_CLAIM" id={claim.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
-        {claim && <ApprovalTrail doc={claim} />}
+        {claim && <ApprovalTrail doc={claim} history="TRANSPORT_CLAIM" />}
       </form>
     </Drawer>
   );
@@ -429,7 +429,7 @@ export function TransportPaymentDrawer({
         {save.error ? <ErrorBox error={save.error} /> : null}
         {payment ? <Attachments type="TRANSPORT" id={payment.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
-        {payment && <ApprovalTrail doc={payment} />}
+        {payment && <ApprovalTrail doc={payment} history="TRANSPORT" />}
       </form>
     </Drawer>
   );

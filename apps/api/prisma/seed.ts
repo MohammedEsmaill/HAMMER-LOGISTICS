@@ -504,6 +504,14 @@ const GRANTS: {
       FINANCIAL_RELATIONS: ['settings.issuers'],
     },
   },
+  {
+    // Dec 2026: «سجل التعديلات» inside each page, for the accounts manager and financial relations
+    id: 'record-history',
+    roles: {
+      ACCOUNTS_MANAGER: ['audit.history'],
+      FINANCIAL_RELATIONS: ['audit.history'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

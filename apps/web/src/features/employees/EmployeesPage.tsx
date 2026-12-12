@@ -32,6 +32,7 @@ import {
   type Employee,
   type EmployeeStatus,
 } from './api';
+import { HistoryButton } from '../audit/HistoryButton';
 
 const departmentOptions = Object.entries(DEPARTMENTS).map(([value, label]) => ({ value, label }));
 
@@ -132,6 +133,7 @@ function EmployeeDrawer({
       open={open}
       onClose={onClose}
       title={employee ? `تعديل ${employee.fullName}` : 'موظف جديد'}
+      actions={employee ? <HistoryButton kind="EMPLOYEE" id={employee.id} title={`الموظف ${employee.fullName}`} /> : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

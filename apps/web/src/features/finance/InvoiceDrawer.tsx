@@ -18,7 +18,7 @@ export function InvoiceDrawer({ invoiceId, onClose }: { invoiceId: number | null
           <Link to={`/print/invoices/${invoice.id}`} className="inline-flex items-center gap-1 text-sm text-gold hover:underline">
             <ExternalLink className="size-4" /> فتح للطباعة / Excel
           </Link>
-          <ApprovalTrail doc={invoice} />
+          <ApprovalTrail doc={invoice} history="INVOICE" />
           <div className="overflow-x-auto rounded-xl bg-neutral-300 p-3">
             <div style={{ width: '210mm', transform: 'scale(0.8)', transformOrigin: 'top right' }}>
               <InvoiceDocument invoice={invoice} company={company} />

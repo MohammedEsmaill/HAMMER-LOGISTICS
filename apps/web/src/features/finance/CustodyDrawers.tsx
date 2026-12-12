@@ -751,7 +751,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
         )}
         {!settled && !canSettle && !isClearer && <p className="text-sm text-muted">العهدة ما زالت مفتوحة وبانتظار التصفية.</p>}
         <Attachments type="CUSTODY" id={custody.id} />
-        {settled || isClearer ? <ApprovalTrail doc={custody} /> : <Badge tone="muted">تُعتمد بعد التصفية</Badge>}
+        {settled || isClearer ? <ApprovalTrail doc={custody} history="CUSTODY" /> : <Badge tone="muted">تُعتمد بعد التصفية</Badge>}
       </div>
       <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
       {closedTransfer && <ShippingLineDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />}

@@ -43,6 +43,7 @@ import { DocumentsTab } from '../shipments/DocumentsTab';
 import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
 import { TransportTab } from '../transport/TransportTab';
 import { transportApi } from '../transport/api';
+import { HistoryButton } from '../audit/HistoryButton';
 
 type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'profit' | 'documents';
 
@@ -859,6 +860,7 @@ export default function ShipmentAccountPage() {
         <Link to={`/shipments/${view.shipment.id}`} className="text-sm text-gold hover:underline">
           ملف الشحنة
         </Link>
+        <HistoryButton kind="SHIPMENT_ACCOUNT" id={view.shipment.id} title={`حساب الشحنة ${view.shipment.fileNo}`} />
         {open && can('finance.statement.manage') && (
           <Button icon={<Lock className="size-4" />} onClick={() => setFinishing(true)}>
             إصدار الفواتير

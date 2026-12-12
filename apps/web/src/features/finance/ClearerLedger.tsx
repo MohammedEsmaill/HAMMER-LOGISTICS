@@ -620,7 +620,7 @@ export function ClearerPaymentDrawer({
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
         {payment && <Attachments type="FEE_PAYMENT" id={payment.id} />}
-        {payment && <ApprovalTrail doc={payment} />}
+        {payment && <ApprovalTrail doc={payment} history="FEE_PAYMENT" />}
       </form>
     </Drawer>
   );

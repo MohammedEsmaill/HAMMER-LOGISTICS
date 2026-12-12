@@ -26,6 +26,7 @@ export type Permission =
   | 'shipments.documents.upload'
   | 'shipments.documents.delete'
   | 'audit.view'
+  | 'audit.history'
   | 'documents.view.all'
   | 'documents.view.own'
   | 'documents.manage'

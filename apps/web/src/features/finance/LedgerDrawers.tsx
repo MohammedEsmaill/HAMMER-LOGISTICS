@@ -268,7 +268,7 @@ export function FeePaymentDrawer({ fee, payment, open, onClose }: { fee: Fee | n
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
         {payment && <Attachments type="FEE_PAYMENT" id={payment.id} />}
-        {payment && <ApprovalTrail doc={payment} />}
+        {payment && <ApprovalTrail doc={payment} history="FEE_PAYMENT" />}
       </form>
     </Drawer>
   );
@@ -351,7 +351,7 @@ export function FeeAdjustmentDrawer({ adjustment, open, onClose }: { adjustment:
                 : adjustment.notes}
             </div>
           </div>
-          <ApprovalTrail doc={adjustment} />
+          <ApprovalTrail doc={adjustment} history="FEE_ADJUSTMENT" />
         </div>
       )}
     </Drawer>

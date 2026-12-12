@@ -28,6 +28,8 @@ import {
   type OtherMovement,
   type Transfer,
 } from './api';
+import { HistoryButton } from '../audit/HistoryButton';
+import { HISTORY_TITLES, type HistoryKind } from '../audit/api';
 
 const dateTime = (iso?: string | null) =>
   iso ? new Intl.DateTimeFormat(AR, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '';
@@ -38,7 +40,7 @@ const who = personName;
  * manager approves. Older documents may still show the accounts manager middle step,
  * or (salaries and advances) a single approval.
  */
-export function ApprovalTrail({ doc }: { doc: Approval }) {
+export function ApprovalTrail({ doc, history }: { doc: Approval & { id?: number }; history?: HistoryKind }) {
   const { can, user } = useAuth();
   const singleStep = !!doc.approvedAt && !doc.reviewedAt;
   const steps = [
@@ -56,7 +58,10 @@ export function ApprovalTrail({ doc }: { doc: Approval }) {
     <div className="space-y-3 rounded-xl border border-line p-4">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold">مسار الاعتماد</h3>
-        <Badge tone={STATUS[doc.approvalStatus].tone}>{STATUS[doc.approvalStatus].label}</Badge>
+        <div className="flex items-center gap-2">
+          <Badge tone={STATUS[doc.approvalStatus].tone}>{STATUS[doc.approvalStatus].label}</Badge>
+          {history && doc.id ? <HistoryButton kind={history} id={doc.id} title={`${HISTORY_TITLES[history]} #${doc.id}`} /> : null}
+        </div>
       </div>
       <ol className="relative space-y-3">
         {steps.map((s, i) => {
@@ -215,7 +220,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {transfer && <Attachments type="TRANSFER" id={transfer.id} />}
-        {transfer && <ApprovalTrail doc={transfer} />}
+        {transfer && <ApprovalTrail doc={transfer} history="TRANSFER" />}
       </form>
     </Drawer>
   );
@@ -329,7 +334,7 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {movement && <Attachments type="OTHER" id={movement.id} />}
-        {movement && <ApprovalTrail doc={movement} />}
+        {movement && <ApprovalTrail doc={movement} history="OTHER" />}
       </form>
     </Drawer>
   );

@@ -35,6 +35,7 @@ import {
   type UserChanges,
 } from './api';
 import { matchesText } from '@/lib/search';
+import { HistoryButton } from '../audit/HistoryButton';
 
 const createSchema = z.object({
   accountType: z.enum(['EMPLOYEE', 'CLEARER']),
@@ -229,6 +230,7 @@ function EditUserDrawer({ user, onClose }: { user: User | null; onClose: () => v
       open={!!user}
       onClose={onClose}
       title={`تعديل حساب ${user ? ownerName(user) : ''}`}
+      actions={user ? <HistoryButton kind="USER" id={user.id} title={`حساب ${ownerName(user)}`} /> : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

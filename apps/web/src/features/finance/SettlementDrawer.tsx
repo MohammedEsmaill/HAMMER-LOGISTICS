@@ -321,7 +321,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
               <p className="text-xs text-muted">
                 {saved.settlementNo} · {formatDate(saved.settlementDate)}
               </p>
-              <ApprovalTrail doc={saved} />
+              <ApprovalTrail doc={saved} history="SETTLEMENT" />
             </>
           )}
         </div>

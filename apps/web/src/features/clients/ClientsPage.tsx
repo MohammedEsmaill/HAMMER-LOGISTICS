@@ -39,6 +39,7 @@ import {
   type ClientInput,
   type Factory,
 } from './api';
+import { HistoryButton } from '../audit/HistoryButton';
 
 /** An optional field: empty is null (it removes what was there). */
 function emptyNull<T extends z.ZodTypeAny>(schema: T) {
@@ -204,6 +205,7 @@ function ClientFormDrawer({
       onClose={onClose}
       width="max-w-2xl"
       title={client ? `تعديل ${client.name}` : 'عميل جديد'}
+      actions={client ? <HistoryButton kind="CLIENT" id={client.id} title={`العميل ${client.name}`} /> : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -344,6 +346,7 @@ function FactoryDrawer({
       open={open}
       onClose={onClose}
       title={factory ? `تعديل ${factory.name}` : 'مصنع جديد'}
+      actions={factory ? <HistoryButton kind="FACTORY" id={factory.id} title={`المصنع ${factory.name}`} /> : undefined}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -422,7 +425,7 @@ function ClientDetailsDrawer({
 
   return (
     <>
-      <Drawer open={!!clientId} onClose={onClose} width="max-w-2xl" title={client?.name ?? 'العميل'}>
+      <Drawer open={!!clientId} onClose={onClose} width="max-w-2xl" title={client?.name ?? 'العميل'} actions={client ? <HistoryButton kind="CLIENT" id={client.id} title={`العميل ${client.name}`} /> : undefined}>
         {isLoading && (
           <div className="grid h-40 place-items-center text-gold">
             <Spinner className="size-7" />

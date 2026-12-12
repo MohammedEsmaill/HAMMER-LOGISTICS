@@ -167,7 +167,7 @@ export function PermitCopyDrawer({
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {remove.error ? <ErrorBox error={remove.error} /> : null}
-        {copy && <ApprovalTrail doc={copy} />}
+        {copy && <ApprovalTrail doc={copy} history="PERMIT_COPY" />}
       </form>
       <ConfirmDialog
         open={deleting}

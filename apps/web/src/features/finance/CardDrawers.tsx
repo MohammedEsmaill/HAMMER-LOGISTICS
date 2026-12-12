@@ -283,7 +283,7 @@ export function CardPaymentDrawer({
         {save.error ? <ErrorBox error={save.error} /> : null}
         {payment ? <Attachments type="CARD" id={payment.id} editable={editable} /> : <PendingAttachments value={files} onChange={setFiles} />}
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
-        {payment && <ApprovalTrail doc={payment} />}
+        {payment && <ApprovalTrail doc={payment} history="CARD" />}
       </form>
       <ConfirmDialog
         open={askNoRef}

@@ -245,7 +245,7 @@ export function PartyMovementDrawer({
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {movement && <Attachments type="PARTY" id={movement.id} />}
-        {movement && <ApprovalTrail doc={movement} />}
+        {movement && <ApprovalTrail doc={movement} history="PARTY" />}
       </form>
     </Drawer>
   );

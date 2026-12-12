@@ -599,7 +599,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
             )
           )}
           <Attachments type="ASSET" id={tx.id} />
-          <ApprovalTrail doc={tx} />
+          <ApprovalTrail doc={tx} history="ASSET" />
         </div>
       )}
     </Drawer>

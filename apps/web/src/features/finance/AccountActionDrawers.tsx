@@ -630,7 +630,7 @@ export function CollectionDrawer({
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}
         {collection && <Attachments type="COLLECTION" id={collection.id} />}
-        {collection && <ApprovalTrail doc={collection} />}
+        {collection && <ApprovalTrail doc={collection} history="COLLECTION" />}
       </form>
     </Drawer>
   );

@@ -1,5 +1,5 @@
 import type { AuditRow } from './api';
-import { ENTITIES, FIELDS, NOISE } from './labels';
+import { ENTITIES, FIELDS, NOISE, VALUES } from './labels';
 
 export const when = (v: string) =>
   new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' })
@@ -17,6 +17,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 export function show(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'نعم' : 'لا';
+  if (typeof v === 'string' && VALUES[v]) return VALUES[v];
   if (typeof v === 'string') return DATE.test(v) ? (v.endsWith('T00:00:00.000Z') ? v.slice(0, 10) : v.slice(0, 16).replace('T', ' ')) : v;
   if (typeof v === 'number') return String(v);
   if (Array.isArray(v)) return v.length ? `${v.length} عنصر` : '—';
