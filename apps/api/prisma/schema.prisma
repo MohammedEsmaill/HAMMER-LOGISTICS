@@ -550,6 +550,7 @@ model User {
   statementLineSettings StatementLineSetting[] @relation("StatementLineSettingBy")
   adjustmentsRequested  InvoiceAdjustment[]    @relation("AdjustmentRequestedBy")
   adjustmentsDecided    InvoiceAdjustment[]    @relation("AdjustmentDecidedBy")
+  activitySpans         UserActivitySpan[]
 
   @@map("users")
 }
@@ -2950,4 +2951,21 @@ model BlTemplate {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("bl_templates")
+}
+
+/// A stretch of a user's activity on the system (الحضور وساعات العمل): the web sends a ping
+/// each minute while its page shows and the user moved within the last 10 minutes; pings
+/// close together extend the stretch, a longer silence starts a new one.
+model UserActivitySpan {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  startedAt DateTime @map("started_at")
+  endedAt   DateTime @map("ended_at")
+  ip        String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([startedAt])
+  @@map("user_activity_spans")
 }

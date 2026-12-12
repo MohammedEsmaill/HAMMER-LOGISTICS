@@ -5,6 +5,7 @@
 export const PERMISSIONS = {
   'roles.manage': 'إدارة الأدوار والصلاحيات',
   'users.manage': 'إدارة المستخدمين',
+  'users.attendance': 'الحضور وساعات العمل الفعلية لكل مستخدم',
   'users.signatures': 'رفع توقيعات المستخدمين التي تظهر على الفواتير',
   'employees.manage': 'إدارة الموظفين',
   'employees.salary.view': 'عرض المرتبات',
@@ -122,6 +123,7 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'settings.manage',
   'settings.issuers',
   'audit.history',
+  'users.attendance',
   'notifications.manage',
   'backups.manage',
   'finance.months.close',

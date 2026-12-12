@@ -183,7 +183,7 @@ export const NAV: NavItem[] = [
   { to: '/clients', label: 'العملاء والمصانع', icon: Building2, group: 'admin', any: ['clients.view'] },
   { to: '/employees', label: 'الموظفون', icon: Users, group: 'admin', any: ['employees.manage'] },
   { to: '/clearers', label: 'المستخلصون', icon: HardHat, group: 'admin', any: ['clearers.manage'] },
-  { to: '/users', label: 'المستخدمون', icon: UserCog, group: 'admin', any: ['users.manage'] },
+  { to: '/users', label: 'المستخدمون', icon: UserCog, group: 'admin', any: ['users.manage', 'users.attendance'] },
   { to: '/roles', label: 'الأدوار والصلاحيات', icon: ShieldCheck, group: 'admin', any: ['roles.manage'] },
   {
     to: '/lookups',

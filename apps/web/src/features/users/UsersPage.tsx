@@ -36,6 +36,8 @@ import {
 } from './api';
 import { matchesText } from '@/lib/search';
 import { HistoryButton } from '../audit/HistoryButton';
+import { FormTabs } from '../shipments/FormTabs';
+import { AttendanceTab } from './AttendanceTab';
 
 const createSchema = z.object({
   accountType: z.enum(['EMPLOYEE', 'CLEARER']),
@@ -332,7 +334,7 @@ function ResetPasswordDrawer({ user, onClose }: { user: User | null; onClose: ()
   );
 }
 
-export default function UsersPage() {
+function AccountsTab() {
   const { can, user: me } = useAuth();
   const { data: users, isLoading, error } = useUsers();
   const [{ search }, setFilters] = useListState({ search: '', page: 1 });
@@ -481,7 +483,7 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader
-        title="المستخدمون"
+        title=""
         actions={
           <>
             <ReportButton build={report} disabled={!users} />
@@ -512,6 +514,37 @@ export default function UsersPage() {
         onConfirm={() => remove.mutateAsync(deleting!.id)}
         onClose={() => setDeleting(null)}
       />
+    </>
+  );
+}
+
+/**
+ * المستخدمون: the accounts (users.manage), and the attendance and actual working hours
+ * (users.attendance: the CEO and financial relations).
+ */
+export default function UsersPage() {
+  const { can } = useAuth();
+  const accounts = can('users.manage');
+  const attendance = can('users.attendance');
+  const [tab, setTab] = useState<'accounts' | 'attendance'>(accounts ? 'accounts' : 'attendance');
+  return (
+    <>
+      {!accounts && <PageHeader title="المستخدمون" />}
+      {accounts && <h2 className="mb-3 text-2xl font-bold">المستخدمون</h2>}
+      {accounts && attendance && (
+        <div className="mb-4">
+          <FormTabs
+            tabs={[
+              { key: 'accounts', label: 'الحسابات' },
+              { key: 'attendance', label: 'الحضور وساعات العمل' },
+            ]}
+            active={tab}
+            onChange={setTab}
+            layoutId="users-tabs"
+          />
+        </div>
+      )}
+      {tab === 'accounts' && accounts ? <AccountsTab /> : <AttendanceTab />}
     </>
   );
 }

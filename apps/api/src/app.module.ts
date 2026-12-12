@@ -28,6 +28,7 @@ import { ShipmentsModule } from './shipments/shipments.module';
 import { BlReaderModule } from './bl-reader/bl-reader.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
+import { AttendanceModule } from './attendance/attendance.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { UsersModule } from './users/users.module';
     BackupsModule,
     IntegrityModule,
     InboxModule,
+    AttendanceModule,
     PartyDocumentsModule,
     DashboardModule,
     SearchModule,

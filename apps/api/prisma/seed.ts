@@ -512,6 +512,13 @@ const GRANTS: {
       FINANCIAL_RELATIONS: ['audit.history'],
     },
   },
+  {
+    // Dec 2026: attendance and actual working hours, for financial relations (and the CEO)
+    id: 'users-attendance',
+    roles: {
+      FINANCIAL_RELATIONS: ['users.attendance'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */
