@@ -10,6 +10,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -17,6 +18,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { Trim } from '../common/validation';
 import type { AuthUser } from '../auth/auth-user';
@@ -43,6 +45,41 @@ export class EinvoiceIdsDto {
   noteIds?: number[];
 }
 
+/** A document signed in the browser by the signing program on the user's computer. */
+export class SignedDocumentDto {
+  @IsIn(['INVOICE', 'NOTE'])
+  kind!: 'INVOICE' | 'NOTE';
+
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @IsString()
+  @MaxLength(64)
+  hash!: string;
+
+  @IsString()
+  @MaxLength(65536)
+  signature!: string;
+}
+
+export class EinvoiceSubmitDto extends EinvoiceIdsDto {
+  /** present: signed in the browser; absent: signed by the server's service, or unsigned (test portal) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(400)
+  @ValidateNested({ each: true })
+  @Type(() => SignedDocumentDto)
+  signatures?: SignedDocumentDto[];
+}
+
+export class EinvoicePrepareDto extends EinvoiceIdsDto {
+  /** a valid invoice changed after it was sent, to resend */
+  @IsOptional()
+  @IsBoolean()
+  resend?: boolean;
+}
+
 export class EinvoiceCancelDto {
   @IsIn(['INVOICE', 'NOTE'])
   kind!: 'INVOICE' | 'NOTE';
@@ -64,6 +101,13 @@ export class EinvoiceResendDto {
   @MinLength(3, { message: 'اكتب سبب الإلغاء' })
   @MaxLength(300)
   reason!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SignedDocumentDto)
+  signatures?: SignedDocumentDto[];
 }
 
 export class EinvoiceRefreshDto {
@@ -93,9 +137,24 @@ export class EinvoiceController {
     return this.einvoice.overview();
   }
 
+  /** The documents to sign, for the signing program on the user's computer. */
+  @Post('prepare')
+  prepare(@Body() dto: EinvoicePrepareDto) {
+    return this.einvoice.prepare(
+      dto.invoiceIds ?? [],
+      dto.noteIds ?? [],
+      dto.resend ?? false,
+    );
+  }
+
   @Post('submit')
-  submit(@CurrentUser() actor: AuthUser, @Body() dto: EinvoiceIdsDto) {
-    return this.einvoice.submit(actor, dto.invoiceIds ?? [], dto.noteIds ?? []);
+  submit(@CurrentUser() actor: AuthUser, @Body() dto: EinvoiceSubmitDto) {
+    return this.einvoice.submit(
+      actor,
+      dto.invoiceIds ?? [],
+      dto.noteIds ?? [],
+      dto.signatures,
+    );
   }
 
   @Post('cancel')
@@ -110,7 +169,7 @@ export class EinvoiceController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: EinvoiceResendDto,
   ) {
-    return this.einvoice.resend(actor, id, dto.reason);
+    return this.einvoice.resend(actor, id, dto.reason, dto.signatures);
   }
 
   @Post('refresh')

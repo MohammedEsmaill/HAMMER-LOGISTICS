@@ -14,3 +14,4 @@ tools/client-balances.csv
 
 # the e-invoice signing service: which certificate signs for which company (this computer)
 tools/eta-signer/signer.json
+tools/eta-signer/signer.log

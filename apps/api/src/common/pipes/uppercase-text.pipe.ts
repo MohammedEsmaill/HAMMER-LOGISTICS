@@ -10,6 +10,7 @@ const KEEP = new Set([
   'clearedKeys', // bank reconciliation line keys
   'jid', // the WhatsApp group id
   'url',
+  'signatures', // e-invoice signatures from the signing program, and their hashes
 ]);
 /** Kept in small letters. */
 const LOWER = new Set(['email', 'emails']);

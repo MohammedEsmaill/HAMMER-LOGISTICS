@@ -1,27 +1,69 @@
-# HAMMER LINE: the e-invoice signing service.
+# HAMMER LINE: the e-invoice signing program.
 #
-# It signs the invoices with the companies' USB tokens (ePass2003), on the computer the
-# tokens are plugged into, for the system to send them to the tax portal signed (1.0).
-# It listens on this computer only (http://localhost:4590): the system sends it the
-# document's text, it answers with the signature (CAdES-BES, as the portal asks).
+# It signs the invoices with the companies' USB tokens (ePass2003) on the computer the
+# token is plugged into, for the system to send them to the tax portal signed (1.0).
+# It listens on this computer only (http://localhost:4590) and answers:
+#   - the system's page in this computer's browser (its address set at -Install): the
+#     page gets the documents' text from the server, this program signs it, the page
+#     sends the signatures back. Each user signs with the token on his own computer.
+#   - the system's server, when it runs on this same computer (ETA_SIGNER_URL).
+# Pages of any other address are refused.
 #
-#   eta-signer.ps1 -Setup   picks each company's certificate on its token, and saves its PIN
-#   eta-signer.ps1 -List    shows the certificates Windows sees
-#   eta-signer.ps1          runs the service (start.bat starts it)
+#   eta-signer.ps1 -Install -Origin https://...   installs it for this Windows user: it
+#                  starts by itself at sign-in, and the system's address is allowed
+#   eta-signer.ps1 -Setup   ties a company's tax number to a certificate by hand, and saves its PIN
+#   eta-signer.ps1 -List    shows the certificates Windows sees, with the tax number read in each
+#   eta-signer.ps1          runs it
 #
-# The token's PIN: saved by -Setup, encrypted for this Windows user on this computer
-# (DPAPI: another user or computer cannot read it), and given to the token so it signs
-# without asking. A PIN the token refuses is not tried again until -Setup runs, for the
-# token locks after a few wrong tries. Without a saved PIN, Windows asks for it (its
-# window) the first time a token signs.
+# Any token plugged in is used: the company's tax number is read from its certificate
+# (or tied by hand with -Setup when the certificate does not carry it).
+# The token's PIN: asked once in a small window (or at -Setup), kept encrypted for this
+# Windows user on this computer (DPAPI: another user or computer cannot read it), and
+# given to the token so it signs without asking. A saved PIN the token refuses is
+# forgotten at once, never tried again, for the token locks after a few wrong tries.
 param(
   [switch]$Setup,
   [switch]$List,
+  [switch]$Install,
+  [string]$Origin,
   [string]$Config = (Join-Path $PSScriptRoot 'signer.json')
 )
 $ErrorActionPreference = 'Stop'
 try { Add-Type -AssemblyName System.Security } catch { }
 try { Add-Type -AssemblyName System.Core } catch { }
+$Version = '2'
+$LogFile = Join-Path (Split-Path $Config) 'signer.log'
+
+function Log([string]$text) {
+  $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $text
+  Write-Host $line
+  try { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } catch { }
+}
+
+# ---- the settings: the companies tied by hand, the saved PINs, the allowed addresses ----
+
+function Read-Settings {
+  $s = if (Test-Path $Config) { Get-Content -Raw -Encoding UTF8 $Config | ConvertFrom-Json } else { $null }
+  $companies = [ordered]@{}
+  $pins = [ordered]@{}
+  if ($s -and $s.companies) { foreach ($p in $s.companies.PSObject.Properties) { $companies[$p.Name] = [string]$p.Value } }
+  if ($s -and $s.pins) { foreach ($p in $s.pins.PSObject.Properties) { $pins[$p.Name] = [string]$p.Value } }
+  [ordered]@{
+    port      = if ($s -and $s.port) { [int]$s.port } else { 4590 }
+    origins   = @(if ($s -and $s.origins) { $s.origins | ForEach-Object { [string]$_ } })
+    companies = $companies
+    pins      = $pins
+  }
+}
+
+function Save-Settings($s) {
+  $dir = Split-Path $Config
+  if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+  [ordered]@{ port = $s.port; origins = @($s.origins); companies = $s.companies; pins = $s.pins } |
+    ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Config
+}
+
+# ---- the certificates on the tokens ----
 
 function Get-SigningCertificates {
   foreach ($location in 'CurrentUser', 'LocalMachine') {
@@ -33,20 +75,55 @@ function Get-SigningCertificates {
   }
 }
 
+# The company's tax number in its certificate: a 9-digit number in its subject
+# (organizationIdentifier, serial number, ...), or null.
+function Tax-Of([System.Security.Cryptography.X509Certificates.X509Certificate2]$cert) {
+  $m = [regex]::Match($cert.Subject, '(?<!\d)(\d{9})(?!\d)')
+  if ($m.Success) { $m.Groups[1].Value } else { $null }
+}
+
 function Show-Certificates {
   $i = 0
   foreach ($c in Get-SigningCertificates) {
     $i++
+    $tax = Tax-Of $c
     Write-Host ("[{0}] {1}" -f $i, $c.Subject)
     Write-Host ("     issued by: {0}" -f $c.Issuer)
-    Write-Host ("     valid until: {0:yyyy-MM-dd}   thumbprint: {1}" -f $c.NotAfter, $c.Thumbprint)
+    Write-Host ("     valid until: {0:yyyy-MM-dd}   tax number read: {1}" -f $c.NotAfter, $(if ($tax) { $tax } else { 'none (tie it with setup)' }))
   }
   if ($i -eq 0) { Write-Host 'No certificate with a private key: is the token plugged in, with its driver installed?' }
 }
 
-function Find-Certificate([string]$thumbprint) {
-  Get-SigningCertificates | Where-Object { $_.Thumbprint -eq $thumbprint } | Select-Object -First 1
+# The certificate a company signs with: tied by hand, else the valid one carrying its tax number.
+function Find-Certificate([string]$tax) {
+  $all = @(Get-SigningCertificates)
+  $thumbprint = $settings.companies[$tax]
+  if ($thumbprint) { return $all | Where-Object { $_.Thumbprint -eq $thumbprint } | Select-Object -First 1 }
+  $all | Where-Object { (Tax-Of $_) -eq $tax -and $_.NotAfter -gt (Get-Date) } |
+    Sort-Object NotAfter -Descending | Select-Object -First 1
 }
+
+# Every company this computer can sign for now: tied by hand, or read from a plugged token.
+function Companies {
+  $seen = @{}
+  foreach ($tax in $settings.companies.Keys) { $seen[$tax] = $true }
+  foreach ($c in Get-SigningCertificates) {
+    $tax = Tax-Of $c
+    if ($tax -and $c.NotAfter -gt (Get-Date)) { $seen[$tax] = $true }
+  }
+  foreach ($tax in ($seen.Keys | Sort-Object)) {
+    $cert = Find-Certificate $tax
+    [ordered]@{
+      taxNumber = $tax
+      found     = [bool]$cert
+      subject   = if ($cert) { $cert.Subject } else { $null }
+      notAfter  = if ($cert) { $cert.NotAfter.ToString('yyyy-MM-dd') } else { $null }
+      pin       = Pin-State $tax
+    }
+  }
+}
+
+# ---- the PIN ----
 
 # the PIN as text, only for the moment it is handed to the token
 function Plain([Security.SecureString]$secure) {
@@ -77,8 +154,57 @@ function Open-Key([System.Security.Cryptography.X509Certificates.X509Certificate
     } finally { [array]::Clear($bytes, 0, $bytes.Length) }
     return $cng
   }
-  throw 'The key of this certificate is of a kind this service does not know (neither CSP nor CNG).'
+  throw 'The key of this certificate is of a kind this program does not know (neither CSP nor CNG).'
 }
+
+# A small window asking for a token's PIN (hidden as typed), with "save it". Null when cancelled.
+function Ask-Pin([string]$tax, [string]$subject) {
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -AssemblyName System.Drawing
+  $form = New-Object System.Windows.Forms.Form
+  $form.Text = 'HAMMER LINE - token PIN'
+  $form.Size = New-Object System.Drawing.Size(460, 220)
+  $form.StartPosition = 'CenterScreen'
+  $form.TopMost = $true
+  $form.FormBorderStyle = 'FixedDialog'
+  $form.MaximizeBox = $false
+  $label = New-Object System.Windows.Forms.Label
+  $label.Text = "Token PIN of company $tax`n$subject"
+  $label.Location = New-Object System.Drawing.Point(12, 12)
+  $label.Size = New-Object System.Drawing.Size(420, 44)
+  $box = New-Object System.Windows.Forms.TextBox
+  $box.UseSystemPasswordChar = $true
+  $box.Location = New-Object System.Drawing.Point(12, 62)
+  $box.Size = New-Object System.Drawing.Size(420, 24)
+  $keep = New-Object System.Windows.Forms.CheckBox
+  $keep.Text = 'Save it on this computer, so it signs without asking'
+  $keep.Checked = $true
+  $keep.Location = New-Object System.Drawing.Point(12, 96)
+  $keep.Size = New-Object System.Drawing.Size(420, 24)
+  $ok = New-Object System.Windows.Forms.Button
+  $ok.Text = 'OK'
+  $ok.DialogResult = 'OK'
+  $ok.Location = New-Object System.Drawing.Point(266, 134)
+  $cancel = New-Object System.Windows.Forms.Button
+  $cancel.Text = 'Cancel'
+  $cancel.DialogResult = 'Cancel'
+  $cancel.Location = New-Object System.Drawing.Point(352, 134)
+  $form.Controls.AddRange(@($label, $box, $keep, $ok, $cancel))
+  $form.AcceptButton = $ok
+  $form.CancelButton = $cancel
+  $form.Add_Shown({ $form.Activate(); $box.Focus() })
+  $answer = $form.ShowDialog()
+  $text = $box.Text
+  $box.Text = ''
+  $form.Dispose()
+  if ($answer -ne 'OK' -or -not $text) { return $null }
+  $secure = New-Object Security.SecureString
+  foreach ($ch in $text.ToCharArray()) { $secure.AppendChar($ch) }
+  $text = $null
+  @{ pin = $secure; keep = $keep.Checked }
+}
+
+# ---- signing ----
 
 # DER: a tag, its length, its bytes
 function Der([byte]$tag, [byte[]]$content) {
@@ -105,7 +231,8 @@ function SigningCertificateV2([System.Security.Cryptography.X509Certificates.X50
 $SilentRefused = 0x80090022 -as [int]
 
 # CAdES-BES, detached, over the document's text (UTF-8). Silent: the PIN was given to
-# the token, so Windows must not ask; when the token wants it all the same, Windows asks.
+# the token, so Windows must not ask; when the token wants it all the same, Windows asks
+# (unless $askIfNeeded is off).
 function Sign-Text([string]$text, [System.Security.Cryptography.X509Certificates.X509Certificate2]$cert, [bool]$silent, [bool]$askIfNeeded = $true) {
   $data = [System.Text.Encoding]::UTF8.GetBytes($text)
   $content = [System.Security.Cryptography.Pkcs.ContentInfo]::new([System.Security.Cryptography.Oid]::new('1.2.840.113549.1.7.5'), $data)
@@ -120,20 +247,34 @@ function Sign-Text([string]$text, [System.Security.Cryptography.X509Certificates
     while ($e.InnerException -and $e.HResult -ne $SilentRefused) { $e = $e.InnerException }
     if (-not $silent -or $e.HResult -ne $SilentRefused) { throw }
     if (-not $askIfNeeded) { throw 'TOKEN_ASKS' }
-    Write-Host ("{0:HH:mm:ss} the token asked for its PIN all the same: Windows asks it" -f (Get-Date))
+    Log 'the token asked for its PIN all the same: Windows asks it'
     $cms.ComputeSignature($signer, $false)
   }
   [Convert]::ToBase64String($cms.Encode())
 }
 
+# Tries a PIN with one signature (one try only: the token locks after a few wrong ones).
+# 'ok', 'asks' (accepted, but the driver asks on every signing all the same), or the refusal.
+function Test-Pin($cert, [Security.SecureString]$pin) {
+  try {
+    $key = Open-Key $cert $pin
+    [void](Sign-Text 'HAMMER LINE signing test' $cert $true $false)
+    @{ result = 'ok'; key = $key }
+  } catch {
+    if ($_.Exception.Message -eq 'TOKEN_ASKS') { @{ result = 'asks' } }
+    else { @{ result = 'refused'; message = $_.Exception.Message } }
+  }
+}
+
+# ---- -List, -Setup, -Install ----
+
 if ($List) { Show-Certificates; exit 0 }
 
 if ($Setup) {
+  $settings = Read-Settings
   $certs = @(Get-SigningCertificates)
   if (-not $certs.Count) { Show-Certificates; exit 1 }
   Show-Certificates
-  $companies = [ordered]@{}
-  $pins = [ordered]@{}
   while ($true) {
     $tax = Read-Host 'Company tax number (9 digits), or Enter to finish'
     if (-not $tax) { break }
@@ -141,145 +282,202 @@ if ($Setup) {
     $n = Read-Host 'The number of its certificate from the list above'
     if ($n -notmatch '^\d+$' -or [int]$n -lt 1 -or [int]$n -gt $certs.Count) { Write-Host 'Not in the list.'; continue }
     $cert = $certs[[int]$n - 1]
-    $companies[$tax] = $cert.Thumbprint
+    $settings.companies[$tax] = $cert.Thumbprint
+    $settings.pins.Remove($tax)
     Write-Host ("  {0} -> {1}" -f $tax, $cert.Subject)
     $save = Read-Host 'Save the token PIN so it signs without asking? (Y/N)'
-    if ($save -notmatch '^[Yy]') { Write-Host '  Not saved: Windows asks for the PIN the first time it signs.'; continue }
+    if ($save -notmatch '^[Yy]') { Write-Host '  Not saved: it is asked the first time it signs.'; continue }
     $pin = Read-Host 'Token PIN (hidden)' -AsSecureString
     if (-not $pin.Length) { Write-Host '  No PIN typed: not saved.'; continue }
-    # one try only: the token locks after a few wrong ones
-    try {
-      $key = Open-Key $cert $pin
-      [void](Sign-Text 'HAMMER LINE signing test' $cert $true $false)
-      if ($key -is [IDisposable]) { $key.Dispose() }
-      $pins[$tax] = ConvertFrom-SecureString $pin
+    $t = Test-Pin $cert $pin
+    if ($t.result -eq 'ok') {
+      $settings.pins[$tax] = ConvertFrom-SecureString $pin
       Write-Host '  Test signature... OK. PIN saved (encrypted for this Windows user).'
-    } catch {
-      if ($_.Exception.Message -eq 'TOKEN_ASKS') {
-        Write-Host '  The PIN was accepted, but this token driver asks for it on every signing all the same.'
-        Write-Host '  PIN NOT saved: Windows asks for it the first time each token signs after start.bat.'
-        continue
-      }
-      Write-Host ("  The token refused: {0}" -f $_.Exception.Message)
-      Write-Host '  PIN NOT saved. Check it and run setup.bat again (the token locks after a few wrong tries).'
+    } elseif ($t.result -eq 'asks') {
+      Write-Host '  The PIN was accepted, but this token driver asks for it on every signing all the same: not saved.'
+    } else {
+      Write-Host ("  The token refused: {0}" -f $t.message)
+      Write-Host '  PIN NOT saved. Check it and run setup again (the token locks after a few wrong tries).'
     }
   }
-  [ordered]@{ port = 4590; companies = $companies; pins = $pins } | ConvertTo-Json | Set-Content -Encoding UTF8 $Config
-  Write-Host "Saved $Config. In apps\api\.env put: ETA_SIGNER_URL=http://localhost:4590"
+  Save-Settings $settings
+  Write-Host "Saved $Config."
   exit 0
 }
 
-if (-not (Test-Path $Config)) {
-  Write-Host "No $Config yet: run eta-signer.ps1 -Setup first."
-  exit 1
+if ($Install) {
+  $settings = Read-Settings
+  if ($Origin) {
+    $o = $Origin.TrimEnd('/')
+    if ($settings.origins -notcontains $o) { $settings.origins = @($settings.origins) + $o }
+  }
+  Save-Settings $settings
+  Write-Host 'HAMMER LINE signing program'
+  Write-Host "  installed in: $PSScriptRoot"
+  Write-Host ("  the system it signs for: {0}" -f ($settings.origins -join ', '))
+  # it starts by itself at sign-in, hidden, and again if it stops
+  try {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath)
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+    $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName 'HAMMER LINE Signer' -Action $action -Trigger $trigger -Settings $options -Principal $principal -Force | Out-Null
+    Stop-ScheduledTask -TaskName 'HAMMER LINE Signer' -ErrorAction SilentlyContinue
+    Start-ScheduledTask -TaskName 'HAMMER LINE Signer'
+    Write-Host '  It starts by itself when you sign in to Windows. Started now.'
+  } catch {
+    Write-Host ("  Could not set it to start by itself: {0}" -f $_.Exception.Message)
+  }
+  Write-Host ''
+  Write-Host 'The tokens plugged in now:'
+  Show-Certificates
+  Write-Host ''
+  Write-Host 'Done. On the e-invoice page it shows as connected; the first time a token signs,'
+  Write-Host 'a small window asks for its PIN once.'
+  exit 0
 }
-$settings = Get-Content -Raw -Encoding UTF8 $Config | ConvertFrom-Json
-$port = if ($settings.port) { [int]$settings.port } else { 4590 }
 
-# per company: its saved PIN, the key opened with it, and a PIN the token refused
+# ---- the program ----
+
+$settings = Read-Settings
+$port = $settings.port
+try { if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 1MB) { Remove-Item $LogFile } } catch { }
+
+# per company: its saved PIN, the key opened with it
 $savedPins = @{}
 $unreadable = @{}
-if ($settings.pins) {
-  foreach ($p in $settings.pins.PSObject.Properties) {
-    try { $savedPins[$p.Name] = ConvertTo-SecureString $p.Value }
-    catch { $unreadable[$p.Name] = $true }
-  }
+foreach ($tax in @($settings.pins.Keys)) {
+  try { $savedPins[$tax] = ConvertTo-SecureString $settings.pins[$tax] }
+  catch { $unreadable[$tax] = $true }
 }
 $openKeys = @{}
-$refused = @{}
+# a company whose PIN window was cancelled: Windows asks from now on (until restart)
+$windowsAsks = @{}
 
 function Pin-State([string]$tax) {
-  if ($refused[$tax]) { 'refused' } elseif ($unreadable[$tax]) { 'unreadable' } elseif ($savedPins[$tax]) { 'saved' } else { 'ask' }
+  if ($unreadable[$tax]) { 'unreadable' } elseif ($savedPins[$tax]) { 'saved' } else { 'ask' }
 }
 
-function Send-Json($response, [int]$status, $body) {
+# A saved PIN the token refused: forgotten at once, never tried again.
+function Forget-Pin([string]$tax) {
+  $savedPins.Remove($tax)
+  $openKeys.Remove($tax)
+  $settings.pins.Remove($tax)
+  try { Save-Settings $settings } catch { }
+}
+
+function Send-Json($ctx, [int]$status, $body) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress))
+  $response = $ctx.Response
   $response.StatusCode = $status
   $response.ContentType = 'application/json; charset=utf-8'
   $response.OutputStream.Write($bytes, 0, $bytes.Length)
   $response.Close()
 }
 
-function Companies {
-  foreach ($p in $settings.companies.PSObject.Properties) {
-    $cert = Find-Certificate $p.Value
-    [ordered]@{
-      taxNumber = $p.Name
-      found     = [bool]$cert
-      subject   = if ($cert) { $cert.Subject } else { $null }
-      notAfter  = if ($cert) { $cert.NotAfter.ToString('yyyy-MM-dd') } else { $null }
-      pin       = Pin-State $p.Name
-    }
-  }
+# The system's page may call it from the browser: its address only (and a server on this
+# computer, which sends no Origin).
+function Allow-Origin($ctx) {
+  $o = $ctx.Request.Headers['Origin']
+  if (-not $o) { return $true }
+  if ($settings.origins -notcontains $o.TrimEnd('/')) { return $false }
+  $h = $ctx.Response.Headers
+  $h['Access-Control-Allow-Origin'] = $o
+  $h['Vary'] = 'Origin'
+  $h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+  $h['Access-Control-Allow-Headers'] = 'Content-Type'
+  # Chrome: a public page asking this computer's local address
+  $h['Access-Control-Allow-Private-Network'] = 'true'
+  $true
 }
 
-$pinNote = @{
-  saved      = 'PIN saved'
-  ask        = 'Windows asks for the PIN'
-  unreadable = 'saved PIN unreadable for this Windows user: run setup.bat'
+# The key of a company opened for signing: with its saved PIN, or the PIN asked now.
+# 'silent' (the token has its PIN), 'windows' (Windows asks), or throws PIN_REFUSED.
+function Ready-To-Sign([string]$tax, $cert) {
+  if ($openKeys[$tax]) { return 'silent' }
+  if ($savedPins[$tax]) {
+    try { $openKeys[$tax] = Open-Key $cert $savedPins[$tax]; return 'silent' }
+    catch {
+      Log ("{0}: the token refused the saved PIN ({1}): forgotten, not tried again" -f $tax, $_.Exception.Message)
+      Forget-Pin $tax
+      throw 'PIN_REFUSED'
+    }
+  }
+  if ($windowsAsks[$tax]) { return 'windows' }
+  $asked = Ask-Pin $tax $cert.Subject
+  if (-not $asked) { $windowsAsks[$tax] = $true; return 'windows' }
+  $t = Test-Pin $cert $asked.pin
+  if ($t.result -eq 'refused') {
+    Log ("{0}: the token refused the PIN typed ({1})" -f $tax, $t.message)
+    throw 'PIN_REFUSED'
+  }
+  if ($t.result -eq 'asks') { $windowsAsks[$tax] = $true; return 'windows' }
+  $openKeys[$tax] = $t.key
+  if ($asked.keep) {
+    $savedPins[$tax] = $asked.pin
+    $settings.pins[$tax] = ConvertFrom-SecureString $asked.pin
+    try { Save-Settings $settings; Log "${tax}: PIN saved" } catch { }
+  }
+  'silent'
 }
 
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://localhost:$port/")
-$listener.Start()
-Write-Host "HAMMER LINE signing service on http://localhost:$port (Ctrl+C to stop)"
+try { $listener.Start() }
+catch {
+  Log "port $port is taken: the signing program is already running"
+  exit 0
+}
+Log "HAMMER LINE signing program on http://localhost:$port, for: $($settings.origins -join ', ')"
 foreach ($c in Companies) {
-  Write-Host ("  {0}: {1}" -f $c.taxNumber, $(if ($c.found) { "$($c.subject) (until $($c.notAfter)) - $($pinNote[$c.pin])" } else { 'certificate NOT found: is its token plugged in?' }))
+  Log ("  {0}: {1}" -f $c.taxNumber, $(if ($c.found) { "$($c.subject) (until $($c.notAfter)), PIN $($c.pin)" } else { 'certificate NOT found: is its token plugged in?' }))
 }
 
 while ($listener.IsListening) {
   $ctx = $listener.GetContext()
   $req = $ctx.Request
   try {
+    if (-not (Allow-Origin $ctx)) {
+      Send-Json $ctx 403 @{ error = 'This address may not use the signing program.'; code = 'ORIGIN' }
+      continue
+    }
+    if ($req.HttpMethod -eq 'OPTIONS') {
+      $ctx.Response.StatusCode = 204
+      $ctx.Response.Close()
+      continue
+    }
     if ($req.HttpMethod -eq 'GET' -and $req.Url.AbsolutePath -eq '/health') {
-      Send-Json $ctx.Response 200 @{ ok = $true; companies = @(Companies) }
+      Send-Json $ctx 200 @{ ok = $true; version = $Version; computer = $env:COMPUTERNAME; companies = @(Companies) }
       continue
     }
     if ($req.HttpMethod -ne 'POST' -or $req.Url.AbsolutePath -ne '/sign') {
-      Send-Json $ctx.Response 404 @{ error = 'not found' }
+      Send-Json $ctx 404 @{ error = 'not found' }
       continue
     }
     $reader = [System.IO.StreamReader]::new($req.InputStream, [System.Text.Encoding]::UTF8)
     $body = $reader.ReadToEnd() | ConvertFrom-Json
     $tax = [string]$body.taxNumber
-    $thumbprint = $settings.companies.$tax
-    if (-not $thumbprint) {
-      Send-Json $ctx.Response 400 @{ error = "No certificate is set for ${tax}: run eta-signer.ps1 -Setup" }
-      continue
-    }
-    $cert = Find-Certificate $thumbprint
+    $cert = Find-Certificate $tax
     if (-not $cert) {
-      Send-Json $ctx.Response 400 @{ error = "The certificate of $tax is not found: is its token plugged in?"; code = 'TOKEN_MISSING' }
+      Send-Json $ctx 400 @{ error = "No token of $tax is plugged in."; code = 'TOKEN_MISSING' }
       continue
     }
-    if ($refused[$tax]) {
-      Send-Json $ctx.Response 400 @{ error = "The saved PIN of $tax was refused by the token: run setup.bat"; code = 'PIN_REFUSED' }
+    try { $how = Ready-To-Sign $tax $cert }
+    catch {
+      if ($_.Exception.Message -ne 'PIN_REFUSED') { throw }
+      Send-Json $ctx 400 @{ error = "The token of $tax refused the PIN."; code = 'PIN_REFUSED' }
       continue
     }
-    $silent = $false
-    if ($savedPins[$tax]) {
-      if (-not $openKeys[$tax]) {
-        try { $openKeys[$tax] = Open-Key $cert $savedPins[$tax] }
-        catch {
-          # not again: the token locks after a few wrong tries
-          $refused[$tax] = $true
-          Write-Host ("{0:HH:mm:ss} {1}: the token refused the saved PIN ({2}). Not tried again: run setup.bat" -f (Get-Date), $tax, $_.Exception.Message)
-          Send-Json $ctx.Response 400 @{ error = "The saved PIN of $tax was refused by the token: run setup.bat"; code = 'PIN_REFUSED' }
-          continue
-        }
-      }
-      $silent = $true
-    }
-    try { $signature = Sign-Text ([string]$body.data) $cert $silent }
+    try { $signature = Sign-Text ([string]$body.data) $cert ($how -eq 'silent') }
     catch {
       # the token was pulled out and plugged in again: open its key afresh next time
       $openKeys.Remove($tax)
       throw
     }
-    Write-Host ("{0:HH:mm:ss} signed for {1}" -f (Get-Date), $tax)
-    Send-Json $ctx.Response 200 @{ signature = $signature }
+    Log "signed for $tax"
+    Send-Json $ctx 200 @{ signature = $signature; taxNumber = $tax }
   } catch {
-    Write-Host ("{0:HH:mm:ss} ERROR: {1}" -f (Get-Date), $_.Exception.Message)
-    try { Send-Json $ctx.Response 500 @{ error = $_.Exception.Message } } catch { }
+    Log ("ERROR: {0}" -f $_.Exception.Message)
+    try { Send-Json $ctx 500 @{ error = $_.Exception.Message } } catch { }
   }
 }

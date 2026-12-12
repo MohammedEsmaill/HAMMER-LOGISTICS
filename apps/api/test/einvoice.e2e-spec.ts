@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { EtaClient } from '../src/einvoice/eta-client';
 import { EinvoiceService } from '../src/einvoice/einvoice.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
@@ -468,6 +469,83 @@ describe('E-invoice: sending the invoices to the tax portal (e2e)', () => {
       });
     } finally {
       delete process.env.ETA_SIGNER_URL;
+    }
+  });
+
+  it('signed in the browser: the text to sign, then the signatures, checked against the document', async () => {
+    expect((await overview()) as unknown as { signing: string }).toMatchObject({
+      signing: 'browser',
+    });
+    const prepared = (
+      await ctx
+        .api(accountant)
+        .post('/api/finance/einvoice/prepare', { invoiceIds: [trucking] })
+        .expect(201)
+    ).body as {
+      documents: {
+        id: number;
+        taxNumber: string;
+        data: string;
+        hash: string;
+      }[];
+    };
+    const [d] = prepared.documents;
+    expect(d.taxNumber).toBe(HAMMER);
+    expect(d.data).toContain('"DOCUMENTTYPEVERSION""1.0"');
+    expect(d.hash).toBe(createHash('sha256').update(d.data).digest('hex'));
+    const signsBefore = sent.filter((x) => x.url.endsWith('/sign')).length;
+
+    // signed for another text: refused, nothing sent
+    const wrong = await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/submit', {
+        invoiceIds: [trucking],
+        signatures: [
+          { kind: 'INVOICE', id: trucking, hash: 'x', signature: 'SIG' },
+        ],
+      })
+      .expect(201);
+    expect(wrong.body[0]).toMatchObject({ ok: false });
+    expect(wrong.body[0].message).toContain('تغيّرت');
+
+    await ctx
+      .api(accountant)
+      .post('/api/finance/einvoice/submit', {
+        invoiceIds: [trucking],
+        signatures: [
+          {
+            kind: 'INVOICE',
+            id: trucking,
+            hash: d.hash,
+            signature: 'Browser+Sig/0a=',
+          },
+        ],
+      })
+      .expect(201);
+    const doc = JSON.parse(
+      sent.filter((x) => x.url.endsWith('/documentsubmissions')).at(-1)!.body,
+    ).documents[0];
+    expect(doc.documentTypeVersion).toBe('1.0');
+    expect(doc.signatures).toEqual([
+      { signatureType: 'I', value: 'Browser+Sig/0a=' },
+    ]);
+    expect(etaCanonical(doc)).toBe(d.data);
+    // the signature arrives as signed: its letters are not made capital
+    // the server's signing service was not asked
+    expect(sent.filter((x) => x.url.endsWith('/sign')).length).toBe(
+      signsBefore,
+    );
+
+    // the real portal takes nothing unsigned
+    process.env.ETA_ENV = 'prod';
+    try {
+      const unsigned = await ctx
+        .api(accountant)
+        .post('/api/finance/einvoice/submit', { invoiceIds: [trucking] })
+        .expect(201);
+      expect(unsigned.body[0].message).toContain('بدون توقيع');
+    } finally {
+      delete process.env.ETA_ENV;
     }
   });
 

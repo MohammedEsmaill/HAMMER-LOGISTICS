@@ -10,8 +10,10 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { defaultIssuerId } from '../settings/issuing-companies';
+import { createHash } from 'node:crypto';
 import { EtaClient, EtaDetails } from './eta-client';
 import {
+  etaCanonical,
   etaDocument,
   EtaDocument,
   EtaInvoice,
@@ -121,6 +123,38 @@ export interface SendResult {
   ok: boolean;
   message?: string;
 }
+
+/** A document signed in the browser, by the signing program on the user's computer. */
+export interface BrowserSignature {
+  kind: Kind;
+  id: number;
+  /** the hash of the text that was signed: the document must not have changed since */
+  hash: string;
+  signature: string;
+}
+
+/** A document to sign: the text the portal checks the signature against. */
+export interface ToSign {
+  kind: Kind;
+  id: number;
+  invoiceNo: string;
+  taxNumber: string;
+  data: string;
+  hash: string;
+}
+
+/** One document ready to go, in the name of its company. */
+interface Queued {
+  kind: Kind;
+  id: number;
+  no: string;
+  before: EtaStatus | null;
+  taxNumber: string;
+  doc: EtaDocument;
+}
+
+const textHash = (text: string) =>
+  createHash('sha256').update(text, 'utf8').digest('hex');
 
 const FROM_PORTAL: Record<EtaDetails['status'], EtaStatus | null> = {
   Submitted: null,
@@ -474,6 +508,10 @@ export class EinvoiceService implements OnModuleInit {
     return {
       env: this.eta.env,
       version: this.eta.version,
+      /** who signs: the signing service by the server, or the program on the user's computer */
+      signing: this.eta.serverSigns
+        ? ('server' as const)
+        : ('browser' as const),
       signer: await this.eta.signerStatus(),
       counts: {
         notSent: count((r) => !r.etaStatus),
@@ -497,7 +535,96 @@ export class EinvoiceService implements OnModuleInit {
     actor: AuthUser,
     invoiceIds: number[],
     noteIds: number[] = [],
+    signatures?: BrowserSignature[],
   ): Promise<SendResult[]> {
+    const inBrowser = !!signatures;
+    const version = inBrowser || this.eta.serverSigns ? '1.0' : '0.9';
+    const { results, queued } = await this.collect(
+      invoiceIds,
+      noteIds,
+      version,
+    );
+    const batches = new Map<string, { docs: EtaDocument[]; items: Queued[] }>();
+    for (const q of queued) {
+      const refuse = (message: string) =>
+        results.push({
+          kind: q.kind,
+          id: q.id,
+          invoiceNo: q.no,
+          ok: false,
+          message,
+        });
+      let signature: string | undefined;
+      if (inBrowser) {
+        const s = signatures.find((x) => x.kind === q.kind && x.id === q.id);
+        if (!s) {
+          refuse('لم يوقّعها برنامج التوقيع: أرسلها مرة أخرى');
+          continue;
+        }
+        if (s.hash !== textHash(etaCanonical(q.doc))) {
+          refuse('تغيّرت الفاتورة بعد تجهيزها للتوقيع: أرسلها مرة أخرى');
+          continue;
+        }
+        signature = s.signature;
+      } else if (this.eta.env === 'prod' && !this.eta.serverSigns) {
+        refuse(
+          'لا تُرسَل إلى المنظومة الحقيقية بدون توقيع: أرسلها من صفحة الفاتورة الإلكترونية وبرنامج التوقيع يعمل على جهازك والتوكن مركَّب',
+        );
+        continue;
+      }
+      const batch = batches.get(q.taxNumber) ?? { docs: [], items: [] };
+      batch.docs.push(
+        signature
+          ? Object.assign({}, q.doc, {
+              signatures: [{ signatureType: 'I', value: signature }],
+            })
+          : q.doc,
+      );
+      batch.items.push(q);
+      batches.set(q.taxNumber, batch);
+    }
+    return this.send(actor, batches, results, inBrowser);
+  }
+
+  /**
+   * The chosen invoices and notes as the portal will check them (version 1.0), for the
+   * signing program on the user's computer to sign; those that cannot go, with why.
+   * `resend`: a valid invoice changed after it was sent, signed before it is cancelled.
+   */
+  async prepare(
+    invoiceIds: number[],
+    noteIds: number[] = [],
+    resend = false,
+  ): Promise<{ documents: ToSign[]; refused: SendResult[] }> {
+    const { results, queued } = await this.collect(
+      invoiceIds,
+      noteIds,
+      '1.0',
+      resend,
+    );
+    return {
+      refused: results,
+      documents: queued.map((q) => {
+        const data = etaCanonical(q.doc);
+        return {
+          kind: q.kind,
+          id: q.id,
+          invoiceNo: q.no,
+          taxNumber: q.taxNumber,
+          data,
+          hash: textHash(data),
+        };
+      }),
+    };
+  }
+
+  /** The documents that may go, each built for its company, and those that may not. */
+  private async collect(
+    invoiceIds: number[],
+    noteIds: number[],
+    version: '1.0' | '0.9',
+    resend = false,
+  ): Promise<{ results: SendResult[]; queued: Queued[] }> {
     if (!invoiceIds.length && !noteIds.length)
       throw new BadRequestException('اختر فاتورة واحدة على الأقل');
     const [invoices, notes, issuerOf] = await Promise.all([
@@ -516,13 +643,7 @@ export class EinvoiceService implements OnModuleInit {
       this.issuers(),
     ]);
     const results: SendResult[] = [];
-    type Item = {
-      kind: Kind;
-      id: number;
-      no: string;
-      before: EtaStatus | null;
-    };
-    const batches = new Map<string, { docs: EtaDocument[]; items: Item[] }>();
+    const queued: Queued[] = [];
     const queue = (
       kind: Kind,
       id: number,
@@ -540,10 +661,14 @@ export class EinvoiceService implements OnModuleInit {
       if (problems.length || !issuer) return refuse(problems.join('، '));
       const unavailable = this.eta.unavailable(issuer.taxNumber);
       if (unavailable) return refuse(unavailable);
-      const batch = batches.get(issuer.taxNumber) ?? { docs: [], items: [] };
-      batch.docs.push(etaDocument(doc(), issuer, receiver, this.eta.version));
-      batch.items.push({ kind, id, no, before });
-      batches.set(issuer.taxNumber, batch);
+      queued.push({
+        kind,
+        id,
+        no,
+        before,
+        taxNumber: issuer.taxNumber,
+        doc: etaDocument(doc(), issuer, receiver, version),
+      });
     };
 
     for (const i of invoices) {
@@ -558,6 +683,21 @@ export class EinvoiceService implements OnModuleInit {
       if (i.voidedAt) refuse('الفاتورة ملغاة');
       else if (i.approvalStatus !== 'APPROVED')
         refuse('تُرسَل الفاتورة بعد اعتمادها النهائي');
+      else if (
+        resend &&
+        i.etaStatus === 'VALID' &&
+        this.resendState(i)?.canResend
+      )
+        queue(
+          'INVOICE',
+          i.id,
+          i.invoiceNo,
+          null,
+          i.issuingCompanyId,
+          this.receiver(i.shipment.factory),
+          i.type,
+          () => this.invoiceDocument(i),
+        );
       else if (i.etaStatus === 'SUBMITTED' || i.etaStatus === 'VALID')
         refuse('أُرسلت الفاتورة إلى المنظومة من قبل');
       else if (i.etaStatus === 'CANCELLED')
@@ -571,15 +711,7 @@ export class EinvoiceService implements OnModuleInit {
           i.issuingCompanyId,
           this.receiver(i.shipment.factory),
           i.type,
-          () => ({
-            type: i.type as SentType,
-            invoiceNo: i.invoiceNo,
-            invoiceDate: i.invoiceDate,
-            vatRate: i.vatRate,
-            lines: i.lines,
-            fileNo: i.shipment.fileNo,
-            certificateNo: i.shipment.certificateNo,
-          }),
+          () => this.invoiceDocument(i),
         );
     }
     for (const n of notes) {
@@ -610,11 +742,32 @@ export class EinvoiceService implements OnModuleInit {
           () => this.noteDocument(n, no),
         );
     }
+    return { results, queued };
+  }
 
+  private invoiceDocument(i: InvoiceRow): EtaInvoice {
+    return {
+      type: i.type as SentType,
+      invoiceNo: i.invoiceNo,
+      invoiceDate: i.invoiceDate,
+      vatRate: i.vatRate,
+      lines: i.lines,
+      fileNo: i.shipment.fileNo,
+      certificateNo: i.shipment.certificateNo,
+    };
+  }
+
+  /** Sends each company's documents together and keeps what the portal said of each. */
+  private async send(
+    actor: AuthUser,
+    batches: Map<string, { docs: EtaDocument[]; items: Queued[] }>,
+    results: SendResult[],
+    signedAlready: boolean,
+  ): Promise<SendResult[]> {
     for (const [taxNumber, batch] of batches) {
       let answer: Awaited<ReturnType<EtaClient['submit']>>;
       try {
-        answer = await this.eta.submit(taxNumber, batch.docs);
+        answer = await this.eta.submit(taxNumber, batch.docs, signedAlready);
       } catch (e) {
         for (const it of batch.items)
           results.push({
@@ -754,7 +907,12 @@ export class EinvoiceService implements OnModuleInit {
    * there with the reason, then sent again as it is now, with its own number and date.
    * Its notes are not needed; the portal gives it a new uuid (its e-invoice serial).
    */
-  async resend(actor: AuthUser, id: number, reason: string) {
+  async resend(
+    actor: AuthUser,
+    id: number,
+    reason: string,
+    signatures?: BrowserSignature[],
+  ) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
       select: INVOICE,
@@ -777,6 +935,18 @@ export class EinvoiceService implements OnModuleInit {
       throw new BadRequestException(problems.join('، '));
     const unavailable = this.eta.unavailable(issuer.taxNumber);
     if (unavailable) throw new BadRequestException(unavailable);
+    // signed before the cancel: it must be able to go again right after
+    if (signatures) {
+      const { queued } = await this.collect([id], [], '1.0', true);
+      const s = signatures.find((x) => x.kind === 'INVOICE' && x.id === id);
+      if (!queued[0] || !s || s.hash !== textHash(etaCanonical(queued[0].doc)))
+        throw new BadRequestException(
+          'تغيّرت الفاتورة بعد تجهيزها للتوقيع: أعد المحاولة',
+        );
+    } else if (this.eta.env === 'prod' && !this.eta.serverSigns)
+      throw new BadRequestException(
+        'لا تُرسَل إلى المنظومة الحقيقية بدون توقيع: برنامج التوقيع على جهازك يوقّعها',
+      );
     await this.eta.cancel(issuer.taxNumber, invoice.etaUuid!, reason);
     const cleared = {
       etaStatus: null,
@@ -806,7 +976,7 @@ export class EinvoiceService implements OnModuleInit {
         tx,
       );
     });
-    const [result] = await this.submit(actor, [id]);
+    const [result] = await this.submit(actor, [id], [], signatures);
     return result;
   }
 

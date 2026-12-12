@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, RefreshCw, Send } from 'lucide-react';
+import { Download, ExternalLink, RefreshCw, Send } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { money } from './api';
 import { InvoiceDrawer } from './InvoiceDrawer';
+import { downloadSigner, localSigner, signLocally, type LocalToken, type Signed, type ToSign } from './local-signer';
 
 type EtaStatus = 'SUBMITTED' | 'VALID' | 'INVALID' | 'REJECTED' | 'CANCELLED';
 
@@ -51,6 +52,8 @@ interface Row {
 interface Overview {
   env: 'preprod' | 'prod';
   version: '1.0' | '0.9';
+  /** who signs: the signing service by the server, or the program on the user's computer */
+  signing: 'server' | 'browser';
   /** the signing service on the computer the tokens are in */
   signer: { configured: boolean; ok: boolean; companies: { taxNumber: string; found: boolean; subject: string | null; notAfter: string | null; pin?: 'saved' | 'ask' | 'refused' | 'unreadable' }[] };
   counts: { notSent: number; ready: number; submitted: number; refused: number; valid: number };
@@ -65,6 +68,32 @@ interface SendResult {
 }
 
 const KEY = ['einvoice'];
+
+/**
+ * Signs the prepared documents one by one with the program on this computer: those it
+ * signed, and those it did not (with why).
+ */
+async function signHere(docs: ToSign[]): Promise<{ signed: Signed[]; failed: SendResult[] }> {
+  const signed: Signed[] = [];
+  const failed: SendResult[] = [];
+  for (const d of docs) {
+    try {
+      signed.push({ kind: d.kind, id: d.id, hash: d.hash, signature: await signLocally(d.taxNumber, d.data) });
+    } catch (e) {
+      failed.push({ kind: d.kind, id: d.id, invoiceNo: d.invoiceNo, ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { signed, failed };
+}
+
+function TokenBadge({ c }: { c: LocalToken }) {
+  return (
+    <Badge tone={!c.found || c.pin === 'refused' ? 'danger' : c.pin === 'unreadable' ? 'warning' : 'success'}>
+      {c.found ? `توكن ${c.taxNumber} متصل · حتى ${c.notAfter}` : `توكن ${c.taxNumber} غير متصل`}
+      {c.pin && PIN_STATE[c.pin] ? ` · ${PIN_STATE[c.pin]}` : ''}
+    </Badge>
+  );
+}
 const STATUS: Record<EtaStatus, { label: string; tone: 'gold' | 'success' | 'danger' | 'muted' | 'warning' }> = {
   SUBMITTED: { label: 'مُرسَلة · بانتظار الفحص', tone: 'warning' },
   VALID: { label: 'صحيحة', tone: 'success' },
@@ -112,10 +141,29 @@ export default function EinvoicePage() {
   }, [data, filter, search, from, to]);
   const ready = rows.filter((r) => r.ready);
 
+  // the signing program on this computer (when each user signs with his own token)
+  const inBrowser = data?.signing === 'browser';
+  const local = useQuery({ queryKey: ['local-signer'], queryFn: localSigner, enabled: inBrowser, refetchInterval: 10_000, retry: false });
+  const signsHere = inBrowser && !!local.data;
+  // the real portal takes only signed documents
+  const cannotSend = inBrowser && !signsHere && data?.env === 'prod';
+
   const send = useAction(
-    (keys: string[]) => {
+    async (keys: string[]) => {
       const ids = (kind: string) => keys.filter((k) => k.startsWith(`${kind}-`)).map((k) => Number(k.split('-')[1]));
-      return api.post<SendResult[]>('/finance/einvoice/submit', { invoiceIds: ids('INVOICE'), noteIds: ids('NOTE') });
+      const chosen = { invoiceIds: ids('INVOICE'), noteIds: ids('NOTE') };
+      // signed by the server's service, or unsigned to the test portal
+      if (!signsHere) return api.post<SendResult[]>('/finance/einvoice/submit', chosen);
+      const prepared = await api.post<{ documents: ToSign[]; refused: SendResult[] }>('/finance/einvoice/prepare', chosen);
+      const { signed, failed } = await signHere(prepared.documents);
+      const sent = signed.length
+        ? await api.post<SendResult[]>('/finance/einvoice/submit', {
+            invoiceIds: signed.filter((s) => s.kind === 'INVOICE').map((s) => s.id),
+            noteIds: signed.filter((s) => s.kind === 'NOTE').map((s) => s.id),
+            signatures: signed,
+          })
+        : [];
+      return [...prepared.refused, ...failed, ...sent];
     },
     { success: 'تم الإرسال إلى منظومة الضرائب' },
   );
@@ -124,7 +172,15 @@ export default function EinvoicePage() {
     { success: 'أُلغي المستند على منظومة الضرائب' },
   );
   const resend = useAction(
-    (r: Row) => api.post<SendResult>(`/finance/einvoice/invoices/${r.id}/resend`, { reason: reason.trim() }),
+    async (r: Row) => {
+      if (!signsHere) return api.post<SendResult>(`/finance/einvoice/invoices/${r.id}/resend`, { reason: reason.trim() });
+      // signed first: once cancelled on the portal, it must go again at once
+      const prepared = await api.post<{ documents: ToSign[]; refused: SendResult[] }>('/finance/einvoice/prepare', { invoiceIds: [r.id], resend: true });
+      if (!prepared.documents.length) throw new Error(prepared.refused[0]?.message ?? 'لا يمكن إعادة إرسالها');
+      const { signed, failed } = await signHere(prepared.documents);
+      if (!signed.length) throw new Error(failed[0]?.message ?? 'لم تُوقَّع');
+      return api.post<SendResult>(`/finance/einvoice/invoices/${r.id}/resend`, { reason: reason.trim(), signatures: signed });
+    },
     { success: 'أُلغيت الفاتورة على المنظومة وأُرسلت معدّلة' },
   );
   const refresh = useAction(() => api.post<{ checked: number; changed: number }>('/finance/einvoice/refresh', {}), {
@@ -260,7 +316,7 @@ export default function EinvoicePage() {
               <RefreshCw className="size-4" /> تحديث الحالة
             </Button>
             <Button
-              disabled={!picked.size}
+              disabled={!picked.size || cannotSend}
               loading={send.isPending}
               onClick={() =>
                 send.mutateAsync([...picked]).then(
@@ -280,15 +336,29 @@ export default function EinvoicePage() {
       {data && (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={data.env === 'prod' ? 'success' : 'info'}>{data.env === 'prod' ? 'المنظومة الحقيقية' : 'المنظومة التجريبية'}</Badge>
-          <Badge tone={data.version === '1.0' ? 'success' : 'warning'}>{data.version === '1.0' ? 'موقَّعة (1.0)' : 'بدون توقيع (0.9)'}</Badge>
-          {data.signer.configured &&
-            (data.signer.ok ? (
-              data.signer.companies.map((c) => (
-                <Badge key={c.taxNumber} tone={!c.found || c.pin === 'refused' ? 'danger' : c.pin === 'unreadable' ? 'warning' : 'success'}>
-                  {c.found ? `توكن ${c.taxNumber} متصل · حتى ${c.notAfter}` : `توكن ${c.taxNumber} غير متصل`}
-                  {c.pin && PIN_STATE[c.pin] ? ` · ${PIN_STATE[c.pin]}` : ''}
+          {inBrowser ? (
+            <>
+              {signsHere ? (
+                <Badge tone="success">برنامج التوقيع على جهازك: متصل · موقَّعة (1.0)</Badge>
+              ) : (
+                <Badge tone={data.env === 'prod' ? 'danger' : 'warning'}>
+                  {data.env === 'prod'
+                    ? 'برنامج التوقيع غير متصل على هذا الجهاز: لا يُرسَل بدون توقيع. ركّب التوكن، أو نزّل البرنامج وثبّته'
+                    : 'برنامج التوقيع غير متصل على هذا الجهاز: تُرسَل بدون توقيع (0.9) إلى المنظومة التجريبية'}
                 </Badge>
-              ))
+              )}
+              {local.data?.companies.map((c) => <TokenBadge key={c.taxNumber} c={c} />)}
+              <Button variant="ghost" className="h-8 px-3 text-xs" onClick={downloadSigner}>
+                <Download className="size-3.5" /> تنزيل برنامج التوقيع
+              </Button>
+            </>
+          ) : (
+            <Badge tone={data.version === '1.0' ? 'success' : 'warning'}>{data.version === '1.0' ? 'موقَّعة (1.0)' : 'بدون توقيع (0.9)'}</Badge>
+          )}
+          {!inBrowser &&
+            data.signer.configured &&
+            (data.signer.ok ? (
+              data.signer.companies.map((c) => <TokenBadge key={c.taxNumber} c={c} />)
             ) : (
               <Badge tone="danger">خدمة التوقيع لا تستجيب: شغّلها من start.bat</Badge>
             ))}

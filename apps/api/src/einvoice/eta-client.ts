@@ -63,12 +63,18 @@ export class EtaClient {
     return process.env.ETA_SIGNER_URL ? '1.0' : '0.9';
   }
 
+  /**
+   * A signing service by the server signs (ETA_SIGNER_URL, the tokens on its computer);
+   * else the signing program on each user's computer signs, through the browser.
+   */
+  get serverSigns(): boolean {
+    return !!process.env.ETA_SIGNER_URL;
+  }
+
   /** Why this company's invoices cannot be sent now, or null. */
   unavailable(taxNumber: string): string | null {
     if (!this.keys(taxNumber))
       return `مفاتيح منظومة الضرائب غير موجودة في ملف .env: مفاتيح الحساب المفوَّض (ETA_CLIENT_ID وETA_CLIENT_SECRET)، أو مفاتيح هذه الشركة (ETA_CLIENT_ID_${taxNumber} وETA_CLIENT_SECRET_${taxNumber})`;
-    if (this.env === 'prod' && !process.env.ETA_SIGNER_URL)
-      return 'خدمة التوقيع الإلكتروني غير متصلة: لا تُرسَل الفواتير إلى المنظومة الحقيقية بدون توقيع';
     return null;
   }
 
@@ -217,6 +223,7 @@ export class EtaClient {
   async submit(
     taxNumber: string,
     docs: EtaDocument[],
+    signedAlready = false,
   ): Promise<{
     submissionId: string;
     accepted: EtaAccepted[];
@@ -224,7 +231,8 @@ export class EtaClient {
   }> {
     const token = await this.token(taxNumber);
     const documents = [];
-    for (const d of docs) documents.push(await this.signed(d, taxNumber));
+    for (const d of docs)
+      documents.push(signedAlready ? d : await this.signed(d, taxNumber));
     const res = await this.fetcher(
       `${PORTAL[this.env].api}/api/v1/documentsubmissions`,
       {
