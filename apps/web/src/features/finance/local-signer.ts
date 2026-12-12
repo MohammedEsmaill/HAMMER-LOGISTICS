@@ -68,6 +68,9 @@ function refusal(code: string | undefined, error: string | undefined, taxNumber:
   if (code === 'TOKEN_MISSING') return `توكن الشركة ${taxNumber} غير مركَّب في هذا الجهاز`;
   if (code === 'PIN_REFUSED')
     return `رفض توكن الشركة ${taxNumber} الرقم السري: لم يُحفظ، ويُطلب في الإرسال التالي. تأكد منه، فالتوكن يُقفَل بعد عدة محاولات خاطئة`;
+  if (code === 'SWITCHING')
+    return 'تعريف التوكن على هذا الجهاز يعمل بنسخة 32-bit فقط، فأعاد برنامج التوقيع تشغيل نفسه بها: أعد الإرسال بعد 10 ثوانٍ';
+  if (code === 'PROVIDER') return 'تعريف التوكن على هذا الجهاز لا يعمل: أعد تثبيت تعريف ePass2003 من Egypt Trust، ثم أعد تشغيل الجهاز';
   if (code === 'ORIGIN') return 'برنامج التوقيع على هذا الجهاز مُعَدّ لعنوان آخر للنظام: نزّله من هذه الصفحة وثبّته مرة أخرى';
   return `تعذّر التوقيع: ${error ?? 'بدون تفاصيل'}`;
 }

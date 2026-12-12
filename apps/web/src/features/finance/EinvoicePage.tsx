@@ -91,7 +91,7 @@ async function signHere(docs: ToSign[]): Promise<{ signed: Signed[]; failed: Sen
       failed.push({ kind: d.kind, id: d.id, invoiceNo: d.invoiceNo, ok: false, message });
       const code = e instanceof SignError ? e.code : undefined;
       if (code === 'PIN_REFUSED') stopped.set(d.taxNumber, 'لم تُوقَّع: رفض التوكن الرقم السري في فاتورة قبلها، فلم يُجرَّب مرة أخرى');
-      if (code === 'NO_ANSWER' || code === 'ORIGIN') stopped.set('*', message);
+      if (code === 'NO_ANSWER' || code === 'ORIGIN' || code === 'SWITCHING' || code === 'PROVIDER') stopped.set('*', message);
     }
   }
   return { signed, failed };

@@ -50,6 +50,8 @@ function Read-Settings {
   if ($s -and $s.pins) { foreach ($p in $s.pins.PSObject.Properties) { $pins[$p.Name] = [string]$p.Value } }
   [ordered]@{
     port      = if ($s -and $s.port) { [int]$s.port } else { 4590 }
+    # 32: the token's driver works in 32-bit programs only (set by itself when it finds so)
+    bits      = if ($s -and $s.bits) { [int]$s.bits } else { 64 }
     origins   = @(if ($s -and $s.origins) { $s.origins | ForEach-Object { [string]$_ } })
     companies = $companies
     pins      = $pins
@@ -59,7 +61,7 @@ function Read-Settings {
 function Save-Settings($s) {
   $dir = Split-Path $Config
   if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
-  [ordered]@{ port = $s.port; origins = @($s.origins); companies = $s.companies; pins = $s.pins } |
+  [ordered]@{ port = $s.port; bits = $s.bits; origins = @($s.origins); companies = $s.companies; pins = $s.pins } |
     ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Config
 }
 
@@ -290,6 +292,34 @@ function Test-Pin($cert, [Security.SecureString]$pin) {
   }
 }
 
+# ---- starting by itself ----
+
+# Windows PowerShell, 64-bit or 32-bit (the token's driver may come in 32-bit only)
+function PowerShell-Path([int]$bits) {
+  if ($bits -eq 32 -and [Environment]::Is64BitOperatingSystem) { return "$env:windir\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" }
+  "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
+}
+
+# It starts by itself at sign-in, hidden, and again if it stops.
+function Register-Task([int]$bits) {
+  $action = New-ScheduledTaskAction -Execute (PowerShell-Path $bits) -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath)
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+  $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+  Register-ScheduledTask -TaskName 'HAMMER LINE Signer' -Action $action -Trigger $trigger -Settings $options -Principal $principal -Force | Out-Null
+}
+
+# NTE_PROVIDER_DLL_FAIL: the token's driver (its CSP) cannot load in this program
+$ProviderFail = 0x8009001D -as [int]
+function Is-ProviderFail($exception) {
+  $e = $exception
+  while ($e) {
+    if ($e.HResult -eq $ProviderFail) { return $true }
+    $e = $e.InnerException
+  }
+  $exception.Message -match 'Provider DLL failed'
+}
+
 # ---- -List, -Setup, -Install ----
 
 if ($List) { Show-Certificates; exit 0 }
@@ -347,11 +377,7 @@ if ($Install) {
   Write-Host ("  the system it signs for: {0}" -f ($settings.origins -join ', '))
   # it starts by itself at sign-in, hidden, and again if it stops
   try {
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath)
-    $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-    $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-    Register-ScheduledTask -TaskName 'HAMMER LINE Signer' -Action $action -Trigger $trigger -Settings $options -Principal $principal -Force | Out-Null
+    Register-Task $settings.bits
     Stop-ScheduledTask -TaskName 'HAMMER LINE Signer' -ErrorAction SilentlyContinue
     Start-ScheduledTask -TaskName 'HAMMER LINE Signer'
     Write-Host '  It starts by itself when you sign in to Windows. Started now.'
@@ -496,7 +522,7 @@ while ($listener.IsListening) {
       continue
     }
     if ($req.HttpMethod -eq 'GET' -and $req.Url.AbsolutePath -eq '/health') {
-      Send-Json $ctx 200 @{ ok = $true; version = $Version; computer = $env:COMPUTERNAME; companies = @(Companies) }
+      Send-Json $ctx 200 @{ ok = $true; version = $Version; computer = $env:COMPUTERNAME; bits = $(if ([Environment]::Is64BitProcess) { 64 } else { 32 }); companies = @(Companies) }
       continue
     }
     if ($req.HttpMethod -ne 'POST' -or $req.Url.AbsolutePath -ne '/sign') {
@@ -527,6 +553,21 @@ while ($listener.IsListening) {
     Send-Json $ctx 200 @{ signature = $signature; taxNumber = $tax }
   } catch {
     Log ("ERROR: {0}" -f $_.Exception.Message)
+    if ((Is-ProviderFail $_.Exception) -and [Environment]::Is64BitProcess) {
+      # the token's driver is 32-bit only: go on as a 32-bit program, now and from now on
+      Log 'the token driver does not load in a 64-bit program: starting again as 32-bit'
+      $settings.bits = 32
+      try { Save-Settings $settings } catch { }
+      try { Register-Task 32 } catch { Log ("could not set the 32-bit start: {0}" -f $_.Exception.Message) }
+      Send-Json $ctx 503 @{ error = 'Starting again as a 32-bit program for this token driver: send again in a few seconds.'; code = 'SWITCHING' }
+      $listener.Stop()
+      Start-Process -FilePath (PowerShell-Path 32) -WindowStyle Hidden -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $PSCommandPath))
+      exit 0
+    }
+    if (Is-ProviderFail $_.Exception) {
+      Send-Json $ctx 500 @{ error = $_.Exception.Message; code = 'PROVIDER' }
+      continue
+    }
     try { Send-Json $ctx 500 @{ error = $_.Exception.Message } } catch { }
   }
 }
