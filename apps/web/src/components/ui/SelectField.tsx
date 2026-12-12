@@ -8,6 +8,8 @@ export interface Option {
   disabled?: boolean;
   /** A short code typed to find it (a country's ISO code: TR), not shown; an exact one comes first. */
   code?: string;
+  /** Other words it is found by, not shown (a port's country in Arabic and English). */
+  keywords?: string;
 }
 
 interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {

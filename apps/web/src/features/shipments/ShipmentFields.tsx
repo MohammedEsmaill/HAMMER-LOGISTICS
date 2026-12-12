@@ -8,7 +8,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useFieldMarks } from '@/components/ui/field-mark';
 import { formatMoney } from '@/lib/format';
-import { useCountries, useLookup, usePorts } from '../lookups/api';
+import { useCountries, useLookup, usePorts, type Port } from '../lookups/api';
 import { useAcidMatch, useClearerOptions, useClientOptions, useFactories } from './api';
 import { CONTAINER_TYPES, partyLabels, REGIMES, type TypeRules } from './rules';
 import type { ShipmentFormIn, ShipmentFormOut } from './shipment-form';
@@ -156,7 +156,9 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
   const { data: discharge = [] } = usePorts(rules.route?.discharge ?? {});
   const { data: carriers = [] } = useLookup('carriers', { kind: rules.carrierKind ?? undefined });
   const { data: freeZones = [] } = useLookup('free-zones');
-  const portLabel = (p: { name: string; code: string | null }) => (p.code ? `${p.name} (${p.code})` : p.name);
+  const portLabel = (p: Port) => `${p.code ? `${p.name} (${p.code})` : p.name} · ${p.country.nameAr}`;
+  // found by its name, its code, or its country (Arabic, English, ISO)
+  const portOption = (p: Port) => ({ value: p.id, label: portLabel(p), code: p.code ?? undefined, keywords: `${p.country.nameAr} · ${p.country.nameEn ?? ''} · ${p.country.code}` });
   const air = rules.mode === 'AIR';
 
   return (
@@ -171,8 +173,8 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
       )}
       {rules.route && (
         <>
-          <Combo form={form} name="loadingPortId" label={air ? 'مطار الشحن' : 'ميناء الشحن'} options={loading.map((p) => ({ value: p.id, label: portLabel(p) }))} />
-          <Combo form={form} name="dischargePortId" label={air ? 'مطار الوصول' : 'ميناء الوصول'} options={discharge.map((p) => ({ value: p.id, label: portLabel(p) }))} />
+          <Combo form={form} name="loadingPortId" label={air ? 'مطار الشحن' : 'ميناء الشحن'} options={loading.map(portOption)} />
+          <Combo form={form} name="dischargePortId" label={air ? 'مطار الوصول' : 'ميناء الوصول'} options={discharge.map(portOption)} />
         </>
       )}
       {rules.freeZone && (

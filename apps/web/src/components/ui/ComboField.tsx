@@ -72,12 +72,14 @@ export function ComboField({
       if (o.code && fold(o.code) === q) return 0;
       const label = fold(o.label);
       if (label.split(/\s*·\s*/).some((part) => part.startsWith(q))) return 1;
-      return label.includes(q) || (o.code && fold(o.code).includes(q)) ? 2 : -1;
+      if (label.includes(q) || (o.code && fold(o.code).includes(q))) return 2;
+      // a port's country (الجزائر, Algeria, DZ): after the names
+      return o.keywords && fold(o.keywords).split(/\s*·\s*/).some((k) => k.startsWith(q) || k.includes(q)) ? 3 : -1;
     };
     return options
       // a list searched on the server already matches what was typed (a container, a
       // bill, a clearer…) though its label may not show it: keep those, after the rest
-      .map((o) => ({ o, r: rank(o) < 0 && onQueryChange ? 3 : rank(o) }))
+      .map((o) => ({ o, r: rank(o) < 0 && onQueryChange ? 4 : rank(o) }))
       .filter((x) => x.r >= 0)
       .sort((a, b) => a.r - b.r)
       .map((x) => x.o)

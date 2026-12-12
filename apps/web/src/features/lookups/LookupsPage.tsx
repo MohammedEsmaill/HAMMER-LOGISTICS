@@ -265,7 +265,9 @@ export default function LookupsPage() {
   const rows = useMemo(() => {
     const q = search;
     return (data as (Row | Country)[] | undefined)?.filter((r) => {
-      const text = 'nameAr' in r ? `${r.nameAr} ${r.nameEn} ${r.code}` : `${r.name} ${'code' in r ? (r.code ?? '') : ''}`;
+      // a port: its name, its code, or its country (Arabic, English, ISO)
+      const country = 'country' in r && r.country ? ` ${r.country.nameAr} ${r.country.nameEn ?? ''} ${r.country.code}` : '';
+      const text = 'nameAr' in r ? `${r.nameAr} ${r.nameEn} ${r.code}` : `${r.name} ${'code' in r ? (r.code ?? '') : ''}${country}`;
       if (!matchesText(text, q)) return false;
       if (meta.kinded && kind && 'kind' in r && r.kind !== kind) return false;
       if (tab === 'ports' && egyptian && (r as Port).isEgyptian !== (egyptian === 'yes')) return false;
@@ -392,7 +394,7 @@ export default function LookupsPage() {
         <>
       <FilterBar
         search={
-          <SearchInput value={search} onChange={setSearch} placeholder="بحث بالاسم أو الكود" />
+          <SearchInput value={search} onChange={setSearch} placeholder={tab === 'ports' ? 'بحث باسم الميناء أو الكود أو البلد' : 'بحث بالاسم أو الكود'} />
         }
       >
         {meta.kinded && (

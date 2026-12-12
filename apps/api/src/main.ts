@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { UppercaseTextPipe } from './common/pipes/uppercase-text.pipe';
 import { AppConfig } from './config/env.validation';
+import compression from 'compression';
 
 /** Shared by main.ts and the e2e tests so both run the same pipeline. */
 export function configureApp(
@@ -22,6 +23,8 @@ export function configureApp(
       hops,
     );
   }
+  // the answers gzipped: the ports list (the world's) is large
+  app.use(compression());
   app.use(cookieParser());
   app.enableCors({ origin: webOrigin, credentials: true });
   app.useGlobalPipes(

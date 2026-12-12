@@ -117,7 +117,9 @@ export class LookupsService {
               }
             : {}),
         },
-        include: { country: { select: { code: true, nameAr: true } } },
+        include: {
+          country: { select: { code: true, nameAr: true, nameEn: true } },
+        },
         orderBy: [{ isEgyptian: 'desc' }, { name: 'asc' }],
       }),
       this.usage(),

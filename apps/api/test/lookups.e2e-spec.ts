@@ -146,7 +146,7 @@ describe('Lookups (e2e)', () => {
     await ctx
       .api(nafeza)
       .post('/api/lookups/ports', {
-        name: 'Tangshan',
+        name: 'Hammer Test Harbor',
         kind: 'SEA',
         countryId: china.id,
       })

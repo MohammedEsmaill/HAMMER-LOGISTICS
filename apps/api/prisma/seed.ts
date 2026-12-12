@@ -37,6 +37,11 @@ import {
   MORE_SEA_PORTS,
   MORE_SHIPPING_LINES,
 } from './seed-data/world-ports';
+import {
+  IATA_AIRPORTS,
+  LOCODE_SEA_PORTS,
+  portLines,
+} from './seed-data/world-locode';
 
 const prisma = new PrismaClient();
 
@@ -915,16 +920,48 @@ async function seedLookups() {
         !(p.code && codes.has(p.code)) &&
         countryId.has(p.country),
     );
-    await prisma.port.createMany({
-      data: rows.map((p) => ({
-        name: U(p.name),
-        code: p.code,
-        kind: p.kind,
-        countryId: countryId.get(p.country)!,
-        isEgyptian: false,
+    for (const p of rows) {
+      names.add(`${p.kind}:${U(p.name)}`);
+      if (p.code) codes.add(p.code);
+    }
+    // every sea port (UN/LOCODE) and scheduled airport (IATA) of the world: by its code;
+    // a name another place has already takes its country after it. Egypt's own list
+    // stays as the office keeps it.
+    const world = [
+      ...portLines(LOCODE_SEA_PORTS).map(([name, code, country]) => ({
+        name,
+        code,
+        country,
+        kind: 'SEA' as const,
       })),
-      skipDuplicates: true,
-    });
+      ...portLines(IATA_AIRPORTS).map(([name, code, country]) => ({
+        name,
+        code,
+        country,
+        kind: 'AIR' as const,
+      })),
+    ];
+    for (const p of world) {
+      if (p.country === 'EG' || codes.has(p.code) || !countryId.has(p.country))
+        continue;
+      let name = U(p.name);
+      if (names.has(`${p.kind}:${name}`)) name = U(`${p.name}, ${p.country}`);
+      if (names.has(`${p.kind}:${name}`)) continue;
+      names.add(`${p.kind}:${name}`);
+      codes.add(p.code);
+      rows.push({ ...p, name });
+    }
+    for (let i = 0; i < rows.length; i += 2000)
+      await prisma.port.createMany({
+        data: rows.slice(i, i + 2000).map((p) => ({
+          name: U(p.name),
+          code: p.code,
+          kind: p.kind,
+          countryId: countryId.get(p.country)!,
+          isEgyptian: false,
+        })),
+        skipDuplicates: true,
+      });
   }
 
   // the two companies the invoices are issued in the name of, as registered on the tax

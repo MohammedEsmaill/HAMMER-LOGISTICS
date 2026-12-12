@@ -22,7 +22,7 @@ export interface Port {
   isEgyptian: boolean;
   /** the trucking group (الإسكندرية, السخنة ...): picks the transport supplier */
   transportGroup?: string | null;
-  country: { code: string; nameAr: string };
+  country: { code: string; nameAr: string; nameEn?: string };
   /** shipments in the last 12 months (the list is ordered by it) */
   shipments?: number;
 }
