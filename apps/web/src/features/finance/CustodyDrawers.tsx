@@ -20,6 +20,7 @@ import {
   PURPOSES,
   useCustody,
   useShipmentExpenseTypes,
+  usePickedShipment,
   useShipmentSearch,
   type Custody,
   type HolderType,
@@ -90,7 +91,8 @@ export function IssueCustodyDrawer({
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const rule = HOLDERS[holderType];
-  const shipment = forShipment ?? shipments?.items.find((s) => s.id === shipmentId);
+  const picked = usePickedShipment(shipments?.items, shipmentId);
+  const shipment = forShipment ?? picked;
   // a clearer's: up to three on a shipment, asked before another (or with 25+ open)
   const clearerConfirm = useClearerCustodyConfirm();
   // عهدة سابقة: given before the system, no money moves

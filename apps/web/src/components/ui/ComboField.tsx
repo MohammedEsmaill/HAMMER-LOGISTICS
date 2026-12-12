@@ -53,7 +53,12 @@ export function ComboField({
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const selected = options.find((o) => String(o.value) === String(value ?? ''));
+  // a list searched on the server changes once the search is cleared, and may then lack
+  // the chosen row (an old shipment found by its bill): keep showing what was picked
+  const [picked, setPicked] = useState<Option | null>(null);
+  const selected =
+    options.find((o) => String(o.value) === String(value ?? '')) ??
+    (picked && value != null && value !== '' && String(picked.value) === String(value) ? picked : undefined);
 
   // a list searched on the server: ask once typing pauses, and from two letters on
   useEffect(() => {
@@ -104,6 +109,7 @@ export function ComboField({
 
   const pick = (o: Option) => {
     if (o.disabled) return;
+    setPicked(o);
     onChange(o.value);
     setOpen(false);
     setQuery('');

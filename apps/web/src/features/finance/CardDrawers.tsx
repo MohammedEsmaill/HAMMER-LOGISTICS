@@ -15,7 +15,7 @@ import { toastError, useAction } from '@/lib/mutations';
 import { useClearerOptions } from '../shipments/api';
 import { financeKeys, money, today, useAccounts } from './api';
 import { cardApi, cardKeys, useCardItems, type CardPayment } from './card-api';
-import { useShipmentSearch } from './custody-api';
+import { usePickedShipment, useShipmentSearch } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import { Attachments, PendingAttachments, uploadPending, type PendingFile } from './Attachments';
@@ -71,7 +71,8 @@ export function CardPaymentDrawer({
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [newItem, setNewItem] = useState('');
   const qc = useQueryClient();
-  const shipment = forShipment ?? shipments?.items.find((s) => s.id === shipmentId);
+  const picked = usePickedShipment(shipments?.items, shipmentId);
+  const shipment = forShipment ?? picked;
   // فيزا أشخاص: a clearer's card pays his own shipments' receipts only
   const eligible = allCards.filter((c) => !c.holderClearer || !clearerId || c.holderClearer.id === clearerId || c.id === payment?.account.id);
   // the clearer's own cards first: a company card only when he has none

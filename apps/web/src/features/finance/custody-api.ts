@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import type { Approval, ApprovalStatus, BankPaid, BankPaymentMethod, Currency } from './api';
@@ -260,6 +261,18 @@ export const useShipmentSearch = (search: string) =>
       ),
     placeholderData: keepPreviousData,
   });
+
+/**
+ * The chosen shipment from a search list. The list is searched again once the picker
+ * clears its search, and may then lack the chosen one (an old shipment found by its
+ * bill): keep the last one found, so its clearer and name stay.
+ */
+export function usePickedShipment<T extends { id: number }>(items: T[] | undefined, id: number | ''): T | undefined {
+  const [kept, setKept] = useState<T>();
+  const found = id === '' ? undefined : items?.find((s) => s.id === id);
+  if (found && found !== kept) setKept(found);
+  return found ?? (kept && kept.id === id ? kept : undefined);
+}
 
 /** A settlement line: a price-list item (by id), or a manual one (type and amount). */
 export type ItemInput = ({ settlementItemId: number } | { expenseType: string; amount: number }) & {

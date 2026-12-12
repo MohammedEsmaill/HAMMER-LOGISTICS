@@ -15,7 +15,7 @@ import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAcc
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, useShipmentSearch, type Custody, type Purpose } from './custody-api';
+import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, usePickedShipment, useShipmentSearch, type Custody, type Purpose } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -501,7 +501,7 @@ export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: bo
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
-  const shipment = shipments?.items.find((s) => s.id === shipmentId);
+  const shipment = usePickedShipment(shipments?.items, shipmentId);
   const clearer = shipment?.clearer ?? null;
   const { data: clearerAccounts = [], isFetching: loadingAccounts } = useBeneficiaries({ clearerId: clearer?.id }, !!clearer);
   const clearerConfirm = useClearerCustodyConfirm();
