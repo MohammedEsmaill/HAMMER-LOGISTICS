@@ -14,15 +14,19 @@ import { LocalDiskStorage } from './local-disk.storage';
 const BATCH = 20;
 
 /**
- * Uploads the files still on this server's disk only: those saved while the internet
- * was down, and the old ones from before Cloudinary was configured. Every minute while
- * Cloudinary is configured; the copy on disk stays as a backup.
+ * Uploads the files still on this server's disk only: every new one a few seconds after
+ * it is saved (the user does not wait for Cloudinary), those saved while the internet
+ * was down, and the old ones from before Cloudinary was configured. Every minute too
+ * while Cloudinary is configured; the copy on disk stays as a backup.
  */
 @Injectable()
 export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DocumentSyncService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  /** a pass asked for while one runs: run again after it */
+  private again = false;
+  private soonTimer?: NodeJS.Timeout;
   /** files missing from disk: logged once, not retried every minute */
   private readonly missing = new Set<string>();
 
@@ -40,12 +44,29 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    if (this.soonTimer) clearTimeout(this.soonTimer);
+  }
+
+  /** A new file was saved: a pass in a few seconds (once its record is written). */
+  soon() {
+    if (process.env.NODE_ENV === 'test' || !this.cloud.configured) return;
+    if (this.soonTimer) return;
+    this.soonTimer = setTimeout(() => {
+      this.soonTimer = undefined;
+      void this.run();
+    }, 3_000);
+    this.soonTimer.unref();
   }
 
   /** One pass; returns how many files went up. */
   async run(): Promise<number> {
-    if (this.running || !this.cloud.configured) return 0;
+    if (!this.cloud.configured) return 0;
+    if (this.running) {
+      this.again = true;
+      return 0;
+    }
     this.running = true;
+    this.again = false;
     let done = 0;
     try {
       const shipments = await this.prisma.shipmentDocument.findMany({
@@ -117,6 +138,7 @@ export class DocumentSyncService implements OnModuleInit, OnModuleDestroy {
       this.running = false;
     }
     if (done) this.logger.log(`Uploaded ${done} file(s) to Cloudinary`);
+    if (this.again) this.soon();
     return done;
   }
 

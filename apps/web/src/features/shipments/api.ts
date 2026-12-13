@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api-client';
+import { api, uploadWithProgress } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import type { ContainerType, CustomsField, CustomsRegime, Direction, LoadType, ShipmentKind, ShipmentMode } from './rules';
 
@@ -355,7 +355,12 @@ export const shipmentsApi = {
   moveStage: (id: number, input: { version: number; to: string; occurredAt?: string; reason?: string; override?: boolean }) =>
     api.post<Shipment>(path(id, '/stage'), input),
   /** By its fixed type, or «أخرى» with a name and a section. */
-  uploadDocument: (id: number, as: { typeId: number } | { name: string; section: DocumentSection }, file: File) => {
+  uploadDocument: (
+    id: number,
+    as: { typeId: number } | { name: string; section: DocumentSection },
+    file: File,
+    onProgress: (sent: number) => void = () => undefined,
+  ) => {
     const form = new FormData();
     if ('typeId' in as) form.append('typeId', String(as.typeId));
     else {
@@ -363,7 +368,7 @@ export const shipmentsApi = {
       form.append('section', as.section);
     }
     form.append('file', file);
-    return api.upload<ShipmentDocument>(path(id, '/documents'), form);
+    return uploadWithProgress<ShipmentDocument>(path(id, '/documents'), form, onProgress);
   },
   moveDocument: (id: number, documentId: number, section: DocumentSection) =>
     api.patch<ShipmentDocument>(path(id, `/documents/${documentId}`), { section }),

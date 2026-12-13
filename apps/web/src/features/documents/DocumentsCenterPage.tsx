@@ -15,6 +15,7 @@ import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { openFile } from '@/lib/open-file';
+import { shrinkPhoto } from '@/lib/shrink-photo';
 import { docKeys, docsApi, OTHER_TYPE, STATUS, useCards, useDocTypes, usePartyDocs, type PartyCard, type PartyDoc } from './api';
 
 const day = (v: string) => v.slice(0, 10);
@@ -44,14 +45,20 @@ function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc 
     });
   }, [open, doc]);
 
+  const [sent, setSent] = useState<number | null>(null);
   const save = useAction(
-    () => {
+    async () => {
       const form = new FormData();
       if (!doc) form.append('clientId', String(card.client.id));
       if (card.factory) form.append('factoryId', String(card.factory.id));
       for (const [k, v] of Object.entries(f)) form.append(k, v.trim());
-      if (file) form.append('file', file);
-      return docsApi.save(doc?.id ?? null, form);
+      if (file) form.append('file', await shrinkPhoto(file));
+      setSent(0);
+      try {
+        return await docsApi.save(doc?.id ?? null, form, setSent);
+      } finally {
+        setSent(null);
+      }
     },
     { success: doc ? (file ? 'تم تجديد المستند' : 'تم حفظ المستند') : 'تم رفع المستند', invalidate: [docKeys.all] },
   );
@@ -79,7 +86,7 @@ function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc 
             إلغاء
           </Button>
           <Button onClick={submit} loading={save.isPending}>
-            حفظ
+            {sent === null ? 'حفظ' : sent < 1 ? `جارٍ الرفع ${Math.round(sent * 100)}%` : 'جارٍ الحفظ…'}
           </Button>
         </div>
       }

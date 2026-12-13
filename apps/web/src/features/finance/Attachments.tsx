@@ -9,6 +9,7 @@ import { IconButton } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { api } from '@/lib/api-client';
 import { openFileLink } from '@/lib/open-file';
+import { inParallel, shrinkPhoto } from '@/lib/shrink-photo';
 import { toastError } from '@/lib/mutations';
 import type { DocType } from './api';
 
@@ -35,22 +36,23 @@ export interface PendingFile {
 
 const key = (type: DocType, id: number) => ['finance', 'attachments', type, id] as const;
 
-export const uploadAttachment = (type: DocType, id: number, name: string, file: File) => {
+/** A photo is made print-sized here first (the same as the server keeps it). */
+export const uploadAttachment = async (type: DocType, id: number, name: string, file: File) => {
   const form = new FormData();
   form.append('name', name);
-  form.append('file', file);
+  form.append('file', await shrinkPhoto(file));
   return api.upload<Attachment>(`/finance/attachments/${type}/${id}`, form);
 };
 
-/** The files picked before the document was saved, up once it has its id. */
+/** The files picked before the document was saved, up once it has its id: three at a time. */
 export async function uploadPending(type: DocType, id: number, files: PendingFile[]) {
-  for (const f of files) {
+  await inParallel(files, 3, async (f) => {
     try {
       await uploadAttachment(type, id, f.name.trim(), f.file);
     } catch (e) {
       toastError(e);
     }
-  }
+  });
 }
 
 function Picker({ onPick }: { onPick: (files: File[]) => void }) {

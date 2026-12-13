@@ -3,6 +3,7 @@ import { ExternalLink, FileText, FolderInput, Images, Landmark, Ship, Trash2, Tr
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { openFileLink } from '@/lib/open-file';
+import { inParallel, shrinkPhoto } from '@/lib/shrink-photo';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -253,9 +254,25 @@ interface Row {
   type: number | 'OTHER' | '';
   name: string;
   section: DocumentSection;
-  state: 'waiting' | 'done' | 'failed';
+  state: 'waiting' | 'preparing' | 'sending' | 'processing' | 'done' | 'failed';
+  /** how much of it went (0 to 1), while sending */
+  progress?: number;
+  /** the photo made print-sized here: its size as sent */
+  sentSize?: number;
   error?: string;
 }
+
+const STATE_TEXT: Record<Row['state'], string> = {
+  waiting: 'في الانتظار…',
+  preparing: 'جارٍ تجهيز الصورة…',
+  sending: 'جارٍ الرفع…',
+  processing: 'جارٍ الحفظ…',
+  done: 'تم الرفع',
+  failed: 'لم يُرفع',
+};
+
+/** Files sent side by side: three at a time. */
+const AT_ONCE = 3;
 
 const OTHER = 'OTHER';
 const isAccepted = (f: File) => /\.(pdf|jpe?g|png)$/i.test(f.name) || ['application/pdf', 'image/jpeg', 'image/png'].includes(f.type);
@@ -327,12 +344,16 @@ function UploadDrawer({
     setBusy(true);
     let last: DocumentSection | null = null;
     let failed = false;
-    for (const r of waiting) {
+    await inParallel(waiting, AT_ONCE, async (r) => {
       try {
+        patch(r.key, { state: 'preparing', error: undefined, progress: 0 });
+        const file = await shrinkPhoto(r.file);
+        patch(r.key, { state: 'sending', sentSize: file !== r.file ? file.size : undefined });
         const doc = await shipmentsApi.uploadDocument(
           shipment.id,
           r.type === OTHER ? { name: r.name.trim(), section: r.section } : { typeId: Number(r.type) },
-          r.file,
+          file,
+          (sent) => patch(r.key, sent >= 1 ? { state: 'processing', progress: 1 } : { progress: sent }),
         );
         last = doc.section;
         patch(r.key, { state: 'done', error: undefined });
@@ -340,7 +361,7 @@ function UploadDrawer({
         failed = true;
         patch(r.key, { state: 'failed', error: e instanceof Error ? e.message : 'لم يُرفع' });
       }
-    }
+    });
     setBusy(false);
     await qc.invalidateQueries({ queryKey: shipmentKeys.one(shipment.id) });
     void qc.invalidateQueries({ queryKey: ['shipments', 'checklist', shipment.id] });
@@ -412,16 +433,37 @@ function UploadDrawer({
             <div className="flex items-center gap-2 text-sm">
               <FileText className="size-4 shrink-0 text-gold" />
               <span className="min-w-0 flex-1 truncate font-semibold">{r.file.name}</span>
-              <span className="text-muted">{sizeLabel(r.file.size)}</span>
+              <span className="text-muted">
+                {r.sentSize ? (
+                  <>
+                    {sizeLabel(r.file.size)} ← <span className="text-success">{sizeLabel(r.sentSize)}</span>
+                  </>
+                ) : (
+                  sizeLabel(r.file.size)
+                )}
+              </span>
               {r.state === 'done' ? (
                 <span className="text-success">تم الرفع</span>
+              ) : busy && r.state !== 'failed' ? (
+                <span className="text-muted">
+                  {STATE_TEXT[r.state]}
+                  {r.state === 'sending' && ` ${Math.round((r.progress ?? 0) * 100)}%`}
+                </span>
               ) : (
                 <IconButton label={`إزالة ${r.file.name}`} tone="danger" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               )}
             </div>
-            {r.state !== 'done' && (
+            {(r.state === 'sending' || r.state === 'processing') && (
+              <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((r.progress ?? 0) * 100)}>
+                <div
+                  className={`h-full rounded-full bg-gold transition-[width] ${r.state === 'processing' ? 'animate-pulse' : ''}`}
+                  style={{ width: `${Math.round((r.progress ?? 0) * 100)}%` }}
+                />
+              </div>
+            )}
+            {r.state !== 'done' && !(busy && r.state !== 'failed' && r.state !== 'waiting') && (
               <>
                 <SelectField
                   label="نوع المستند"

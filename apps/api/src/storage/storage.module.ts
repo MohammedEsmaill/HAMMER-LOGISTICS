@@ -1,7 +1,8 @@
-import { Global, Logger, Module } from '@nestjs/common';
+import { Global, Logger, Module, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig } from '../config/env.validation';
 import { CloudinaryStorage } from './cloudinary.storage';
+import { warmCompressPool } from './compress-pool';
 import { DocumentSyncService } from './document-sync.service';
 import { KeptCopyStorage } from './kept-copy.storage';
 import { FILE_STORAGE } from './file-storage';
@@ -35,4 +36,8 @@ import { LocalDiskStorage } from './local-disk.storage';
   ],
   exports: [FILE_STORAGE, DocumentSyncService],
 })
-export class StorageModule {}
+export class StorageModule implements OnModuleInit {
+  onModuleInit() {
+    if (process.env.NODE_ENV !== 'test') warmCompressPool();
+  }
+}

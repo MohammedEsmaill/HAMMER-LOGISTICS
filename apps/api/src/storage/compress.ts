@@ -7,11 +7,13 @@ import {
   PDFName,
   PDFNumber,
   PDFRawStream,
+  PDFRef,
   type PDFObject,
 } from 'pdf-lib';
 import * as jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { inflateSync } from 'node:zlib';
+import { runCompressJob } from './compress-pool';
 
 /** The largest file taken (before it is compressed). */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -113,24 +115,29 @@ async function shrink(
   return { jpeg: await canvas.encode('jpeg', QUALITY), width: w, height: h };
 }
 
-/**
- * A photo (a phone's JPG or PNG) made small with no difference to see: its long side at
- * most what an A4 print needs, as a JPEG. The original stays when that saves nothing.
- */
-export async function compressImage(buffer: Buffer): Promise<{
+export interface SmallPhoto {
   data: Buffer;
   kind: 'jpg' | 'png';
   width: number;
   height: number;
-}> {
+}
+
+const BAD_PHOTO = 'هذه الصورة غير سليمة، صوّرها مرة أخرى';
+
+/**
+ * A photo (a phone's JPG or PNG) made small with no difference to see: its long side at
+ * most what an A4 print needs, as a JPEG. The original stays when that saves little.
+ */
+export async function compressImageNow(buffer: Buffer): Promise<SmallPhoto> {
   let image: napi.Canvas;
   try {
     image = imageCanvas(buffer);
   } catch {
-    throw new BadRequestException('هذه الصورة غير سليمة، صوّرها مرة أخرى');
+    throw new BadRequestException(BAD_PHOTO);
   }
   const small = await shrink(image, image.width, image.height);
-  if (small.jpeg.length < buffer.length)
+  // a photo the browser already made print-sized is not encoded twice
+  if (small.jpeg.length < buffer.length * WORTH)
     return {
       data: small.jpeg,
       kind: 'jpg',
@@ -143,6 +150,21 @@ export async function compressImage(buffer: Buffer): Promise<{
     width: image.width,
     height: image.height,
   };
+}
+
+/** compressImageNow, on one of the compress workers (the server goes on meanwhile). */
+export async function compressImage(buffer: Buffer): Promise<SmallPhoto> {
+  let out: CompressResult;
+  try {
+    out = await runCompressJob({ kind: 'photo', bytes: buffer });
+  } catch (e) {
+    // refused on the worker: the same refusal here
+    if ((e as { status?: number }).status === 400)
+      throw new BadRequestException((e as Error).message);
+    throw e;
+  }
+  if (out.kind !== 'photo') throw new BadRequestException(BAD_PHOTO);
+  return out.photo;
 }
 
 /** One filter name, or none when there are several (left as they are). */
@@ -201,8 +223,31 @@ function channelsOf(dict: PDFDict): number {
   return 0;
 }
 
-/** One image of a PDF made small, or null to leave it as it is. */
-async function recode(stream: PDFRawStream) {
+/** One picture of a PDF to make small: its bytes as stored, and how to read them. */
+export type PdfImageJob =
+  | { kind: 'dct'; bytes: Buffer; width: number; height: number }
+  | {
+      kind: 'flate';
+      bytes: Buffer;
+      width: number;
+      height: number;
+      channels: number;
+      predictor: number;
+    };
+
+/** What a compress worker is given: a photo, or one picture of a PDF. */
+export type CompressJob = { kind: 'photo'; bytes: Buffer } | PdfImageJob;
+
+/** What it gives back: the photo made small, or the picture (null: left as it is). */
+export type CompressResult =
+  | { kind: 'photo'; photo: SmallPhoto }
+  | {
+      kind: 'image';
+      small: { jpeg: Buffer; width: number; height: number } | null;
+    };
+
+/** One picture of a PDF as a job, or null when it is one left as it is. */
+function imageJob(stream: PDFRawStream): PdfImageJob | null {
   const d = stream.dict;
   // a mask, a cut-out or a palette: left as it is
   if (
@@ -225,19 +270,27 @@ async function recode(stream: PDFRawStream) {
   if (!(width > 0 && height > 0)) return null;
   const bytes = Buffer.from(stream.contents);
   const filter = oneFilter(d.get(PDFName.of('Filter')));
+  if (filter === '/DCTDecode') return { kind: 'dct', bytes, width, height };
+  if (filter !== '/FlateDecode') return null;
+  let predictor = 1;
+  const parms = d.lookup(PDFName.of('DecodeParms'));
+  if (parms instanceof PDFDict) {
+    predictor = Number(parms.get(PDFName.of('Predictor'))?.toString() ?? 1);
+    if (predictor < 10 && predictor !== 1) return null;
+  }
+  return { kind: 'flate', bytes, width, height, channels, predictor };
+}
+
+/** One picture of a PDF made small, or null to leave it as it is. */
+async function recode(job: PdfImageJob) {
+  const { bytes, width, height } = job;
   let source: napi.Canvas;
-  if (filter === '/DCTDecode') {
+  if (job.kind === 'dct') {
     source = imageCanvas(bytes);
-  } else if (filter === '/FlateDecode') {
+  } else {
+    const { channels } = job;
     let raw: Buffer = inflateSync(bytes);
-    const parms = d.lookup(PDFName.of('DecodeParms'));
-    if (parms instanceof PDFDict) {
-      const predictor = Number(
-        parms.get(PDFName.of('Predictor'))?.toString() ?? 1,
-      );
-      if (predictor >= 10) raw = unpredict(raw, width, channels);
-      else if (predictor !== 1) return null;
-    }
+    if (job.predictor >= 10) raw = unpredict(raw, width, channels);
     if (raw.length < width * height * channels) return null;
     const rgba = new Uint8ClampedArray(width * height * 4);
     for (let i = 0, j = 0; i < width * height; i++, j += channels) {
@@ -250,9 +303,22 @@ async function recode(stream: PDFRawStream) {
     const pixels = new napi.ImageData(rgba, width, height);
     canvas.getContext('2d').putImageData(pixels as unknown as ImageData, 0, 0);
     source = canvas;
-  } else return null;
+  }
   const small = await shrink(source, width, height);
   return small.jpeg.length < bytes.length * WORTH ? small : null;
+}
+
+/** A job done here (by a compress worker, or on the main thread without workers). */
+export async function doCompressJob(job: CompressJob): Promise<CompressResult> {
+  if (job.kind === 'photo')
+    return { kind: 'photo', photo: await compressImageNow(job.bytes) };
+  let small;
+  try {
+    small = await recode(job);
+  } catch {
+    small = null;
+  }
+  return { kind: 'image', small };
 }
 
 /**
@@ -268,21 +334,29 @@ export async function compressPdf(buffer: Buffer): Promise<Buffer> {
     });
     // a locked PDF: left as it is
     if (doc.isEncrypted) return buffer;
-    let changed = 0;
+    // every picture at once, on the compress workers (a scan's pages side by side)
+    const jobs: { ref: PDFRef; dict: PDFDict; job: PdfImageJob }[] = [];
     for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
       if (
         !(obj instanceof PDFRawStream) ||
         obj.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image'
       )
         continue;
-      let small;
-      try {
-        small = await recode(obj);
-      } catch {
-        small = null;
-      }
-      if (!small) continue;
-      const d = obj.dict;
+      const job = imageJob(obj);
+      if (job) jobs.push({ ref, dict: obj.dict, job });
+    }
+    const results = await Promise.all(
+      jobs.map(({ job }) =>
+        runCompressJob(job).then(
+          (r) => (r.kind === 'image' ? r.small : null),
+          () => null,
+        ),
+      ),
+    );
+    let changed = 0;
+    results.forEach((small, i) => {
+      if (!small) return;
+      const { ref, dict: d } = jobs[i];
       d.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
       d.set(PDFName.of('Width'), PDFNumber.of(small.width));
       d.set(PDFName.of('Height'), PDFNumber.of(small.height));
@@ -292,7 +366,7 @@ export async function compressPdf(buffer: Buffer): Promise<Buffer> {
       d.set(PDFName.of('Length'), PDFNumber.of(small.jpeg.length));
       doc.context.assign(ref, PDFRawStream.of(d, small.jpeg));
       changed++;
-    }
+    });
     const out = Buffer.from(await doc.save({ useObjectStreams: true }));
     return out.length < buffer.length &&
       (changed || out.length < buffer.length * WORTH)

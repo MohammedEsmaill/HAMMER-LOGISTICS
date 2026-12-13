@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppConfig } from '../config/env.validation';
 import { CloudinaryStorage } from './cloudinary.storage';
+import { DocumentSyncService } from './document-sync.service';
 import { KeptCopyStorage } from './kept-copy.storage';
 import { LocalDiskStorage } from './local-disk.storage';
 
@@ -16,44 +17,37 @@ async function setup(cloud: Partial<CloudinaryStorage>) {
     true
   >;
   const disk = new LocalDiskStorage(config);
-  return { dir, kept: new KeptCopyStorage(disk, cloud as CloudinaryStorage) };
+  const soon = jest.fn();
+  const sync = { soon } as unknown as DocumentSyncService;
+  return {
+    dir,
+    soon,
+    kept: new KeptCopyStorage(disk, cloud as CloudinaryStorage, sync),
+  };
 }
 
 describe('KeptCopyStorage', () => {
-  it('keeps a copy on disk and opens it from there, with the Cloudinary id', async () => {
-    const { dir, kept } = await setup({
-      configured: true,
-      upload: () =>
-        Promise.resolve({
-          url: 'https://res.cloudinary.com/x',
-          publicId: 'hammer/x',
-        }),
-    });
+  it('keeps the file on disk and opens it from there at once; Cloudinary takes it a moment later', async () => {
+    const upload = jest.fn();
+    const { dir, kept, soon } = await setup({ configured: true, upload });
     const stored = await kept.upload(PDF, {
       folder: 'hammer/shipments/HL26-0001/جمارك',
       fileName: 'f',
     });
-    // up on Cloudinary, and opened from the copy on disk
-    expect(stored).toMatchObject({ publicId: 'hammer/x' });
-    expect(stored.url).toBe(`/api/files/${stored.localKey}`);
-    expect(await readdir(dir)).toEqual([stored.localKey]);
-  });
-
-  it('offline, serves the copy on disk until it goes up', async () => {
-    const { kept } = await setup({
-      configured: true,
-      upload: () => Promise.reject(new Error('offline')),
-    });
-    const stored = await kept.upload(PDF, { folder: 'x', fileName: 'f' });
     expect(stored.publicId).toBe(`local:${stored.localKey}`);
     expect(stored.url).toBe(`/api/files/${stored.localKey}`);
+    expect(await readdir(dir)).toEqual([stored.localKey]);
+    // not waited for: the sync takes it up
+    expect(upload).not.toHaveBeenCalled();
+    expect(soon).toHaveBeenCalledTimes(1);
   });
 
   it('without Cloudinary, keeps the file on disk only', async () => {
     const upload = jest.fn();
-    const { kept } = await setup({ configured: false, upload });
+    const { kept, soon } = await setup({ configured: false, upload });
     const stored = await kept.upload(PDF, { folder: 'x', fileName: 'f' });
     expect(stored.publicId).toMatch(/^local:/);
     expect(upload).not.toHaveBeenCalled();
+    expect(soon).not.toHaveBeenCalled();
   });
 });

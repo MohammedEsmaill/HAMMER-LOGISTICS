@@ -113,6 +113,49 @@ async function request<T>(
   return body as T;
 }
 
+/**
+ * A file sent with its progress (0 to 1) as it goes: fetch cannot tell, so through
+ * XMLHttpRequest, with the same token, tunnel header and one renewal as request().
+ */
+export function uploadWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress: (sent: number) => void,
+  method: 'POST' | 'PATCH' = 'POST',
+  retried = false,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `/api${path}`);
+    xhr.withCredentials = true;
+    for (const [k, v] of Object.entries(TUNNEL_HEADERS)) xhr.setRequestHeader(k, v);
+    if (accessToken) xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => reject(ApiError.network());
+    xhr.onload = () => {
+      let body: unknown;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        body = undefined;
+      }
+      if (xhr.status === 401 && !retried) {
+        void refreshSession().then((token) => {
+          if (token) uploadWithProgress<T>(path, form, onProgress, method, true).then(resolve, reject);
+          else {
+            expiredListeners.forEach((listener) => listener());
+            reject(ApiError.fromBody(401, body));
+          }
+        });
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
+      else reject(ApiError.fromBody(xhr.status, body));
+    };
+    xhr.send(form);
+  });
+}
+
 export const api = {
   get: <T>(path: string, query?: Query, signal?: AbortSignal) =>
     request<T>('GET', path, { query, signal }),

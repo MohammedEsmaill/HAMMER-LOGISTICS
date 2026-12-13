@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api-client';
+import { api, uploadWithProgress } from '@/lib/api-client';
 
 export type DocStatus = 'VALID' | 'EXPIRING' | 'EXPIRED';
 
@@ -87,7 +87,9 @@ export const useDocWarnings = (clientId: number | undefined, factoryId: number |
   });
 
 export const docsApi = {
-  save: (id: number | null, form: FormData) =>
-    id ? api.upload<PartyDoc>(`/party-documents/${id}`, form, 'PATCH') : api.upload<PartyDoc>('/party-documents', form),
+  save: (id: number | null, form: FormData, onProgress: (sent: number) => void = () => undefined) =>
+    id
+      ? uploadWithProgress<PartyDoc>(`/party-documents/${id}`, form, onProgress, 'PATCH')
+      : uploadWithProgress<PartyDoc>('/party-documents', form, onProgress),
   remove: (id: number) => api.delete(`/party-documents/${id}`),
 };
