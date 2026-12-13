@@ -55,8 +55,7 @@ export class OffsiteStorage {
   }
 
   private s3(): S3Client {
-    if (!this.client)
-      throw new Error('التخزين الخارجي غير مضبوط (BACKUP_S3_*)');
+    if (!this.client) throw new Error('التخزين خارج الخادم غير مُعَدّ بعد');
     return this.client;
   }
 

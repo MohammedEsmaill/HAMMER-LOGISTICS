@@ -64,7 +64,7 @@ describe('Backups (e2e)', () => {
     expect(status.verify.ok).toBe(true);
     // no storage set: the page says what is missing
     expect(status.offsite.ready).toBe(false);
-    expect(status.offsite.missing).toContain('BACKUP_S3');
+    expect(status.offsite.missing).toContain('التخزين خارج الخادم');
   });
 
   it('builds a full copy with a password, downloaded once by its one-time link', async () => {

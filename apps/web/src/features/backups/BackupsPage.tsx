@@ -85,7 +85,11 @@ const dateTime = (v: string) =>
     .format(new Date(v))
     .replace(',', '');
 const size = (b: number) =>
-  b < 1024 * 1024 ? `${Math.ceil(b / 1024)} KB` : b < 1024 ** 3 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${(b / 1024 ** 3).toFixed(2)} GB`;
+  b < 1024 * 1024
+    ? `${Math.ceil(b / 1024)} كيلوبايت`
+    : b < 1024 ** 3
+      ? `${(b / 1024 / 1024).toFixed(1)} ميجابايت`
+      : `${(b / 1024 ** 3).toFixed(2)} جيجابايت`;
 /** hammer_2026-12-13_20-11-34_auto.dump → 13/12/2026 20:11 (Cairo time, as named). */
 const nameDate = (name: string) => {
   const m = /_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})/.exec(name);
@@ -150,7 +154,7 @@ function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void })
     onClose();
   };
   const submit = () => {
-    if (password.length < 8) return setProblem('كلمة سر الملف 8 أحرف على الأقل');
+    if (password.length < 8) return setProblem('كلمة سر الملف ثمانية أحرف على الأقل');
     if (password !== again) return setProblem('كلمتا السر غير متطابقتين');
     if (from && to && from > to) return setProblem('تاريخ البداية بعد تاريخ النهاية');
     setProblem('');
@@ -161,7 +165,7 @@ function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void })
       open={open}
       onClose={close}
       title="تنزيل نسخة كاملة"
-      subtitle="ملف ZIP واحد محمي بكلمة سر، تحتفظ به على جهازك"
+      subtitle="ملف مضغوط واحد محمي بكلمة سر، تحتفظ به على جهازك"
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close}>
@@ -177,22 +181,22 @@ function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void })
         <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm leading-7">
           <div className="font-semibold">يحتوي الملف على:</div>
           <ul className="list-inside list-disc text-muted">
-            <li>«افتحني.html»: تتصفح منه الشحنات ومستنداتها وفواتيرها والعملاء بدون النظام وبدون إنترنت</li>
-            <li>ملفات Excel: العملاء والمصانع، الشحنات، الفواتير، التحصيلات، حركات الخزن والبنوك</li>
-            <li>كل المستندات في مجلدات باسم رقم ملف الشحنة</li>
-            <li>قاعدة البيانات كاملة، للاسترجاع في النظام عند الحاجة</li>
+            <li>صفحة «افتحني»: تُفتح بالمتصفح، وتتصفح منها الشحنات ومستنداتها وفواتيرها والعملاء بدون النظام وبدون إنترنت</li>
+            <li>جداول إكسل: العملاء والمصانع، والشحنات، والفواتير، والتحصيلات، وحركات الخزن والبنوك</li>
+            <li>جميع المستندات في مجلدات باسم رقم ملف الشحنة</li>
+            <li>قاعدة البيانات كاملة، لاسترجاعها في النظام عند الحاجة</li>
           </ul>
         </div>
-        <TextField label="كلمة سر الملف" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="8 أحرف على الأقل. لا تُحفظ في النظام، ولا يمكن فتح الملف بدونها." />
+        <TextField label="كلمة سر الملف" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} hint="ثمانية أحرف على الأقل. لا تُحفظ في النظام، ولا يمكن فتح الملف بدونها." />
         <TextField label="تأكيد كلمة السر" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="من تاريخ (اختياري)" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           <TextField label="إلى تاريخ (اختياري)" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
         <p className="text-xs text-muted">
-          بدون فترة تُنزَّل كل البيانات. الفترة تحدد الشحنات والفواتير والتحصيلات والحركات ومستنداتها، أما قاعدة البيانات فتُنزَّل كاملة دائماً.
+          إذا لم تحدد فترة تُنزَّل جميع البيانات. وتحدد الفترة الشحنات والفواتير والتحصيلات والحركات ومستنداتها، أما قاعدة البيانات فتُنزَّل كاملة دائماً.
         </p>
-        <p className="text-xs text-muted">يُفتح الملف ببرنامج 7-Zip أو WinRAR (تشفير AES-256)، ويُحذف من السيرفر تلقائياً بعد 3 أيام.</p>
+        <p className="text-xs text-muted">الملف مشفّر تشفيراً قوياً، ويُفتح ببرنامج فك ضغط يدعم كلمات السر مثل «7-Zip» أو «WinRAR»، ويُحذف من الخادم تلقائياً بعد ثلاثة أيام.</p>
         {problem && (
           <p role="alert" className="text-sm text-danger">
             {problem}
@@ -226,9 +230,9 @@ export default function BackupsPage() {
 
   const create = useAction(() => api.post<Backup>('/backups'), { success: 'تم إنشاء نسخة احتياطية', invalidate: [KEY] });
   const verify = useAction(() => api.post('/backups/verify'), { success: 'تم فحص آخر نسخة', invalidate: [KEY] });
-  const sync = useAction(() => api.post('/backups/offsite/sync'), { success: 'تم رفع النسخ خارج السيرفر', invalidate: [KEY, OFFSITE_KEY] });
+  const sync = useAction(() => api.post('/backups/offsite/sync'), { success: 'تم رفع النسخ خارج الخادم', invalidate: [KEY, OFFSITE_KEY] });
   const fetchBack = useAction((name: string) => api.post(`/backups/offsite/${encodeURIComponent(name)}/fetch`), {
-    success: 'تم إحضار النسخة إلى السيرفر، ويمكنك استرجاعها من جدول النسخ',
+    success: 'تم إحضار النسخة إلى الخادم، ويمكنك استرجاعها من جدول النسخ',
     invalidate: [KEY],
   });
   const upload = useAction(
@@ -244,10 +248,10 @@ export default function BackupsPage() {
   const columns: Column<Backup>[] = [
     { header: 'التاريخ', cell: (b) => <span dir="ltr">{dateTime(b.createdAt)}</span> },
     { header: 'النوع', cell: (b) => <Badge tone={KINDS[b.kind].tone}>{KINDS[b.kind].label}</Badge> },
-    { header: 'الحجم', cell: (b) => <span dir="ltr">{size(b.size)}</span> },
+    { header: 'الحجم', cell: (b) => <span>{size(b.size)}</span> },
     { header: 'بواسطة', cell: (b) => b.by ?? 'النظام' },
     ...(ready
-      ? [{ header: 'خارج السيرفر', cell: (b: Backup) => (up.has(b.name) ? <span className="text-success">✓</span> : <span className="text-muted">—</span>) }]
+      ? [{ header: 'خارج الخادم', cell: (b: Backup) => (up.has(b.name) ? <span className="text-success">✓</span> : <span className="text-muted">—</span>) }]
       : []),
     {
       header: '',
@@ -270,15 +274,15 @@ export default function BackupsPage() {
   const offsiteColumns: Column<OffsiteBackup>[] = [
     { header: 'التاريخ', cell: (b) => <span dir="ltr">{nameDate(b.name)}</span> },
     { header: 'النوع', cell: (b) => <Badge tone={KINDS[kindOf(b.name)]?.tone ?? 'muted'}>{KINDS[kindOf(b.name)]?.label ?? '—'}</Badge> },
-    { header: 'الحجم', cell: (b) => <span dir="ltr">{size(b.size)}</span> },
+    { header: 'الحجم', cell: (b) => <span>{size(b.size)}</span> },
     {
       header: '',
       cell: (b) =>
         local.has(b.name) ? (
-          <span className="text-xs text-muted">موجودة على السيرفر</span>
+          <span className="text-xs text-muted">موجودة على الخادم</span>
         ) : (
           <Button variant="ghost" className="mt-1 !h-8 !px-3 text-xs" icon={<CloudDownload className="size-4" />} onClick={() => fetchBack.mutateAsync(b.name).catch(toastError)}>
-            إحضار إلى السيرفر
+            إحضار إلى الخادم
           </Button>
         ),
     },
@@ -286,7 +290,7 @@ export default function BackupsPage() {
   const exportColumns: Column<ExportFile>[] = [
     { header: 'التاريخ', cell: (e) => <span dir="ltr">{dateTime(e.createdAt)}</span> },
     { header: 'الفترة', cell: (e) => e.period },
-    { header: 'الحجم', cell: (e) => <span dir="ltr">{size(e.size)}</span> },
+    { header: 'الحجم', cell: (e) => <span>{size(e.size)}</span> },
     {
       header: 'ملاحظات',
       cell: (e) => (e.missingFiles ? <span className="text-danger">{e.missingFiles} ملف تعذّر إحضاره (مذكورة في «اقرأني»)</span> : <span className="text-success">كاملة</span>),
@@ -344,7 +348,7 @@ export default function BackupsPage() {
       {data && o && (
         <>
           <div className="mb-3 grid gap-3 lg:grid-cols-3">
-            <StatusCard title="على السيرفر" tone={stale || data.lastError ? 'bad' : 'ok'}>
+            <StatusCard title="على الخادم" tone={stale || data.lastError ? 'bad' : 'ok'}>
               <div className={`font-semibold ${stale ? 'text-danger' : ''}`}>
                 آخر نسخة تلقائية: <span dir="ltr">{data.lastAuto ? dateTime(data.lastAuto) : 'لم تُنشأ بعد'}</span>
               </div>
@@ -352,14 +356,14 @@ export default function BackupsPage() {
               {data.busy && <div className="text-xs text-gold">جارٍ: {data.busy}…</div>}
               {data.lastError && <div className="text-xs text-danger">{data.lastError}</div>}
             </StatusCard>
-            <StatusCard title="خارج السيرفر (مشفّرة)" tone={!o.ready ? 'off' : o.lastError ? 'bad' : 'ok'}>
+            <StatusCard title="خارج الخادم (مشفّرة)" tone={!o.ready ? 'off' : o.lastError ? 'bad' : 'ok'}>
               {o.ready ? (
                 <>
                   <div className="font-semibold">
                     آخر رفع: <span dir="ltr">{o.lastOk ? dateTime(o.lastOk) : 'لم يتم بعد'}</span>
                   </div>
                   <div className="text-xs text-muted">
-                    {o.where} · {o.files} مستند · يومية لشهر، أسبوعية لـ 3 شهور، شهرية لسنة
+                    {o.files} مستنداً · نسخة يومية لمدة شهر، وأسبوعية لثلاثة أشهر، وشهرية لسنة
                   </div>
                   {o.lastError && <div className="text-xs text-danger">متوقف منذ {o.failingSince ? dateTime(o.failingSince) : '—'}: {o.lastError}</div>}
                   <Button variant="ghost" className="mt-1 !h-8 !px-3 text-xs" icon={<CloudUpload className="size-4" />} loading={sync.isPending || o.busy} onClick={() => sync.mutateAsync(undefined).catch(toastError)}>
@@ -396,18 +400,18 @@ export default function BackupsPage() {
           <div className="mb-5 flex items-start gap-2 rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm">
             <KeyRound className="mt-0.5 size-4 shrink-0 text-gold" />
             <span>
-              احتفظ بنسخة من مفتاحي التشفير (<span dir="ltr">BACKUP_ENCRYPTION_KEY</span> و<span dir="ltr">FIELD_ENCRYPTION_KEY</span> في ملف .env) في مكان آمن بعيداً عن السيرفر: بدون الأول لا يمكن فك النسخ الخارجية، وبدون الثاني لا تُقرأ الأرقام القومية والهواتف.
+              احتفظ بنسخة من مفتاحَي التشفير المحفوظين في ملف إعدادات النظام (مفتاح تشفير النسخ ومفتاح تشفير البيانات) في مكان آمن بعيداً عن الخادم: فبدون الأول لا يمكن فك النسخ المحفوظة خارج الخادم، وبدون الثاني لا تُقرأ الأرقام القومية وأرقام الهواتف.
             </span>
           </div>
         </>
       )}
 
-      <h2 className="mb-2 font-semibold">النسخ على السيرفر</h2>
+      <h2 className="mb-2 font-semibold">النسخ على الخادم</h2>
       <DataTable columns={columns} rows={data?.backups} rowKey={(b) => b.name} loading={isLoading} empty="لا توجد نسخ احتياطية بعد" />
 
       {ready && (
         <>
-          <h2 className="mb-2 mt-6 font-semibold">النسخ خارج السيرفر</h2>
+          <h2 className="mb-2 mt-6 font-semibold">النسخ خارج الخادم</h2>
           <DataTable columns={offsiteColumns} rows={offsite} rowKey={(b) => b.name} loading={offsiteLoading} empty="لم تُرفع نسخ بعد" />
         </>
       )}
@@ -443,7 +447,7 @@ export default function BackupsPage() {
       <ConfirmDialog
         open={!!removing}
         title="حذف نسخة احتياطية"
-        message="ستُحذف النسخة نهائياً من السيرفر (تبقى نسختها خارج السيرفر إن وُجدت)."
+        message="ستُحذف النسخة نهائياً من الخادم (تبقى نسختها خارج الخادم إن وُجدت)."
         confirmLabel="حذف"
         onConfirm={() => api.delete(`/backups/${encodeURIComponent(removing!.name)}`).then(refresh)}
         onClose={() => setRemoving(null)}
@@ -451,7 +455,7 @@ export default function BackupsPage() {
       <ConfirmDialog
         open={!!removingExport}
         title="حذف نسخة كاملة"
-        message="سيُحذف الملف من السيرفر. تأكد أنك نزّلته واحتفظت به إن كنت تحتاجه."
+        message="سيُحذف الملف من الخادم. تأكد أنك نزّلته واحتفظت به إن كنت تحتاجه."
         confirmLabel="حذف"
         onConfirm={() => api.delete(`/backups/exports/${encodeURIComponent(removingExport!.name)}`).then(refresh)}
         onClose={() => setRemovingExport(null)}

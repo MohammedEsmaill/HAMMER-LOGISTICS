@@ -80,9 +80,9 @@ export class OffsiteBackupService {
   /** What is missing for it to work, or null when it is ready. */
   get missing(): string | null {
     if (!this.storage.configured)
-      return 'التخزين الخارجي غير مضبوط: أضف سطور BACKUP_S3_* في ملف .env';
+      return 'التخزين خارج الخادم غير مُعَدّ بعد: أضف بيانات حساب التخزين في ملف إعدادات النظام (انظر دليل النسخ الاحتياطي)';
     if (!this.key)
-      return 'مفتاح التشفير غير مضبوط: أضف BACKUP_ENCRYPTION_KEY في ملف .env';
+      return 'مفتاح تشفير النسخ غير مُعَدّ بعد: أضفه في ملف إعدادات النظام (انظر دليل النسخ الاحتياطي)';
     return null;
   }
 
@@ -211,8 +211,8 @@ export class OffsiteBackupService {
       {
         kind: 'BACKUP_FAILED',
         key: `BACKUP_FAILED:${cairoDay()}`,
-        title: 'النسخ الاحتياطي خارج السيرفر متوقف',
-        body: `لم تُرفع نسخة خارج السيرفر منذ يومين: ${state.lastError ?? ''}`.slice(
+        title: 'النسخ الاحتياطي خارج الخادم متوقف',
+        body: `لم تُرفع نسخة خارج الخادم منذ يومين: ${state.lastError ?? ''}`.slice(
           0,
           300,
         ),
@@ -227,7 +227,7 @@ export class OffsiteBackupService {
     if (!BACKUP_NAME.test(name))
       throw new NotFoundException('النسخة غير موجودة');
     if (!(await this.list()).some((b) => b.name === name))
-      throw new NotFoundException('النسخة غير موجودة خارج السيرفر');
+      throw new NotFoundException('النسخة غير موجودة خارج الخادم');
     await mkdir(backupDir, { recursive: true });
     const target = join(backupDir, name);
     if (existsSync(target)) return name;
@@ -242,7 +242,7 @@ export class OffsiteBackupService {
           name,
           kind: name.split('_').pop()!.replace('.dump', '').toUpperCase(),
           createdAt: new Date().toISOString(),
-          by: 'خارج السيرفر',
+          by: 'خارج الخادم',
         }),
       );
       await rename(part, target);

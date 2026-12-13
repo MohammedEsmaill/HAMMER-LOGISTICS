@@ -134,7 +134,7 @@ describe('OffsiteBackupService', () => {
       storage,
       {} as PrismaService,
     );
-    expect(none.missing).toContain('BACKUP_ENCRYPTION_KEY');
+    expect(none.missing).toContain('مفتاح تشفير النسخ');
     await expect(none.sync('/nowhere')).resolves.toBeUndefined();
   });
 });

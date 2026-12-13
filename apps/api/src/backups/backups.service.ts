@@ -467,7 +467,7 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
 
   /** A copy brought back from off the server into the list, to restore or download. */
   async fetchOffsite(actor: AuthUser, name: string) {
-    return this.guard('جلب نسخة من خارج السيرفر', async () => {
+    return this.guard('إحضار نسخة من خارج الخادم', async () => {
       const got = await this.offsite.fetch(name, this.dir);
       await this.audit.log({
         userId: actor.id,

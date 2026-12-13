@@ -74,7 +74,7 @@ export async function decryptFile(src: string, dst: string, key: Buffer) {
     );
   } catch {
     throw new Error(
-      'تعذّر فك تشفير النسخة: مفتاح التشفير (BACKUP_ENCRYPTION_KEY) غير مطابق أو الملف تالف',
+      'تعذّر فك تشفير النسخة: مفتاح تشفير النسخ غير مطابق أو الملف تالف',
     );
   }
 }

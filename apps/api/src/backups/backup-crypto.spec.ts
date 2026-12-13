@@ -27,12 +27,12 @@ describe('the copies kept off the server', () => {
     await encryptFile(join(dir, 'a.dump'), join(dir, 'a.enc'), key);
     await expect(
       decryptFile(join(dir, 'a.enc'), join(dir, 'x'), backupKey('wrong')),
-    ).rejects.toThrow('مفتاح التشفير');
+    ).rejects.toThrow('مفتاح تشفير النسخ');
     const enc = await readFile(join(dir, 'a.enc'));
     enc[20] ^= 1;
     await writeFile(join(dir, 'bad.enc'), enc);
     await expect(
       decryptFile(join(dir, 'bad.enc'), join(dir, 'y'), key),
-    ).rejects.toThrow('مفتاح التشفير');
+    ).rejects.toThrow('مفتاح تشفير النسخ');
   });
 });

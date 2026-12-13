@@ -234,7 +234,7 @@ export class BackupExportService {
         `توجد نسخة كاملة قيد التجهيز (${this.progress})`,
       );
     if (!input.password || input.password.length < 8)
-      throw new BadRequestException('كلمة سر الملف 8 أحرف على الأقل');
+      throw new BadRequestException('كلمة سر الملف ثمانية أحرف على الأقل');
     if (input.from && input.to && input.from > input.to)
       throw new BadRequestException('تاريخ البداية بعد تاريخ النهاية');
     this.progress = 'جارٍ البدء';
@@ -298,7 +298,7 @@ export class BackupExportService {
       zip.file(dumpFile, { name: 'قاعدة البيانات/hammer.dump' });
       for (const [file, book] of this.workbooks(data))
         zip.append(Buffer.from(await book.xlsx.writeBuffer()), {
-          name: `Excel/${file}`,
+          name: `جداول إكسل/${file}`,
         });
 
       // the papers, each read from this server's disk or brought from Cloudinary
@@ -728,15 +728,15 @@ export class BackupExportService {
       '',
       'المحتويات:',
       '- افتحني.html: افتحه بأي متصفح لتصفح الشحنات ومستنداتها وفواتيرها والعملاء، بدون النظام وبدون إنترنت.',
-      '- Excel: العملاء والمصانع، الشحنات، الفواتير وبنودها، التحصيلات، حركات الخزن والبنوك.',
+      '- جداول إكسل: العملاء والمصانع، والشحنات، والفواتير وبنودها، والتحصيلات، وحركات الخزن والبنوك.',
       '- المستندات: مستندات كل شحنة في مجلد باسم رقم ملفها، مقسّمة بالخانة.',
       '- مستندات العملاء ومرفقات المالية.',
       '- قاعدة البيانات/hammer.dump: نسخة كاملة تُسترجع من صفحة النسخ الاحتياطي («رفع نسخة» ثم «استرجاع»).',
       '',
       'ملاحظات:',
-      '- الملف محمي بكلمة سر (AES-256): يُفتح ببرنامج 7-Zip أو WinRAR.',
+      '- الملف محمي بكلمة سر وتشفير قوي: يُفتح ببرنامج فك ضغط يدعم كلمات السر مثل 7-Zip أو WinRAR.',
       '- قاعدة البيانات كاملة دائماً، والفترة تحدد الشحنات والفواتير والحركات والمستندات فقط.',
-      '- الرقم القومي والموبايل في قاعدة البيانات مشفّران بمفتاح FIELD_ENCRYPTION_KEY: احتفظ بنسخة منه بعيداً عن السيرفر.',
+      '- الرقم القومي ورقم الهاتف في قاعدة البيانات مشفّران بمفتاح تشفير البيانات المحفوظ في ملف إعدادات النظام: احتفظ بنسخة منه بعيداً عن الخادم.',
       ...(missing.length
         ? ['', `ملفات تعذّر إحضارها (${missing.length}):`, ...missing]
         : []),
