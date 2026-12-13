@@ -119,6 +119,7 @@ const T = {
   loading: { ar: 'جارٍ التحميل…', en: 'Loading…' },
   close: { ar: 'إغلاق', en: 'Close' },
   fileUnavailable: { ar: 'الملف غير متاح حالياً، حاول مرة أخرى', en: 'The file is not available now; try again' },
+  signInToOpen: { ar: 'سجّل الدخول لفتح هذا الملف', en: 'Sign in to open this file' },
   statementNote: {
     ar: 'يشمل الكشف الفواتير المعتمدة والمدفوعات المؤكدة فقط.',
     en: 'The statement covers approved invoices and confirmed payments only.',

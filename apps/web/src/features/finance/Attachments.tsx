@@ -1,13 +1,14 @@
 import { personName } from '@/lib/format';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, FileText, Paperclip, Trash2 } from 'lucide-react';
-import { useRef, useState, type MouseEvent } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
-import { api, TUNNEL_HEADERS } from '@/lib/api-client';
+import { api } from '@/lib/api-client';
+import { openFileLink } from '@/lib/open-file';
 import { toastError } from '@/lib/mutations';
 import type { DocType } from './api';
 
@@ -49,23 +50,6 @@ export async function uploadPending(type: DocType, id: number, files: PendingFil
     } catch (e) {
       toastError(e);
     }
-  }
-}
-
-/** Files on the office computer open through fetch (the tunnel header); Cloudinary links directly. */
-async function open(e: MouseEvent<HTMLAnchorElement>, url: string) {
-  if (!url.startsWith('/api/')) return;
-  e.preventDefault();
-  const tab = window.open('', '_blank');
-  try {
-    const res = await fetch(url, { headers: TUNNEL_HEADERS });
-    if (!res.ok) throw new Error(String(res.status));
-    const link = URL.createObjectURL(await res.blob());
-    if (tab) tab.location.href = link;
-    setTimeout(() => URL.revokeObjectURL(link), 60_000);
-  } catch {
-    tab?.close();
-    toast.error('الملف غير متاح حالياً، حاول مرة أخرى');
   }
 }
 
@@ -153,7 +137,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
             href={a.url}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={(e) => open(e, a.url)}
+            onClick={(e) => openFileLink(e, a.url)}
             className="rounded-lg p-1.5 text-muted hover:bg-gold/10 hover:text-gold"
             aria-label={`فتح ${a.name}`}
           >

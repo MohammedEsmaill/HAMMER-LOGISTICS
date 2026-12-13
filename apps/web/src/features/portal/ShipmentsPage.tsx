@@ -1,31 +1,12 @@
 import { Anchor, ExternalLink, FileText, Plane, Printer, Search } from 'lucide-react';
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { toast } from 'sonner';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Spinner } from '@/components/ui/Spinner';
-import { TUNNEL_HEADERS } from '@/lib/api-client';
+import { openFileLink } from '@/lib/open-file';
 import { amount, day, kindKey, stageName, useLang, useT } from './i18n';
 import { usePortalShipment, usePortalShipments, type PortalShipment } from './portal-api';
-
-/** Opens a document (a PDF on the system's own disk) in a new tab. */
-async function openDocument(e: MouseEvent<HTMLAnchorElement>, url: string, failed: string) {
-  if (!url.startsWith('/api/')) return;
-  e.preventDefault();
-  const tab = window.open('', '_blank');
-  try {
-    const res = await fetch(url, { headers: TUNNEL_HEADERS });
-    if (!res.ok) throw new Error(String(res.status));
-    const link = URL.createObjectURL(await res.blob());
-    if (tab) tab.location.href = link;
-    else window.open(link, '_blank');
-    setTimeout(() => URL.revokeObjectURL(link), 60_000);
-  } catch {
-    tab?.close();
-    toast.error(failed);
-  }
-}
 
 const finished = (s: PortalShipment) => s.stageIndex >= s.stages.length - 1;
 
@@ -128,7 +109,7 @@ function ShipmentDrawer({ id, onClose }: { id: number | null; onClose: () => voi
                         href={d.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={(e) => void openDocument(e, d.url, t('fileUnavailable'))}
+                        onClick={(e) => openFileLink(e, d.url, { failed: t('fileUnavailable'), signIn: t('signInToOpen'), forbidden: t('fileUnavailable') })}
                         className="flex items-center gap-3 rounded-xl border border-line p-2.5 hover:border-gold/50"
                       >
                         <FileText className="size-4 text-danger" />

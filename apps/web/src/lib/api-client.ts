@@ -37,6 +37,18 @@ interface RequestOptions {
  */
 export const TUNNEL_HEADERS: Record<string, string> = { 'ngrok-skip-browser-warning': '1' };
 
+/**
+ * A stored file (/api/files/…) with the signed-in user's token: the server opens it to
+ * those who may see the record it belongs to. A stale token is renewed once.
+ */
+export async function fetchFile(url: string, retried = false): Promise<Response> {
+  const headers: Record<string, string> = { ...TUNNEL_HEADERS };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const res = await fetch(url, { headers, credentials: 'same-origin' });
+  if (res.status === 401 && !retried && (await refreshSession())) return fetchFile(url, true);
+  return res;
+}
+
 /** One refresh at a time: parallel 401s all wait for the same renewal. */
 export function refreshSession(): Promise<string | null> {
   refreshing ??= fetch('/api/auth/refresh', {

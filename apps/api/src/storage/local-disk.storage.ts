@@ -12,7 +12,7 @@ export const LOCAL_FILE_KEY = /^[0-9a-f-]{36}\.(pdf|jpg|png)$/;
 /**
  * Files on this server's disk, used when Cloudinary is not configured (running on the
  * office computer). Each file gets a random name and is served by FilesController at
- * /api/files/<name>, as unguessable as a Cloudinary link.
+ * /api/files/<name>, to a signed-in user who may see the record the file belongs to.
  */
 @Injectable()
 export class LocalDiskStorage implements FileStorage {
