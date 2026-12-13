@@ -420,7 +420,6 @@ export class CustodiesService {
         paymentMethod: dto.paymentMethod,
         bankCharges: dto.bankCharges,
         reference: dto.transferRef,
-        referenceOptional: dto.holderType === 'BANK_TRANSFER',
       });
       const custody = await tx.custody.create({
         data: {
@@ -559,7 +558,6 @@ export class CustodiesService {
           dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
         reference:
           dto.transferRef !== undefined ? dto.transferRef : before.transferRef,
-        referenceOptional: transfer,
       });
       const moneyChanged =
         !amount.equals(before.amount) ||

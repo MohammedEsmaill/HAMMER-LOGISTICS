@@ -143,15 +143,16 @@ function BankFields({
             options={Object.entries(BANK_METHODS).map(([k, v]) => [k as BankPaymentMethod, v])}
             onChange={(m) => {
               setMethod(m);
-              // a cheque has no bank charges
+              // a cheque has no bank charges; a transfer no number
               if (m === 'CHEQUE') setCharges?.('');
+              else setReference('');
             }}
           />
           )}
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {!noReference && <TextField label="الرقم المرجعي" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
+        {!noReference && method === 'CHEQUE' && <TextField label="رقم الشيك (اختياري)" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
         {withCharges && setCharges && method !== 'CHEQUE' && (
           <TextField label={chargesLabel} dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />
         )}
@@ -162,7 +163,7 @@ function BankFields({
 
 function bankProblems(p: Record<string, string>, account: MoneyAccount | undefined, reference: string, amount: string, charges = '') {
   if (!account) p.account = 'اختر الحساب البنكي';
-  if (!REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
+  if (reference.trim() && !REF.test(reference.trim())) p.reference = 'رقم الشيك حروف وأرقام فقط';
   if (charges && !/^\d+(\.\d{1,2})?$/.test(charges)) p.charges = 'مبلغ غير صحيح';
   if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
   else if (account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
@@ -1028,7 +1029,7 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
     if (kind === 'PAYMENT') bankProblems(p, account, reference, amount);
     else {
       if (!account) p.account = 'اختر الحساب البنكي';
-      if (!REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
+      if (reference.trim() && !REF.test(reference.trim())) p.reference = 'رقم الشيك حروف وأرقام فقط';
       if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
     }
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
@@ -1196,7 +1197,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
     if (!account) p.account = 'اختر الخزنة أو الحساب';
     if (between === 'ASSETS' && !toId) p.to = 'اختر الحساب المستلم';
     if (between !== 'ASSETS' && kind === 'PAYMENT' && isBank && !target) p.target = targets.length ? 'اختر الحساب' : 'لا يوجد حساب بنفس العملة';
-    if (isBank && !REF.test(reference.trim())) p.reference = 'الرقم المرجعي إجباري (حروف وأرقام)';
+    if (isBank && reference.trim() && !REF.test(reference.trim())) p.reference = 'رقم الشيك حروف وأرقام فقط';
     if (charges && !/^\d+(\.\d{1,2})?$/.test(charges)) p.charges = 'مبلغ غير صحيح';
     if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
     else if (paying && account && Number(amount) + Number(charges || 0) > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
@@ -1285,11 +1286,12 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
                 onChange={(m) => {
                   setMethod(m);
                   if (m === 'CHEQUE') setCharges('');
+                  else setReference('');
                 }}
               />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextField label="الرقم المرجعي" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+              {method === 'CHEQUE' && <TextField label="رقم الشيك (اختياري)" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
               {paying && method !== 'CHEQUE' && <TextField label="مصاريف بنكية" dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />}
             </div>
           </>

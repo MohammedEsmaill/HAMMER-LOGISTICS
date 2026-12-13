@@ -239,9 +239,6 @@ export class TransfersService {
       paymentMethod: pay.paymentMethod,
       bankCharges: pay.bankCharges,
       reference: pay.chequeNo,
-      // the USD cash box fed by a cheque from a USD bank account: its number is optional
-      chequeOptional:
-        from.type === 'BANK' && to.type === 'CASH' && to.currency === 'USD',
     });
     return {
       currency: from.currency,

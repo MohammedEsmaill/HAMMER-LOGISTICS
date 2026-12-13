@@ -680,16 +680,18 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
                       label="طريقة الدفع"
                       options={Object.entries(BANK_METHODS).map(([v, l]) => ({ value: v, label: l }))}
                       value={extraPay.paymentMethod}
-                      onChange={(e) => setExtraPay((v) => ({ ...v, paymentMethod: e.target.value as BankPaymentValue['paymentMethod'] }))}
+                      onChange={(e) => setExtraPay((v) => ({ ...v, paymentMethod: e.target.value as BankPaymentValue['paymentMethod'], ...(e.target.value === 'CHEQUE' ? {} : { reference: '' }) }))}
                       error={problems.paymentMethod}
                     />
-                    <TextField
-                      label={extraPay.paymentMethod === 'CHEQUE' ? 'رقم الشيك' : 'الرقم المرجعي للتحويل'}
-                      dir="ltr"
-                      value={extraPay.reference}
-                      onChange={(e) => setExtraPay((v) => ({ ...v, reference: e.target.value }))}
-                      error={problems.reference}
-                    />
+                    {extraPay.paymentMethod === 'CHEQUE' && (
+                      <TextField
+                        label="رقم الشيك (اختياري)"
+                        dir="ltr"
+                        value={extraPay.reference}
+                        onChange={(e) => setExtraPay((v) => ({ ...v, reference: e.target.value }))}
+                        error={problems.reference}
+                      />
+                    )}
                   </div>
                 )}
               </div>

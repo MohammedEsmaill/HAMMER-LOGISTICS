@@ -62,13 +62,12 @@ describe("The treasury manager's journal (e2e)", () => {
     expect(res.body.personalAccount).toMatchObject({ id: personal.body.id, name: 'شخصي المالك' });
   });
 
-  it('pays a salary in cash, or from a bank by transfer only with its reference', async () => {
+  it('pays a salary in cash, or from a bank by transfer only (no reference needed)', async () => {
     const month = new Date().toISOString().slice(0, 7);
     const body = { employeeId, salaryMonth: month, accountId: bankEgp };
-    await ctx.api(treasury).post('/api/finance/salaries', body).expect(400);
-    await ctx.api(treasury).post('/api/finance/salaries', { ...body, paymentMethod: 'CHEQUE', reference: '123' }).expect(400);
-    const res = await ctx.api(treasury).post('/api/finance/salaries', { ...body, reference: 'FT740003' }).expect(201);
-    expect(res.body).toMatchObject({ paymentMethod: 'TRANSFER', reference: 'FT740003' });
+    await ctx.api(treasury).post('/api/finance/salaries', { ...body, paymentMethod: 'CHEQUE' }).expect(400);
+    const res = await ctx.api(treasury).post('/api/finance/salaries', body).expect(201);
+    expect(res.body).toMatchObject({ paymentMethod: 'TRANSFER', reference: null });
     // moved to the cash box, the transfer goes with it
     const doc = await ctx.api(treasury).get(`/api/finance/salaries/${res.body.id}`).expect(200);
     const moved = await ctx.api(treasury).patch(`/api/finance/salaries/${res.body.id}`, { accountId: cashEgp, version: doc.body.version }).expect(200);

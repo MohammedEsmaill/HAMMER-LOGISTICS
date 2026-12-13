@@ -351,16 +351,6 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         .expect(201);
       expect(await balance(cashUsd)).toBe(start + 3000);
       expect(await balance(bankUsd)).toBe(6000);
-      // elsewhere a cheque still needs its number
-      await ctx
-        .api(treasury)
-        .post('/api/finance/transfers', {
-          fromAccountId: bankEgp,
-          toAccountId: cashEgp,
-          amount: 100,
-          paymentMethod: 'CHEQUE',
-        })
-        .expect(400);
     });
 
     it('keeps the external accounts paid into (beneficiaries)', async () => {

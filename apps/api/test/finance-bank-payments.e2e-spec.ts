@@ -134,16 +134,16 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
       expect(res.body.message).toContain('مدير الخزنة');
     });
 
-    it('a bank payment names its method and reference', async () => {
+    it('a bank payment names its method; no reference is asked, and none from a cash box', async () => {
       await ctx
         .api(accountant)
         .post('/api/finance/expenses', expense({ accountId: bankEgp }))
         .expect(400);
       const res = await ctx
-        .api(accountant)
+        .api(treasury)
         .post(
           '/api/finance/expenses',
-          expense({ accountId: bankEgp, paymentMethod: 'TRANSFER' }),
+          expense({ accountId: cashEgp, reference: 'FT1' }),
         )
         .expect(400);
       expect(res.body.message).toContain('الرقم المرجعي');

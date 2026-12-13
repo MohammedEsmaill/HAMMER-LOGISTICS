@@ -21,8 +21,8 @@ export const bankPaymentOf = (doc?: { paymentMethod?: BankPaymentMethod | null; 
 export function bankPaymentProblems(v: BankPaymentValue): Partial<Record<keyof BankPaymentValue, string>> {
   const p: Partial<Record<keyof BankPaymentValue, string>> = {};
   if (!v.paymentMethod) p.paymentMethod = 'اختر طريقة الدفع';
-  if (!/^[A-Za-z0-9/-]{1,40}$/.test(v.reference.trim()))
-    p.reference = v.paymentMethod === 'CHEQUE' ? 'أدخل رقم الشيك (حروف وأرقام)' : 'أدخل الرقم المرجعي للتحويل (حروف وأرقام)';
+  // no transfer reference is kept; a cheque's number is optional
+  if (v.reference.trim() && !/^[A-Za-z0-9/-]{1,40}$/.test(v.reference.trim())) p.reference = 'رقم الشيك حروف وأرقام فقط';
   const n = Number(v.bankCharges || 0);
   if (!(n >= 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.bankCharges = 'أدخل مبلغاً صحيحاً';
   return p;
@@ -36,8 +36,8 @@ export const bankPaymentBody = (v: BankPaymentValue) => ({
 });
 
 /**
- * How money leaves a bank account: by transfer (its reference) or cheque (its number,
- * recorded on the day the bank paid it), and the bank's charges taken with it.
+ * How money leaves a bank account: by transfer or cheque (its number optional, recorded
+ * on the day the bank paid it), and the bank's charges taken with it.
  */
 export function BankPaymentFields({
   value,
@@ -60,18 +60,13 @@ export function BankPaymentFields({
           options={Object.entries(BANK_METHODS).map(([v, l]) => ({ value: v, label: l }))}
           value={value.paymentMethod}
           onChange={(e) =>
-            onChange({ ...value, paymentMethod: e.target.value as BankPaymentMethod | '', ...(e.target.value === 'CHEQUE' ? { bankCharges: '' } : {}) })
+            onChange({ ...value, paymentMethod: e.target.value as BankPaymentMethod | '', ...(e.target.value === 'CHEQUE' ? { bankCharges: '' } : { reference: '' }) })
           }
           error={errors.paymentMethod}
         />
-        <TextField
-          label={value.paymentMethod === 'CHEQUE' ? 'رقم الشيك' : 'الرقم المرجعي للتحويل'}
-          dir="ltr"
-          maxLength={40}
-          value={value.reference}
-          onChange={set('reference')}
-          error={errors.reference}
-        />
+        {value.paymentMethod === 'CHEQUE' && (
+          <TextField label="رقم الشيك (اختياري)" dir="ltr" maxLength={40} value={value.reference} onChange={set('reference')} error={errors.reference} />
+        )}
       </div>
       {value.paymentMethod !== 'CHEQUE' && (
       <TextField

@@ -131,17 +131,17 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
       expect(await balance(cashEgp)).toBe(cashStart + 20000);
     });
 
-    it('needs a cheque number when money leaves a bank', async () => {
+    it('takes a cheque number only for money leaving a bank (optional there)', async () => {
       const res = await ctx
         .api(treasury)
         .post('/api/finance/transfers', {
-          fromAccountId: bankEgp,
-          toAccountId: cashEgp,
+          fromAccountId: cashEgp,
+          toAccountId: bankEgp,
           amount: 10,
-          paymentMethod: 'CHEQUE',
+          chequeNo: 'CHQ-9',
         })
         .expect(400);
-      expect(res.body.message).toContain('رقم الشيك');
+      expect(res.body.message).toContain('للصرف من البنك فقط');
     });
 
     it('never changes currency', async () => {

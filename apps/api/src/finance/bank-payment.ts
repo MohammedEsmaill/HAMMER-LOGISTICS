@@ -38,7 +38,7 @@ export interface BankPayment {
 
 /**
  * How a payment left its account. From a cash box: no method, reference or charges.
- * From a bank: transfer or cheque, with its reference (required), and the charges.
+ * From a bank: transfer or cheque, its reference if given (optional), and the charges.
  */
 export function bankPayment(
   account: Pick<MoneyAccount, 'type'>,
@@ -46,10 +46,6 @@ export function bankPayment(
     paymentMethod?: BankPaymentMethod | null;
     bankCharges?: number | Prisma.Decimal | null;
     reference?: string | null;
-    /** a transfer to a shipping line is known by its receipt: no reference asked */
-    referenceOptional?: boolean;
-    /** a cheque cashed into the USD cash box (its funding): its number may be left out */
-    chequeOptional?: boolean;
   },
 ): BankPayment {
   const charges =
@@ -73,18 +69,9 @@ export function bankPayment(
   if (input.paymentMethod === 'CHEQUE' && charges.greaterThan(0)) {
     throw new BadRequestException('ليس للشيك مصاريف بنكية، المصاريف على التحويل فقط');
   }
-  if (!input.reference) {
-    if (
-      (input.referenceOptional && input.paymentMethod === 'TRANSFER') ||
-      (input.chequeOptional && input.paymentMethod === 'CHEQUE')
-    )
-      return { paymentMethod: input.paymentMethod, bankCharges: decimal(charges.toNumber()), reference: null };
-    throw new BadRequestException(
-      input.paymentMethod === 'CHEQUE'
-        ? 'اكتب رقم الشيك'
-        : 'اكتب الرقم المرجعي للتحويل',
-    );
-  }
+  // the office keeps no transfer reference, and a cheque's number is optional
+  if (!input.reference)
+    return { paymentMethod: input.paymentMethod, bankCharges: decimal(charges.toNumber()), reference: null };
   return {
     paymentMethod: input.paymentMethod,
     bankCharges: decimal(charges.toNumber()),
@@ -138,7 +125,7 @@ export function assertMayRecordOn(
 
 /**
  * A salary or an advance: from the cash box, or from a bank by transfer only (no
- * cheques, no charges), with the transfer's reference.
+ * cheques, no charges), its reference optional.
  */
 export function transferPayment(
   account: Pick<MoneyAccount, 'type'>,
@@ -153,6 +140,5 @@ export function transferPayment(
   if (input.paymentMethod && input.paymentMethod !== 'TRANSFER') {
     throw new BadRequestException('الصرف من البنك هنا بالتحويل فقط');
   }
-  if (!input.reference) throw new BadRequestException('اكتب الرقم المرجعي للتحويل');
-  return { paymentMethod: 'TRANSFER', reference: input.reference };
+  return { paymentMethod: 'TRANSFER', reference: input.reference || null };
 }
