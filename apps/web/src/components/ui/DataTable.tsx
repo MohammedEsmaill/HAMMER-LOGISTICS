@@ -6,6 +6,8 @@ import { ErrorBox } from './ErrorBox';
 
 export interface Column<T> {
   header: string;
+  /** shown in the table's header row instead of the text (a select-all box) */
+  headerCell?: ReactNode;
   cell: (row: T) => ReactNode;
   className?: string;
 }
@@ -64,7 +66,7 @@ export function DataTable<T>({
           <tr className="border-b border-line text-muted">
             {columns.map((c) => (
               <th key={c.header} className={`px-4 py-3 text-start font-medium ${c.className ?? ''}`}>
-                {c.header}
+                {c.headerCell ?? c.header}
               </th>
             ))}
           </tr>

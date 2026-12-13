@@ -238,9 +238,24 @@ export default function EinvoicePage() {
       return n;
     });
 
+  // the ready rows on screen: all picked, some, or none
+  const pickedReady = ready.filter((r) => picked.has(keyOf(r))).length;
   const columns: Column<Row>[] = [
     {
       header: '',
+      headerCell: ready.length ? (
+        <input
+          type="checkbox"
+          aria-label="تحديد كل الجاهز"
+          title="تحديد كل الجاهز"
+          className="size-4 accent-[var(--gold)]"
+          checked={pickedReady === ready.length}
+          ref={(el) => {
+            if (el) el.indeterminate = pickedReady > 0 && pickedReady < ready.length;
+          }}
+          onChange={() => setPicked(pickedReady === ready.length ? new Set() : new Set(ready.map(keyOf)))}
+        />
+      ) : null,
       className: 'w-0',
       cell: (r) =>
         r.ready ? (
