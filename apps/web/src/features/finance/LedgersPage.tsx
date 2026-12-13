@@ -20,7 +20,7 @@ type Tab = 'clearers' | 'agents' | 'way-out' | 'stats';
 
 type HolderRow = { id: number; name: string } & HolderTotals;
 
-const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصون', agents: 'المندوبون', 'way-out': 'إيداع دولاري', stats: 'إحصائيات المستخلصين' };
+const TAB_TITLES: Record<Tab, string> = { clearers: 'المستخلصون', agents: 'المندوبون', 'way-out': 'معاملة دولاري', stats: 'إحصائيات المستخلصين' };
 
 /** The holders of a tab, as on screen. */
 const holdersReport = (tab: Tab, rows: HolderRow[], currency: 'EGP' | 'USD'): TableReport => ({
@@ -329,7 +329,7 @@ export default function LedgersPage() {
             <ReportButton
               build={() =>
                 tab === 'way-out'
-                  ? holdersReport(tab, data.wayOut ? [{ id: 0, name: 'إيداع دولاري', ...data.wayOut }] : [], 'USD')
+                  ? holdersReport(tab, data.wayOut ? [{ id: 0, name: 'معاملة دولاري', ...data.wayOut }] : [], 'USD')
                   : tab === 'clearers'
                     ? clearersReport(data.clearers)
                     : holdersReport(tab, data.agents, 'EGP')
@@ -343,7 +343,7 @@ export default function LedgersPage() {
           tabs={[
             { key: 'clearers', label: 'المستخلصون', count: data?.clearers.length },
             { key: 'agents', label: 'المندوبون', count: data?.agents.length },
-            { key: 'way-out', label: 'إيداع دولاري' },
+            { key: 'way-out', label: 'معاملة دولاري' },
             { key: 'stats', label: 'إحصائيات المستخلصين' },
           ]}
           active={tab}
@@ -363,9 +363,9 @@ export default function LedgersPage() {
       {data && tab === 'agents' && <HolderList rows={data.agents} currency="EGP" onOpen={(id) => setOpen({ kind: 'agents', id })} />}
       {data && tab === 'way-out' &&
         (data.wayOut ? (
-          <HolderList rows={[{ id: 0, name: 'إيداع دولاري', ...data.wayOut }]} currency="USD" onOpen={() => setOpen({ kind: 'way-out', id: null })} />
+          <HolderList rows={[{ id: 0, name: 'معاملة دولاري', ...data.wayOut }]} currency="USD" onOpen={() => setOpen({ kind: 'way-out', id: null })} />
         ) : (
-          <EmptyState compact text="لا توجد عهد إيداع دولاري بعد" />
+          <EmptyState compact text="لا توجد معاملات دولاري بعد" />
         ))}
       <StatementDrawer kind={open && open.kind !== 'clearers' ? open.kind : null} id={open?.id ?? null} onClose={() => setOpen(null)} />
       <ClearerDrawer id={open?.kind === 'clearers' ? open.id : null} onClose={() => setOpen(null)} />

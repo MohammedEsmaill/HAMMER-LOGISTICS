@@ -35,7 +35,7 @@ import { BeneficiaryPicker } from './BeneficiaryPicker';
 import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
-import { ShippingLineDrawer } from './AccountantForms';
+import { ShippingLineDrawer, UsdCashDrawer } from './AccountantForms';
 import { ReceiptHeldCheck } from './ReceiptHeld';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
@@ -492,7 +492,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       open={!!custodyId}
       onClose={onClose}
       width="max-w-3xl"
-      title={`${custody.directTransfer ? 'تحويل لخط ملاحي' : 'عهدة'} ${custody.custodyNo}`}
+      title={`${custody.directTransfer ? (custody.holderType === 'WAY_OUT' ? 'معاملة دولاري' : 'تحويل لخط ملاحي') : 'عهدة'} ${custody.custodyNo}`}
       footer={
         editing && (
           <div className="flex justify-end gap-2">
@@ -756,7 +756,12 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
         {settled || isClearer ? <ApprovalTrail doc={custody} history="CUSTODY" /> : <Badge tone="muted">تُعتمد بعد التصفية</Badge>}
       </div>
       <SettlementDrawer shipmentId={settling} onClose={() => setSettling(null)} />
-      {closedTransfer && <ShippingLineDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />}
+      {closedTransfer &&
+        (custody.holderType === 'WAY_OUT' ? (
+          <UsdCashDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />
+        ) : (
+          <ShippingLineDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />
+        ))}
     </Drawer>
   );
 }

@@ -99,6 +99,7 @@ export class PendingReceiptsService {
             select: {
               custodyNo: true,
               directTransfer: true,
+              holderType: true,
               createdById: true,
               createdAt: true,
               shipment: SHIPMENT,
@@ -204,7 +205,9 @@ export class PendingReceiptsService {
           kind: 'CUSTODY_ITEM',
           id: i.id,
           what: c?.directTransfer
-            ? 'تحويل لخط ملاحي'
+            ? c.holderType === 'WAY_OUT'
+              ? `معاملة دولاري · ${i.expenseType.name}`
+              : 'تحويل لخط ملاحي'
             : s
               ? `تصفية الشحنة · ${i.expenseType.name}`
               : `تصفية عهدة · ${i.expenseType.name}`,

@@ -20,7 +20,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { CURRENCIES, money, STATUS, today, useAccounts, type ApprovalStatus, type Currency } from './api';
 import { IssueCustodyDrawer } from './CustodyDrawers';
-import { AccountantExpenseDrawer, ClearerCustodyDrawer, InterestDrawer, InternalTransferDrawer, ShippingLineDrawer, TreasuryTransferDrawer, type AccountantForm } from './AccountantForms';
+import { AccountantExpenseDrawer, ClearerCustodyDrawer, InterestDrawer, InternalTransferDrawer, ShippingLineDrawer, TreasuryTransferDrawer, UsdCashDrawer, type AccountantForm } from './AccountantForms';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
 import { PartyMovementDrawer } from './PartyDrawers';
 import {
@@ -70,7 +70,7 @@ const TREASURY_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage'] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage'] },
   { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
-  { kind: 'WAY_OUT', label: 'إيداع دولاري', icon: DollarSign, any: ['finance.custody.manage'] },
+  { kind: 'WAY_OUT', label: 'معاملة دولاري (الخزنة)', icon: DollarSign, any: ['finance.custody.manage'] },
   { kind: 'EXPENSE', label: 'مصروف عمومي', icon: Receipt, any: ['finance.expenses.manage'] },
   { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
@@ -85,7 +85,7 @@ const ALL_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage', BANK] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage', BANK] },
   { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
-  { kind: 'WAY_OUT', label: 'إيداع دولاري', icon: DollarSign, any: ['finance.custody.manage'] },
+  { kind: 'WAY_OUT', label: 'معاملة دولاري (الخزنة)', icon: DollarSign, any: ['finance.custody.manage'] },
   { kind: 'EXPENSE', label: 'مصروف عمومي', icon: Receipt, any: ['finance.expenses.manage', BANK] },
   { kind: 'T_INTERNAL', label: 'تحويل داخلي', icon: Building2, any: ['finance.movements.create'] },
   { kind: 'SALARY', label: 'مرتب', icon: Wallet, any: ['finance.payroll.manage'] },
@@ -123,7 +123,7 @@ export function JournalTable({
         <div className="whitespace-nowrap">
           {/* a transfer to a shipping line (TL…) is kept with the custodies, but is not one */}
           <div className="font-semibold">
-            {r.type === 'CUSTODY' && r.ref.startsWith('TL') ? 'تحويل لخط ملاحي' : r.type === 'OTHER' && r.ref.startsWith('IR') ? 'عائد دائن' : JOURNAL_TYPES[r.type].label}
+            {r.type === 'CUSTODY' && r.ref.startsWith('TL') ? 'تحويل لخط ملاحي' : r.type === 'CUSTODY' && r.ref.startsWith('UD') ? 'معاملة دولاري' : r.type === 'OTHER' && r.ref.startsWith('IR') ? 'عائد دائن' : JOURNAL_TYPES[r.type].label}
           </div>
           <div className="text-xs text-muted" dir="ltr">
             {r.ref}
@@ -411,7 +411,7 @@ export default function JournalPage() {
       {/* the fixed list for everyone; cash too for who pays from the cash box */}
       <AccountantExpenseDrawer open={creating === 'EXPENSE'} onClose={() => setCreating(null)} cash={can('finance.expenses.manage')} />
       <IssueCustodyDrawer open={creating === 'AGENT'} onClose={() => setCreating(null)} holder="AGENT" title="عهدة مندوب" />
-      <IssueCustodyDrawer open={creating === 'WAY_OUT'} onClose={() => setCreating(null)} holder="WAY_OUT" title="إيداع دولاري" />
+      <UsdCashDrawer open={creating === 'WAY_OUT'} onClose={() => setCreating(null)} />
       <TreasuryTransferDrawer open={creating === 'T_INTERNAL'} onClose={() => setCreating(null)} />
       <ClearerPaymentDrawer payment={null} open={creating === 'FEE'} onClose={() => setCreating(null)} />
       <CardPaymentDrawer payment={null} open={creating === 'CARD'} onClose={() => setCreating(null)} />

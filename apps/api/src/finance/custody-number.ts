@@ -5,15 +5,15 @@ import { Tx } from '../prisma/prisma.service';
 export async function nextCustodyNo(
   tx: Tx,
   now = new Date(),
-  /** CU: a custody; TL: a transfer to a shipping line */
-  prefix: 'CU' | 'TL' = 'CU',
+  /** CU: a custody; TL: a transfer to a shipping line; UD: a USD cash-box spend */
+  prefix: 'CU' | 'TL' | 'UD' = 'CU',
 ): Promise<string> {
   const yy = new Intl.DateTimeFormat('en', {
     year: '2-digit',
     timeZone: 'Africa/Cairo',
   }).format(now);
   const [{ value }] = await tx.$queryRaw<{ value: number }[]>`
-    INSERT INTO "sequences" ("key", "value") VALUES (${`${prefix === 'CU' ? 'custody_no' : 'transfer_no'}:${yy}`}, 1)
+    INSERT INTO "sequences" ("key", "value") VALUES (${`${{ CU: 'custody_no', TL: 'transfer_no', UD: 'usd_no' }[prefix]}:${yy}`}, 1)
     ON CONFLICT ("key") DO UPDATE SET "value" = "sequences"."value" + 1
     RETURNING "value"`;
   if (value > 9999) {

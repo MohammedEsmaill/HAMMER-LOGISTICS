@@ -120,10 +120,11 @@ const HOLDERS: Record<
     overspend: false,
     label: 'مندوب توكيلات',
   },
+  // the USD cash box's spend on a shipment: on the shipment's account at once, no settlement
   WAY_OUT: {
     purposes: PURPOSES_OFFERED,
     overspend: false,
-    label: 'إيداع دولاري',
+    label: 'معاملة دولاري',
   },
   CLEARER: {
     purposes: null,
@@ -398,9 +399,16 @@ export class CustodiesService {
         throw new BadRequestException(
           'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
         );
-      // a transfer to a shipping line pays one receipt of the agency's: it is closed on it
-      if (dto.holderType === 'BANK_TRANSFER' && !dto.receiptNo)
-        throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
+      // a transfer to a shipping line pays one receipt of the agency's, a USD spend one
+      // receipt: either is closed on it (no settlement)
+      const direct =
+        dto.holderType === 'BANK_TRANSFER' || dto.holderType === 'WAY_OUT';
+      if (direct && !dto.receiptNo)
+        throw new BadRequestException(
+          dto.holderType === 'WAY_OUT'
+            ? 'اكتب رقم الإيصال'
+            : 'اكتب رقم إيصال فاتورة التوكيل',
+        );
       if (dto.repId !== undefined) {
         if (dto.holderType !== 'BANK_TRANSFER')
           throw new BadRequestException(
@@ -419,9 +427,13 @@ export class CustodiesService {
           custodyNo: await nextCustodyNo(
             tx,
             undefined,
-            dto.holderType === 'BANK_TRANSFER' ? 'TL' : 'CU',
+            dto.holderType === 'BANK_TRANSFER'
+              ? 'TL'
+              : dto.holderType === 'WAY_OUT'
+                ? 'UD'
+                : 'CU',
           ),
-          directTransfer: dto.holderType === 'BANK_TRANSFER',
+          directTransfer: direct,
           repId: dto.repId ?? null,
           shipmentId: shipment.id,
           holderType: dto.holderType,
@@ -441,7 +453,7 @@ export class CustodiesService {
         },
       });
       if (!custody.prior) await this.postIssue(tx, custody, actor.id);
-      if (custody.holderType === 'BANK_TRANSFER') {
+      if (direct) {
         await this.closeTransfer(
           tx,
           custody,
@@ -590,7 +602,11 @@ export class CustodiesService {
             })
           )?.receiptNo;
         if (!receipt)
-          throw new BadRequestException('اكتب رقم إيصال فاتورة التوكيل');
+          throw new BadRequestException(
+            before.holderType === 'WAY_OUT'
+              ? 'اكتب رقم الإيصال'
+              : 'اكتب رقم إيصال فاتورة التوكيل',
+          );
         await this.closeTransfer(tx, after, receipt, dto.receiptHeld, actor.id);
       }
       await this.audit.log(
@@ -1002,7 +1018,11 @@ export class CustodiesService {
     const agency = c.beneficiaryId
       ? await tx.beneficiary.findUnique({ where: { id: c.beneficiaryId } })
       : null;
-    const name = c.purpose ? PURPOSE_LABELS[c.purpose] : 'تحويل لخط ملاحي';
+    const name = c.purpose
+      ? PURPOSE_LABELS[c.purpose]
+      : c.holderType === 'WAY_OUT'
+        ? 'معاملة دولاري'
+        : 'تحويل لخط ملاحي';
     const type = await tx.expenseType.upsert({
       where: { scope_name: { scope: 'SHIPMENT', name } },
       update: {},

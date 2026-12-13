@@ -492,6 +492,197 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   );
 }
 
+/**
+ * «معاملة دولاري (الخزنة)»: a spend from the USD cash box on a shipment (on its account at
+ * once, no settlement), or the box fed by a cheque from a USD bank account.
+ */
+export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
+  const { data: accounts = [] } = useAccounts();
+  const editing = !!custody;
+  const box = accounts.find((a) => a.type === 'CASH' && a.currency === 'USD' && a.isActive);
+  const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.isActive && a.currency === 'USD');
+  const [kind, setKind] = useState<'SPEND' | 'FUND'>('SPEND');
+  const [search, setSearch] = useState('');
+  const { data: shipments } = useShipmentSearch(search);
+  const [shipmentId, setShipmentId] = useState<number | ''>('');
+  const [purpose, setPurpose] = useState<Purpose | ''>('');
+  const [amount, setAmount] = useState('');
+  const [receiptNo, setReceiptNo] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
+  const [bankId, setBankId] = useState<number | ''>('');
+  const [chequeNo, setChequeNo] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const bank = banks.find((b) => b.id === bankId);
+  // an edit: the box's balance counts what this spend took already
+  const boxBalance = box ? Number(box.balance) + (custody ? Number(custody.amount) : 0) : 0;
+
+  useEffect(() => {
+    if (!open) return;
+    setKind('SPEND');
+    setShipmentId(custody?.shipment.id ?? '');
+    setPurpose(custody?.purpose ?? '');
+    setAmount(custody ? String(Number(custody.amount)) : '');
+    setReceiptNo(custody?.items?.find((i) => i.receiptNo)?.receiptNo ?? '');
+    setReceiptHeld(custody?.items?.find((i) => i.receiptNo)?.receiptHeld ?? true);
+    setBankId('');
+    setChequeNo('');
+    setDate(custody?.issueDate.slice(0, 10) ?? today());
+    setNotes(custody?.notes ?? '');
+    setProblems({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open]);
+
+  const save = useAction(
+    (): Promise<unknown> =>
+      kind === 'FUND'
+        ? financeApi.createTransfer({
+            fromAccountId: Number(bankId),
+            toAccountId: box!.id,
+            amount: Number(amount),
+            paymentMethod: 'CHEQUE',
+            chequeNo: chequeNo.trim() || null,
+            transferDate: date,
+            notes: notes.trim() || null,
+          })
+        : custody
+          ? custodyApi.updateIssue(custody.id, {
+              version: custody.version,
+              shipmentId: Number(shipmentId),
+              purpose: purpose as Purpose,
+              receiptNo: receiptNo.trim(),
+              receiptHeld,
+              amount: Number(amount),
+              ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
+              notes: notes.trim() || null,
+            })
+          : custodyApi.issue({
+              shipmentId: Number(shipmentId),
+              holderType: 'WAY_OUT',
+              purpose: purpose as Purpose,
+              receiptNo: receiptNo.trim(),
+              receiptHeld,
+              amount: Number(amount),
+              issueDate: date,
+              notes: notes.trim() || undefined,
+            }),
+    { success: kind === 'FUND' ? 'تم تسجيل التغذية' : editing ? 'تم حفظ التعديل' : 'تم تسجيل الصرف', invalidate: [financeKeys.all] },
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    const value = Number(amount);
+    if (!(value > 0)) p.amount = 'أدخل المبلغ';
+    if (kind === 'SPEND') {
+      if (!shipmentId) p.shipment = 'اختر الشحنة';
+      if (!purpose) p.purpose = 'اختر الغرض';
+      if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
+      if (!p.amount && value > boxBalance) p.amount = `المبلغ أكبر من رصيد الخزنة (${money(boxBalance, 'USD')})`;
+    } else {
+      if (!bankId) p.bank = 'اختر الحساب المغذّي';
+      else if (!p.amount && bank && value > Number(bank.balance)) p.amount = `المبلغ أكبر من رصيد الحساب (${money(bank.balance, 'USD')})`;
+      if (chequeNo.trim() && !/^[A-Za-z0-9-]{1,30}$/.test(chequeNo.trim())) p.chequeNo = 'رقم الشيك حروف وأرقام فقط';
+      if (!box) p.bank = 'خزنة الدولار غير موجودة';
+    }
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    setProblems(p);
+    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, toastError);
+  };
+
+  return (
+    <Shell
+      open={open}
+      onClose={onClose}
+      title={editing ? `تعديل ${custody.custodyNo}` : 'معاملة دولاري (الخزنة)'}
+      saving={save.isPending}
+      submitLabel={editing ? 'احفظ التعديل' : 'سجّل'}
+      formId="usd-form"
+    >
+      <form id="usd-form" noValidate onSubmit={submit} className="space-y-4">
+        {!editing && (
+          <Field label="النوع">
+            <Segment
+              value={kind}
+              options={[
+                ['SPEND', 'صرف'],
+                ['FUND', 'تغذية'],
+              ]}
+              onChange={(k) => {
+                setKind(k);
+                setProblems({});
+              }}
+            />
+          </Field>
+        )}
+        {kind === 'SPEND' ? (
+          <>
+            <ComboField
+              label="الشحنة"
+              placeholder="رقم الملف أو البوليصة أو العميل"
+              options={[
+                ...(custody && !shipments?.items.some((s) => s.id === custody.shipment.id)
+                  ? [{ value: custody.shipment.id, label: `${custody.shipment.fileNo} · ${custody.shipment.client.name}` }]
+                  : []),
+                ...(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` })),
+              ]}
+              value={shipmentId}
+              onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+              onQueryChange={setSearch}
+              error={problems.shipment}
+            />
+            <SelectField
+              label="الغرض"
+              placeholder="اختر الغرض"
+              options={PURPOSES_OFFERED.map((p) => ({ value: p, label: PURPOSES[p] }))}
+              value={purpose}
+              error={problems.purpose}
+              onChange={(e) => setPurpose(e.target.value as Purpose | '')}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <TextField label="المبلغ ($)" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+                {box && (
+                  <p className="mt-1 text-xs text-muted">
+                    رصيد الخزنة <b className="text-success">{money(boxBalance, 'USD')}</b>
+                  </p>
+                )}
+              </div>
+              <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+            </div>
+            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+          </>
+        ) : (
+          <>
+            <div>
+              <SelectField
+                label="الحساب المغذّي"
+                placeholder={banks.length ? 'اختر الحساب' : 'لا توجد حسابات بنكية بالدولار'}
+                options={banks.map((b) => ({ value: b.id, label: b.name }))}
+                value={bankId}
+                error={problems.bank}
+                onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')}
+              />
+              {bank && (
+                <p className="mt-1 text-xs text-muted">
+                  الرصيد <b className="text-success">{money(bank.balance, 'USD')}</b>
+                </p>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField label="قيمة التغذية ($)" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+              <TextField label="رقم الشيك" dir="ltr" placeholder="اختياري" value={chequeNo} error={problems.chequeNo} onChange={(e) => setChequeNo(e.target.value)} />
+            </div>
+          </>
+        )}
+        <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+        <TextField label="ملاحظات" placeholder="اختياري" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </form>
+    </Shell>
+  );
+}
+
 /** 2 · A clearer's custody, by bank into one of his own saved accounts (the treasury manager: or cash). */
 export function ClearerCustodyDrawer({ open, onClose, cash = false }: { open: boolean; onClose: () => void; cash?: boolean }) {
   const { data: accounts = [] } = useAccounts();

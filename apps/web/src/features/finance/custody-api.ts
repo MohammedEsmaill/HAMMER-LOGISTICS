@@ -13,7 +13,7 @@ export const PURPOSES_OFFERED: Purpose[] = ['UNLOADING', 'DO_AMENDMENT', 'GUARD'
 /** Mirror of the API rules (custodies.service.ts HOLDERS). */
 export const HOLDERS: Record<HolderType, { label: string; purposes: Purpose[] | null; overspend: boolean; source: string }> = {
   AGENT: { label: 'مندوب توكيلات', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الجنيه' },
-  WAY_OUT: { label: 'إيداع دولاري', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الدولار' },
+  WAY_OUT: { label: 'معاملة دولاري', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الدولار' },
   CLEARER: { label: 'مستخلص الشحنة', purposes: null, overspend: true, source: 'خزنة الجنيه' },
   BANK_TRANSFER: { label: 'تحويل بنكي', purposes: null, overspend: false, source: 'حساب بنكي' },
 };

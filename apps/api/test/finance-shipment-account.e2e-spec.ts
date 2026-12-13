@@ -145,20 +145,15 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         ],
       })
       .expect(201);
-    const wayOut = await ctx
+    // a USD spend: on the statement at once, no settlement
+    await ctx
       .api(treasury)
       .post('/api/finance/custodies', {
         shipmentId,
         holderType: 'WAY_OUT',
         purpose: 'RELEASE',
-        amount: 1000,
-      })
-      .expect(201);
-    await ctx
-      .api(settler)
-      .post(`/api/finance/custodies/${wayOut.body.id}/settlement`, {
-        version: wayOut.body.version,
-        items: [{ expenseType: 'صرف', amount: 800, receiptNo: '00663-26' }],
+        amount: 800,
+        receiptNo: '00663-26',
       })
       .expect(201);
 
@@ -648,6 +643,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         holderType: 'WAY_OUT',
         purpose: 'RELEASE',
         amount: 10,
+        receiptNo: '1-26',
       })
       .expect(400);
   });

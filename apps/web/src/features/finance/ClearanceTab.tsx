@@ -15,7 +15,7 @@ import { usePermitCopies } from './permit-api';
 import { PermitCopyDrawer } from './PermitDrawers';
 import { dueTone, sideOf, useSettlementForm } from './settlement-api';
 
-const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'إيداع دولاري' };
+const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'معاملة دولاري' };
 
 /**
  * «مصاريف التخليص»: the clearer's custody settlement (تصفية العهدة), open from the

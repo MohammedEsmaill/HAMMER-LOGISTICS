@@ -289,9 +289,10 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
   });
 
   describe('WAY OUT and bank transfer', () => {
-    it('pays WAY OUT in dollars from the USD cash box', async () => {
+    it('spends dollars from the USD cash box on a shipment: on its account at once, no settlement', async () => {
       const start = await balance(cashUsd);
-      const res = await ctx
+      // a receipt is required
+      await ctx
         .api(treasury)
         .post('/api/finance/custodies', {
           shipmentId,
@@ -299,9 +300,67 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           purpose: 'RELEASE',
           amount: 700,
         })
+        .expect(400);
+      const res = await ctx
+        .api(treasury)
+        .post('/api/finance/custodies', {
+          shipmentId,
+          holderType: 'WAY_OUT',
+          purpose: 'RELEASE',
+          amount: 700,
+          receiptNo: '7001-26',
+        })
         .expect(201);
-      expect(res.body.currency).toBe('USD');
+      expect(res.body).toMatchObject({
+        currency: 'USD',
+        status: 'SETTLED',
+        directTransfer: true,
+        spentAmount: '700',
+      });
+      expect(res.body.custodyNo).toMatch(/^UD\d{2}-\d{4}$/);
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0]).toMatchObject({
+        amount: '700',
+        receiptNo: '7001-26',
+      });
       expect(await balance(cashUsd)).toBe(start - 700);
+    });
+
+    it('feeds the USD cash box by a cheque from a USD bank account, its number optional', async () => {
+      const bankUsd = (
+        await ctx
+          .api(ctx.ceoToken)
+          .post('/api/finance/accounts', {
+            name: 'بنك الدولار',
+            bankName: 'بنك مصر',
+            accountNumber: '8800445566',
+            currency: 'USD',
+            openingBalance: 9000,
+          })
+          .expect(201)
+      ).body.id as number;
+      const start = await balance(cashUsd);
+      await ctx
+        .api(treasury)
+        .post('/api/finance/transfers', {
+          fromAccountId: bankUsd,
+          toAccountId: cashUsd,
+          amount: 3000,
+          paymentMethod: 'CHEQUE',
+        })
+        .expect(201);
+      expect(await balance(cashUsd)).toBe(start + 3000);
+      expect(await balance(bankUsd)).toBe(6000);
+      // elsewhere a cheque still needs its number
+      await ctx
+        .api(treasury)
+        .post('/api/finance/transfers', {
+          fromAccountId: bankEgp,
+          toAccountId: cashEgp,
+          amount: 100,
+          paymentMethod: 'CHEQUE',
+        })
+        .expect(400);
     });
 
     it('keeps the external accounts paid into (beneficiaries)', async () => {

@@ -528,7 +528,7 @@ export class HolderLedgerService {
       await this.custodies({ holderType: 'WAY_OUT' }),
     );
     return {
-      holder: { type: 'WAY_OUT', id: null, name: 'إيداع دولاري' },
+      holder: { type: 'WAY_OUT', id: null, name: 'معاملة دولاري' },
       ...this.withBalance(lines, 'USD'),
     };
   }

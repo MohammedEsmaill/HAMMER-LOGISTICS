@@ -48,6 +48,8 @@ export function bankPayment(
     reference?: string | null;
     /** a transfer to a shipping line is known by its receipt: no reference asked */
     referenceOptional?: boolean;
+    /** a cheque cashed into the USD cash box (its funding): its number may be left out */
+    chequeOptional?: boolean;
   },
 ): BankPayment {
   const charges =
@@ -72,7 +74,10 @@ export function bankPayment(
     throw new BadRequestException('ليس للشيك مصاريف بنكية، المصاريف على التحويل فقط');
   }
   if (!input.reference) {
-    if (input.referenceOptional && input.paymentMethod === 'TRANSFER')
+    if (
+      (input.referenceOptional && input.paymentMethod === 'TRANSFER') ||
+      (input.chequeOptional && input.paymentMethod === 'CHEQUE')
+    )
       return { paymentMethod: input.paymentMethod, bankCharges: decimal(charges.toNumber()), reference: null };
     throw new BadRequestException(
       input.paymentMethod === 'CHEQUE'

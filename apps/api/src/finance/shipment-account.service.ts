@@ -859,6 +859,7 @@ export class ShipmentAccountService {
     const custodies = await tx.custody.findMany({
       where: {
         directTransfer: true,
+        holderType: 'BANK_TRANSFER',
         cancelledAt: null,
         items: { some: { id: { in: lines.map((l) => l.custodyItemId!) } } },
       },

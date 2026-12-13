@@ -534,14 +534,18 @@ export class ApprovalService {
     const custodyIds = rows
       .filter((r) => r.type === 'CUSTODY')
       .map((r) => r.id);
-    const directTransfers = new Set(
+    // a USD cash-box spend (WAY_OUT) is closed when recorded too
+    const directTransfers = new Map(
       custodyIds.length
         ? (
             await this.prisma.custody.findMany({
               where: { id: { in: custodyIds }, directTransfer: true },
-              select: { id: true },
+              select: { id: true, holderType: true },
             })
-          ).map((c) => c.id)
+          ).map((c) => [
+            c.id,
+            c.holderType === 'WAY_OUT' ? 'معاملة دولاري' : 'تحويل لخط ملاحي',
+          ])
         : [],
     );
     // a bank's interest (عائد دائن) is kept with the other operations
@@ -563,7 +567,7 @@ export class ApprovalService {
           r.type === 'FEE_PAYMENT' && custodyPayments.has(r.id)
             ? 'عهدة نسخ سماح'
             : r.type === 'CUSTODY' && directTransfers.has(r.id)
-              ? 'تحويل لخط ملاحي'
+              ? directTransfers.get(r.id)!
               : r.type === 'OTHER' && interest.has(r.id)
                 ? 'عائد دائن'
                 : APPROVABLE[r.type].label,
