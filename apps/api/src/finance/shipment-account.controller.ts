@@ -295,6 +295,15 @@ export class InvoicesController {
   }
 }
 
+/** Who sees the collections awaiting their deposit (the managers all; the rest their own). */
+export const AWAITING_READ = [
+  'finance.collections.deposit',
+  'finance.collections.manage',
+  'finance.review',
+  'finance.manager_approve',
+  'finance.approve',
+] as const;
+
 @Controller('finance/collections')
 export class CollectionsController {
   constructor(
@@ -318,17 +327,17 @@ export class CollectionsController {
 
   /** The transfers and cheques waiting for their deposit to be confirmed. */
   @Get('awaiting')
+  @RequireAnyPermission(...AWAITING_READ)
+  awaiting(@CurrentUser() actor: AuthUser) {
+    return this.collections.awaiting(actor);
+  }
+
+  /** «تأكيد الإيداع»: the accounts manager and financial relations, and who recorded it. */
+  @Post(':id/deposit')
   @RequireAnyPermission(
     'finance.collections.deposit',
     'finance.collections.manage',
   )
-  awaiting() {
-    return this.collections.awaiting();
-  }
-
-  /** «تأكيد الإيداع»: the accounts manager and financial relations. */
-  @Post(':id/deposit')
-  @RequirePermissions('finance.collections.deposit')
   deposit(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -348,7 +357,10 @@ export class CollectionsController {
   }
 
   @Post(':id/bounce')
-  @RequirePermissions('finance.collections.deposit')
+  @RequireAnyPermission(
+    'finance.collections.deposit',
+    'finance.collections.manage',
+  )
   bounce(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

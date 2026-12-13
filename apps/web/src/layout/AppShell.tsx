@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Bell } from '@/features/inbox/Bell';
 import { HelpButton } from '@/features/guide/HelpButton';
 import { useWaitingCount } from '@/features/inbox/use-inbox';
+import { usePendingCounts } from '@/features/finance/receipts-api';
 import { QuickSearch } from '@/features/search/QuickSearch';
 import { useLookupsSync } from '@/features/lookups/api';
 import { useActivityPing } from '@/features/users/activity-ping';
@@ -37,6 +38,18 @@ function WaitingBadge() {
   );
 }
 
+/** The number on «الحركات المعلقة»: the deposits and receipts this user sees waiting. */
+function PendingBadge() {
+  const { data } = usePendingCounts();
+  const n = (data?.deposits ?? 0) + (data?.receipts ?? 0);
+  if (!n) return null;
+  return (
+    <span className="gold-fill relative ms-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold" aria-label={`${n} حركة معلقة`}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
 function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const { to, label, icon: Icon } = item;
   return (
@@ -58,6 +71,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
           <Icon className={`relative size-[18px] shrink-0 ${isActive ? 'text-gold' : ''}`} />
           <span className={`relative truncate text-[15px] ${isActive ? 'font-semibold text-ink' : ''}`}>{label}</span>
           {to === '/approvals' && <WaitingBadge />}
+          {to === '/pending' && <PendingBadge />}
         </>
       )}
     </NavLink>

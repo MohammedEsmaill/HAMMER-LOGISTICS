@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/misc';
 import { formatDate } from '@/lib/format';
 import { toastError } from '@/lib/mutations';
 import { financeKeys, money } from './api';
+import { HistoryButton } from '../audit/HistoryButton';
 import { pendingReceiptsKey, receiptsApi, usePendingReceipts, type PendingReceipt } from './receipts-api';
 
 const DAY_MS = 86_400_000;
@@ -25,8 +26,9 @@ function since(iso: string) {
  * everyone's, the rest their own; whoever recorded one, the accounts manager and the
  * CEO mark it received.
  */
-export function PendingReceiptsTable() {
-  const { data, isLoading, error } = usePendingReceipts();
+export function PendingReceiptsTable({ filter }: { filter?: (r: PendingReceipt) => boolean } = {}) {
+  const { data: all, isLoading, error } = usePendingReceipts();
+  const data = filter ? all?.filter(filter) : all;
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const receive = async (r: PendingReceipt) => {
@@ -58,7 +60,7 @@ export function PendingReceiptsTable() {
     },
     { header: 'الشحنة', cell: (r) => (r.shipment ? <span dir="ltr">{r.shipment.fileNo}</span> : '—') },
     { header: 'الطرف', cell: (r) => r.party ?? '—' },
-    { header: 'المبلغ', cell: (r) => <span dir="ltr">{money(r.amount, 'EGP')}</span> },
+    { header: 'المبلغ', cell: (r) => <span dir="ltr">{money(r.amount, r.currency)}</span> },
     { header: 'رقم الإيصال', cell: (r) => <span dir="ltr">{r.receiptNo}</span> },
     {
       header: 'منذ',
@@ -73,11 +75,14 @@ export function PendingReceiptsTable() {
     {
       header: '',
       cell: (r) =>
-        r.canReceive ? (
-          <Button variant="ghost" className="h-9 px-3 text-sm" loading={busy === `${r.kind}-${r.id}`} onClick={() => void receive(r)}>
-            استلمت الإيصال
-          </Button>
-        ) : null,
+        <span className="inline-flex items-center gap-1">
+          {r.canReceive && (
+            <Button variant="ghost" className="h-9 px-3 text-sm" loading={busy === `${r.kind}-${r.id}`} onClick={() => void receive(r)}>
+              استلمت الإيصال
+            </Button>
+          )}
+          <HistoryButton kind={r.doc.kind} id={r.doc.id} title={`${r.what}${r.ref ? ` ${r.ref}` : ''}`} />
+        </span>,
     },
   ];
   return (

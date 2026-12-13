@@ -796,7 +796,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
             ? 'إيصال لم يُستلم بعد'
             : `${rows.length} إيصالات لم تُستلم بعد`,
         body: `مضى يومان أو أكثر: ${shown.join(' · ')}${rows.length > shown.length ? ' …' : ''}`,
-        link: '/journal?tab=receipts',
+        link: '/pending?tab=receipts',
       });
     }
     return late.length;

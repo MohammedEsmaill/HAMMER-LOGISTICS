@@ -9,6 +9,9 @@ import {
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
+import { can } from '../auth/auth-user';
+import { CollectionsService } from './collections.service';
+import { AWAITING_READ } from './shipment-account.controller';
 import {
   PENDING_KINDS,
   PendingReceiptsService,
@@ -31,6 +34,27 @@ const WHO = [
   'finance.custody.settle',
   'finance.expenses.manage',
 ] as const;
+
+/** «الحركات المعلقة»: how many deposits and receipts wait, as the user sees them. */
+@Controller('finance/pending')
+export class PendingCountsController {
+  constructor(
+    private readonly receipts: PendingReceiptsService,
+    private readonly collections: CollectionsService,
+  ) {}
+
+  @Get('counts')
+  @RequireAnyPermission(...WHO, ...AWAITING_READ)
+  async counts(@CurrentUser() actor: AuthUser) {
+    const seesDeposits = AWAITING_READ.some((p) => can(actor, p));
+    const seesReceipts = WHO.some((p) => can(actor, p));
+    const [deposits, receipts] = await Promise.all([
+      seesDeposits ? this.collections.awaitingCount(actor) : 0,
+      seesReceipts ? this.receipts.list(actor).then((r) => r.length) : 0,
+    ]);
+    return { deposits, receipts };
+  }
+}
 
 @Controller('finance/receipts')
 export class PendingReceiptsController {

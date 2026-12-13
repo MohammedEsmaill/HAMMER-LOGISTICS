@@ -24,6 +24,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/internal-accounts': lazy(() => import('@/features/finance/InternalAccountsPage')),
   '/transport-suppliers': lazy(() => import('@/features/transport/SuppliersPage')),
   '/journal': lazy(() => import('@/features/finance/JournalPage')),
+  '/pending': lazy(() => import('@/features/finance/PendingPage')),
   '/fixed-assets': lazy(() => import('@/features/finance/FixedAssetsPage')),
   '/general-ledger': lazy(() => import('@/features/finance/GeneralLedgerPage')),
   '/reports': lazy(() => import('@/features/finance/ReportsPage')),

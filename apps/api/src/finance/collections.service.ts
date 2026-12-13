@@ -1,12 +1,13 @@
 import { assertMayRecordOn } from './bank-payment';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Currency, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, can } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
 import { claimDocument } from './document-version';
@@ -72,6 +73,25 @@ export async function depositAlert(
  * balance and the shipments' payment status change in the same transaction. Older
  * collections recorded on a shipment keep paying that shipment first.
  */
+/** Who sees every collection awaiting its deposit: the confirmers and the managers. */
+const seesAllDeposits = (actor: AuthUser) =>
+  can(actor, 'finance.collections.deposit') ||
+  can(actor, 'finance.approve') ||
+  can(actor, 'finance.manager_approve') ||
+  can(actor, 'finance.review');
+
+/**
+ * Who confirms a deposit (or its bounce): the accounts manager and financial relations,
+ * and whoever recorded that collection.
+ */
+function assertMayConfirm(actor: AuthUser, c: { createdById: number }) {
+  if (can(actor, 'finance.collections.deposit') || c.createdById === actor.id)
+    return;
+  throw new ForbiddenException(
+    'يؤكّد الإيداع من سجّل التحصيل، أو مدير الحسابات والعلاقات المالية',
+  );
+}
+
 @Injectable()
 export class CollectionsService {
   constructor(
@@ -277,6 +297,7 @@ export class CollectionsService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'COLLECTION', id, dto.version);
       const before = await tx.collection.findUniqueOrThrow({ where: { id } });
+      assertMayConfirm(actor, before);
       if (before.depositStatus !== 'AWAITING')
         throw new BadRequestException('هذا التحصيل ليس بانتظار الإيداع');
       if (before.approvalStatus === 'REJECTED')
@@ -360,6 +381,7 @@ export class CollectionsService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'COLLECTION', id, dto.version);
       const before = await tx.collection.findUniqueOrThrow({ where: { id } });
+      assertMayConfirm(actor, before);
       if (before.depositStatus !== 'AWAITING')
         throw new BadRequestException(
           'يُسجَّل الارتداد على تحصيل بانتظار الإيداع فقط',
@@ -388,11 +410,25 @@ export class CollectionsService {
     return this.get(id);
   }
 
-  /** The transfers and cheques waiting for their deposit to be confirmed, oldest first. */
-  awaiting() {
-    return this.prisma.collection.findMany({
-      where: { depositStatus: 'AWAITING', approvalStatus: { not: 'REJECTED' } },
+  /**
+   * The transfers and cheques waiting for their deposit to be confirmed, oldest first:
+   * every one for the confirmers and the managers, their own for whoever recorded them.
+   */
+  async awaiting(actor: AuthUser) {
+    const all = seesAllDeposits(actor);
+    const rows = await this.prisma.collection.findMany({
+      where: {
+        depositStatus: 'AWAITING',
+        approvalStatus: { not: 'REJECTED' },
+        ...(all ? {} : { createdById: actor.id }),
+      },
       select: {
+        createdById: true,
+        createdAt: true,
+        createdBy: {
+          select: { email: true, employee: { select: { fullName: true } } },
+        },
+        shipment: { select: { id: true, fileNo: true } },
         id: true,
         version: true,
         method: true,
@@ -406,6 +442,26 @@ export class CollectionsService {
         account: { select: { id: true, name: true } },
       },
       orderBy: [{ collectionDate: 'asc' }, { id: 'asc' }],
+    });
+    const confirmer = can(actor, 'finance.collections.deposit');
+    return rows.map(({ createdBy, ...r }) => ({
+      ...r,
+      recordedBy: {
+        id: r.createdById,
+        name: createdBy.employee?.fullName ?? createdBy.email,
+      },
+      canConfirm: confirmer || r.createdById === actor.id,
+    }));
+  }
+
+  /** How many are waiting, as the user sees them (the sidebar's count). */
+  awaitingCount(actor: AuthUser) {
+    return this.prisma.collection.count({
+      where: {
+        depositStatus: 'AWAITING',
+        approvalStatus: { not: 'REJECTED' },
+        ...(seesAllDeposits(actor) ? {} : { createdById: actor.id }),
+      },
     });
   }
 

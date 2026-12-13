@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  Hourglass,
   Calculator,
   Scale,
   Monitor,
@@ -81,6 +82,25 @@ export const NAV: NavItem[] = [
     icon: NotebookPen,
     group: 'finance',
     any: ['finance.journal.view'],
+  },
+  {
+    to: '/pending',
+    label: 'الحركات المعلقة',
+    icon: Hourglass,
+    group: 'finance',
+    any: [
+      'finance.collections.deposit',
+      'finance.collections.manage',
+      'finance.review',
+      'finance.manager_approve',
+      'finance.approve',
+      'finance.approved.edit',
+      'finance.movements.create',
+      'finance.bank.record',
+      'finance.custody.manage',
+      'finance.custody.settle',
+      'finance.expenses.manage',
+    ],
   },
   {
     to: '/treasury',

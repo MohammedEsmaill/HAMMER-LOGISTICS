@@ -24,11 +24,18 @@ export interface AwaitingDeposit {
   reference: string | null;
   client: { id: number; name: string };
   account: { id: number; name: string };
+  shipment: { id: number; fileNo: string } | null;
+  createdAt: string;
+  recordedBy: { id: number; name: string };
+  /** the accounts manager, financial relations, or who recorded it */
+  canConfirm: boolean;
 }
 
 const AWAITING_KEY = [...financeKeys.all, 'deposits', 'awaiting'] as const;
 
 /** The transfers and cheques whose deposit is not confirmed yet, oldest first. */
+export const AWAITING_READ = ['finance.collections.deposit', 'finance.collections.manage', 'finance.review', 'finance.manager_approve', 'finance.approve'] as const;
+
 export const useAwaitingDeposits = (enabled: boolean) =>
   useQuery({
     queryKey: AWAITING_KEY,
@@ -48,18 +55,22 @@ export function DepositButtons({
   status,
   byId,
   compact,
+  canConfirm,
 }: {
   doc: { id: number; version: number; text: string };
   status: DepositStatus;
   byId?: number | null;
   compact?: boolean;
+  /** who recorded it confirms it too (left out: the confirmers only) */
+  canConfirm?: boolean;
 }) {
   const { can, user } = useAuth();
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<'deposit' | 'bounce' | 'undo' | null>(null);
   const [date, setDate] = useState(today());
   const [reason, setReason] = useState('');
-  if (!can('finance.collections.deposit')) return null;
+  const confirmer = can('finance.collections.deposit');
+  if (!confirmer && !(canConfirm && status === 'AWAITING')) return null;
   const done = async (message: string) => {
     await qc.invalidateQueries({ queryKey: financeKeys.all });
     await qc.invalidateQueries({ queryKey: ['inbox'] });
@@ -149,8 +160,8 @@ export function DepositButtons({
 
 /** The journal's list of transfers and cheques waiting for their deposit to be confirmed. */
 export function DepositsPanel() {
-  const { can } = useAuth();
-  const allowed = can('finance.collections.deposit');
+  const { canAny } = useAuth();
+  const allowed = canAny(...AWAITING_READ);
   const { data = [] } = useAwaitingDeposits(allowed);
   // opened from the bell: brought into view
   const [params] = useSearchParams();
@@ -180,7 +191,7 @@ export function DepositsPanel() {
                 {d.chequeDueDate && <> · استحقاق {formatDate(d.chequeDueDate)}</>} · منذ {days(d.collectionDate)} يوم
               </div>
             </div>
-            <DepositButtons doc={{ id: d.id, version: d.version, text }} status="AWAITING" compact />
+            <DepositButtons doc={{ id: d.id, version: d.version, text }} status="AWAITING" compact canConfirm={d.canConfirm} />
           </div>
         );
       })}

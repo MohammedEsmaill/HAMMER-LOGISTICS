@@ -17,6 +17,13 @@ export const PENDING_KINDS = [
   'TRANSPORT_ITEM',
 ] as const;
 export type PendingKind = (typeof PENDING_KINDS)[number];
+type DocKind =
+  | 'CUSTODY'
+  | 'SETTLEMENT'
+  | 'EXPENSE'
+  | 'CARD'
+  | 'PERMIT_COPY'
+  | 'TRANSPORT_CLAIM';
 
 export interface PendingReceipt {
   kind: PendingKind;
@@ -28,6 +35,9 @@ export interface PendingReceipt {
   shipment: { id: number; fileNo: string } | null;
   party: string | null;
   amount: string;
+  currency: 'EGP' | 'USD';
+  /** the operation it belongs to, for its history («سجل الحركة») */
+  doc: { kind: DocKind; id: number };
   receiptNo: string;
   /** when it was recorded: the receipt is awaited since */
   since: Date;
@@ -97,6 +107,8 @@ export class PendingReceiptsService {
           expenseType: { select: { name: true } },
           custody: {
             select: {
+              id: true,
+              currency: true,
               custodyNo: true,
               directTransfer: true,
               holderType: true,
@@ -108,6 +120,7 @@ export class PendingReceiptsService {
           },
           settlement: {
             select: {
+              id: true,
               settlementNo: true,
               createdById: true,
               createdAt: true,
@@ -129,6 +142,7 @@ export class PendingReceiptsService {
               amount: true,
               receiptNo: true,
               payee: true,
+              currency: true,
               createdById: true,
               createdAt: true,
               expenseType: { select: { name: true } },
@@ -187,6 +201,7 @@ export class PendingReceiptsService {
           item: { select: { name: true } },
           claim: {
             select: {
+              id: true,
               invoiceNo: true,
               createdById: true,
               createdAt: true,
@@ -215,6 +230,10 @@ export class PendingReceiptsService {
           shipment: (c ?? s)!.shipment,
           party: c?.beneficiary?.name ?? s?.clearer.fullName ?? null,
           amount: i.amount.toFixed(2),
+          currency: c?.currency ?? 'EGP',
+          doc: c
+            ? { kind: 'CUSTODY', id: c.id }
+            : { kind: 'SETTLEMENT', id: s!.id },
           receiptNo: i.receiptNo!,
           since: (c ?? s)!.createdAt,
           recordedById: (c ?? s)!.createdById,
@@ -228,6 +247,8 @@ export class PendingReceiptsService {
         shipment: null,
         party: e.payee,
         amount: e.amount.toFixed(2),
+        currency: e.currency,
+        doc: { kind: 'EXPENSE', id: e.id },
         receiptNo: e.receiptNo,
         since: e.createdAt,
         recordedById: e.createdById,
@@ -240,6 +261,8 @@ export class PendingReceiptsService {
         shipment: p.shipment,
         party: p.clearer.fullName,
         amount: p.amount.plus(p.commission).toFixed(2),
+        currency: 'EGP',
+        doc: { kind: 'CARD', id: p.id },
         receiptNo: p.reference!,
         since: p.createdAt,
         recordedById: p.createdById,
@@ -252,6 +275,8 @@ export class PendingReceiptsService {
         shipment: n.shipment,
         party: n.clearer.fullName,
         amount: n.amount.toFixed(2),
+        currency: 'EGP',
+        doc: { kind: 'PERMIT_COPY', id: n.id },
         receiptNo: n.reference!,
         since: n.createdAt,
         recordedById: n.createdById,
@@ -264,6 +289,8 @@ export class PendingReceiptsService {
         shipment: i.claim.shipment,
         party: i.claim.supplier.name,
         amount: i.amount.toFixed(2),
+        currency: 'EGP',
+        doc: { kind: 'TRANSPORT_CLAIM', id: i.claim.id },
         receiptNo: i.receiptNo!,
         since: i.claim.createdAt,
         recordedById: i.claim.createdById,

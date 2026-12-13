@@ -5,7 +5,7 @@ import { TransportPaymentDrawer } from '../transport/TransportDrawers';
 import { ArrowLeftRight, CalendarDays, Banknote, Building2, CreditCard, FileBarChart, DollarSign, HandCoins, HardHat, Landmark, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
 import { ClearerPaymentDrawer } from './ClearerLedger';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useAuth, useIsTopManager } from '@/auth/auth-context';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import type { Permission } from '@/auth/permissions';
@@ -39,7 +39,6 @@ import { DepositButtons, DepositsPanel } from './DepositActions';
 import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
-import { PendingReceiptsTable } from './PendingReceipts';
 import { usePendingReceipts } from './receipts-api';
 import { HistoryButton } from '../audit/HistoryButton';
 
@@ -191,7 +190,7 @@ export default function JournalPage() {
   const salaryData = canAny('finance.payroll.manage', 'finance.approve');
   // a link may open a closed day: /journal?tab=archive&day=2026-11-14
   const [params] = useSearchParams();
-  const [view, setView] = useState<'today' | 'archive' | 'receipts'>(params.get('tab') === 'archive' ? 'archive' : params.get('tab') === 'receipts' ? 'receipts' : 'today');
+  const [view, setView] = useState<'today' | 'archive'>(params.get('tab') === 'archive' ? 'archive' : 'today');
   // the original receipts not received yet: whoever records operations, and the managers
   const recorder = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.movements.create', 'finance.bank.record', 'finance.custody.manage', 'finance.custody.settle', 'finance.expenses.manage');
   const { data: pendingReceipts } = usePendingReceipts(recorder);
@@ -235,6 +234,9 @@ export default function JournalPage() {
   const filtered = JSON.stringify({ ...q, page: 1 }) !== JSON.stringify(EMPTY);
 
 
+  // the old link to the receipts tab (alerts already sent): its own page now
+  if (params.get('tab') === 'receipts') return <Navigate to="/pending?tab=receipts" replace />;
+
   return (
     <>
       <PageHeader
@@ -258,7 +260,6 @@ export default function JournalPage() {
           tabs={[
             { key: 'today', label: 'يومية اليوم' },
             { key: 'archive', label: 'سجل اليوميات' },
-            ...(recorder ? [{ key: 'receipts' as const, label: `بانتظار الإيصال${pendingReceipts?.length ? ` · ${pendingReceipts.length}` : ''}` }] : []),
           ]}
           active={view}
           onChange={setView}
@@ -268,9 +269,17 @@ export default function JournalPage() {
 
       <DepositsPanel />
 
-      {view === 'receipts' ? (
-        <PendingReceiptsTable />
-      ) : view === 'archive' ? (
+      {recorder && !!pendingReceipts?.length && (
+        <Link to="/pending?tab=receipts" className="card mb-4 flex items-center gap-2 p-3 text-sm hover:border-gold/50">
+          <Receipt className="size-4 text-warning" />
+          <span>
+            <b>{pendingReceipts.length}</b> {pendingReceipts.length === 1 ? 'إيصال أصلي لم يُستلم بعد' : 'إيصالات أصلية لم تُستلم بعد'}
+          </span>
+          <span className="ms-auto text-gold">الحركات المعلقة ←</span>
+        </Link>
+      )}
+
+      {view === 'archive' ? (
         <JournalArchive onOpen={setOpen} initialDay={params.get('day')} />
       ) : (
         <>

@@ -180,7 +180,7 @@ describe('Original receipts not received yet (e2e)', () => {
     const alert = await ctx.prisma.inboxItem.findFirst({
       where: { userId: accountant.id, kind: 'RECEIPT_PENDING' },
     });
-    expect(alert).toMatchObject({ link: '/journal?tab=receipts' });
+    expect(alert).toMatchObject({ link: '/pending?tab=receipts' });
     expect(alert!.body).toContain('8902-26');
     // once a day
     await notifications.receiptsPending();

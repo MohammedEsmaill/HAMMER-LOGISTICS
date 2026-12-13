@@ -271,4 +271,87 @@ describe('Confirming the deposit of a transfer or a cheque (e2e)', () => {
       ),
     ).toBe(true);
   });
+
+  it("whoever recorded a transfer sees their own waiting, and confirms it; not another's", async () => {
+    await ctx.prisma.role.create({
+      data: {
+        name: 'COLLECTOR_66',
+        description: 'collector (test)',
+        permissions: ['finance.collections.manage'],
+      },
+    });
+    const collector = (
+      await ctx.userWithRole('6614', 'COLLECTOR_66', 'ACCOUNTS')
+    ).token;
+    const record = (token: string, amount: number) =>
+      ctx
+        .api(token)
+        .post('/api/finance/collections', {
+          clientId,
+          currency: 'EGP',
+          amount,
+          method: 'TRANSFER',
+          bankAccountId: bankId,
+        })
+        .expect(201)
+        .then((r) => r.body as { id: number; version: number });
+    const mine = await record(collector, 300);
+    const theirs = await record(ctx.ceoToken, 400);
+
+    const list = (
+      await ctx
+        .api(collector)
+        .get('/api/finance/collections/awaiting')
+        .expect(200)
+    ).body as { id: number; canConfirm: boolean; recordedBy: { id: number } }[];
+    expect(list.map((c) => c.id)).toEqual([mine.id]);
+    expect(list[0].canConfirm).toBe(true);
+    const counts = await ctx
+      .api(collector)
+      .get('/api/finance/pending/counts')
+      .expect(200);
+    expect(counts.body).toEqual({ deposits: 1, receipts: 0 });
+    // the managers see both
+    const all = (
+      await ctx
+        .api(manager)
+        .get('/api/finance/collections/awaiting')
+        .expect(200)
+    ).body as { id: number }[];
+    expect(all.map((c) => c.id)).toEqual(
+      expect.arrayContaining([mine.id, theirs.id]),
+    );
+
+    await ctx
+      .api(collector)
+      .post(`/api/finance/collections/${theirs.id}/deposit`, {
+        version: (await collection(theirs.id)).version,
+        depositDate: today,
+      })
+      .expect(403);
+    const done = await ctx
+      .api(collector)
+      .post(`/api/finance/collections/${mine.id}/deposit`, {
+        version: (await collection(mine.id)).version,
+        depositDate: today,
+      })
+      .expect(201);
+    expect(done.body.depositStatus).toBe('DEPOSITED');
+    // in the record's history, by name
+    const history = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/audit/history/COLLECTION/${mine.id}`)
+      .expect(200);
+    expect((history.body as { action: string }[]).map((h) => h.action)).toEqual(
+      expect.arrayContaining(['CREATE', 'DEPOSIT']),
+    );
+    // the other one, confirmed by the accounts manager, keeps the rest of the file as it was
+    await ctx
+      .api(manager)
+      .post(`/api/finance/collections/${theirs.id}/deposit`, {
+        version: (await collection(theirs.id)).version,
+        depositDate: today,
+      })
+      .expect(201);
+  });
 });
