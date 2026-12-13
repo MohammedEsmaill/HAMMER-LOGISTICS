@@ -34,7 +34,12 @@ import { LocalDiskStorage } from './local-disk.storage';
       },
     },
   ],
-  exports: [FILE_STORAGE, DocumentSyncService],
+  exports: [
+    FILE_STORAGE,
+    DocumentSyncService,
+    LocalDiskStorage,
+    CloudinaryStorage,
+  ],
 })
 export class StorageModule implements OnModuleInit {
   onModuleInit() {

@@ -2227,6 +2227,8 @@ enum InboxKind {
   RECEIPT_PENDING
   /// «حركة النظام»: every recorded action, to the CEO and financial relations (no pop-up)
   ACTIVITY
+  /// to the CEO: the copies off the server have failed for two days
+  BACKUP_FAILED
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

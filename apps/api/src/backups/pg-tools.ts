@@ -119,3 +119,41 @@ export function restore(t: PgTarget, file: string) {
         { stdinFile: file },
       );
 }
+
+/** The connection string of another database on the same server. */
+const urlOf = (t: PgTarget, database: string) => {
+  const u = new URL(t.url);
+  u.pathname = `/${encodeURIComponent(database)}`;
+  return u.toString();
+};
+
+/** One SQL statement on a database of the same server; its rows as text (tab-separated). */
+export function sql(t: PgTarget, database: string, statement: string) {
+  const args = [
+    '-X',
+    '-q',
+    '-t',
+    '-A',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    statement,
+  ];
+  return t.mode === 'local'
+    ? run('psql', [...args, `--dbname=${urlOf(t, database)}`])
+    : run('docker', docker(t, 'psql', ['-d', database, ...args]));
+}
+
+/** A backup restored into another (empty) database of the same server, to check it. */
+export function restoreInto(t: PgTarget, database: string, file: string) {
+  const args = ['--no-owner', '--no-privileges', '--exit-on-error'];
+  return t.mode === 'local'
+    ? run('pg_restore', [...args, `--dbname=${urlOf(t, database)}`, file])
+    : run(
+        'docker',
+        docker(t, 'pg_restore', [...args, `--dbname=${database}`]),
+        {
+          stdinFile: file,
+        },
+      );
+}

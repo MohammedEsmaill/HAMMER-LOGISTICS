@@ -92,6 +92,33 @@ class EnvironmentVariables {
   @IsIn(['auto', 'local', 'docker'])
   BACKUP_PG: 'auto' | 'local' | 'docker' = 'auto';
 
+  /** The storage off this server for the backups (Cloudflare R2): its S3 endpoint. */
+  @IsOptional()
+  @IsString()
+  BACKUP_S3_ENDPOINT?: string;
+
+  @IsOptional()
+  @IsString()
+  BACKUP_S3_BUCKET?: string;
+
+  @IsOptional()
+  @IsString()
+  BACKUP_S3_ACCESS_KEY_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  BACKUP_S3_SECRET_ACCESS_KEY?: string;
+
+  /** R2: auto. */
+  @IsOptional()
+  @IsString()
+  BACKUP_S3_REGION?: string;
+
+  /** The passphrase the copies off the server are encrypted with (a long sentence). */
+  @IsOptional()
+  @IsString()
+  BACKUP_ENCRYPTION_KEY?: string;
+
   /** The docker compose file of the database (docker mode). */
   @IsOptional()
   @IsString()
