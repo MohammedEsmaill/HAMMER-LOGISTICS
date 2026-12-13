@@ -44,6 +44,7 @@ import { SHIPMENT_TYPES, type ShipmentKind } from '../shipments/rules';
 import { TransportTab } from '../transport/TransportTab';
 import { transportApi } from '../transport/api';
 import { HistoryButton } from '../audit/HistoryButton';
+import { invoiceNumber } from '@/features/finance/invoice-format';
 
 type Tab = 'data' | 'clearance' | 'statement' | 'transport' | 'invoices' | 'profit' | 'documents';
 
@@ -637,7 +638,7 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
             <FileText className="size-5 text-gold" />
             <div className="flex-1">
               <div className="font-bold">
-                {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type} <span dir="ltr">{i.invoiceNo}</span></>}
+                {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type} <span dir="ltr">{invoiceNumber(i)}</span></>}
                 {i.supplement !== null && (
                   <span className="ms-2 align-middle">
                     <Badge tone="gold">استكمالية</Badge>
@@ -750,7 +751,7 @@ function TransportAccountTab({ view, shipment, billing }: { view: ShipmentAccoun
         <Link key={i.id} to={`/print/invoices/${i.id}`} className="flex items-center gap-3 rounded-xl border border-line p-3 hover:border-gold/50">
           <FileText className="size-5 text-gold" />
           <span className="flex-1">
-            <bdi>TRUCKING {i.invoiceNo}</bdi> · <bdi>{formatDate(i.invoiceDate)}</bdi>
+            <bdi>TRUCKING {invoiceNumber(i)}</bdi> · <bdi>{formatDate(i.invoiceDate)}</bdi>
           </span>
           <b dir="ltr">{money(i.total, i.currency)}</b>
           <Badge tone={STATUS[i.approvalStatus].tone}>{STATUS[i.approvalStatus].label}</Badge>

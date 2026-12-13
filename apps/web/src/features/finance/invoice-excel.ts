@@ -1,7 +1,7 @@
 import { signatureImage } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { containersText, invoiceTitle, issuerOf, lineWithVat, printsLogo, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { containersText, invoiceNumber, invoiceTitle, issuerOf, lineWithVat, printsLogo, partiesOf, plain, printDate, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 /**
  * The invoice as an Excel sheet laid out like the office's current .xls files:
@@ -65,9 +65,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: 
   const left: [string, string][] = clearance
     ? [
         // the بيان سعر is not an invoice: no number on it
-        ...(priceStatement ? [] : ([['Invoice Number:', invoice.invoiceNo]] as [string, string][])),
-        // the serial the client accountant uploads it with to the tax portal
-        ...(invoice.taxSerial ? ([['E-Invoice Serial:', invoice.taxSerial]] as [string, string][]) : []),
+        // its tax serial, once given, is its number
+        ...(priceStatement ? [] : ([['Invoice Number:', invoiceNumber(invoice)]] as [string, string][])),
         ['Invoice Date:', printDate(invoice.invoiceDate)],
         ['Value Date:', printDate(invoice.valueDate)],
       ]

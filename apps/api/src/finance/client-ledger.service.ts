@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { shownInvoiceNo } from './invoice-number';
 import {
   ApprovalStatus,
   CollectionMethod,
@@ -120,6 +121,8 @@ export class ClientLedgerService {
           type: true,
           currency: true,
           invoiceNo: true,
+          taxSerial: true,
+          etaUuid: true,
           invoiceDate: true,
           total: true,
           approvalStatus: true,
@@ -167,7 +170,14 @@ export class ClientLedgerService {
               shipmentId: true,
               invoiceId: true,
               amount: true,
-              invoice: { select: { invoiceNo: true, type: true } },
+              invoice: {
+                select: {
+                  invoiceNo: true,
+                  taxSerial: true,
+                  etaUuid: true,
+                  type: true,
+                },
+              },
             },
           },
           shipment: {
@@ -183,7 +193,8 @@ export class ClientLedgerService {
     return [
       ...invoices.flatMap((i): Item[] => {
         const base = {
-          ref: i.invoiceNo,
+          // its tax serial, once given, is its number
+          ref: shownInvoiceNo(i),
           shipmentId: i.shipment.id,
           fileNo: i.shipment.fileNo,
           invoiceId: i.id,
@@ -229,7 +240,7 @@ export class ClientLedgerService {
                 .map((t) =>
                   t.invoice.type === 'PRICE_STATEMENT'
                     ? 'بيان سعر'
-                    : t.invoice.invoiceNo,
+                    : shownInvoiceNo(t.invoice),
                 )
                 .join('، ')}`
             : ''),

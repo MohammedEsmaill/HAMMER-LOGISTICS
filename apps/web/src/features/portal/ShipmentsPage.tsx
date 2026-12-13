@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { openFileLink } from '@/lib/open-file';
 import { amount, day, kindKey, stageName, useLang, useT } from './i18n';
 import { usePortalShipment, usePortalShipments, type PortalShipment } from './portal-api';
+import { invoiceNumber } from '@/features/finance/invoice-format';
 
 const finished = (s: PortalShipment) => s.stageIndex >= s.stages.length - 1;
 
@@ -138,7 +139,7 @@ function ShipmentDrawer({ id, onClose }: { id: number | null; onClose: () => voi
                   >
                     <Printer className="size-4 text-gold" />
                     <bdi dir="ltr" className="font-semibold">
-                      {i.invoiceNo}
+                      {invoiceNumber(i)}
                     </bdi>
                     <span className="text-xs text-muted">{i.type}</span>
                     <span className="ms-auto text-sm" dir="ltr">

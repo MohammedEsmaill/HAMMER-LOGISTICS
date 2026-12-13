@@ -373,6 +373,17 @@ export class ShipmentAccountService {
             },
           },
           { certificateNo: { contains: term, mode: 'insensitive' } },
+          // an invoice of it, by its number or its tax serial
+          {
+            invoices: {
+              some: {
+                OR: [
+                  { invoiceNo: { contains: term, mode: 'insensitive' } },
+                  { taxSerial: { contains: term, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
           { mblNumber: { contains: term, mode: 'insensitive' } },
           { hblNumber: { contains: term, mode: 'insensitive' } },
           {
@@ -2127,13 +2138,8 @@ export class ShipmentAccountService {
     };
   }
 
-  /** IMP / EXP + certificate / year (file number without a certificate) -1, + -USD; kept on a reissue. */
-  private async statementNo(
-    tx: Tx,
-    s: HeaderShipment,
-    currency: Currency,
-    date: Date,
-  ) {
+  /** IMP / EXP + certificate (file number without one) -1, + -USD; kept on a reissue. */
+  private async statementNo(tx: Tx, s: HeaderShipment, currency: Currency) {
     const previous = await tx.invoice.findFirst({
       where: {
         shipmentId: s.id,
@@ -2144,7 +2150,7 @@ export class ShipmentAccountService {
       orderBy: { id: 'desc' },
     });
     if (previous) return previous.invoiceNo;
-    return statementNumber(s, date, currency, 1);
+    return statementNumber(s, currency, 1);
   }
 
   /**
@@ -2290,12 +2296,7 @@ export class ShipmentAccountService {
         const { invoiceNo, cycle } =
           type === 'STATEMENT'
             ? {
-                invoiceNo: await this.statementNo(
-                  tx,
-                  shipment,
-                  currency,
-                  common.invoiceDate,
-                ),
+                invoiceNo: await this.statementNo(tx, shipment, currency),
                 cycle: 1,
               }
             : type === 'CLEARANCE'

@@ -8,6 +8,7 @@ import { toastError } from '@/lib/mutations';
 import { useCompany, useInvoice } from './account-api';
 import { InvoiceDocument } from './InvoiceDocument';
 import { downloadInvoiceExcel } from './invoice-excel';
+import { invoiceNumber } from '@/features/finance/invoice-format';
 
 /**
  * The printable invoice on its own page: print / save as PDF from the browser, or
@@ -30,7 +31,7 @@ export default function InvoicePrintPage() {
   }, []);
 
   useEffect(() => {
-    if (invoice) document.title = `${invoice.type === 'PRICE_STATEMENT' ? 'PRICE STATEMENT' : invoice.type !== 'STATEMENT' ? 'INVOICE' : 'STATEMENT'} ${invoice.invoiceNo}`;
+    if (invoice) document.title = `${invoice.type === 'PRICE_STATEMENT' ? 'PRICE STATEMENT' : invoice.type !== 'STATEMENT' ? 'INVOICE' : 'STATEMENT'} ${invoiceNumber(invoice)}`;
     return () => {
       document.title = 'HAMMER LINE';
     };

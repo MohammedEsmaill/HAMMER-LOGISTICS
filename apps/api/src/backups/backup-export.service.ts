@@ -30,6 +30,7 @@ import { shipmentKind, stageLabel } from '../shipments/stages';
 import { CloudinaryStorage } from '../storage/cloudinary.storage';
 import { isLocal } from '../storage/file-storage';
 import { LocalDiskStorage } from '../storage/local-disk.storage';
+import { shownInvoiceNo } from '../finance/invoice-number';
 import { viewerHtml, type ViewerData } from './export-viewer';
 import { dump, pgTarget } from './pg-tools';
 
@@ -528,7 +529,7 @@ export class BackupExportService {
         { header: 'ملغاة' },
       ],
       d.invoices.map((x) => [
-        x.invoiceNo,
+        shownInvoiceNo(x),
         INVOICE_TYPE[x.type] ?? x.type,
         x.shipment.fileNo,
         x.shipment.client.name,
@@ -556,7 +557,7 @@ export class BackupExportService {
       ],
       d.invoices.flatMap((x) =>
         x.lines.map((l) => [
-          x.invoiceNo,
+          shownInvoiceNo(x),
           l.lineNo,
           l.description,
           num(l.quantity),
@@ -697,7 +698,7 @@ export class BackupExportService {
             path: paths.get(`S${doc.id}`) ?? null,
           })),
           invoices: (byShipment.get(s.id) ?? []).map((inv) => ({
-            no: inv.invoiceNo,
+            no: shownInvoiceNo(inv),
             date: day(inv.invoiceDate),
             total: `${Number(inv.total).toFixed(2)} ${inv.currency}`,
             status: inv.voidedAt

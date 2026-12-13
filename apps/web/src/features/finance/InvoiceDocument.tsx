@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SIGNATURE_FONT, SIGNATURE_INK, signatureSize } from '@/lib/signature-font';
 import { amountInWords } from '@/lib/words';
 import type { CompanySettings } from './account-api';
-import { amount, containersText, invoiceTitle, issuerOf, lineWithVat, partiesOf, plain, printDate, printsLogo, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
+import { amount, containersText, invoiceNumber, invoiceTitle, issuerOf, lineWithVat, partiesOf, plain, printDate, printsLogo, stampOf, type PrintableInvoice, type Signer } from './invoice-format';
 
 function Field({ label, children, small }: { label: string; children?: ReactNode; small?: boolean }) {
   return (
@@ -158,8 +158,8 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
           {clearance ? (
             <>
               {/* the بيان سعر is not an invoice: no number on it */}
-              {!priceStatement && <Field label="Invoice Number:">{invoice.invoiceNo}</Field>}
-              {invoice.taxSerial && <Field label="E-Invoice Serial:">{invoice.taxSerial}</Field>}
+              {/* its tax serial, once given, is its number */}
+              {!priceStatement && <Field label="Invoice Number:">{invoiceNumber(invoice)}</Field>}
               <Field label="Invoice Date:">{printDate(invoice.invoiceDate)}</Field>
               <Field label="Value Date:">{printDate(invoice.valueDate)}</Field>
             </>

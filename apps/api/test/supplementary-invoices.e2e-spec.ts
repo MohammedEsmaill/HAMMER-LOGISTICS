@@ -45,7 +45,6 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
   let agency: number;
   let shipmentId: number;
   let supplementId: number;
-  const year = new Date().getUTCFullYear();
 
   const view = async () =>
     (
@@ -150,7 +149,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
       (i) => i.type === 'STATEMENT',
     )!;
     expect(statement).toMatchObject({
-      invoiceNo: `IMP667701/${year}-1`,
+      invoiceNo: 'IMP667701-1',
       supplement: null,
     });
     // approved: the shipment finished
@@ -218,7 +217,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
     )!;
     expect(supplement).toMatchObject({
       type: 'STATEMENT',
-      invoiceNo: `IMP667701/${year}-2`,
+      invoiceNo: 'IMP667701-2',
       supplement: 2,
       vatRate: '0',
       total: '4200',
@@ -274,7 +273,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
       amount: 500,
     }).expect(201);
     const third = (await view()).invoices.find((i) => i.supplement === 3)!;
-    expect(third.invoiceNo).toBe(`IMP667701/${year}-3`);
+    expect(third.invoiceNo).toBe('IMP667701-3');
     await ctx.prisma.invoice.update({
       where: { id: third.id },
       data: { approvalStatus: 'APPROVED' },

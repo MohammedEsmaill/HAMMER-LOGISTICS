@@ -1,4 +1,5 @@
 import { assertMayRecordOn } from './bank-payment';
+import { shownInvoiceNo } from './invoice-number';
 import {
   BadRequestException,
   ForbiddenException,
@@ -588,6 +589,8 @@ export class CollectionsService {
           id: true,
           type: true,
           invoiceNo: true,
+          taxSerial: true,
+          etaUuid: true,
           currency: true,
           invoiceDate: true,
           total: true,
@@ -603,6 +606,8 @@ export class CollectionsService {
         );
         return {
           ...i,
+          // its tax serial, once given, is its number
+          invoiceNo: shownInvoiceNo(i),
           remaining: i.total.minus(line?.covered ?? ZERO),
         };
       })
@@ -634,6 +639,8 @@ export class CollectionsService {
           id: true,
           type: true,
           invoiceNo: true,
+          taxSerial: true,
+          etaUuid: true,
           supplement: true,
           currency: true,
           invoiceDate: true,
@@ -661,7 +668,8 @@ export class CollectionsService {
       return {
         id: i.id,
         type: i.type,
-        invoiceNo: i.invoiceNo,
+        // its tax serial, once given, is its number
+        invoiceNo: shownInvoiceNo(i),
         supplement: i.supplement,
         currency: i.currency,
         invoiceDate: i.invoiceDate,
@@ -688,7 +696,16 @@ export class CollectionsService {
       include: {
         account: { select: { name: true } },
         targets: {
-          include: { invoice: { select: { invoiceNo: true, type: true } } },
+          include: {
+            invoice: {
+              select: {
+                invoiceNo: true,
+                taxSerial: true,
+                etaUuid: true,
+                type: true,
+              },
+            },
+          },
         },
         createdBy: {
           select: { email: true, employee: { select: { fullName: true } } },
@@ -723,7 +740,7 @@ export class CollectionsService {
           invoices: own.map((t) =>
             t.invoice.type === 'PRICE_STATEMENT'
               ? 'بيان سعر'
-              : `${t.invoice.type} ${t.invoice.invoiceNo}`,
+              : `${t.invoice.type} ${shownInvoiceNo(t.invoice)}`,
           ),
           by: c.createdBy.employee?.fullName ?? c.createdBy.email,
         };

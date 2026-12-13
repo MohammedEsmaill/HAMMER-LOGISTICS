@@ -52,8 +52,18 @@ export function partiesOf(s: { direction: 'IMPORT' | 'EXPORT'; consignee: string
   return s.direction === 'IMPORT' ? { shipper: s.consignee, consignee: s.factory.name } : { shipper: s.factory.name, consignee: s.consignee };
 }
 
+/**
+ * The tax serial typed on an invoice (SI1001), not the long id the portal gives back
+ * (kept under its QR code): null when there is none.
+ */
+export const typedSerial = (inv: { taxSerial?: string | null; etaUuid?: string | null }) =>
+  inv.taxSerial && inv.taxSerial !== inv.etaUuid && !/^[A-Z0-9]{20,}$/.test(inv.taxSerial) ? inv.taxSerial : null;
+
+/** The number an invoice shows: its tax serial once it has one, else its own number. */
+export const invoiceNumber = (inv: { invoiceNo: string; taxSerial?: string | null; etaUuid?: string | null }) => typedSerial(inv) ?? inv.invoiceNo;
+
 /** The heading of a printed invoice: INVOICE, or the STATEMENT with its number; the بيان سعر has none. */
-export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? '' : inv.type === 'STATEMENT' ? `STATEMENT ${inv.invoiceNo}` : 'INVOICE');
+export const invoiceTitle = (inv: Invoice) => (inv.type === 'PRICE_STATEMENT' ? '' : inv.type === 'STATEMENT' ? `STATEMENT ${invoiceNumber(inv)}` : 'INVOICE');
 
 /**
  * The company printed at the head of an invoice: the one it was issued in the name of

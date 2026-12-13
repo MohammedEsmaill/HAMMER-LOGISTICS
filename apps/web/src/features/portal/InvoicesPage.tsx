@@ -4,6 +4,7 @@ import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Spinner } from '@/components/ui/Spinner';
 import { amount, day, useLang, useT } from './i18n';
 import { usePortalInvoices } from './portal-api';
+import { invoiceNumber } from '@/features/finance/invoice-format';
 
 /** «الفواتير»: the client's invoices once through their whole approval, to view or print. */
 export default function InvoicesPage() {
@@ -37,7 +38,7 @@ export default function InvoicesPage() {
           {data.map((i) => (
             <tr key={i.id} className="border-b border-line/60 last:border-0">
               <td className="px-3 py-2.5 font-bold" dir="ltr">
-                {i.invoiceNo}
+                {invoiceNumber(i)}
               </td>
               <td className="px-3 py-2.5">
                 {i.type === 'PRICE_STATEMENT' ? (lang === 'ar' ? 'بيان سعر' : 'Price statement') : i.type}

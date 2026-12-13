@@ -6,6 +6,7 @@ import { formatDate } from '@/lib/format';
 import { money } from '@/features/finance/api';
 import { useApprovedInvoices, type ApprovedInvoice, type EtaStatus } from './approved-invoices';
 import { InvoiceDrawer } from '@/features/finance/InvoiceDrawer';
+import { invoiceNumber, typedSerial } from '@/features/finance/invoice-format';
 
 const ETA: Record<EtaStatus, { label: string; tone: 'success' | 'warning' | 'danger' | 'muted' }> = {
   SUBMITTED: { label: 'بانتظار فحص المنظومة', tone: 'warning' },
@@ -47,16 +48,17 @@ export function ShipmentInvoicesCard({ shipmentId }: { shipmentId: number }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">
-                  <bdi dir="ltr">{i.invoiceNo}</bdi> <span className="text-xs font-normal text-muted">{typeLabel(i)}</span>
+                  <bdi dir="ltr">{invoiceNumber(i)}</bdi> <span className="text-xs font-normal text-muted">{typeLabel(i)}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                   <bdi>{formatDate(i.invoiceDate)}</bdi>
                   <span>·</span>
                   <bdi dir="ltr">{money(i.total, i.currency)}</bdi>
-                  {i.taxSerial && (
+                  {/* its typed serial is its number now; the original kept beside it */}
+                  {typedSerial(i) && (
                     <>
                       <span>·</span>
-                      <bdi dir="ltr">{i.taxSerial}</bdi>
+                      <bdi dir="ltr" className="text-muted">{i.invoiceNo}</bdi>
                     </>
                   )}
                   {i.etaStatus && <Badge tone={ETA[i.etaStatus].tone}>{ETA[i.etaStatus].label}</Badge>}

@@ -10,8 +10,9 @@ import { formatDate } from '@/lib/format';
 import { toastError } from '@/lib/mutations';
 import { accountApi, accountKeys, INVOICE_TYPES, personName, type Invoice, type ShipmentAccountView } from './account-api';
 import { financeKeys, money } from './api';
+import { invoiceNumber } from './invoice-format';
 
-const invoiceName = (i: { type: Invoice['type']; invoiceNo: string }) => (i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : `${INVOICE_TYPES[i.type].label} ${i.invoiceNo}`);
+const invoiceName = (i: { type: Invoice['type']; invoiceNo: string; taxSerial?: string | null }) => (i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : `${INVOICE_TYPES[i.type].label} ${invoiceNumber(i)}`);
 const round = (n: number) => Math.round(n * 100) / 100;
 
 function useApplyView(shipmentId: number) {

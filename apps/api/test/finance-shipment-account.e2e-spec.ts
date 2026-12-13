@@ -627,6 +627,30 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .query({ q: '3091-0447' })
       .expect(200);
     expect(JSON.stringify(found.body)).toContain(clearance.invoiceNo);
+    // the serial is its number now: shown first, and the shipment found by it
+    expect(JSON.stringify(found.body)).toContain(
+      `فاتورة EG-3091-0447 · ${clearance.invoiceNo}`,
+    );
+    const listed = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/shipment-accounts')
+      .query({ search: 'EG-3091-0447', pageSize: 100 })
+      .expect(200);
+    expect(
+      (listed.body.items as { shipmentId?: number; id?: number }[]).some(
+        (r) => (r.shipmentId ?? r.id) === shipmentId,
+      ),
+    ).toBe(true);
+    const vat = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/finance/gl/vat')
+      .query({ currency: 'EGP' })
+      .expect(200);
+    const nos = (vat.body.invoices as { invoiceNo: string }[]).map(
+      (i) => i.invoiceNo,
+    );
+    expect(nos).toContain('EG-3091-0447');
+    expect(nos).not.toContain(clearance.invoiceNo);
   });
 
   it('freezes the statement and the custodies once finished', async () => {

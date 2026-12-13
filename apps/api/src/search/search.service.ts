@@ -1,4 +1,5 @@
 import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
+import { shownInvoiceNo, typedSerial } from '../finance/invoice-number';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser, can } from '../auth/auth-user';
@@ -166,6 +167,7 @@ export class SearchService {
       select: {
         invoiceNo: true,
         taxSerial: true,
+        etaUuid: true,
         total: true,
         currency: true,
         voidedAt: true,
@@ -182,7 +184,8 @@ export class SearchService {
     });
     return rows.map((i) => ({
       group: 'invoices',
-      title: `فاتورة ${i.invoiceNo}${i.taxSerial ? ` · ${i.taxSerial}` : ''}${i.voidedAt ? ' (ملغاة)' : ''}`,
+      // shown by its tax serial once it has one, its own number beside it
+      title: `فاتورة ${shownInvoiceNo(i)}${typedSerial(i) ? ` · ${i.invoiceNo}` : ''}${i.voidedAt ? ' (ملغاة)' : ''}`,
       subtitle: `${i.shipment.fileNo} · ${i.shipment.client.name} · ${new Prisma.Decimal(i.total).toFixed(2)} ${i.currency}`,
       link: `/shipment-accounts/${i.shipment.id}`,
     }));

@@ -176,7 +176,7 @@ export default function EinvoicePage() {
     return (data?.invoices ?? [])
       .filter(FILTERS.find((f) => f.key === filter)!.of)
       .filter((r) => (!from || r.invoiceDate.slice(0, 10) >= from) && (!to || r.invoiceDate.slice(0, 10) <= to))
-      .filter((r) => !words || [r.invoiceNo, r.of ?? '', r.shipment.fileNo, r.factory, r.client, r.issuer ?? ''].some((t) => t.toLowerCase().includes(words)));
+      .filter((r) => !words || [r.invoiceNo, r.taxSerial ?? '', r.of ?? '', r.shipment.fileNo, r.factory, r.client, r.issuer ?? ''].some((t) => t.toLowerCase().includes(words)));
   }, [data, filter, search, from, to]);
   const ready = rows.filter((r) => r.ready);
 
@@ -440,7 +440,7 @@ export default function EinvoicePage() {
         )}
       </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
-        <TextField label="بحث" placeholder="رقم الفاتورة أو الشحنة أو المصنع أو العميل" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <TextField label="بحث" placeholder="رقم الفاتورة أو سيريال الضرائب أو الشحنة أو المصنع أو العميل" value={search} onChange={(e) => setSearch(e.target.value)} />
         <TextField label="من تاريخ" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <TextField label="إلى تاريخ" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
       </div>

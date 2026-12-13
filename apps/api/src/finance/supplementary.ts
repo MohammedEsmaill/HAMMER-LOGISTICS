@@ -6,9 +6,10 @@ import { defaultLine } from './shipment-account.service';
 const ZERO = new Prisma.Decimal(0);
 
 /**
- * A shipment's STATEMENT number: IMP / EXP + the certificate / the year (the file number
- * without a certificate), then -1 for the one issued with the invoices, -2, -3 … for the
- * supplementary ones, then -USD for the dollar one.
+ * A shipment's STATEMENT number: IMP / EXP + the certificate (the file number without
+ * one), then -1 for the one issued with the invoices, -2, -3 … for the supplementary
+ * ones, then -USD for the dollar one. (Before Dec 2026 the certificate's year followed
+ * it: those keep their numbers.)
  */
 export function statementNumber(
   s: {
@@ -16,12 +17,11 @@ export function statementNumber(
     certificateNo: string | null;
     fileNo: string;
   },
-  date: Date,
   currency: Currency,
   seq: number,
 ) {
   const base = s.certificateNo
-    ? `${s.direction === 'IMPORT' ? 'IMP' : 'EXP'}${s.certificateNo}/${date.getUTCFullYear()}`
+    ? `${s.direction === 'IMPORT' ? 'IMP' : 'EXP'}${s.certificateNo}`
     : s.fileNo;
   return `${base}-${seq}${currency === 'USD' ? '-USD' : ''}`;
 }
@@ -94,7 +94,7 @@ export async function issueSupplementary(
     const base = statements.find((s) => s.supplement === null);
     const seq = Math.max(1, ...statements.map((s) => s.supplement ?? 1)) + 1;
     const invoiceNo = supplementNo(
-      base?.invoiceNo ?? statementNumber(shipment, today, currency, 1),
+      base?.invoiceNo ?? statementNumber(shipment, currency, 1),
       seq,
       currency,
     );

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { shownInvoiceNo } from './invoice-number';
 import { Currency, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeneralLedgerService } from './general-ledger.service';
@@ -168,6 +169,8 @@ export class FinancialStatementsService {
       {
         id: number;
         invoice_no: string;
+        tax_serial: string | null;
+        eta_uuid: string | null;
         invoice_date: Date;
         type: string;
         vat_rate: Prisma.Decimal;
@@ -184,7 +187,7 @@ export class FinancialStatementsService {
     >`
       SELECT * FROM (
       -- each invoice as it was issued, in the period it was issued
-      SELECT i."id", i."invoice_no", i."invoice_date", i."type"::text AS type, i."vat_rate",
+      SELECT i."id", i."invoice_no", i."tax_serial", i."eta_uuid", i."invoice_date", i."type"::text AS type, i."vat_rate",
              i."subtotal" - COALESCE(a."sub", 0) AS subtotal, i."vat_amount" - COALESCE(a."vat", 0) AS vat_amount,
              i."wht", i."total" - COALESCE(a."sub", 0) - COALESCE(a."vat", 0) AS total,
              c."name" AS client, s."file_no", s."id" AS shipment_id, false AS adjustment
@@ -199,7 +202,7 @@ export class FinancialStatementsService {
          AND (${to ?? null}::date IS NULL OR i."invoice_date" <= ${to ?? null}::date)
       UNION ALL
       -- a change to one, in the period it was made
-      SELECT i."id", i."invoice_no", a."adjustment_date", i."type"::text, i."vat_rate",
+      SELECT i."id", i."invoice_no", i."tax_serial", i."eta_uuid", a."adjustment_date", i."type"::text, i."vat_rate",
              a."delta_subtotal", a."delta_vat", 0, a."delta_subtotal" + a."delta_vat",
              c."name", s."file_no", s."id", true
         FROM "invoice_adjustments" a
@@ -260,7 +263,12 @@ export class FinancialStatementsService {
       },
       invoices: invoices.map((i) => ({
         id: i.id,
-        invoiceNo: i.invoice_no,
+        // its tax serial, once given, is its number
+        invoiceNo: shownInvoiceNo({
+          invoiceNo: i.invoice_no,
+          taxSerial: i.tax_serial,
+          etaUuid: i.eta_uuid,
+        }),
         date: i.invoice_date,
         client: i.client,
         fileNo: i.file_no,

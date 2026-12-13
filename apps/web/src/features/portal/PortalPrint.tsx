@@ -9,6 +9,7 @@ import { Statement } from '@/features/finance/ClientStatementPrintPage';
 import { InvoiceDocument } from '@/features/finance/InvoiceDocument';
 import { useT } from './i18n';
 import { usePortalCompany, usePortalInvoice, usePortalStatement } from './portal-api';
+import { invoiceNumber } from '@/features/finance/invoice-format';
 
 function Loading() {
   return (
@@ -39,7 +40,7 @@ export function PortalInvoicePrint() {
     const html = document.documentElement;
     const before = html.dir;
     html.dir = 'ltr';
-    if (invoice) document.title = `${invoice.type === 'STATEMENT' ? 'STATEMENT' : 'INVOICE'} ${invoice.invoiceNo}`;
+    if (invoice) document.title = `${invoice.type === 'STATEMENT' ? 'STATEMENT' : 'INVOICE'} ${invoiceNumber(invoice)}`;
     return () => {
       html.dir = before;
     };
