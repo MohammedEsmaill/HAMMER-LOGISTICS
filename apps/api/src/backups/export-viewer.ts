@@ -21,7 +21,7 @@ export interface ViewerData {
   }[];
 }
 
-/** «افتحني.html»: the shipments, their papers and invoices, and the clients, searchable. */
+/** «افتح.html»: the shipments, their papers and invoices, and the clients, searchable. */
 export function viewerHtml(data: ViewerData): string {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   return `<!doctype html>

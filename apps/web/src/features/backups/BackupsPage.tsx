@@ -181,7 +181,7 @@ function ExportDrawer({ open, onClose }: { open: boolean; onClose: () => void })
         <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm leading-7">
           <div className="font-semibold">يحتوي الملف على:</div>
           <ul className="list-inside list-disc text-muted">
-            <li>صفحة «افتحني»: تُفتح بالمتصفح، وتتصفح منها الشحنات ومستنداتها وفواتيرها والعملاء بدون النظام وبدون إنترنت</li>
+            <li>صفحة «افتح»: تُفتح بالمتصفح، وتتصفح منها الشحنات ومستنداتها وفواتيرها والعملاء بدون النظام وبدون إنترنت</li>
             <li>جداول إكسل: العملاء والمصانع، والشحنات، والفواتير، والتحصيلات، وحركات الخزن والبنوك</li>
             <li>جميع المستندات في مجلدات باسم رقم ملف الشحنة</li>
             <li>قاعدة البيانات كاملة، لاسترجاعها في النظام عند الحاجة</li>

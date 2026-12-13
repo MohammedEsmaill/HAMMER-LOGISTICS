@@ -133,7 +133,7 @@ function sheet(
 /**
  * A full copy to keep on the CEO's own computer: one ZIP with a password (AES-256),
  * holding the database (to restore), Excel files, every paper in folders by shipment,
- * and «افتحني.html» to browse it all with no system and no internet.
+ * and «افتح.html» to browse it all with no system and no internet.
  */
 @Injectable()
 export class BackupExportService {
@@ -318,7 +318,7 @@ export class BackupExportService {
       }
 
       zip.append(viewerHtml(this.viewer(data, paths, period)), {
-        name: 'افتحني.html',
+        name: 'افتح.html',
       });
       zip.append(this.readme(period, missing), { name: 'اقرأني.txt' });
       this.progress = 'ضغط الملف';
@@ -727,7 +727,7 @@ export class BackupExportService {
       `تاريخ الإنشاء: ${new Date().toISOString()}`,
       '',
       'المحتويات:',
-      '- افتحني.html: افتحه بأي متصفح لتصفح الشحنات ومستنداتها وفواتيرها والعملاء، بدون النظام وبدون إنترنت.',
+      '- افتح.html: افتحه بأي متصفح لتصفح الشحنات ومستنداتها وفواتيرها والعملاء، بدون النظام وبدون إنترنت.',
       '- جداول إكسل: العملاء والمصانع، والشحنات، والفواتير وبنودها، والتحصيلات، وحركات الخزن والبنوك.',
       '- المستندات: مستندات كل شحنة في مجلد باسم رقم ملفها، مقسّمة بالخانة.',
       '- مستندات العملاء ومرفقات المالية.',
