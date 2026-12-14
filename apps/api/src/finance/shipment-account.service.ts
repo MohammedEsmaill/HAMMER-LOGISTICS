@@ -656,7 +656,7 @@ export class ShipmentAccountService {
       trucking: await this.truckingSummary(shipmentId),
       // the containers whose trip dates are missing: the issuing warns (they close with it)
       tripsMissingDates: await tripsMissingDates(this.prisma, shipmentId),
-      // the original receipts not received yet: the issuing warns, it does not stop
+      // the original receipts not received yet: the issuing stops (the CEO may confirm)
       pendingReceipts: (
         await new PendingReceiptsService(this.prisma, this.audit).rows(
           this.prisma,
@@ -1897,6 +1897,39 @@ export class ShipmentAccountService {
       if (open.length) {
         throw new BadRequestException(
           `توجد عهد لم تُصفَّ بعد: ${open.map((c) => c.custodyNo).join('، ')}`,
+        );
+      }
+      // the original receipts first: none billed while awaited (the CEO may go on, confirming)
+      const awaited = await new PendingReceiptsService(
+        this.prisma,
+        this.audit,
+      ).rows(tx, { shipmentId });
+      if (awaited.length) {
+        const list = awaited
+          .map((r) => (r.receiptNo ? `${r.what} (${r.receiptNo})` : r.what))
+          .join('، ');
+        if (!actor.role.isSystem)
+          throw new BadRequestException(
+            `لا تصدر فواتير الشحنة وعليها إيصالات أصلية لم تُستلم بعد: ${list}. استلمها من «الحركات المعلقة» أولاً`,
+          );
+        if (!dto.confirmPendingReceipts)
+          throw new ConflictException(
+            `على الشحنة إيصالات أصلية لم تُستلم بعد: ${list}. أكّد لإصدار الفواتير رغم ذلك`,
+          );
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'UPDATE',
+            entity: 'shipment_account',
+            entityId: shipmentId,
+            after: {
+              issuedWithPendingReceipts: awaited.map((r) => ({
+                what: r.what,
+                receiptNo: r.receiptNo,
+              })),
+            },
+          },
+          tx,
         );
       }
       // the clearer's settlement first, or «no settlement» (no clearer expenses on it)

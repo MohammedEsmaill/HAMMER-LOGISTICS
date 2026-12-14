@@ -208,6 +208,12 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
     expect(JSON.stringify(trip.body)).toContain('تواريخ النقلات');
     const ask = await transfer().expect(409);
     expect(ask.body.message).toContain('فاتورة استكمالية');
+    // its supplementary invoice goes out at once: the original receipt must be in hand
+    const held = await transfer({
+      confirmBilled: true,
+      receiptHeld: false,
+    }).expect(400);
+    expect(held.body.message).toContain('والإيصال الأصلي معك');
   });
 
   it('confirmed, the transfer goes on a supplementary STATEMENT -2 without VAT, and the desks are told', async () => {

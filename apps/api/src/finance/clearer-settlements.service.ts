@@ -312,9 +312,12 @@ export class ClearerSettlementsService {
           items.filter(
             (i) =>
               !i.receiptNo &&
+              i.receiptHeld !== false &&
               !i.notBillable &&
               !(i.settlementItemId && offers.has(i.settlementItemId)),
-          ).length + cardLines.filter((c) => !c.receiptNo).length;
+          ).length +
+          cardLines.filter((c) => !c.receiptNo && c.receiptHeld !== false)
+            .length;
         if (missing && !dto.confirmNoReceipt)
           throw new BadRequestException(
             `يوجد ${missing} إيصال بدون رقم: أكّد أنك تريد الحفظ بدون رقم`,
@@ -558,7 +561,11 @@ export class ClearerSettlementsService {
         if (!fixed.isActive)
           throw new BadRequestException(`«${fixed.name}» موقوف`);
         // a receipt from the list is saved with its number; an offer has none
-        if (fixed.kind === 'RECEIPT' && !line.receiptNo)
+        if (
+          fixed.kind === 'RECEIPT' &&
+          !line.receiptNo &&
+          line.receiptHeld !== false
+        )
           throw new BadRequestException(`«${fixed.name}»: أدخل رقم الإيصال`);
         const quantity = fixed.perContainer ? containers : 1;
         out.push({

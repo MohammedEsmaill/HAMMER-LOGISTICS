@@ -20,6 +20,7 @@ import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
 import { Attachments, PendingAttachments, uploadPending, type PendingFile } from './Attachments';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 /** أرضيات, the card's usual item, when it is on the list; the first one otherwise. */
 const defaultItem = (items: { id: number; name: string }[]) => (items.find((i) => i.name === 'أرضيات') ?? items[0])?.id ?? '';
@@ -92,7 +93,7 @@ export function CardPaymentDrawer({
             amount: Number(amount),
             commission: Number(commission) || 0,
             reference: reference.trim() || undefined,
-            receiptHeld: reference.trim() ? receiptHeld : undefined,
+            receiptHeld,
             paymentDate: date,
             notes: notes.trim() || null,
           })
@@ -104,7 +105,7 @@ export function CardPaymentDrawer({
             amount: Number(amount),
             commission: Number(commission) || 0,
             reference: reference.trim() || undefined,
-            receiptHeld: reference.trim() ? receiptHeld : undefined,
+            receiptHeld,
             paymentDate: date,
             notes: notes.trim() || undefined,
           }),
@@ -167,7 +168,8 @@ export function CardPaymentDrawer({
     setProblems(p);
     if (Object.keys(p).length) return;
     if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'أدخل اسم كل مرفق' });
-    if (!reference.trim()) return setAskNoRef(true);
+    // awaited, its number is written when the original comes: nothing to ask
+    if (receiptHeld && !reference.trim()) return setAskNoRef(true);
     persist().catch(() => undefined);
   };
   const persist = () =>
@@ -274,8 +276,8 @@ export function CardPaymentDrawer({
             <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <TextField label="العمولة" dir="ltr" inputMode="decimal" placeholder="0" value={commission} error={problems.commission} onChange={(e) => setCommission(e.target.value.replace(/[^\d.]/g, ''))} />
             <div>
-              <TextField label="رقم الإيصال / العملية" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
-              {reference.trim() && <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />}
+              <TextField label={receiptLabel(receiptHeld, 'رقم الإيصال / العملية')} dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+              <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
             </div>
             <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
           </div>

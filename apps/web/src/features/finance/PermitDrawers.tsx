@@ -15,6 +15,7 @@ import { useClearerStatement } from './ClearerLedger';
 import { ApprovalTrail } from './MovementDrawers';
 import { PERMIT_COPY_PRICE, PERMIT_COPY_TIP, permitApi, type PermitCopy } from './permit-api';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validTip = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
@@ -90,7 +91,7 @@ export function PermitCopyDrawer({
     e.preventDefault();
     const p: Record<string, string> = {};
     if (!clearerId) p.clearer = 'اختر المستخلص';
-    if (!reference.trim()) p.reference = 'أدخل رقم الإيصال';
+    if (receiptHeld && !reference.trim()) p.reference = 'أدخل رقم الإيصال';
     if (!validAmount(amount)) p.amount = 'أدخل قيمة صحيحة';
     if (!validTip(tip)) p.tip = 'أدخل إكرامية صحيحة';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
@@ -151,7 +152,7 @@ export function PermitCopyDrawer({
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <TextField label="رقم الإيصال" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
+              <TextField label={receiptLabel(receiptHeld)} dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />
               <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
             </div>
             <EntryDate label="التاريخ" type="date" editing={!!copy} max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />

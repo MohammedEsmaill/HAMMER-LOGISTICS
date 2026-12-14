@@ -7,6 +7,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { assertReceiptsFree, receiptKey } from './receipts';
 
 /** Where an awaited receipt was entered. */
 export const PENDING_KINDS = [
@@ -38,7 +39,8 @@ export interface PendingReceipt {
   currency: 'EGP' | 'USD';
   /** the operation it belongs to, for its history («سجل الحركة») */
   doc: { kind: DocKind; id: number };
-  receiptNo: string;
+  /** null: recorded without it, written when the original comes */
+  receiptNo: string | null;
   /** when it was recorded: the receipt is awaited since */
   since: Date;
   recordedBy: { id: number; name: string };
@@ -83,7 +85,6 @@ export class PendingReceiptsService {
       db.custodyItem.findMany({
         where: {
           ...pending,
-          receiptNo: { not: null },
           OR: [
             {
               custody: {
@@ -152,7 +153,6 @@ export class PendingReceiptsService {
         where: {
           ...pending,
           voidedAt: null,
-          reference: { not: null },
           ...(shipmentId ? { shipmentId } : {}),
           ...(recordedById ? { createdById: recordedById } : {}),
         },
@@ -171,7 +171,6 @@ export class PendingReceiptsService {
       db.permitCopy.findMany({
         where: {
           ...pending,
-          reference: { not: null },
           ...(shipmentId ? { shipmentId } : {}),
           ...(recordedById ? { createdById: recordedById } : {}),
         },
@@ -188,7 +187,6 @@ export class PendingReceiptsService {
       db.transportClaimItem.findMany({
         where: {
           ...pending,
-          receiptNo: { not: null },
           claim: {
             ...(shipmentId ? { shipmentId } : {}),
             ...(recordedById ? { createdById: recordedById } : {}),
@@ -234,7 +232,7 @@ export class PendingReceiptsService {
           doc: c
             ? { kind: 'CUSTODY', id: c.id }
             : { kind: 'SETTLEMENT', id: s!.id },
-          receiptNo: i.receiptNo!,
+          receiptNo: i.receiptNo,
           since: (c ?? s)!.createdAt,
           recordedById: (c ?? s)!.createdById,
         };
@@ -263,7 +261,7 @@ export class PendingReceiptsService {
         amount: p.amount.plus(p.commission).toFixed(2),
         currency: 'EGP',
         doc: { kind: 'CARD', id: p.id },
-        receiptNo: p.reference!,
+        receiptNo: p.reference,
         since: p.createdAt,
         recordedById: p.createdById,
       })),
@@ -277,7 +275,7 @@ export class PendingReceiptsService {
         amount: n.amount.toFixed(2),
         currency: 'EGP',
         doc: { kind: 'PERMIT_COPY', id: n.id },
-        receiptNo: n.reference!,
+        receiptNo: n.reference,
         since: n.createdAt,
         recordedById: n.createdById,
       })),
@@ -291,7 +289,7 @@ export class PendingReceiptsService {
         amount: i.amount.toFixed(2),
         currency: 'EGP',
         doc: { kind: 'TRANSPORT_CLAIM', id: i.claim.id },
-        receiptNo: i.receiptNo!,
+        receiptNo: i.receiptNo,
         since: i.claim.createdAt,
         recordedById: i.claim.createdById,
       })),
@@ -314,8 +312,13 @@ export class PendingReceiptsService {
     }));
   }
 
-  /** The original receipt came: it is held from now, by this user. */
-  async receive(actor: AuthUser, kind: PendingKind, id: number) {
+  /** The original receipt came, with its number: it is held from now, by this user. */
+  async receive(
+    actor: AuthUser,
+    kind: PendingKind,
+    id: number,
+    receiptNo: string,
+  ) {
     const row = (await this.rows()).find((r) => r.kind === kind && r.id === id);
     if (!row) {
       if (!(await this.exists(kind, id)))
@@ -326,23 +329,74 @@ export class PendingReceiptsService {
       throw new ForbiddenException(
         'يستلم الإيصال من سجّل العملية، أو مدير الحسابات',
       );
+    const no = receiptKey(receiptNo);
+    if (!no) throw new BadRequestException('اكتب رقم الإيصال');
     const data = {
       receiptHeld: true,
       receiptHeldAt: new Date(),
       receiptHeldById: actor.id,
     };
     await this.prisma.$transaction(async (tx) => {
+      // the number is used once in the whole system (this operation's own left out)
+      if (kind !== 'EXPENSE') {
+        const item =
+          kind === 'CUSTODY_ITEM'
+            ? await tx.custodyItem.findUniqueOrThrow({ where: { id } })
+            : null;
+        await assertReceiptsFree(
+          tx,
+          [no],
+          kind === 'CUSTODY_ITEM'
+            ? {
+                custodyId: item!.custodyId ?? undefined,
+                settlementId: item!.settlementId ?? undefined,
+              }
+            : kind === 'CARD_PAYMENT'
+              ? { cardPaymentIds: [id] }
+              : kind === 'PERMIT_COPY'
+                ? { permitCopyId: id }
+                : {
+                    transportClaimId: (
+                      await tx.transportClaimItem.findUniqueOrThrow({
+                        where: { id },
+                      })
+                    ).claimId,
+                  },
+        );
+      }
       const where = { id, receiptHeld: false };
       const done =
         kind === 'CUSTODY_ITEM'
-          ? await tx.custodyItem.updateMany({ where, data })
+          ? await tx.custodyItem.updateMany({
+              where,
+              data: {
+                ...data,
+                receiptNo: no,
+                // a line recorded with no number takes the kind with it
+                ...(row.receiptNo
+                  ? {}
+                  : { receiptKind: 'PAYMENT_RECEIPT' as const }),
+              },
+            })
           : kind === 'EXPENSE'
-            ? await tx.generalExpense.updateMany({ where, data })
+            ? await tx.generalExpense.updateMany({
+                where,
+                data: { ...data, receiptNo: no },
+              })
             : kind === 'CARD_PAYMENT'
-              ? await tx.cardPayment.updateMany({ where, data })
+              ? await tx.cardPayment.updateMany({
+                  where,
+                  data: { ...data, reference: no },
+                })
               : kind === 'PERMIT_COPY'
-                ? await tx.permitCopy.updateMany({ where, data })
-                : await tx.transportClaimItem.updateMany({ where, data });
+                ? await tx.permitCopy.updateMany({
+                    where,
+                    data: { ...data, reference: no },
+                  })
+                : await tx.transportClaimItem.updateMany({
+                    where,
+                    data: { ...data, receiptNo: no },
+                  });
       if (!done.count)
         throw new BadRequestException('استُلم هذا الإيصال من قبل');
       await this.audit.log(
@@ -352,7 +406,7 @@ export class PendingReceiptsService {
           entity: ENTITY[kind],
           entityId: id,
           before: { receiptHeld: false, receiptNo: row.receiptNo },
-          after: { ...data, receiptNo: row.receiptNo },
+          after: { ...data, receiptNo: no },
         },
         tx,
       );

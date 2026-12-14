@@ -19,6 +19,7 @@ import { ApprovalTrail } from '../finance/MovementDrawers';
 import { useLookup } from '../lookups/api';
 import { transportApi, transportKeys, useReceiptItems, type TransportClaim, type TransportPayment } from './api';
 import { ReceiptHeldCheck } from '@/features/finance/ReceiptHeld';
+import { receiptLabel } from '@/features/finance/receipts-api';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const validOptional = (v: string) => v.trim() === '' || /^\d+(\.\d{1,2})?$/.test(v.trim());
@@ -84,7 +85,7 @@ export function ClaimDrawer({
     taxInvoiceNo: taxInvoiceNo.trim() || null,
     demurrage: n(demurrage),
     demurrageCount: demurrageCount ? Number(demurrageCount) : null,
-    items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined, receiptHeld: l.receiptNo.trim() ? (l.receiptHeld ?? true) : undefined })),
+    items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined, receiptHeld: isTip(l) ? undefined : (l.receiptHeld ?? true) })),
     total: n(total),
   });
   const save = useAction(
@@ -259,8 +260,8 @@ export function ClaimDrawer({
                 <TextField label="الكمية" dir="ltr" inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/\D/g, '') })} />
                 <TextField label="السعر" dir="ltr" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(l.key, { unitPrice: digits(e.target.value) })} />
                 <div>
-                  <TextField label="رقم الإيصال" dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'بدون رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
-                  {l.receiptNo.trim() && <ReceiptHeldCheck compact held={l.receiptHeld ?? true} onChange={(held) => setLine(l.key, { receiptHeld: held })} />}
+                  <TextField label={isTip(l) ? 'رقم الإيصال' : receiptLabel(l.receiptHeld ?? true)} dir="ltr" value={l.receiptNo} placeholder={isTip(l) ? 'بدون رقم' : ''} onChange={(e) => setLine(l.key, { receiptNo: e.target.value })} />
+                  {!isTip(l) && <ReceiptHeldCheck compact held={l.receiptHeld ?? true} onChange={(held) => setLine(l.key, { receiptHeld: held })} />}
                 </div>
                 <IconButton label="حذف الإيصال" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                   <Trash2 className="size-4" />

@@ -1332,7 +1332,8 @@ model GeneralExpense {
   expenseTypeId   Int                @map("expense_type_id")
   payee           String?
   amount          Decimal            @db.Decimal(14, 2)
-  receiptNo       String             @map("receipt_no")
+  /// written when the original is in hand (an awaited one may have none yet)
+  receiptNo       String?            @map("receipt_no")
   /// the original receipt is with the accountant (false: paid before it came, waiting
   /// for it); when it came later, and who took it
   receiptHeld     Boolean            @default(true) @map("receipt_held")

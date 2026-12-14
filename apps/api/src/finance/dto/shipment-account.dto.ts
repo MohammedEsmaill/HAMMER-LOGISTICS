@@ -249,6 +249,11 @@ export class FinishDto {
   @IsOptional()
   @IsBoolean()
   confirmEarlyStage?: boolean;
+
+  /** Original receipts still awaited on the shipment: the CEO alone issues anyway. */
+  @IsOptional()
+  @IsBoolean()
+  confirmPendingReceipts?: boolean;
 }
 
 export class ReopenDto {

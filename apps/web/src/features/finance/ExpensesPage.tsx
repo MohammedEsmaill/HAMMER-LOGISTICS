@@ -28,6 +28,7 @@ import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type ReportSection, type TableReport } from '@/components/report/table-report';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 /**
  * A general expense in EGP: from the cash box (the treasury manager) or a bank account
@@ -56,7 +57,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         category: known ? undefined : f.category || undefined,
         payee: f.payee.trim(),
         amount: Number(f.amount),
-        receiptNo: f.receiptNo.trim(),
+        receiptNo: f.receiptNo.trim() || undefined,
         receiptHeld,
         expenseDate: f.expenseDate,
         ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
@@ -95,7 +96,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
     if (f.payee.trim().length < 2) p.payee = 'أدخل الجهة المدفوع لها';
     const n = Number(f.amount);
     if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.amount = 'أدخل مبلغاً صحيحاً (رقمان عشريان كحد أقصى)';
-    if (!/^[A-Za-z0-9/-]{1,30}$/.test(f.receiptNo.trim())) p.receiptNo = 'رقم الإيصال إجباري (حروف وأرقام)';
+    if ((receiptHeld || f.receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(f.receiptNo.trim())) p.receiptNo = 'رقم الإيصال إجباري (حروف وأرقام)';
     if (!f.expenseDate || f.expenseDate > today()) p.expenseDate = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     if (!account) p.accountId = 'اختر الخزنة أو الحساب البنكي';
     if (!expense && account?.type === 'CASH' && n > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
@@ -151,7 +152,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
           <div>
-            <TextField label="رقم الإيصال" dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
+            <TextField label={receiptLabel(receiptHeld)} dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
             <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
           </div>
           <EntryDate label="التاريخ" type="date" editing={!!expense} max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
@@ -311,7 +312,7 @@ export default function ExpensesPage() {
       ),
     },
     { header: 'الجهة', cell: (e) => e.payee },
-    { header: 'الإيصال', cell: (e) => <span dir="ltr">{e.receiptNo}</span> },
+    { header: 'الإيصال', cell: (e) => (e.receiptNo ? <span dir="ltr">{e.receiptNo}</span> : <span className="text-xs text-muted">بانتظار الإيصال</span>) },
     { header: 'المبلغ', cell: (e) => <b dir="ltr">{money(e.amount, 'EGP')}</b> },
     { header: 'الحالة', cell: (e) => <Badge tone={STATUS[e.approvalStatus].tone}>{STATUS[e.approvalStatus].label}</Badge> },
   ];

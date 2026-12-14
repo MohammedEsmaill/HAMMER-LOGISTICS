@@ -5,7 +5,10 @@ import {
   ParseEnumPipe,
   ParseIntPipe,
   Post,
+  Body,
 } from '@nestjs/common';
+import { Matches, MaxLength } from 'class-validator';
+import { Trim } from '../common/validation';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
@@ -17,6 +20,16 @@ import {
   PendingReceiptsService,
 } from './pending-receipts.service';
 import type { PendingKind } from './pending-receipts.service';
+
+/** The receipt's number, written when the original is received. */
+export class ReceiveReceiptDto {
+  @Trim()
+  @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
+    message: 'رقم الإيصال إجباري (حروف وأرقام)',
+  })
+  @MaxLength(30)
+  receiptNo!: string;
+}
 
 const kindPipe = new ParseEnumPipe(
   Object.fromEntries(PENDING_KINDS.map((k) => [k, k])),
@@ -73,7 +86,8 @@ export class PendingReceiptsController {
     @CurrentUser() actor: AuthUser,
     @Param('kind', kindPipe) kind: PendingKind,
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReceiveReceiptDto,
   ) {
-    return this.receipts.receive(actor, kind, id);
+    return this.receipts.receive(actor, kind, id, dto.receiptNo);
   }
 }

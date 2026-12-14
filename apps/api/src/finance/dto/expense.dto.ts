@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   IsBoolean,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
@@ -58,12 +59,13 @@ export class CreateExpenseDto extends BankPaymentDto {
   @PositiveMoney()
   amount!: number;
 
-  /** Required; stored as written (digits and letters). */
+  /** Required while the receipt is in hand; stored as written (digits and letters). */
+  @ValidateIf((o: CreateExpenseDto) => o.receiptHeld !== false || !!o.receiptNo)
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
     message: 'رقم الإيصال إجباري (حروف وأرقام)',
   })
-  receiptNo!: string;
+  receiptNo?: string;
   /** «الإيصال الأصلي معي»: false when paid before the receipt came (left out: held, or as it was) */
   @IsOptional()
   @IsBoolean()

@@ -14,6 +14,7 @@ import { useShipmentExpenseTypes } from './custody-api';
 import { ApprovalTrail } from './MovementDrawers';
 import { dueTone, settlementApi, sideOf, useSettlementForm, type SettlementForm } from './settlement-api';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 type Cash = {
   key: number;
@@ -104,7 +105,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   // a customs offer has no receipt; a receipt from the list must have its number
   const kindOf = (c: Cash) => (c.settlementItemId ? items.find((it) => it.id === c.settlementItemId)?.kind : undefined);
   const noNumber = (c: Cash) => offStatement(c) || kindOf(c) === 'OFFER';
-  const missing = cash.filter((c) => !c.receiptNo.trim() && !noNumber(c)).length;
+  // a receipt awaited (not with the accountant) has its number written when it comes
+  const missing = cash.filter((c) => !c.receiptNo.trim() && !noNumber(c) && (c.receiptHeld ?? true)).length;
 
   const body = (confirmNoReceipt: boolean) => ({
     shipmentId: shipmentId!,
@@ -117,13 +119,13 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
             settlementItemId: c.settlementItemId,
             amount: priceOf(c),
             receiptNo: noNumber(c) ? undefined : c.receiptNo.trim() || undefined,
-            receiptHeld: noNumber(c) || !c.receiptNo.trim() ? undefined : (c.receiptHeld ?? true),
+            receiptHeld: noNumber(c) ? undefined : (c.receiptHeld ?? true),
           }
         : {
             expenseType: c.expenseType.trim(),
             amount: num(c.amount),
             receiptNo: offStatement(c) ? undefined : c.receiptNo.trim() || undefined,
-            receiptHeld: offStatement(c) || !c.receiptNo.trim() ? undefined : (c.receiptHeld ?? true),
+            receiptHeld: offStatement(c) ? undefined : (c.receiptHeld ?? true),
           },
     ),
   });
@@ -141,7 +143,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     for (const [i, c] of cash.entries()) {
       if (!c.settlementItemId && (c.expenseType.trim().length < 2 || !(num(c.amount) > 0))) return setProblem(`الإيصال النقدي ${i + 1}: أدخل البند والمبلغ`);
       if (c.settlementItemId && !(priceOf(c) > 0)) return setProblem(`الإيصال النقدي ${i + 1}: أدخل المبلغ`);
-      if (kindOf(c) === 'RECEIPT' && !c.receiptNo.trim()) return setProblem(`الإيصال النقدي ${i + 1}: أدخل رقم الإيصال`);
+      if (kindOf(c) === 'RECEIPT' && !c.receiptNo.trim() && (c.receiptHeld ?? true)) return setProblem(`الإيصال النقدي ${i + 1}: أدخل رقم الإيصال`);
     }
     if (total.trim() === '') return setProblem('أدخل قيمة التسوية الموجودة في ورقة المستخلص');
     if (Math.abs(remaining) > 0.004) return setProblem(`المتبقي من قيمة التسوية ${money(remaining, 'EGP')}: يجب أن يساوي صفراً قبل الإغلاق`);
@@ -264,8 +266,8 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                   <TextField label="رقم الإيصال" value="" placeholder={kindOf(c) === 'OFFER' ? 'عرض · بدون رقم' : 'بدون رقم'} disabled />
                 ) : (
                   <div>
-                    <TextField label="رقم الإيصال" dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
-                    {c.receiptNo.trim() && <ReceiptHeldCheck compact held={c.receiptHeld ?? true} onChange={(held) => setCashAt(c.key, { receiptHeld: held })} />}
+                    <TextField label={receiptLabel(c.receiptHeld ?? true)} dir="ltr" value={c.receiptNo} onChange={(e) => setCashAt(c.key, { receiptNo: e.target.value })} />
+                    {<ReceiptHeldCheck compact held={c.receiptHeld ?? true} onChange={(held) => setCashAt(c.key, { receiptHeld: held })} />}
                   </div>
                 )}
                 <IconButton label="حذف الإيصال" onClick={() => setCash((l) => l.filter((x) => x.key !== c.key))}>

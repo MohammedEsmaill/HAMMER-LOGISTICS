@@ -787,7 +787,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       byUser.set(r.recordedById, [...(byUser.get(r.recordedById) ?? []), r]);
     const day = today.toISOString().slice(0, 10);
     for (const [userId, rows] of byUser) {
-      const shown = rows.slice(0, 5).map((r) => `${r.what} (${r.receiptNo})`);
+      const shown = rows
+        .slice(0, 5)
+        .map((r) => (r.receiptNo ? `${r.what} (${r.receiptNo})` : r.what));
       await this.inbox.forUsers(this.prisma, [userId], {
         kind: 'RECEIPT_PENDING',
         key: `RECEIPT_PENDING:${day}`,

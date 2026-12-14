@@ -3,6 +3,8 @@ import { Attachments } from './Attachments';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { useIsCeo } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
@@ -38,6 +40,10 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const [issuer, setIssuer] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [confirmStage, setConfirmStage] = useState(false);
+  // original receipts still awaited: no invoices, unless the CEO confirms
+  const isCeo = useIsCeo();
+  const awaited = view.pendingReceipts ?? [];
+  const [confirmReceipts, setConfirmReceipts] = useState(false);
   // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
   const needsSettlement = !view.settlement && !view.account.noSettlement;
   const draftOnly = view.settlement?.status === 'DRAFT';
@@ -57,6 +63,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         customerRef: customerRef.trim() || undefined,
         confirmNoCertificate: confirm,
         confirmEarlyStage: confirmStage,
+        confirmPendingReceipts: awaited.length && confirmReceipts ? true : undefined,
         noSettlement: needsSettlement && noSettlement ? true : undefined,
         truckingWht: trucking && Number(wht) > 0 ? Number(wht) : undefined,
         issuingCompanyId: issuer ? Number(issuer) : undefined,
@@ -73,6 +80,7 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setIssuer(view.issuingCompanyId ? String(view.issuingCompanyId) : '');
     setConfirm(false);
     setConfirmStage(false);
+    setConfirmReceipts(false);
     setNoSettlement(false);
     setProblem('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -81,6 +89,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (view.openCustodies.length) return setProblem(`هناك عهد لم تُصفَّ بعد: ${view.openCustodies.join('، ')}`);
+    if (awaited.length && !isCeo) return setProblem('على الشحنة إيصالات أصلية لم تُستلم بعد: استلمها من «الحركات المعلقة» أولاً');
+    if (awaited.length && !confirmReceipts) return setProblem('أكّد رغبتك في إصدار الفواتير رغم الإيصالات التي لم تُستلم');
     if (draftOnly) return setProblem('هناك تصفية من المستخلص بانتظار المراجعة: احفظها أولاً');
     if (needsSettlement && !noSettlement) return setProblem('لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية»');
     if (needsPrice) return setProblem('أدخل سعر CLEARANCE في كشف العميل أولاً');
@@ -142,20 +152,41 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
             </span>
           </p>
         )}
-        {(view.pendingReceipts?.length ?? 0) > 0 && (
-          <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {view.pendingReceipts!.length === 1 ? 'في هذه الشحنة إيصال لم يُستلم أصله بعد: ' : 'في هذه الشحنة إيصالات لم تُستلم أصولها بعد: '}
-              {view.pendingReceipts!.map((r, i) => (
-                <span key={`${r.receiptNo}-${i}`}>
-                  {i > 0 && '، '}
-                  <bdi dir="ltr" className="font-semibold">{r.receiptNo}</bdi> ({r.what})
-                </span>
+        {awaited.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5 text-sm text-danger">
+            <p className="flex items-start gap-2 font-semibold">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              {awaited.length === 1 ? 'لا تصدر الفواتير: على الشحنة إيصال أصلي لم يُستلم بعد' : `لا تصدر الفواتير: على الشحنة ${awaited.length} إيصالات أصلية لم تُستلم بعد`}
+            </p>
+            <ul className="ms-6 list-disc space-y-0.5">
+              {awaited.map((r, i) => (
+                <li key={i}>
+                  {r.what}
+                  {r.receiptNo ? (
+                    <>
+                      {' · '}
+                      <bdi dir="ltr" className="font-semibold">
+                        {r.receiptNo}
+                      </bdi>
+                    </>
+                  ) : (
+                    ' · بدون رقم بعد'
+                  )}
+                </li>
               ))}
-              . يمكنك إصدار الفاتورة.
-            </span>
-          </p>
+            </ul>
+            <p>
+              <Link to="/pending?tab=receipts" className="font-semibold text-gold underline underline-offset-4">
+                استلمها من «الحركات المعلقة»
+              </Link>
+            </p>
+            {isCeo && (
+              <label className="flex cursor-pointer gap-3 rounded-lg bg-warning/10 p-2.5 text-warning">
+                <input type="checkbox" checked={confirmReceipts} onChange={(e) => setConfirmReceipts(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
+                <span>بصفتك المدير التنفيذي: أصدر الفواتير رغم ذلك (يُسجَّل في السجل)</span>
+              </label>
+            )}
+          </div>
         )}
         {view.shipment.direction === 'EXPORT' && view.billingSystem !== 'NON_TAX' && (
           <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">شحنة صادر: الفواتير بدون ضريبة.</p>

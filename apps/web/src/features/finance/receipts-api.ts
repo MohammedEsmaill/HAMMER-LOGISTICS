@@ -14,7 +14,8 @@ export interface PendingReceipt {
   currency: 'EGP' | 'USD';
   /** the operation it belongs to, for its history */
   doc: { kind: 'CUSTODY' | 'SETTLEMENT' | 'EXPENSE' | 'CARD' | 'PERMIT_COPY' | 'TRANSPORT_CLAIM'; id: number };
-  receiptNo: string;
+  /** null: recorded without it; written when the original is received */
+  receiptNo: string | null;
   since: string;
   recordedBy: { id: number; name: string };
   canReceive: boolean;
@@ -35,5 +36,10 @@ export const usePendingCounts = () =>
   });
 
 export const receiptsApi = {
-  received: (kind: PendingKind, id: number) => api.post<{ ok: true }>(`/finance/receipts/${kind}/${id}/received`, {}),
+  /** the original came: its number is written with it */
+  received: (kind: PendingKind, id: number, receiptNo: string) =>
+    api.post<{ ok: true }>(`/finance/receipts/${kind}/${id}/received`, { receiptNo }),
 };
+
+/** The receipt number's label: optional while the original is awaited (written when it comes). */
+export const receiptLabel = (held: boolean, base = 'رقم الإيصال') => (held ? base : `${base} (اختياري، يُكتب عند الاستلام)`);

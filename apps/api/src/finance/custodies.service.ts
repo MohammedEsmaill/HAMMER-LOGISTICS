@@ -338,6 +338,11 @@ export class CustodiesService {
       const billed = await billedAccount(tx, shipment.id);
       if (billed && dto.holderType !== 'BANK_TRANSFER')
         throw new BadRequestException(BILLED_REFUSED);
+      // a supplementary invoice is issued on it at once: its receipt must be in hand
+      if (billed && dto.receiptHeld === false)
+        throw new BadRequestException(
+          'صدرت فواتير هذه الشحنة: لا يُسجَّل عليها تحويل إلا والإيصال الأصلي معك',
+        );
       if (billed && !dto.confirmBilled)
         throw new ConflictException(
           'صدرت فواتير هذه الشحنة: سيُضاف التحويل في فاتورة استكمالية جديدة بدون ضريبة. أكّد للمتابعة',
@@ -403,7 +408,8 @@ export class CustodiesService {
       // receipt: either is closed on it (no settlement)
       const direct =
         dto.holderType === 'BANK_TRANSFER' || dto.holderType === 'WAY_OUT';
-      if (direct && !dto.receiptNo)
+      // the receipt's number may wait for the original (written when it comes)
+      if (direct && !dto.receiptNo && dto.receiptHeld !== false)
         throw new BadRequestException(
           dto.holderType === 'WAY_OUT'
             ? 'اكتب رقم الإيصال'
@@ -456,7 +462,7 @@ export class CustodiesService {
         await this.closeTransfer(
           tx,
           custody,
-          dto.receiptNo!,
+          dto.receiptNo ?? null,
           dto.receiptHeld,
           actor.id,
         );
@@ -591,21 +597,26 @@ export class CustodiesService {
       if (moneyChanged && !after.prior)
         await this.postIssue(tx, after, actor.id);
       if (transfer && !before.cancelledAt) {
-        const receipt =
-          dto.receiptNo ??
-          (
-            await tx.custodyItem.findFirst({
-              where: { custodyId: id, receiptNo: { not: null } },
-              orderBy: { lineNo: 'asc' },
-            })
-          )?.receiptNo;
-        if (!receipt)
+        const line = await tx.custodyItem.findFirst({
+          where: { custodyId: id },
+          orderBy: { lineNo: 'asc' },
+        });
+        const receipt = dto.receiptNo ?? line?.receiptNo;
+        // a receipt awaited with no number yet stays awaited when the form leaves it out
+        const awaited = !receipt && line?.receiptHeld === false;
+        if (!receipt && dto.receiptHeld !== false && !awaited)
           throw new BadRequestException(
             before.holderType === 'WAY_OUT'
               ? 'اكتب رقم الإيصال'
               : 'اكتب رقم إيصال فاتورة التوكيل',
           );
-        await this.closeTransfer(tx, after, receipt, dto.receiptHeld, actor.id);
+        await this.closeTransfer(
+          tx,
+          after,
+          receipt ?? null,
+          dto.receiptHeld ?? (awaited ? false : undefined),
+          actor.id,
+        );
       }
       await this.audit.log(
         {
@@ -1009,7 +1020,7 @@ export class CustodiesService {
   private async closeTransfer(
     tx: Tx,
     c: Custody,
-    receiptNo: string,
+    receiptNo: string | null,
     receiptHeld: boolean | undefined,
     actorId: number,
   ) {
@@ -1037,7 +1048,7 @@ export class CustodiesService {
           // the client pays it with the bank's charges, on one line
           amount: c.amount.plus(c.bankCharges),
           receiptNo,
-          receiptKind: 'PAYMENT_RECEIPT',
+          receiptKind: receiptNo ? 'PAYMENT_RECEIPT' : null,
           description: agency?.name ?? null,
           receiptHeld,
         },
@@ -1194,13 +1205,15 @@ export class CustodiesService {
 
     const out: ResolvedItem[] = [];
     for (const [i, item] of items.entries()) {
-      if (!item.receiptNo && !item.description) {
+      const awaited = !item.receiptNo && item.receiptHeld === false;
+      if (!item.receiptNo && !item.description && !awaited) {
         throw new BadRequestException(
           `البند ${i + 1}: اكتب رقم الإيصال أو الملاحظات`,
         );
       }
       const common = {
         receiptNo: item.receiptNo ?? null,
+        // an awaited receipt takes its kind with its number
         receiptKind: item.receiptNo
           ? (item.receiptKind ?? 'PAYMENT_RECEIPT')
           : null,

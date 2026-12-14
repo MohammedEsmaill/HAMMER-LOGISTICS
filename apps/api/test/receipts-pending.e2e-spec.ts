@@ -20,7 +20,7 @@ interface Pending {
   kind: string;
   id: number;
   what: string;
-  receiptNo: string;
+  receiptNo: string | null;
   shipment: { id: number } | null;
   recordedBy: { id: number; name: string };
   canReceive: boolean;
@@ -104,10 +104,10 @@ describe('Original receipts not received yet (e2e)', () => {
       purpose: 'DO_AMENDMENT',
       amount: 4000,
     };
-    // the receipt's number is required either way
+    // held, the receipt's number is required
     await ctx
       .api(accountant.token)
-      .post('/api/finance/custodies', { ...body, receiptHeld: false })
+      .post('/api/finance/custodies', body)
       .expect(400);
     // held (the default): nothing awaited
     await ctx
@@ -117,18 +117,15 @@ describe('Original receipts not received yet (e2e)', () => {
     expect(await pending(accountant.token)).toHaveLength(0);
     const res = await ctx
       .api(accountant.token)
-      .post('/api/finance/custodies', {
-        ...body,
-        receiptNo: '8902-26',
-        receiptHeld: false,
-      })
+      .post('/api/finance/custodies', { ...body, receiptHeld: false })
       .expect(201);
     transferId = res.body.id;
     const [row] = await pending(accountant.token);
     expect(row).toMatchObject({
       kind: 'CUSTODY_ITEM',
       what: 'تحويل لخط ملاحي',
-      receiptNo: '8902-26',
+      // awaited, its number is written when it comes
+      receiptNo: null,
       shipment: { id: shipmentId },
       recordedBy: { id: accountant.id },
       canReceive: true,
@@ -144,7 +141,8 @@ describe('Original receipts not received yet (e2e)', () => {
       .api(accountant.token)
       .patch(`/api/finance/custodies/${transferId}`, { version, amount: 4100 })
       .expect(200);
-    expect((await pending(accountant.token))[0].receiptNo).toBe('8902-26');
+    const [still] = await pending(accountant.token);
+    expect(still).toMatchObject({ kind: 'CUSTODY_ITEM', receiptNo: null });
   });
 
   it('another accountant neither sees nor takes it; the manager sees everyone’s', async () => {
@@ -152,22 +150,54 @@ describe('Original receipts not received yet (e2e)', () => {
     const [row] = await pending(accountant.token);
     await ctx
       .api(other)
-      .post(`/api/finance/receipts/${row.kind}/${row.id}/received`)
+      .post(`/api/finance/receipts/${row.kind}/${row.id}/received`, {
+        receiptNo: '8902-26',
+      })
       .expect(403);
     const all = await pending(manager);
-    expect(all.some((r) => r.receiptNo === '8902-26' && r.canReceive)).toBe(
+    expect(all.some((r) => r.shipment?.id === shipmentId && r.canReceive)).toBe(
       true,
     );
   });
 
-  it('issuing the shipment’s invoices warns of it', async () => {
+  it('the shipment’s invoices wait for it; the CEO alone goes on, confirming', async () => {
     const account = await ctx
       .api(ctx.ceoToken)
       .get(`/api/finance/shipment-accounts/${shipmentId}`)
       .expect(200);
     expect(account.body.pendingReceipts).toEqual([
-      { what: 'تحويل لخط ملاحي', receiptNo: '8902-26' },
+      { what: 'تحويل لخط ملاحي', receiptNo: null },
     ]);
+    const finish = (token: string, extra: object = {}) =>
+      ctx
+        .api(token)
+        .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+          version: account.body.account.version,
+          invoiceDate: new Date().toISOString().slice(0, 10),
+          ...extra,
+        });
+    // everyone else is refused, even confirming
+    // the client's accountant issues them
+    const acc = await ctx.userWithRole('8913', 'CLIENT_ACCOUNTANT', 'ACCOUNTS');
+    const shipment = await ctx.prisma.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+    });
+    await ctx.prisma.client.update({
+      where: { id: shipment.clientId },
+      data: { accountantEmployeeId: acc.employeeId },
+    });
+    const refused = await finish(acc.token, {
+      confirmPendingReceipts: true,
+    }).expect(400);
+    expect(refused.body.message).toContain('إيصالات أصلية لم تُستلم');
+    expect(refused.body.message).toContain('تحويل لخط ملاحي');
+    const ask = await finish(ctx.ceoToken).expect(409);
+    expect(ask.body.message).toContain('أكّد لإصدار الفواتير');
+    // confirmed, the CEO passes it (and stops at the next condition: no settlement yet)
+    const next = await finish(ctx.ceoToken, {
+      confirmPendingReceipts: true,
+    }).expect(400);
+    expect(next.body.message).not.toContain('إيصالات أصلية');
   });
 
   it('two days on, the morning reminds who recorded it', async () => {
@@ -181,7 +211,7 @@ describe('Original receipts not received yet (e2e)', () => {
       where: { userId: accountant.id, kind: 'RECEIPT_PENDING' },
     });
     expect(alert).toMatchObject({ link: '/pending?tab=receipts' });
-    expect(alert!.body).toContain('8902-26');
+    expect(alert!.body).toContain('تحويل لخط ملاحي');
     // once a day
     await notifications.receiptsPending();
     expect(
@@ -191,12 +221,20 @@ describe('Original receipts not received yet (e2e)', () => {
     ).toBe(1);
   });
 
-  it('who recorded it takes it: held from then, by them, and once', async () => {
+  it('who recorded it takes it, with its number: held from then, by them, and once', async () => {
     const [row] = await pending(accountant.token);
-    await ctx
-      .api(accountant.token)
-      .post(`/api/finance/receipts/${row.kind}/${row.id}/received`)
-      .expect(201);
+    const receive = (receiptNo?: string) =>
+      ctx
+        .api(accountant.token)
+        .post(`/api/finance/receipts/${row.kind}/${row.id}/received`, {
+          receiptNo,
+        });
+    // the number is required
+    await receive().expect(400);
+    // used once in the whole system
+    const used = await receive('8901-26').expect(400);
+    expect(used.body.message).toContain('8901-26');
+    await receive('8902-26').expect(201);
     expect(await pending(accountant.token)).toHaveLength(0);
     const item = await ctx.prisma.custodyItem.findUniqueOrThrow({
       where: { id: row.id },
@@ -204,12 +242,11 @@ describe('Original receipts not received yet (e2e)', () => {
     expect(item).toMatchObject({
       receiptHeld: true,
       receiptHeldById: accountant.id,
+      receiptNo: '8902-26',
+      receiptKind: 'PAYMENT_RECEIPT',
     });
     expect(item.receiptHeldAt).not.toBeNull();
-    await ctx
-      .api(accountant.token)
-      .post(`/api/finance/receipts/${row.kind}/${row.id}/received`)
-      .expect(400);
+    await receive('8902-26').expect(400);
   });
 
   it('a general expense waits too; ticked on an edit, it is held', async () => {
@@ -221,15 +258,50 @@ describe('Original receipts not received yet (e2e)', () => {
         category: 'BILLS_UTILITIES',
       })
       .expect(201);
+    const expense = {
+      expenseType: 'كهرباء الإيصالات',
+      payee: 'شركة الكهرباء',
+      accountId: bank,
+      paymentMethod: 'TRANSFER',
+      reference: 'TR-8901',
+      amount: 250,
+    };
+    // held, its number is required; awaited, it may wait
+    await ctx
+      .api(accountant.token)
+      .post('/api/finance/expenses', expense)
+      .expect(400);
+    const waiting = await ctx
+      .api(accountant.token)
+      .post('/api/finance/expenses', { ...expense, receiptHeld: false })
+      .expect(201);
+    // ticked on an edit with no number: refused
+    await ctx
+      .api(accountant.token)
+      .patch(`/api/finance/expenses/${waiting.body.id}`, {
+        version: waiting.body.version,
+        receiptHeld: true,
+      })
+      .expect(400);
+    const [none] = await pending(accountant.token);
+    expect(none).toMatchObject({ kind: 'EXPENSE', receiptNo: null });
+    await ctx
+      .api(accountant.token)
+      .post(`/api/finance/receipts/EXPENSE/${none.id}/received`, {
+        receiptNo: 'b-8902',
+      })
+      .expect(201);
+    expect(
+      (
+        await ctx.prisma.generalExpense.findUniqueOrThrow({
+          where: { id: none.id },
+        })
+      ).receiptNo,
+    ).toBe('B-8902');
     const res = await ctx
       .api(accountant.token)
       .post('/api/finance/expenses', {
-        expenseType: 'كهرباء الإيصالات',
-        payee: 'شركة الكهرباء',
-        accountId: bank,
-        paymentMethod: 'TRANSFER',
-        reference: 'TR-8901',
-        amount: 250,
+        ...expense,
         receiptNo: 'A-8901',
         receiptHeld: false,
       })
@@ -248,9 +320,9 @@ describe('Original receipts not received yet (e2e)', () => {
       })
       .expect(200);
     expect(await pending(accountant.token)).toHaveLength(0);
-    const expense = await ctx.prisma.generalExpense.findUniqueOrThrow({
+    const saved = await ctx.prisma.generalExpense.findUniqueOrThrow({
       where: { id: res.body.id },
     });
-    expect(expense.receiptHeldById).toBe(accountant.id);
+    expect(saved.receiptHeldById).toBe(accountant.id);
   });
 });

@@ -424,7 +424,7 @@ export class ExpensesService {
           expenseTypeId: type.id,
           payee: dto.payee,
           amount: decimal(dto.amount),
-          receiptNo: dto.receiptNo.toUpperCase(),
+          receiptNo: dto.receiptNo?.toUpperCase() ?? null,
           ...receiptHeld(dto.receiptHeld, null, actor.id),
           expenseDate: await openDate(tx, dto.expenseDate, 'تاريخ المصروف'),
           accountId: account.id,
@@ -482,6 +482,11 @@ export class ExpensesService {
         expenseDate.getTime() !== before.expenseDate.getTime();
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'EXPENSE', id, actor.id);
+      if (
+        !(dto.receiptNo ?? before.receiptNo) &&
+        (dto.receiptHeld ?? before.receiptHeld)
+      )
+        throw new BadRequestException('اكتب رقم الإيصال');
       const after = await tx.generalExpense.update({
         where: { id },
         data: {

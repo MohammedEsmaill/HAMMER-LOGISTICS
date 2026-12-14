@@ -142,7 +142,7 @@ export interface LedgerLine {
   otherMovement: { id: number; kind: OtherKind; reason: string } | null;
   salary: { id: number; salaryMonth: string; employee: { id: number; fullName: string } } | null;
   advance: { id: number; employee: { id: number; fullName: string } } | null;
-  expense: { id: number; payee: string; receiptNo: string; expenseType: { name: string } } | null;
+  expense: { id: number; payee: string; receiptNo: string | null; expenseType: { name: string } } | null;
   custody: { id: number; custodyNo: string; holderType: string; shipment: { fileNo: string } } | null;
   feePayment: { id: number; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } } | null;
   collection: { id: number; client: { name: string }; shipment: { fileNo: string } | null } | null;

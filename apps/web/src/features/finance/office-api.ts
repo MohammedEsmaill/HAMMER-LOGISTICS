@@ -65,7 +65,8 @@ export interface Expense extends Approval, BankPaid {
   reference?: string | null;
   payee: string;
   amount: string;
-  receiptNo: string;
+  /** null: awaited, written when the original comes */
+  receiptNo: string | null;
   receiptHeld?: boolean;
   expenseDate: string;
   notes: string | null;
@@ -210,7 +211,7 @@ export const officeApi = {
     category?: ExpenseCategory;
     payee?: string;
     amount: number;
-    receiptNo: string;
+    receiptNo?: string;
     receiptHeld?: boolean;
     expenseDate?: string;
     notes?: string;

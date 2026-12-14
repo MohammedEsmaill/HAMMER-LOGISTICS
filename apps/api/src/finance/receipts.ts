@@ -89,8 +89,9 @@ const HELD: ReceiptHeld = {
 
 /**
  * The receipt's state after a save: `wanted` is the form's «الإيصال الأصلي معي» (left
- * out: as it was). A receipt that was awaited and is now held records who took it; a
- * line with no receipt number has nothing to wait for.
+ * out: as it was). A receipt that was awaited and is now held records who took it. A
+ * line with no receipt number has nothing to wait for, unless it is said to be awaited:
+ * its number is then written when the original comes.
  */
 export function receiptHeld(
   wanted: boolean | undefined,
@@ -98,7 +99,8 @@ export function receiptHeld(
   actorId: number,
   hasNumber = true,
 ): ReceiptHeld {
-  if (!hasNumber) return HELD;
+  if (!hasNumber && wanted !== false && !(before && !before.receiptHeld))
+    return HELD;
   const was = before
     ? {
         receiptHeld: before.receiptHeld,

@@ -37,6 +37,7 @@ import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAY
 import { accountOptions, useEditable } from './finance-helpers';
 import { ShippingLineDrawer, UsdCashDrawer } from './AccountantForms';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const validAmount = (v: number | string) => v !== '' && Number(v) > 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
@@ -373,7 +374,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
             : { expenseType: i.expenseType.trim(), amount: Number(i.amount) }),
           receiptNo: i.receiptNo.trim() || undefined,
           receiptKind: i.receiptNo.trim() ? i.receiptKind : undefined,
-          receiptHeld: i.receiptNo.trim() ? (i.receiptHeld ?? true) : undefined,
+          receiptHeld: i.receiptHeld ?? true,
           description: i.description.trim() || undefined,
         })),
         ...(totals.diff < 0 && extraAccount
@@ -438,7 +439,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       if (!it.settlementItemId && it.expenseType.trim().length < 2) p[`type${i}`] = 'أدخل النوع';
       if (!it.settlementItemId && !validAmount(it.amount)) p[`amount${i}`] = 'مبلغ غير صحيح';
       if (it.receiptNo && !/^[0-9]+(-[0-9]+)*$/.test(it.receiptNo.trim())) p[`receipt${i}`] = 'أرقام وشرطة فقط (861-26)';
-      if (!it.receiptNo.trim() && !it.description.trim()) p[`receipt${i}`] = 'الإيصال أو الملاحظات';
+      if (!it.receiptNo.trim() && !it.description.trim() && (it.receiptHeld ?? true)) p[`receipt${i}`] = 'الإيصال أو الملاحظات';
     });
     if (custody.holderType === 'BANK_TRANSFER' && totals.diff !== 0) p.items = `في التحويل البنكي يجب أن يساوي المصروف ${money(custody.amount)} تماماً`;
     if (!rule.overspend && totals.diff < 0) p.items = 'المصروف أكبر من العهدة، والصرف بأكثر من العهدة للمستخلص فقط';
@@ -603,7 +604,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
                   </>
                 )}
 <div className="space-y-1">
-                  <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={it.receiptNo} onChange={(e) => setItem(i, { receiptNo: e.target.value })} error={problems[`receipt${i}`]} />
+                  <TextField label={receiptLabel(it.receiptHeld ?? true)} dir="ltr" placeholder="861-26" value={it.receiptNo} onChange={(e) => setItem(i, { receiptNo: e.target.value })} error={problems[`receipt${i}`]} />
                   {it.receiptNo && (
                     <select
                       aria-label="نوع المستند"
@@ -619,7 +620,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
                       ))}
                     </select>
                   )}
-                  {it.receiptNo.trim() && <ReceiptHeldCheck compact held={it.receiptHeld ?? true} onChange={(held) => setItem(i, { receiptHeld: held })} />}
+                  {<ReceiptHeldCheck compact held={it.receiptHeld ?? true} onChange={(held) => setItem(i, { receiptHeld: held })} />}
                 </div>
                 <TextField label="ملاحظات" value={it.description} maxLength={300} onChange={(e) => setItem(i, { description: e.target.value })} />
                 <div className="sm:mt-8">

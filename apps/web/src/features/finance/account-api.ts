@@ -254,8 +254,8 @@ export interface ShipmentAccountView {
   issuingCompanyId: number | null;
   /** the containers whose trip dates are missing (they close with the invoices) */
   tripsMissingDates: string[];
-  /** the original receipts not received yet: the issuing warns, it does not stop */
-  pendingReceipts?: { what: string; receiptNo: string }[];
+  /** the original receipts not received yet: the issuing stops (the CEO alone may confirm) */
+  pendingReceipts?: { what: string; receiptNo: string | null }[];
   /** the CLEARANCE priced from the quote (true), or typed at issuing (false) */
   quoteClearance: boolean;
   /** what the TRUCKING invoice (HT) will carry: the suppliers' invoices + 15%, and the demurrage */
@@ -521,6 +521,8 @@ export const accountApi = {
       customerRef?: string;
       confirmNoCertificate?: boolean;
       confirmEarlyStage?: boolean;
+      /** original receipts still awaited: the CEO alone issues anyway */
+      confirmPendingReceipts?: boolean;
       noSettlement?: boolean;
     },
   ) => api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/finish`, input),

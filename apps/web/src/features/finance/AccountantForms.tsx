@@ -20,6 +20,7 @@ import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { receiptLabel } from './receipts-api';
 
 /**
  * The accountant's four forms (bank only): a transfer to a shipping line, a clearer's
@@ -322,8 +323,8 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     setAccountId(custody?.sourceAccount.id ?? '');
     setMethod('TRANSFER');
     setReference('');
-    setReceiptNo(custody?.items?.find((i) => i.receiptNo)?.receiptNo ?? '');
-    setReceiptHeld(custody?.items?.find((i) => i.receiptNo)?.receiptHeld ?? true);
+    setReceiptNo(custody?.items?.[0]?.receiptNo ?? '');
+    setReceiptHeld(custody?.items?.[0]?.receiptHeld ?? true);
     setAmount(custody ? String(Number(custody.amount)) : '');
     setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
     setDate(custody?.issueDate.slice(0, 10) ?? today());
@@ -345,7 +346,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             beneficiaryId: Number(beneficiaryId),
             repId: viaRep ? Number(repId) : null,
             purpose: purpose as Purpose,
-            receiptNo: receiptNo.trim(),
+            receiptNo: receiptNo.trim() || undefined,
             receiptHeld,
             bankCharges: Number(charges || 0),
             amount: Number(amount),
@@ -361,7 +362,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         beneficiaryId: Number(beneficiaryId),
         paymentMethod: 'TRANSFER',
         repId: viaRep ? Number(repId) : undefined,
-        receiptNo: receiptNo.trim(),
+        receiptNo: receiptNo.trim() || undefined,
         receiptHeld,
         bankCharges: Number(charges || 0),
         amount: Number(amount),
@@ -379,9 +380,11 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     if (viaRep && !repId) p.rep = 'اختر المندوب';
     if (!purpose) p.purpose = 'اختر الغرض';
     bankProblems(p, account, 'NONE', amount, charges);
-    if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
+    if ((receiptHeld || receiptNo.trim()) && !/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     if (billed && !confirmBilled) p.billed = 'أكّد إصدار الفاتورة الاستكمالية للمتابعة';
+    // its supplementary invoice goes out at once: the original receipt must be in hand
+    if (billed && !receiptHeld) p.receiptNo = 'صدرت فواتير هذه الشحنة: لا يُسجَّل عليها تحويل إلا والإيصال الأصلي معك';
     setProblems(p);
     if (Object.keys(p).length === 0)
       save.mutateAsync(undefined).then(onClose, (err) => {
@@ -482,7 +485,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label={`المبلغ${account ? ` (${CURRENCIES[account.currency].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
           <div>
-            <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+            <TextField label={receiptLabel(receiptHeld)} dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
             <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
           </div>
           <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
@@ -525,8 +528,8 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
     setShipmentId(custody?.shipment.id ?? '');
     setPurpose(custody?.purpose ?? '');
     setAmount(custody ? String(Number(custody.amount)) : '');
-    setReceiptNo(custody?.items?.find((i) => i.receiptNo)?.receiptNo ?? '');
-    setReceiptHeld(custody?.items?.find((i) => i.receiptNo)?.receiptHeld ?? true);
+    setReceiptNo(custody?.items?.[0]?.receiptNo ?? '');
+    setReceiptHeld(custody?.items?.[0]?.receiptHeld ?? true);
     setBankId('');
     setChequeNo('');
     setDate(custody?.issueDate.slice(0, 10) ?? today());
@@ -552,7 +555,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
               version: custody.version,
               shipmentId: Number(shipmentId),
               purpose: purpose as Purpose,
-              receiptNo: receiptNo.trim(),
+              receiptNo: receiptNo.trim() || undefined,
               receiptHeld,
               amount: Number(amount),
               ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
@@ -562,7 +565,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
               shipmentId: Number(shipmentId),
               holderType: 'WAY_OUT',
               purpose: purpose as Purpose,
-              receiptNo: receiptNo.trim(),
+              receiptNo: receiptNo.trim() || undefined,
               receiptHeld,
               amount: Number(amount),
               issueDate: date,
@@ -579,7 +582,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
     if (kind === 'SPEND') {
       if (!shipmentId) p.shipment = 'اختر الشحنة';
       if (!purpose) p.purpose = 'اختر الغرض';
-      if (!/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
+      if ((receiptHeld || receiptNo.trim()) && !/^[0-9]+(-[0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'رقم الإيصال أرقام وشرطة فقط (مثل 861-26)';
       if (!p.amount && value > boxBalance) p.amount = `المبلغ أكبر من رصيد الخزنة (${money(boxBalance, 'USD')})`;
     } else {
       if (!bankId) p.bank = 'اختر الحساب المغذّي';
@@ -650,7 +653,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
                   </p>
                 )}
               </div>
-              <TextField label="رقم الإيصال" dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+              <TextField label={receiptLabel(receiptHeld)} dir="ltr" placeholder="861-26" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
             </div>
             <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
           </>
@@ -886,7 +889,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         ...(byBank
           ? { accountId: Number(accountId), paymentMethod: method, reference: reference.trim(), bankCharges: Number(charges || 0) }
           : { accountId: box!.id }),
-        receiptNo: receiptNo.trim(),
+        receiptNo: receiptNo.trim() || undefined,
         receiptHeld,
         expenseDate: date,
         notes: notes.trim() || undefined,
@@ -900,7 +903,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
     if (!type) p.type = 'اختر البند';
     if (byBank) bankProblems(p, account, reference, amount, charges);
     else cashProblems(p, box, amount);
-    if (!/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
+    if ((receiptHeld || receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -957,7 +960,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <TextField label="رقم الإيصال" dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
+            <TextField label={receiptLabel(receiptHeld)} dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
             <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
           </div>
           <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
