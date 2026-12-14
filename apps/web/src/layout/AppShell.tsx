@@ -41,7 +41,7 @@ function WaitingBadge() {
 /** The number on «الحركات المعلقة»: the deposits and receipts this user sees waiting. */
 function PendingBadge() {
   const { data } = usePendingCounts();
-  const n = (data?.deposits ?? 0) + (data?.receipts ?? 0);
+  const n = (data?.deposits ?? 0) + (data?.receipts ?? 0) + (data?.requests ?? 0);
   if (!n) return null;
   return (
     <span className="gold-fill relative ms-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold" aria-label={`${n} حركة معلقة`}>

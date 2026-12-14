@@ -93,6 +93,7 @@ const ROLES: {
       'shipments.customs.update',
       ...SHIPMENT_STAGE_OPS,
       'shipments.documents.upload',
+      'custody.request',
     ],
   },
   {
@@ -529,6 +530,13 @@ const GRANTS: {
     id: 'client-portal-accounts',
     roles: {
       FINANCIAL_RELATIONS: ['clients.portal.manage'],
+    },
+  },
+  {
+    // Jan 2027: «طلب عهدة» from inside a shipment, to the general auditor
+    id: 'custody-requests',
+    roles: {
+      OPERATION: ['custody.request'],
     },
   },
   {

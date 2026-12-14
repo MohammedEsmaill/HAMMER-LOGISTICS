@@ -77,6 +77,7 @@ export const ENTITIES: Record<string, string> = {
   card_item: 'بند فيزا',
   expense_type: 'بند',
   transfer_purpose: 'غرض تحويل',
+  custody_request: 'طلب عهدة',
   custody: 'عهدة',
   clearer_fee: 'أتعاب مستخلص',
   clearer_fee_payment: 'صرف أتعاب',

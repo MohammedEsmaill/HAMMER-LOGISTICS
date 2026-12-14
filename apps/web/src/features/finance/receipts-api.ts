@@ -31,7 +31,7 @@ export const usePendingReceipts = (enabled = true) =>
 export const usePendingCounts = () =>
   useQuery({
     queryKey: ['finance', 'pending', 'counts'] as const,
-    queryFn: () => api.get<{ deposits: number; receipts: number }>('/finance/pending/counts'),
+    queryFn: () => api.get<{ deposits: number; receipts: number; requests?: number }>('/finance/pending/counts'),
     refetchInterval: 60_000,
   });
 

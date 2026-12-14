@@ -49,6 +49,7 @@ export const PERMISSIONS = {
   'finance.expenses.manage': 'صرف المصاريف العمومية',
   'finance.expenses.report': 'تقرير المصاريف العمومية',
   'finance.custody.manage': 'صرف العهد',
+  'custody.request': 'طلب عهدة للمستخلص من داخل الشحنة',
   'finance.custody.settle': 'تصفية العهد',
   'finance.fees.pay': 'صرف أتعاب المستخلصين',
   'finance.fees.adjust': 'تعديل أتعاب مستخلص على شحنة (تسوية)',

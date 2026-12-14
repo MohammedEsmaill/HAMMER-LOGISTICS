@@ -380,6 +380,8 @@ model Clearer {
   settlements  ClearerSettlement[]
   payments     ClearerFeePayment[]
 
+  custodyRequests CustodyRequest[]
+
   @@map("clearers")
 }
 
@@ -546,6 +548,10 @@ model User {
   adjustmentsRequested  InvoiceAdjustment[]    @relation("AdjustmentRequestedBy")
   adjustmentsDecided    InvoiceAdjustment[]    @relation("AdjustmentDecidedBy")
   activitySpans         UserActivitySpan[]
+
+  custodyRequests         CustodyRequest[] @relation("CustodyRequestedBy")
+  custodyRequestsReviewed CustodyRequest[] @relation("CustodyRequestReviewedBy")
+  custodyRequestsPaid     CustodyRequest[] @relation("CustodyRequestPaidBy")
 
   @@map("users")
 }
@@ -898,6 +904,8 @@ model Shipment {
   statementLineSettings StatementLineSetting[]
   collectionTargets     CollectionTarget[]
 
+  custodyRequests CustodyRequest[]
+
   @@index([clientId])
   @@index([operationEmployeeId])
   @@index([clearerId])
@@ -1050,6 +1058,8 @@ model MoneyAccount {
   cardPayments       CardPayment[]
   transportPayments  TransportPayment[]
   ownerParty         InternalParty?           @relation(fields: [ownerPartyId], references: [id], onDelete: Restrict)
+
+  custodyRequests CustodyRequest[]
 
   @@unique([id, currency]) // target of the composite FKs that lock a document's currency
   @@map("money_accounts")
@@ -1289,6 +1299,60 @@ model EmployeeAdvance {
   @@map("employee_advances")
 }
 
+enum CustodyRequestStatus {
+  /// with the general auditor
+  PENDING
+  /// approved by the auditor (amount, how), sent to the treasury to pay
+  APPROVED
+  /// the custody was given
+  PAID
+  REJECTED
+  /// withdrawn by who asked, before anyone acted
+  CANCELLED
+}
+
+/// «طلب عهدة»: the operation team asks for a clearer's custody from inside a shipment;
+/// the general auditor changes the amount and the account, then gives it himself (he
+/// recorded and reviewed it) or sends it to the treasury; the accounts manager approves last.
+model CustodyRequest {
+  id              Int                  @id @default(autoincrement())
+  shipmentId      Int                  @map("shipment_id")
+  /// the shipment's clearer when asked
+  clearerId       Int                  @map("clearer_id")
+  amount          Decimal              @db.Decimal(14, 2)
+  reason          String
+  status          CustodyRequestStatus @default(PENDING)
+  /// the auditor's: what is given, and how (a cash box, or a bank to the clearer's account)
+  approvedAmount  Decimal?             @map("approved_amount") @db.Decimal(14, 2)
+  sourceAccountId Int?                 @map("source_account_id")
+  beneficiaryId   Int?                 @map("beneficiary_id")
+  reviewNote      String?              @map("review_note")
+  rejectionReason String?              @map("rejection_reason")
+  requestedById   Int                  @map("requested_by")
+  reviewedById    Int?                 @map("reviewed_by")
+  reviewedAt      DateTime?            @map("reviewed_at")
+  /// the custody given on it
+  custodyId       Int?                 @unique @map("custody_id")
+  paidById        Int?                 @map("paid_by")
+  paidAt          DateTime?            @map("paid_at")
+  version         Int                  @default(1)
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+
+  shipment      Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  clearer       Clearer       @relation(fields: [clearerId], references: [id])
+  sourceAccount MoneyAccount? @relation(fields: [sourceAccountId], references: [id])
+  beneficiary   Beneficiary?  @relation(fields: [beneficiaryId], references: [id])
+  requestedBy   User          @relation("CustodyRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy    User?         @relation("CustodyRequestReviewedBy", fields: [reviewedById], references: [id])
+  paidBy        User?         @relation("CustodyRequestPaidBy", fields: [paidById], references: [id])
+  custody       Custody?      @relation(fields: [custodyId], references: [id])
+
+  @@index([status])
+  @@index([shipmentId])
+  @@map("custody_requests")
+}
+
 /// «أغراض التحويل»: one list for a transfer to a shipping line, a USD spend and an
 /// agent's custody; each purpose says where it is offered. Its name is the line's name on
 /// the client's statement. One that was used is stopped, not deleted.
@@ -1470,6 +1534,8 @@ model Custody {
   managerBy     User?              @relation("CustodyManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
   approvedBy    User?              @relation("CustodyApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   rejectedBy    User?              @relation("CustodyRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  request CustodyRequest?
 
   @@index([shipmentId])
   @@index([clearerId])
@@ -1722,6 +1788,8 @@ model Beneficiary {
   repCustodies   Custody[]           @relation("CustodyRep")
   otherMovements OtherMovement[]     @relation("OtherBeneficiary")
   feePayments    ClearerFeePayment[]
+
+  custodyRequests CustodyRequest[]
 
   @@unique([bankName, accountNumber])
   @@map("beneficiaries")
@@ -2237,6 +2305,8 @@ enum InboxKind {
   ACTIVITY
   /// to the CEO: the copies off the server have failed for two days
   BACKUP_FAILED
+  /// a custody asked for from a shipment: to the general auditor, the treasury, then who asked
+  CUSTODY_REQUEST
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

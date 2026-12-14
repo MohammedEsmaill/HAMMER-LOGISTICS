@@ -44,6 +44,7 @@ export type Permission =
   | 'finance.expenses.manage'
   | 'finance.expenses.report'
   | 'finance.custody.manage'
+  | 'custody.request'
   | 'finance.custody.settle'
   | 'finance.fees.pay'
   | 'finance.fees.adjust'

@@ -13,6 +13,8 @@ import {
 } from './pending-receipts.controller';
 import { PendingReceiptsService } from './pending-receipts.service';
 import { TransferPurposesController } from './transfer-purposes.controller';
+import { CustodyRequestsController } from './custody-requests.controller';
+import { CustodyRequestsService } from './custody-requests.service';
 import { BeneficiariesService } from './beneficiaries.service';
 import { ClearerFeesService } from './clearer-fees.service';
 import { ClientLedgerService } from './client-ledger.service';
@@ -93,6 +95,7 @@ import { AttachmentsService } from './attachments.service';
     PendingReceiptsController,
     PendingCountsController,
     TransferPurposesController,
+    CustodyRequestsController,
     PayrollController,
     ExpensesController,
     CustodiesController,
@@ -122,6 +125,7 @@ import { AttachmentsService } from './attachments.service';
   ],
   providers: [
     PendingReceiptsService,
+    CustodyRequestsService,
     LedgerService,
     MoneyAccountsService,
     TransfersService,

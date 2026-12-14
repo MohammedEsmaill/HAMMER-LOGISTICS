@@ -100,6 +100,7 @@ export const NAV: NavItem[] = [
       'finance.custody.manage',
       'finance.custody.settle',
       'finance.expenses.manage',
+      'custody.request',
     ],
   },
   {

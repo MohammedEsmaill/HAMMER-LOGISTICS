@@ -14,6 +14,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
 import { can } from '../auth/auth-user';
 import { CollectionsService } from './collections.service';
+import { CustodyRequestsService } from './custody-requests.service';
 import { AWAITING_READ } from './shipment-account.controller';
 import {
   PENDING_KINDS,
@@ -54,18 +55,20 @@ export class PendingCountsController {
   constructor(
     private readonly receipts: PendingReceiptsService,
     private readonly collections: CollectionsService,
+    private readonly requests: CustodyRequestsService,
   ) {}
 
   @Get('counts')
-  @RequireAnyPermission(...WHO, ...AWAITING_READ)
+  @RequireAnyPermission(...WHO, ...AWAITING_READ, 'custody.request')
   async counts(@CurrentUser() actor: AuthUser) {
     const seesDeposits = AWAITING_READ.some((p) => can(actor, p));
     const seesReceipts = WHO.some((p) => can(actor, p));
-    const [deposits, receipts] = await Promise.all([
+    const [deposits, receipts, requests] = await Promise.all([
       seesDeposits ? this.collections.awaitingCount(actor) : 0,
       seesReceipts ? this.receipts.list(actor).then((r) => r.length) : 0,
+      this.requests.count(actor),
     ]);
-    return { deposits, receipts };
+    return { deposits, receipts, requests };
   }
 }
 

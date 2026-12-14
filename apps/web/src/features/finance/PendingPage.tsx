@@ -11,6 +11,8 @@ import { HistoryButton } from '../audit/HistoryButton';
 import { money } from './api';
 import { AWAITING_READ, DepositButtons, useAwaitingDeposits, type AwaitingDeposit } from './DepositActions';
 import { PendingReceiptsTable } from './PendingReceipts';
+import { CustodyRequestsTable } from './CustodyRequests';
+import { useWaitingCustodyRequests } from './custody-requests-api';
 import { usePendingReceipts, type PendingReceipt } from './receipts-api';
 
 const DAY_MS = 86_400_000;
@@ -46,8 +48,18 @@ export default function PendingPage() {
   const { canAny } = useAuth();
   const seesDeposits = canAny(...AWAITING_READ);
   const seesReceipts = canAny(...RECEIPT_READ);
+  const seesRequests = canAny('custody.request', 'finance.review', 'finance.custody.manage', 'finance.bank.record');
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'receipts' || !seesDeposits ? 'receipts' : 'deposits';
+  const asked = params.get('tab');
+  const tab: 'deposits' | 'receipts' | 'requests' =
+    asked === 'requests' && seesRequests
+      ? 'requests'
+      : (asked === 'receipts' && seesReceipts) || !seesDeposits
+        ? seesReceipts
+          ? 'receipts'
+          : 'requests'
+        : 'deposits';
+  const { data: requests = [] } = useWaitingCustodyRequests(seesRequests);
   const { data: deposits = [], isLoading } = useAwaitingDeposits(seesDeposits);
   const { data: receipts = [] } = usePendingReceipts(seesReceipts);
   const [search, setSearch] = useState('');
@@ -125,6 +137,7 @@ export default function PendingPage() {
   const tabs = [
     ...(seesDeposits ? [{ key: 'deposits' as const, label: `الإيداعات والتحويلات${deposits.length ? ` · ${deposits.length}` : ''}` }] : []),
     ...(seesReceipts ? [{ key: 'receipts' as const, label: `الإيصالات${receipts.length ? ` · ${receipts.length}` : ''}` }] : []),
+    ...(seesRequests ? [{ key: 'requests' as const, label: `طلبات العهد${requests.length ? ` · ${requests.length}` : ''}` }] : []),
   ];
 
   return (
@@ -137,14 +150,18 @@ export default function PendingPage() {
           onChange={(k) => {
             setRecorder('');
             setMethod('');
-            setParams(k === 'receipts' ? { tab: 'receipts' } : {}, { replace: true });
+            setParams(k === 'deposits' ? {} : { tab: k }, { replace: true });
           }}
           layoutId="pending-tab"
         />
       </div>
       <div className="mb-4 grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
-        <SearchInput value={search} onChange={setSearch} placeholder={tab === 'deposits' ? 'بحث بالعميل أو رقم الشيك أو المبلغ…' : 'بحث بالعملية أو رقم الإيصال أو الشحنة…'} />
-        <SelectField label="سجّلها" placeholder="الكل" options={recorders} value={recorder} onChange={(e) => setRecorder(e.target.value)} />
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder={tab === 'deposits' ? 'بحث بالعميل أو رقم الشيك أو المبلغ…' : tab === 'requests' ? 'بحث بالشحنة أو المستخلص أو المبلغ…' : 'بحث بالعملية أو رقم الإيصال أو الشحنة…'}
+        />
+        {tab !== 'requests' && <SelectField label="سجّلها" placeholder="الكل" options={recorders} value={recorder} onChange={(e) => setRecorder(e.target.value)} />}
         {tab === 'deposits' && (
           <SelectField
             label="النوع"
@@ -160,6 +177,8 @@ export default function PendingPage() {
       </div>
       {tab === 'deposits' ? (
         <DataTable columns={columns} rows={shownDeposits} rowKey={(d) => d.id} loading={isLoading} empty="لا توجد إيداعات أو تحويلات معلقة" minWidth={1000} />
+      ) : tab === 'requests' ? (
+        <CustodyRequestsTable search={search} />
       ) : (
         <PendingReceiptsTable filter={receiptFilter} />
       )}

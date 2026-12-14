@@ -310,7 +310,7 @@ describe('Confirming the deposit of a transfer or a cheque (e2e)', () => {
       .api(collector)
       .get('/api/finance/pending/counts')
       .expect(200);
-    expect(counts.body).toEqual({ deposits: 1, receipts: 0 });
+    expect(counts.body).toEqual({ deposits: 1, receipts: 0, requests: 0 });
     // the managers see both
     const all = (
       await ctx

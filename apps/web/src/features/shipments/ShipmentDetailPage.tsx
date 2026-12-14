@@ -23,6 +23,7 @@ import { SHIPMENT_TYPES, STAGE_LABELS } from './rules';
 import { StageSelect } from './StagePanel';
 import { TransportTab } from '../transport/TransportTab';
 import { HistoryButton } from '../audit/HistoryButton';
+import { CustodyRequestButton } from '../finance/CustodyRequestButton';
 
 type Tab = 'overview' | 'customs' | 'documents' | 'transport' | 'history' | 'audit' | 'mine';
 
@@ -116,6 +117,7 @@ export default function ShipmentDetailPage() {
           {shipment.stageLabel}
         </span>
         <HistoryButton kind="SHIPMENT" id={shipment.id} title={`الشحنة ${shipment.fileNo}`} />
+        <CustodyRequestButton shipmentId={shipment.id} />
         {canAny('finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage', 'finance.review', 'finance.custody.manage') && (
           <Link to={`/shipment-accounts/${shipment.id}`} className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-sm hover:border-gold/60 hover:text-gold">
             <Calculator className="size-4" /> حساب الشحنة

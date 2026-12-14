@@ -311,172 +311,197 @@ export class CustodiesService {
   }
 
   async issue(actor: AuthUser, dto: IssueCustodyDto) {
-    const rule = HOLDERS[dto.holderType];
-    const id = await this.prisma.$transaction(async (tx) => {
-      const shipment = await tx.shipment.findUnique({
-        where: { id: dto.shipmentId },
-      });
-      if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-      // billed already: only a transfer to a shipping line, on a supplementary STATEMENT
-      const billed = await billedAccount(tx, shipment.id);
-      if (billed && dto.holderType !== 'BANK_TRANSFER')
-        throw new BadRequestException(BILLED_REFUSED);
-      // a supplementary invoice is issued on it at once: its receipt must be in hand
-      if (billed && dto.receiptHeld === false)
-        throw new BadRequestException(
-          'صدرت فواتير هذه الشحنة: لا يُسجَّل عليها تحويل إلا والإيصال الأصلي معك',
-        );
-      if (billed && !dto.confirmBilled)
-        throw new ConflictException(
-          'صدرت فواتير هذه الشحنة: سيُضاف التحويل في فاتورة استكمالية جديدة بدون ضريبة. أكّد للمتابعة',
-        );
-      if (dto.holderType === 'CLEARER')
-        await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
-      else if (dto.prior)
-        throw new BadRequestException('العهدة السابقة للمستخلص فقط');
-      // a clearer's custody has no purpose: whatever is sent is dropped
-      if (dto.holderType === 'CLEARER') dto.purposeId = undefined;
-      if (rule.purposes && !dto.purposeId && rule.purposeRequired !== false)
-        throw new BadRequestException(`اختر الغرض المناسب لعهدة ${rule.label}`);
-      if (!rule.purposes && dto.purposeId)
-        throw new BadRequestException(`عهدة ${rule.label} ليس لها غرض`);
-      if (dto.purposeId)
-        await this.assertPurpose(tx, dto.holderType, dto.purposeId);
-      const holder = await this.holderFields(tx, dto, shipment.clearerId);
-      // عهدة سابقة: given before the system, no money moves now (the cash box only names it)
-      if (dto.prior) {
-        dto.bankAccountId = undefined;
-        dto.beneficiaryId = undefined;
-        dto.paymentMethod = undefined;
-        dto.bankCharges = undefined;
-        dto.transferRef = undefined;
-      }
-      const account = dto.prior
-        ? await egpCashBox(tx)
-        : await this.sourceAccount(tx, dto);
-      if (dto.prior) {
-        if (
-          !can(actor, 'finance.custody.manage') &&
-          !can(actor, 'finance.bank.record')
-        )
-          throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
-      } else assertMayRecordOn(actor, account, 'finance.custody.manage');
-      // paid by bank: the external account it went to (a clearer's own account for his custody)
-      if (account.type === 'BANK') {
-        if (!dto.beneficiaryId)
-          throw new BadRequestException(
-            dto.holderType === 'CLEARER'
-              ? 'اختر حساب المستخلص الذي ستحوّل إليه'
-              : 'اختر الحساب المستلم (المستفيد)',
-          );
-        await payableBeneficiary(
-          tx,
-          dto.beneficiaryId,
-          dto.holderType === 'CLEARER' ? holder.clearerId! : undefined,
-        );
-      } else if (dto.beneficiaryId) {
-        throw new BadRequestException('المستفيد للصرف من البنك فقط');
-      }
-      // a shipping line is paid by bank transfer: it takes no cheques
-      if (dto.holderType === 'BANK_TRANSFER' && dto.paymentMethod === 'CHEQUE')
-        throw new BadRequestException(
-          'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
-        );
-      // a transfer to a shipping line pays one receipt of the agency's, a USD spend one
-      // receipt: either is closed on it (no settlement)
-      const direct =
-        dto.holderType === 'BANK_TRANSFER' || dto.holderType === 'WAY_OUT';
-      // the receipt's number may wait for the original (written when it comes)
-      if (direct && !dto.receiptNo && dto.receiptHeld !== false)
-        throw new BadRequestException(
-          dto.holderType === 'WAY_OUT'
-            ? 'اكتب رقم الإيصال'
-            : 'اكتب رقم إيصال فاتورة التوكيل',
-        );
-      if (dto.repId !== undefined) {
-        if (dto.holderType !== 'BANK_TRANSFER')
-          throw new BadRequestException(
-            'السداد بفيزا المندوب للتحويل لخط ملاحي فقط',
-          );
-        await this.assertRep(tx, dto.repId);
-      }
-      const bank = bankPayment(account, {
-        paymentMethod: dto.paymentMethod,
-        bankCharges: dto.bankCharges,
-        reference: dto.transferRef,
-      });
-      const custody = await tx.custody.create({
-        data: {
-          custodyNo: await nextCustodyNo(
-            tx,
-            undefined,
-            dto.holderType === 'BANK_TRANSFER'
-              ? 'TL'
-              : dto.holderType === 'WAY_OUT'
-                ? 'UD'
-                : 'CU',
-          ),
-          directTransfer: direct,
-          repId: dto.repId ?? null,
-          shipmentId: shipment.id,
-          holderType: dto.holderType,
-          ...holder,
-          purposeId: dto.purposeId ?? null,
-          sourceAccountId: account.id,
-          beneficiaryId: dto.beneficiaryId ?? null,
-          transferRef: bank.reference,
-          paymentMethod: bank.paymentMethod,
-          bankCharges: bank.bankCharges,
-          currency: account.currency,
-          amount: decimal(dto.amount),
-          issueDate: await openDate(tx, dto.issueDate, 'تاريخ الصرف'),
-          notes: dto.notes,
-          prior: !!dto.prior,
-          createdById: actor.id,
-        },
-      });
-      if (!custody.prior) await this.postIssue(tx, custody, actor.id);
-      if (direct) {
-        await this.closeTransfer(
-          tx,
-          custody,
-          dto.receiptNo ?? null,
-          dto.receiptHeld,
-          actor.id,
-        );
-        if (billed)
-          await issueSupplementary(
-            tx,
-            actor.id,
-            shipment.id,
-            (
-              await tx.custodyItem.findMany({
-                where: { custodyId: custody.id },
-                select: { id: true },
-              })
-            ).map((i) => i.id),
-          );
-      }
-      // the clearer is told on his own WhatsApp
-      if (custody.holderType === 'CLEARER' && !custody.prior)
-        await custodyMessage(
-          tx,
-          custody,
-          await this.settlements.position(tx, custody.clearerId!),
-        );
-      await this.audit.log(
-        {
-          userId: actor.id,
-          action: 'CREATE',
-          entity: 'custody',
-          entityId: custody.id,
-          after: custody,
-        },
-        tx,
-      );
-      return custody.id;
-    });
+    const id = await this.prisma.$transaction((tx) =>
+      this.issueIn(tx, actor, dto),
+    );
     return this.get(id);
+  }
+
+  /**
+   * Gives a custody inside the caller's transaction. `reviewer`: the general auditor
+   * giving a clearer's custody asked for from the shipment («طلب عهدة»): he may pay
+   * from any account, and his giving it is its review (the accounts manager approves).
+   */
+  async issueIn(
+    tx: Tx,
+    actor: AuthUser,
+    dto: IssueCustodyDto,
+    opts: { reviewer?: boolean } = {},
+  ): Promise<number> {
+    const rule = HOLDERS[dto.holderType];
+    const shipment = await tx.shipment.findUnique({
+      where: { id: dto.shipmentId },
+    });
+    if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    // billed already: only a transfer to a shipping line, on a supplementary STATEMENT
+    const billed = await billedAccount(tx, shipment.id);
+    if (billed && dto.holderType !== 'BANK_TRANSFER')
+      throw new BadRequestException(BILLED_REFUSED);
+    // a supplementary invoice is issued on it at once: its receipt must be in hand
+    if (billed && dto.receiptHeld === false)
+      throw new BadRequestException(
+        'صدرت فواتير هذه الشحنة: لا يُسجَّل عليها تحويل إلا والإيصال الأصلي معك',
+      );
+    if (billed && !dto.confirmBilled)
+      throw new ConflictException(
+        'صدرت فواتير هذه الشحنة: سيُضاف التحويل في فاتورة استكمالية جديدة بدون ضريبة. أكّد للمتابعة',
+      );
+    if (dto.holderType === 'CLEARER')
+      await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
+    else if (dto.prior)
+      throw new BadRequestException('العهدة السابقة للمستخلص فقط');
+    // a clearer's custody has no purpose: whatever is sent is dropped
+    if (dto.holderType === 'CLEARER') dto.purposeId = undefined;
+    if (rule.purposes && !dto.purposeId && rule.purposeRequired !== false)
+      throw new BadRequestException(`اختر الغرض المناسب لعهدة ${rule.label}`);
+    if (!rule.purposes && dto.purposeId)
+      throw new BadRequestException(`عهدة ${rule.label} ليس لها غرض`);
+    if (dto.purposeId)
+      await this.assertPurpose(tx, dto.holderType, dto.purposeId);
+    const holder = await this.holderFields(tx, dto, shipment.clearerId);
+    // عهدة سابقة: given before the system, no money moves now (the cash box only names it)
+    if (dto.prior) {
+      dto.bankAccountId = undefined;
+      dto.beneficiaryId = undefined;
+      dto.paymentMethod = undefined;
+      dto.bankCharges = undefined;
+      dto.transferRef = undefined;
+    }
+    const account = dto.prior
+      ? await egpCashBox(tx)
+      : await this.sourceAccount(tx, dto);
+    if (dto.prior) {
+      if (
+        !can(actor, 'finance.custody.manage') &&
+        !can(actor, 'finance.bank.record')
+      )
+        throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
+    } else if (!opts.reviewer)
+      assertMayRecordOn(actor, account, 'finance.custody.manage');
+    // paid by bank: the external account it went to (a clearer's own account for his custody)
+    if (account.type === 'BANK') {
+      if (!dto.beneficiaryId)
+        throw new BadRequestException(
+          dto.holderType === 'CLEARER'
+            ? 'اختر حساب المستخلص الذي ستحوّل إليه'
+            : 'اختر الحساب المستلم (المستفيد)',
+        );
+      await payableBeneficiary(
+        tx,
+        dto.beneficiaryId,
+        dto.holderType === 'CLEARER' ? holder.clearerId! : undefined,
+      );
+    } else if (dto.beneficiaryId) {
+      throw new BadRequestException('المستفيد للصرف من البنك فقط');
+    }
+    // a shipping line is paid by bank transfer: it takes no cheques
+    if (dto.holderType === 'BANK_TRANSFER' && dto.paymentMethod === 'CHEQUE')
+      throw new BadRequestException(
+        'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
+      );
+    // a transfer to a shipping line pays one receipt of the agency's, a USD spend one
+    // receipt: either is closed on it (no settlement)
+    const direct =
+      dto.holderType === 'BANK_TRANSFER' || dto.holderType === 'WAY_OUT';
+    // the receipt's number may wait for the original (written when it comes)
+    if (direct && !dto.receiptNo && dto.receiptHeld !== false)
+      throw new BadRequestException(
+        dto.holderType === 'WAY_OUT'
+          ? 'اكتب رقم الإيصال'
+          : 'اكتب رقم إيصال فاتورة التوكيل',
+      );
+    if (dto.repId !== undefined) {
+      if (dto.holderType !== 'BANK_TRANSFER')
+        throw new BadRequestException(
+          'السداد بفيزا المندوب للتحويل لخط ملاحي فقط',
+        );
+      await this.assertRep(tx, dto.repId);
+    }
+    const bank = bankPayment(account, {
+      paymentMethod: dto.paymentMethod,
+      bankCharges: dto.bankCharges,
+      reference: dto.transferRef,
+    });
+    const custody = await tx.custody.create({
+      data: {
+        custodyNo: await nextCustodyNo(
+          tx,
+          undefined,
+          dto.holderType === 'BANK_TRANSFER'
+            ? 'TL'
+            : dto.holderType === 'WAY_OUT'
+              ? 'UD'
+              : 'CU',
+        ),
+        directTransfer: direct,
+        repId: dto.repId ?? null,
+        shipmentId: shipment.id,
+        holderType: dto.holderType,
+        ...holder,
+        purposeId: dto.purposeId ?? null,
+        sourceAccountId: account.id,
+        beneficiaryId: dto.beneficiaryId ?? null,
+        transferRef: bank.reference,
+        paymentMethod: bank.paymentMethod,
+        bankCharges: bank.bankCharges,
+        currency: account.currency,
+        amount: decimal(dto.amount),
+        issueDate: await openDate(tx, dto.issueDate, 'تاريخ الصرف'),
+        notes: dto.notes,
+        prior: !!dto.prior,
+        createdById: actor.id,
+      },
+    });
+    if (!custody.prior) await this.postIssue(tx, custody, actor.id);
+    if (direct) {
+      await this.closeTransfer(
+        tx,
+        custody,
+        dto.receiptNo ?? null,
+        dto.receiptHeld,
+        actor.id,
+      );
+      if (billed)
+        await issueSupplementary(
+          tx,
+          actor.id,
+          shipment.id,
+          (
+            await tx.custodyItem.findMany({
+              where: { custodyId: custody.id },
+              select: { id: true },
+            })
+          ).map((i) => i.id),
+        );
+    }
+    // the clearer is told on his own WhatsApp
+    if (custody.holderType === 'CLEARER' && !custody.prior)
+      await custodyMessage(
+        tx,
+        custody,
+        await this.settlements.position(tx, custody.clearerId!),
+      );
+    await this.audit.log(
+      {
+        userId: actor.id,
+        action: 'CREATE',
+        entity: 'custody',
+        entityId: custody.id,
+        after: custody,
+      },
+      tx,
+    );
+    // given by the general auditor on a request: his giving it is its review
+    if (opts.reviewer)
+      await tx.custody.update({
+        where: { id: custody.id },
+        data: {
+          approvalStatus: 'REVIEWED',
+          reviewedById: actor.id,
+          reviewedAt: new Date(),
+        },
+      });
+    return custody.id;
   }
 
   /** While open: amount, purpose, date and notes; the issue line is corrected by a reversal. */
