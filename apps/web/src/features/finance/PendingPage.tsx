@@ -8,7 +8,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { HistoryButton } from '../audit/HistoryButton';
-import { money } from './api';
+import { CURRENCIES, money, type Currency } from './api';
 import { AWAITING_READ, DepositButtons, useAwaitingDeposits, type AwaitingDeposit } from './DepositActions';
 import { PendingReceiptsTable } from './PendingReceipts';
 import { CustodyRequestsTable } from './CustodyRequests';
@@ -65,6 +65,7 @@ export default function PendingPage() {
   const [search, setSearch] = useState('');
   const [recorder, setRecorder] = useState('');
   const [method, setMethod] = useState('');
+  const [currency, setCurrency] = useState('');
 
   const q = search.trim().toLowerCase();
   const recorders = useMemo(() => {
@@ -77,10 +78,12 @@ export default function PendingPage() {
     (d) =>
       (!recorder || d.recordedBy.id === Number(recorder)) &&
       (!method || d.method === method) &&
+      (!currency || d.currency === currency) &&
       (!q || [d.client.name, d.chequeNo, d.amount, d.account.name, d.shipment?.fileNo, `CL-${d.id}`].some((v) => v && String(v).toLowerCase().includes(q))),
   );
   const receiptFilter = (r: PendingReceipt) =>
     (!recorder || r.recordedBy.id === Number(recorder)) &&
+    (!currency || r.currency === currency) &&
     (!q || [r.what, r.ref, r.receiptNo, r.amount, r.party, r.shipment?.fileNo].some((v) => v && String(v).toLowerCase().includes(q)));
 
   const columns: Column<AwaitingDeposit>[] = [
@@ -150,12 +153,13 @@ export default function PendingPage() {
           onChange={(k) => {
             setRecorder('');
             setMethod('');
+            setCurrency('');
             setParams(k === 'deposits' ? {} : { tab: k }, { replace: true });
           }}
           layoutId="pending-tab"
         />
       </div>
-      <div className="mb-4 grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
+      <div className={`mb-4 grid gap-3 ${tab === 'deposits' ? 'md:grid-cols-[2fr_1fr_1fr_1fr]' : 'md:grid-cols-[2fr_1fr_1fr]'}`}>
         <SearchInput
           value={search}
           onChange={setSearch}
@@ -172,6 +176,15 @@ export default function PendingPage() {
             ]}
             value={method}
             onChange={(e) => setMethod(e.target.value)}
+          />
+        )}
+        {tab !== 'requests' && (
+          <SelectField
+            label="العملة"
+            placeholder="الكل"
+            options={(Object.keys(CURRENCIES) as Currency[]).map((c) => ({ value: c, label: CURRENCIES[c].label }))}
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
           />
         )}
       </div>
