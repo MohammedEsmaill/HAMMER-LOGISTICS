@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { canSeeRestricted } from './approvals/approval.service';
+import { withoutChargesWords } from './bank-charges';
 import { JournalQueryDto } from './dto/journal.dto';
 import { EXPENSE_CATEGORIES } from './expenses.service';
 import { JOURNAL_EXPORT_LIMIT, JournalService } from './journal.service';
@@ -263,6 +264,7 @@ export class ReportsService {
           amount: Prisma.Decimal;
           source: string;
           reversal: boolean;
+          charge_of_id: bigint | null;
           ref: string | null;
           description: string | null;
           counterparty: string | null;
@@ -272,7 +274,7 @@ export class ReportsService {
         }[]
       >`
         SELECT m."id", m."movement_date", m."direction", m."amount", m."source"::text AS source,
-               (m."reversal_of_id" IS NOT NULL) AS reversal,
+               (m."reversal_of_id" IS NOT NULL) AS reversal, m."charge_of_id",
                j."ref", j."description", j."counterparty", j."file_no", j."restricted",
                sum(CASE WHEN m."direction" = 'IN' THEN m."amount" ELSE -m."amount" END)
                  OVER (ORDER BY m."movement_date", m."id") AS running
@@ -305,17 +307,19 @@ export class ReportsService {
         in: fixed(totalIn),
         out: fixed(totalOut),
         closing: fixed(opening.plus(totalIn).minus(totalOut)),
-        lines: lines.map((l) => {
+        lines: withCharges(lines).map((l) => {
           const hidden = l.restricted && !salaryData;
           return {
             id: l.id.toString(),
             date: l.movement_date,
             direction: l.direction,
             amount: fixed(l.amount),
+            bankCharges: l.bankCharges ? fixed(l.bankCharges) : null,
+            bankCharge: l.charge_of_id !== null,
             source: l.source,
             reversal: l.reversal,
             ref: l.ref,
-            description: hidden ? 'مرتبات وسلف' : l.description,
+            description: hidden ? 'مرتبات وسلف' : withoutChargesWords(l.description),
             counterparty: hidden ? null : l.counterparty,
             fileNo: l.file_no,
             balance: fixed(opening.plus(l.running)),
@@ -337,4 +341,40 @@ export class ReportsService {
       truncated: lineCount >= JOURNAL_EXPORT_LIMIT,
     };
   }
+}
+
+/**
+ * A payment and its bank's charges as one line (same direction): the amount with the
+ * charges, the running balance after both. A charges line on its own (a payment that
+ * came in) stays, marked.
+ */
+function withCharges<
+  L extends {
+    id: bigint;
+    direction: string;
+    amount: Prisma.Decimal;
+    running: Prisma.Decimal;
+    charge_of_id: bigint | null;
+  },
+>(lines: L[]): (L & { bankCharges: Prisma.Decimal | null })[] {
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const charges = new Map<bigint, L>();
+  for (const l of lines) {
+    const of = l.charge_of_id !== null ? byId.get(l.charge_of_id) : undefined;
+    if (of && of.direction === l.direction) charges.set(of.id, l);
+  }
+  const folded = new Set([...charges.values()].map((l) => l.id));
+  return lines
+    .filter((l) => !folded.has(l.id))
+    .map((l) => {
+      const c = charges.get(l.id);
+      return c
+        ? {
+            ...l,
+            amount: l.amount.plus(c.amount),
+            running: c.id > l.id ? c.running : l.running,
+            bankCharges: c.amount,
+          }
+        : { ...l, bankCharges: null };
+    });
 }

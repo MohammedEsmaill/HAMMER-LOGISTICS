@@ -1,4 +1,5 @@
 import { EntryDate } from '../finance/EntryDate';
+import { ChargesSummary } from '../finance/ChargesSummary';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -403,6 +404,7 @@ export function TransportPaymentDrawer({
       }
     >
       <form id="transport-payment-form" noValidate onSubmit={submit} className="space-y-4">
+        {payment && <ChargesSummary amount={payment.amount} charges={payment.bankCharges} />}
         <fieldset disabled={!editable} className="space-y-4">
           <SelectField
             label="مورد النقل"

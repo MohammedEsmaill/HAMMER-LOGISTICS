@@ -1108,8 +1108,16 @@ export class CustodiesService {
       documentId: c.id,
       actorId,
     };
-    await this.ledger.post(tx, { ...line, direction: 'OUT', amount: c.amount });
-    await postBankCharges(this.ledger, tx, { ...line, charges: c.bankCharges });
+    const of = await this.ledger.post(tx, {
+      ...line,
+      direction: 'OUT',
+      amount: c.amount,
+    });
+    await postBankCharges(this.ledger, tx, {
+      ...line,
+      charges: c.bankCharges,
+      of,
+    });
   }
 
   private async postSettlement(tx: Tx, c: Custody, actorId: number) {

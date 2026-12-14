@@ -3,7 +3,7 @@ import { AR } from '@/lib/format';
 import type { ReactNode } from 'react';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
-import { JOURNAL_TYPES, type JournalRow, type JournalTotals } from './journal-api';
+import { JOURNAL_TYPES, journalChargesWords, type JournalRow, type JournalTotals } from './journal-api';
 import { REPORT_KINDS, type AccountsReport, type BalanceRow, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 import { dayTitle } from './journal-api';
 
@@ -169,6 +169,7 @@ function OperationsTable({ rows, totals }: { rows: JournalRow[]; totals: Journal
           </Td>
           <Td style={{ minWidth: 170 }}>
             <div>{r.description}</div>
+            {Number(r.bankCharges) > 0 && <div style={{ color: GOLD, fontWeight: 700 }}>{journalChargesWords(r)}</div>}
             {r.fileNo && <div style={{ color: GOLD }}>ملف {r.fileNo}</div>}
           </Td>
           <Td>
@@ -303,7 +304,7 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
           ))}
         {Number(report.summary.bankCharges) > 0 && (
           <tr>
-            <Td strong>مصاريف بنكية على المصروفات</Td>
+            <Td strong>عمولة البنك على المصروفات</Td>
             <Td>{CURRENCIES.EGP.label}</Td>
             <Td />
             <Td ltr strong>
@@ -410,6 +411,8 @@ function AccountsBody({ report }: { report: AccountsReport }) {
                       {l.reversal && <b style={{ color: '#b45309' }}>قيد عكسي · </b>}
                       {JOURNAL_TYPES[l.source]?.label}
                       {l.description && <div style={{ color: '#555' }}>{l.description}</div>}
+                      {Number(l.bankCharges) > 0 && <div style={{ color: GOLD, fontWeight: 700 }}>منها عمولة البنك {num(l.bankCharges!)}</div>}
+                      {l.bankCharge && <div style={{ color: GOLD, fontWeight: 700 }}>عمولة البنك</div>}
                     </Td>
                     <Td ltr tone="in">
                       {l.direction === 'IN' ? num(l.amount) : ''}

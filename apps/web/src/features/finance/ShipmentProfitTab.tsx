@@ -119,7 +119,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
 
       <div className="flex flex-wrap gap-3">
         <Kpi label="الإيراد" value={money(p.revenue.total, cur)} hint="كشف الحساب + التخليص + النقل (بدون الضريبة)" />
-        <Kpi label="التكلفة" value={money(p.cost.total, cur)} tone="text-danger" hint="المصروف الفعلي + المصاريف البنكية + أتعاب المستخلص + النقل" />
+        <Kpi label="التكلفة" value={money(p.cost.total, cur)} tone="text-danger" hint="المصروف الفعلي + عمولة البنك + أتعاب المستخلص + النقل" />
         <Kpi
           label="صافي الربح"
           value={money(p.net, cur)}
@@ -143,7 +143,7 @@ export function ShipmentProfitTab({ shipmentId }: { shipmentId: number }) {
               <Line label="كشف حساب العميل" value={money(p.revenue.statement)} />
               <Line label="المصروف الفعلي من العهد" sub={p.custodies.join('، ') || undefined} value={minus(p.cost.spent)} tone="text-danger" />
               {Number(p.cost.tips ?? 0) > 0 && <Line label="منه إكراميات (لا تُحمَّل على العميل)" value={money(p.cost.tips!)} />}
-              {Number(p.cost.bankCharges) > 0 && <Line label="مصاريف بنكية" value={minus(p.cost.bankCharges)} tone="text-danger" />}
+              {Number(p.cost.bankCharges) > 0 && <Line label="عمولة البنك" value={minus(p.cost.bankCharges)} tone="text-danger" />}
               <Line label="ربح المصاريف" value={money(p.expenseProfit)} tone={signed(p.expenseProfit)} bold />
 
               {(Number(p.revenue.clearance) > 0 || Number(p.cost.clearerFee) > 0) && (

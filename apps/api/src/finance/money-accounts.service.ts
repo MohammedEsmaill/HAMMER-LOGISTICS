@@ -362,108 +362,138 @@ export class MoneyAccountsService {
       accountId: id,
       movementDate: { gte: q.from, lte: q.to },
     };
+    // a bank's charges line shows on its payment's line (same direction): not on its own
+    const lines: Prisma.MoneyMovementWhereInput = {
+      ...period,
+      NOT: {
+        OR: [
+          { direction: 'OUT', chargeOf: { is: { direction: 'OUT' } } },
+          { direction: 'IN', chargeOf: { is: { direction: 'IN' } } },
+        ],
+      },
+    };
     const where: Prisma.MoneyMovementWhereInput = q.direction
-      ? { ...period, direction: q.direction }
-      : period;
-    const [rows, total, totals] = await this.prisma.$transaction([
-      this.prisma.moneyMovement.findMany({
-        where,
-        orderBy: { id: 'desc' },
-        skip: (q.page - 1) * q.pageSize,
-        take: q.pageSize,
-        include: {
-          createdBy: { select: { id: true, email: true } },
-          transfer: {
-            select: {
-              id: true,
-              chequeNo: true,
-              notes: true,
-              fromAccount: { select: { id: true, name: true } },
-              toAccount: { select: { id: true, name: true } },
+      ? { ...lines, direction: q.direction }
+      : lines;
+    const [rows, total, totals, count, charges] =
+      await this.prisma.$transaction([
+        this.prisma.moneyMovement.findMany({
+          where,
+          orderBy: { id: 'desc' },
+          skip: (q.page - 1) * q.pageSize,
+          take: q.pageSize,
+          include: {
+            createdBy: { select: { id: true, email: true } },
+            bankCharge: {
+              select: {
+                id: true,
+                direction: true,
+                amount: true,
+                balanceAfter: true,
+              },
             },
-          },
-          otherMovement: { select: { id: true, kind: true, reason: true } },
-          salary: {
-            select: {
-              id: true,
-              salaryMonth: true,
-              employee: { select: { id: true, fullName: true } },
+            transfer: {
+              select: {
+                id: true,
+                chequeNo: true,
+                notes: true,
+                fromAccount: { select: { id: true, name: true } },
+                toAccount: { select: { id: true, name: true } },
+              },
             },
-          },
-          advance: {
-            select: {
-              id: true,
-              employee: { select: { id: true, fullName: true } },
+            otherMovement: { select: { id: true, kind: true, reason: true } },
+            salary: {
+              select: {
+                id: true,
+                salaryMonth: true,
+                employee: { select: { id: true, fullName: true } },
+              },
             },
-          },
-          custody: {
-            select: {
-              id: true,
-              custodyNo: true,
-              holderType: true,
-              shipment: { select: { fileNo: true } },
+            advance: {
+              select: {
+                id: true,
+                employee: { select: { id: true, fullName: true } },
+              },
             },
-          },
-          partyMovement: {
-            select: {
-              id: true,
-              kind: true,
-              payee: true,
-              party: { select: { id: true, name: true } },
+            custody: {
+              select: {
+                id: true,
+                custodyNo: true,
+                holderType: true,
+                shipment: { select: { fileNo: true } },
+              },
             },
-          },
-          collection: {
-            select: {
-              id: true,
-              client: { select: { name: true } },
-              shipment: { select: { fileNo: true } },
+            partyMovement: {
+              select: {
+                id: true,
+                kind: true,
+                payee: true,
+                party: { select: { id: true, name: true } },
+              },
             },
-          },
-          transportPayment: {
-            select: {
-              id: true,
-              reference: true,
-              supplier: { select: { id: true, name: true } },
+            collection: {
+              select: {
+                id: true,
+                client: { select: { name: true } },
+                shipment: { select: { fileNo: true } },
+              },
             },
-          },
-          cardPayment: {
-            select: {
-              id: true,
-              reference: true,
-              shipment: { select: { fileNo: true } },
-              expenseType: { select: { name: true } },
+            transportPayment: {
+              select: {
+                id: true,
+                reference: true,
+                supplier: { select: { id: true, name: true } },
+              },
             },
-          },
-          feePayment: {
-            select: {
-              id: true,
-              fee: {
-                select: {
-                  clearer: { select: { fullName: true } },
-                  shipment: { select: { fileNo: true } },
+            cardPayment: {
+              select: {
+                id: true,
+                reference: true,
+                shipment: { select: { fileNo: true } },
+                expenseType: { select: { name: true } },
+              },
+            },
+            feePayment: {
+              select: {
+                id: true,
+                fee: {
+                  select: {
+                    clearer: { select: { fullName: true } },
+                    shipment: { select: { fileNo: true } },
+                  },
                 },
               },
             },
-          },
-          expense: {
-            select: {
-              id: true,
-              payee: true,
-              receiptNo: true,
-              expenseType: { select: { name: true } },
+            expense: {
+              select: {
+                id: true,
+                payee: true,
+                receiptNo: true,
+                expenseType: { select: { name: true } },
+              },
             },
           },
-        },
-      }),
-      this.prisma.moneyMovement.count({ where }),
-      this.prisma.moneyMovement.groupBy({
-        by: ['direction'],
-        where: period,
-        orderBy: { direction: 'asc' },
-        _sum: { amount: true },
-        _count: { _all: true },
-      }),
-    ]);
+        }),
+        this.prisma.moneyMovement.count({ where }),
+        this.prisma.moneyMovement.groupBy({
+          by: ['direction'],
+          where: period,
+          orderBy: { direction: 'asc' },
+          _sum: { amount: true },
+          _count: { _all: true },
+        }),
+        this.prisma.moneyMovement.count({ where: lines }),
+        this.prisma.moneyMovement.groupBy({
+          by: ['direction'],
+          where: { ...period, chargeOfId: { not: null } },
+          orderBy: { direction: 'asc' },
+          _sum: { amount: true },
+        }),
+      ]);
+    // the bank's charges in the period (a reversed charge comes back in)
+    const chargeSum = (d: 'IN' | 'OUT') =>
+      charges.find((t) => t.direction === d)?._sum?.amount ??
+      new Prisma.Decimal(0);
     const sum = (d: 'IN' | 'OUT') =>
       totals.find((t) => t.direction === d)?._sum?.amount ??
       new Prisma.Decimal(0);
@@ -472,21 +502,31 @@ export class MoneyAccountsService {
       totals: {
         in: sum('IN'),
         out: sum('OUT'),
-        // how many lines in the period, both directions
-        count: totals.reduce(
-          (n, t) =>
-            n + (typeof t._count === 'object' ? (t._count._all ?? 0) : 0),
-          0,
-        ),
+        // how many lines in the period, both directions (a payment with its charges once)
+        count,
+        bankCharges: chargeSum('OUT').minus(chargeSum('IN')),
       },
-      items: rows.map((m) => ({
-        ...m,
-        id: m.id.toString(),
-        reversalOfId: m.reversalOfId?.toString() ?? null,
-        sourceLabel: SOURCE_LABELS[m.source],
-        // the cash box shows the amount; whose salary it was stays with payroll
-        ...(salaryData ? {} : { salary: null, advance: null }),
-      })),
+      items: rows.map(({ bankCharge, ...m }) => {
+        // the payment and its bank's charges as one line: the amount with them, the
+        // balance after both
+        const merged =
+          bankCharge && bankCharge.direction === m.direction
+            ? bankCharge
+            : null;
+        return {
+          ...m,
+          id: m.id.toString(),
+          reversalOfId: m.reversalOfId?.toString() ?? null,
+          chargeOfId: m.chargeOfId?.toString() ?? null,
+          amount: merged ? m.amount.plus(merged.amount) : m.amount,
+          balanceAfter:
+            merged && merged.id > m.id ? merged.balanceAfter : m.balanceAfter,
+          bankCharges: merged ? merged.amount : null,
+          sourceLabel: SOURCE_LABELS[m.source],
+          // the cash box shows the amount; whose salary it was stays with payroll
+          ...(salaryData ? {} : { salary: null, advance: null }),
+        };
+      }),
       total,
       page: q.page,
       pageSize: q.pageSize,

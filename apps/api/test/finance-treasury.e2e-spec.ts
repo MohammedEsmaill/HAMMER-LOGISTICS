@@ -252,6 +252,7 @@ describe('Finance: treasury, transfers, approvals (e2e)', () => {
         in: '20000',
         out: '35000',
         count: 3,
+        bankCharges: '0',
       });
 
       // only what went out; the period's totals stay for both directions

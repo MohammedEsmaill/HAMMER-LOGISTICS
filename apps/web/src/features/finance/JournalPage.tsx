@@ -154,10 +154,18 @@ export function JournalTable({
     {
       header: 'المبلغ',
       cell: (r) => (
-        <b dir="ltr" className={`whitespace-nowrap ${r.flow === 'IN' ? 'text-success' : r.flow === 'OUT' ? 'text-danger' : ''}`}>
-          {r.flow === 'IN' ? '+' : r.flow === 'OUT' ? '−' : ''}
-          {money(r.amount, r.currency)}
-        </b>
+        <div>
+          <b dir="ltr" className={`whitespace-nowrap ${r.flow === 'IN' ? 'text-success' : r.flow === 'OUT' ? 'text-danger' : ''}`}>
+            {r.flow === 'IN' ? '+' : r.flow === 'OUT' ? '−' : ''}
+            {money(r.amount, r.currency)}
+          </b>
+          {Number(r.bankCharges) > 0 && (
+            // a transfer moved its amount, the charges on top; the others counted them in
+            <div className="text-xs font-semibold whitespace-nowrap text-gold">
+              🏦 {r.type === 'TRANSFER' ? '+' : 'منها'} عمولة البنك <span dir="ltr">{money(r.bankCharges)}</span>
+            </div>
+          )}
+        </div>
       ),
     },
     {

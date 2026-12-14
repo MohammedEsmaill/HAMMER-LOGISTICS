@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { ChargesSummary } from './ChargesSummary';
 import { Attachments } from './Attachments';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
@@ -212,6 +213,7 @@ export function PartyMovementDrawer({
       }
     >
       <form id="party-movement-form" noValidate className="space-y-4" onSubmit={handleSubmit(submit)}>
+        {movement && <ChargesSummary amount={movement.amount} charges={movement.bankCharges} direction={movement.direction} />}
         <fieldset disabled={!editable} className="space-y-4">
           <SelectField
             label="الجهة"

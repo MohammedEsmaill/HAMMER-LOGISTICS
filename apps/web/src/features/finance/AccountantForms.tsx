@@ -104,7 +104,7 @@ function BankFields({
   withCharges = true,
   transferOnly = false,
   noReference = false,
-  chargesLabel = 'مصاريف بنكية',
+  chargesLabel = 'عمولة البنك',
 }: {
   banks: MoneyAccount[];
   accountId: number | '';
@@ -1344,7 +1344,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               {method === 'CHEQUE' && <TextField label="رقم الشيك (اختياري)" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
-              {paying && method !== 'CHEQUE' && <TextField label="مصاريف بنكية" dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />}
+              {paying && method !== 'CHEQUE' && <TextField label="عمولة البنك" dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />}
             </div>
           </>
         )}

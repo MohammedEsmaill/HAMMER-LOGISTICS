@@ -39,6 +39,8 @@ export interface JournalRow {
   operationDate: string;
   currency: Currency;
   amount: string;
+  /** the bank's charges on it: in the amount, but a transfer's are on top of what it moved */
+  bankCharges?: string | null;
   flow: Flow;
   fromAccount: Named | null;
   toAccount: Named | null;
@@ -204,3 +206,7 @@ export const dayTitle = (date: string) =>
   new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).format(
     new Date(`${date}T00:00:00Z`),
   );
+
+/** A row's bank's charges in words: a transfer's are on top of what it moved, the others' in the amount. */
+export const journalChargesWords = (r: Pick<JournalRow, 'type' | 'bankCharges'>) =>
+  Number(r.bankCharges) > 0 ? `${r.type === 'TRANSFER' ? '+' : 'منها'} عمولة البنك ${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(Number(r.bankCharges))}` : '';

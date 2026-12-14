@@ -3,7 +3,7 @@ import { AR } from '@/lib/format';
 import type { Workbook, Worksheet } from 'exceljs';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, STATUS, type Currency } from './api';
-import { JOURNAL_TYPES, type JournalRow, type JournalTotals } from './journal-api';
+import { JOURNAL_TYPES, journalChargesWords, type JournalRow, type JournalTotals } from './journal-api';
 import { REPORT_KINDS, type AccountsReport, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 
 const INK = 'FF141414';
@@ -182,7 +182,7 @@ function operations(sheet: SheetWriter, rows: JournalRow[], totals: JournalTotal
       r.ref,
       JOURNAL_TYPES[r.type].label,
       r.counterparty ?? '',
-      r.description,
+      [r.description, journalChargesWords(r)].filter(Boolean).join(' · '),
       r.fileNo ?? '',
       r.fromAccount?.name ?? '',
       r.toAccount?.name ?? '',
@@ -300,7 +300,7 @@ function expensesSheets(wb: Workbook, report: ExpensesReport, head: Head) {
           n(b.total),
           totals.get(b.currency) ? Math.round((n(b.total) / totals.get(b.currency)!) * 1000) / 10 : null,
         ]),
-      ...(n(report.summary.bankCharges) > 0 ? [['مصاريف بنكية على المصروفات', CURRENCIES.EGP.label, null, n(report.summary.bankCharges), null]] : []),
+      ...(n(report.summary.bankCharges) > 0 ? [['عمولة البنك على المصروفات', CURRENCIES.EGP.label, null, n(report.summary.bankCharges), null]] : []),
     ],
     report.summary.totals.map((t) => [`الإجمالي (${CURRENCIES[t.currency].label})`, CURRENCIES[t.currency].label, t.count, n(t.out), 100]),
   );
@@ -356,7 +356,7 @@ function accountsSheets(wb: Workbook, report: AccountsReport, head: Head) {
           l.ref ?? '',
           `${l.reversal ? 'قيد عكسي · ' : ''}${JOURNAL_TYPES[l.source]?.label ?? l.source}`,
           l.counterparty ?? '',
-          l.description ?? '',
+          [l.bankCharge ? 'عمولة البنك' : '', l.description ?? '', Number(l.bankCharges) > 0 ? `منها عمولة البنك ${l.bankCharges}` : ''].filter(Boolean).join(' · '),
           l.direction === 'IN' ? n(l.amount) : null,
           l.direction === 'OUT' ? n(l.amount) : null,
           n(l.balance),

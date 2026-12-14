@@ -575,10 +575,15 @@ export class ExpensesService {
       documentId: e.id,
       actorId,
     };
-    await this.ledger.post(tx, { ...line, direction: 'OUT', amount: e.amount });
+    const of = await this.ledger.post(tx, {
+      ...line,
+      direction: 'OUT',
+      amount: e.amount,
+    });
     await postBankCharges(this.ledger, tx, {
       ...line,
       charges: e.bankCharges,
+      of,
     });
   }
 }

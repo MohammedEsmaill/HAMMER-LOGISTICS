@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { ChargesSummary } from './ChargesSummary';
 import { Attachments } from './Attachments';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -511,6 +512,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       }
     >
       <div className="space-y-5">
+        <ChargesSummary amount={custody.amount} charges={custody.bankCharges} currency={cur} />
         <div className="grid gap-3 sm:grid-cols-3">
           <Info label="المستلم" value={holderName} hint={rule.label} />
           {custody.beneficiary ? (
@@ -519,7 +521,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               value={custody.beneficiary.name}
               hint={`من ${custody.sourceAccount.name}${custody.beneficiary.bankName ? ` · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber ?? ''}` : ''}${
                 custody.transferRef ? ` · ${custody.paymentMethod === 'CHEQUE' ? 'شيك' : 'تحويل'} ${custody.transferRef}` : ''
-              }${custody.rep ? ` · بفيزا المندوب ${custody.rep.name}` : ''}${Number(custody.bankCharges ?? 0) > 0 ? ` · ${custody.directTransfer ? 'عمولة البنك' : 'مصاريف بنكية'} ${money(custody.bankCharges, cur)}` : ''}`}
+              }${custody.rep ? ` · بفيزا المندوب ${custody.rep.name}` : ''}${Number(custody.bankCharges ?? 0) > 0 ? ` · عمولة البنك ${money(custody.bankCharges, cur)}` : ''}`}
             />
           ) : (
             <Info

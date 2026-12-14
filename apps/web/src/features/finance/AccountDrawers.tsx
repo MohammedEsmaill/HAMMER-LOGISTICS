@@ -22,7 +22,7 @@ import { useClearerOptions } from '../shipments/api';
 import { api } from '@/lib/api-client';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, type TableReport } from '@/components/report/table-report';
-import { CURRENCIES, financeApi, financeKeys, money, OTHER_KINDS, today, useLedger, type DocType, type Ledger, type LedgerLine, type MoneyAccount } from './api';
+import { CURRENCIES, financeApi, financeKeys, chargesWords, money, OTHER_KINDS, today, useLedger, type DocType, type Ledger, type LedgerLine, type MoneyAccount } from './api';
 
 const accountNumber = z
   .string()
@@ -270,6 +270,26 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
   );
 }
 
+/** The amount, and under it what it is made of when the bank's charges are in it. */
+function AmountWithCharges({ l, tone }: { l: LedgerLine; tone: string }) {
+  const charges = Number(l.bankCharges);
+  return (
+    <div dir="ltr">
+      <span className={tone}>{money(l.amount)}</span>
+      {charges > 0 && (
+        <div className="text-xs text-muted">
+          {money(Number(l.amount) - charges)} + {money(charges)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A bank's charges line of its own (on money that came in). */
+function ChargesBadge() {
+  return <span className="me-1 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">🏦 عمولة البنك</span>;
+}
+
 function describe(l: LedgerLine): string {
   if (l.transfer) {
     const t = l.transfer;
@@ -331,13 +351,14 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function StatCard({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+function StatCard({ label, value, tone, hint }: { label: string; value: React.ReactNode; tone?: string; hint?: React.ReactNode }) {
   return (
     <div className="card p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className={`mt-1 text-xl font-bold whitespace-nowrap ${tone ?? ''}`} dir="ltr">
         {value}
       </div>
+      {hint && <div className="mt-0.5 text-xs font-semibold text-gold">{hint}</div>}
     </div>
   );
 }
@@ -359,7 +380,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
 
   const report = async (): Promise<TableReport> => {
     const q = { from: from || undefined, to: to || undefined, direction: direction || undefined };
-    let totals = { in: '0', out: '0', count: 0 };
+    let totals: Ledger['totals'] = { in: '0', out: '0', count: 0 };
     const { items, truncated } = await allPages(async (p, size) => {
       const res = await api.get<Ledger>(`/finance/accounts/${account.id}/movements`, { ...q, page: p, pageSize: size });
       totals = res.totals;
@@ -392,12 +413,14 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
           ],
           rows: items.map((l) => [
             l.movementDate,
-            `${l.reversalOfId ? 'قيد عكسي · ' : ''}${l.sourceLabel} #${lineDocument(l).id} · ${describe(l)}`,
+            [`${l.reversalOfId ? 'قيد عكسي · ' : ''}${l.chargeOfId ? 'عمولة البنك · ' : ''}${l.sourceLabel} #${lineDocument(l).id} · ${describe(l)}`, l.chargeOfId ? '' : chargesWords(l)]
+              .filter(Boolean)
+              .join(' · '),
             l.direction === 'IN' ? l.amount : null,
             l.direction === 'OUT' ? l.amount : null,
             ...(personal ? [] : [l.balanceAfter]),
           ]),
-          totals: [['', 'الإجمالي', totals.in, totals.out, ...(personal ? [] : [null])]],
+          totals: [['', Number(totals.bankCharges) > 0 ? `الإجمالي · منها عمولات البنك ${money(totals.bankCharges, cur)}` : 'الإجمالي', totals.in, totals.out, ...(personal ? [] : [null])]],
           empty: 'لا توجد حركات في هذه الفترة',
         },
       ],
@@ -420,15 +443,21 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
           <div className="min-w-0">
             <div className="text-sm">
               {l.reversalOfId && <span className="text-warning">قيد عكسي · </span>}
+              {l.chargeOfId && <ChargesBadge />}
               {l.sourceLabel} #{lineDocument(l).id}
             </div>
             <div className="truncate text-xs text-muted">{describe(l)}</div>
+            {Number(l.bankCharges) > 0 && (
+              <div className="text-xs font-semibold text-gold">
+                🏦 منها عمولة البنك <span dir="ltr">{money(l.bankCharges)}</span>
+              </div>
+            )}
           </div>
         </div>
       ),
     },
-    { header: 'وارد', cell: (l) => (l.direction === 'IN' ? <span className="text-success" dir="ltr">{money(l.amount)}</span> : '') },
-    { header: 'منصرف', cell: (l) => (l.direction === 'OUT' ? <span className="text-danger" dir="ltr">{money(l.amount)}</span> : '') },
+    { header: 'وارد', cell: (l) => (l.direction === 'IN' ? <AmountWithCharges l={l} tone="text-success" /> : '') },
+    { header: 'منصرف', cell: (l) => (l.direction === 'OUT' ? <AmountWithCharges l={l} tone="text-danger" /> : '') },
     // a personal account is a payment channel: no running balance
     ...(account.ownership === 'PERSONAL' ? [] : [{ header: 'الرصيد', cell: (l: LedgerLine) => <b dir="ltr">{money(l.balanceAfter)}</b> }]),
   ];
@@ -438,7 +467,12 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
       {/* the current balance is in the page header above */}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="وارد الفترة" value={money(data?.totals.in, cur)} tone="text-success" />
-        <StatCard label="منصرف الفترة" value={money(data?.totals.out, cur)} tone="text-danger" />
+        <StatCard
+          label="منصرف الفترة"
+          value={money(data?.totals.out, cur)}
+          tone="text-danger"
+          hint={Number(data?.totals.bankCharges) > 0 ? <>🏦 منها عمولات البنك <span dir="ltr">{money(data?.totals.bankCharges, cur)}</span></> : undefined}
+        />
         <StatCard label="عدد الحركات" value={data?.totals.count ?? 0} />
       </div>
       <div className="flex flex-wrap items-center gap-2">

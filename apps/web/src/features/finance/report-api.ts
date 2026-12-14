@@ -85,6 +85,10 @@ export interface AccountLine {
   amount: string;
   source: JournalType;
   reversal: boolean;
+  /** the bank's charges in the amount (a payment with its charges), or null */
+  bankCharges?: string | null;
+  /** a bank's charges line on its own */
+  bankCharge?: boolean;
   ref: string | null;
   description: string | null;
   counterparty: string | null;

@@ -127,7 +127,14 @@ function RejectDrawer({ op, onClose, onDone }: { op: Operation | null; onClose: 
       <div className="space-y-4">
         {op && (
           <p className="rounded-xl bg-surface-2 p-3 text-sm">
-            {op.typeLabel} بمبلغ <b dir="ltr">{money(op.amount, op.currency)}</b> سجّلها {personName(op.createdBy)}
+            {op.typeLabel} بمبلغ <b dir="ltr">{money(op.amount, op.currency)}</b>
+            {Number(op.bankCharges) > 0 && (
+              <>
+                {' '}
+                + عمولة البنك <b dir="ltr">{money(op.bankCharges, op.currency)}</b>
+              </>
+            )}{' '}
+            سجّلها {personName(op.createdBy)}
           </p>
         )}
         <TextField label="سبب الرفض" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} error={problem || undefined} />
@@ -204,6 +211,8 @@ export default function ApprovalsPage() {
             { header: 'التاريخ', kind: 'date' },
             { header: 'العملة', width: 7 },
             { header: 'المبلغ', kind: 'money' },
+            { header: 'عمولة البنك', kind: 'money' },
+            { header: 'الإجمالي', kind: 'money' },
             { header: 'الحالة', width: 16 },
             { header: 'سبب الرفض', width: 24 },
           ],
@@ -214,6 +223,8 @@ export default function ApprovalsPage() {
             o.date,
             o.currency === 'USD' ? 'دولار' : 'جنيه',
             o.amount,
+            Number(o.bankCharges) > 0 ? o.bankCharges! : null,
+            Number(o.amount) + Number(o.bankCharges ?? 0),
             WAITS[o.approvalStatus] && o.approvalStatus !== 'REJECTED' ? `${STATUS[o.approvalStatus].label} · ${WAITS[o.approvalStatus]}` : STATUS[o.approvalStatus].label,
             o.approvalStatus === 'REJECTED' ? (o.rejectionReason ?? '') : '',
           ]),
@@ -316,6 +327,25 @@ export default function ApprovalsPage() {
       cell: (o) => (
         <b dir="ltr" className="whitespace-nowrap">
           {money(o.amount, o.currency)}
+        </b>
+      ),
+    },
+    {
+      header: 'عمولة البنك',
+      cell: (o) =>
+        Number(o.bankCharges) > 0 ? (
+          <span dir="ltr" className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-gold">
+            {money(o.bankCharges, o.currency)}
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+    {
+      header: 'الإجمالي',
+      cell: (o) => (
+        <b dir="ltr" className="whitespace-nowrap">
+          {money(Number(o.amount) + Number(o.bankCharges ?? 0), o.currency)}
         </b>
       ),
     },

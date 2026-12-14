@@ -627,7 +627,7 @@ export class AssetsService {
       actorId,
     };
     if (t.kind === 'PURCHASE') {
-      await this.ledger.post(tx, {
+      const of = await this.ledger.post(tx, {
         ...line,
         direction: 'OUT',
         amount: t.amount,
@@ -635,6 +635,7 @@ export class AssetsService {
       await postBankCharges(this.ledger, tx, {
         ...line,
         charges: t.bankCharges,
+        of,
       });
     } else {
       await this.ledger.post(tx, {

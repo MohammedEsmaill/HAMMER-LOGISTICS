@@ -55,7 +55,7 @@ export function bankPayment(
   if (account.type === 'CASH') {
     if (input.paymentMethod || charges.greaterThan(0) || input.reference) {
       throw new BadRequestException(
-        'طريقة الدفع والرقم المرجعي ومصاريف البنك للصرف من البنك فقط',
+        'طريقة الدفع والرقم المرجعي وعمولة البنك للصرف من البنك فقط',
       );
     }
     return { paymentMethod: null, bankCharges: ZERO, reference: null };
@@ -67,7 +67,7 @@ export function bankPayment(
   }
   // a transfer carries the bank's charges; a cheque none
   if (input.paymentMethod === 'CHEQUE' && charges.greaterThan(0)) {
-    throw new BadRequestException('ليس للشيك مصاريف بنكية، المصاريف على التحويل فقط');
+    throw new BadRequestException('ليس على الشيك عمولة بنك، العمولة على التحويل فقط');
   }
   // the office keeps no transfer reference, and a cheque's number is optional
   if (!input.reference)
@@ -79,7 +79,10 @@ export function bankPayment(
   };
 }
 
-/** Posts the bank's charges of a payment as its own line on the same account. */
+/**
+ * Posts the bank's charges of a payment as its own line on the same account, tied to
+ * the payment's line (a statement shows them together as one line).
+ */
 export async function postBankCharges(
   ledger: LedgerService,
   tx: Tx,
@@ -90,6 +93,8 @@ export async function postBankCharges(
     source: MovementSource;
     documentId: number;
     actorId: number;
+    /** the payment's line */
+    of: { id: bigint };
   },
 ) {
   if (!line.charges.greaterThan(0)) return;
@@ -101,6 +106,7 @@ export async function postBankCharges(
     source: line.source,
     documentId: line.documentId,
     actorId: line.actorId,
+    chargeOfId: line.of.id,
   });
 }
 

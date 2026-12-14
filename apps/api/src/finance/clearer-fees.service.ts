@@ -626,7 +626,15 @@ export class ClearerFeesService {
       documentId: p.id,
       actorId,
     };
-    await this.ledger.post(tx, { ...line, direction: 'OUT', amount: p.amount });
-    await postBankCharges(this.ledger, tx, { ...line, charges: p.bankCharges });
+    const of = await this.ledger.post(tx, {
+      ...line,
+      direction: 'OUT',
+      amount: p.amount,
+    });
+    await postBankCharges(this.ledger, tx, {
+      ...line,
+      charges: p.bankCharges,
+      of,
+    });
   }
 }

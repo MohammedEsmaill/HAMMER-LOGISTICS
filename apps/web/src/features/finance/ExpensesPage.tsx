@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { ChargesSummary } from './ChargesSummary';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Attachments } from './Attachments';
 import { Plus, Receipt } from 'lucide-react';
@@ -125,6 +126,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
       }
     >
       <form id="expense-form" noValidate onSubmit={submit} className="space-y-4">
+        {expense && <ChargesSummary amount={expense.amount} charges={expense.bankCharges} />}
         <fieldset disabled={!editable} className="space-y-4">
           <div>
             <TextField
@@ -209,7 +211,7 @@ function Report({ q }: { q: Omit<ExpensesQuery, 'page'> }) {
         <div className="space-y-2">
           {Number(data.bankCharges) > 0 && (
             <div className="flex justify-between rounded-lg bg-surface-2 px-3 py-2 text-sm">
-              <span>مصاريف بنكية على المصروفات</span>
+              <span>عمولة البنك على المصروفات</span>
               <b dir="ltr">{money(data.bankCharges)}</b>
             </div>
           )}
@@ -275,7 +277,7 @@ export default function ExpensesPage() {
         ? [
             { label: 'عدد المصروفات', value: String(totals.count) },
             { label: 'الإجمالي', value: money(totals.total, 'EGP') },
-            ...(Number(totals.bankCharges) ? [{ label: 'مصاريف بنكية', value: money(totals.bankCharges, 'EGP') }] : []),
+            ...(Number(totals.bankCharges) ? [{ label: 'عمولة البنك', value: money(totals.bankCharges, 'EGP') }] : []),
           ]
         : [{ label: 'عدد المصروفات', value: String(items.length) }],
       truncated,

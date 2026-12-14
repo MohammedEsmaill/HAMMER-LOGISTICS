@@ -70,7 +70,7 @@ export function BankPaymentFields({
       </div>
       {value.paymentMethod !== 'CHEQUE' && (
       <TextField
-        label={`مصاريف البنك (${currency}، اختياري)`}
+        label={`عمولة البنك (${currency}، اختياري)`}
         type="number"
         step="0.01"
         min="0"

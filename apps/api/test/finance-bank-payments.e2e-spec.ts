@@ -173,6 +173,22 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
         where: { expenseId: res.body.id },
       });
       expect(lines.map((l) => Number(l.amount)).sort()).toEqual([15, 900]);
+      // the charges line is tied to the payment's line
+      const pay = lines.find((l) => Number(l.amount) === 900)!;
+      const fee = lines.find((l) => Number(l.amount) === 15)!;
+      expect(fee.chargeOfId).toBe(pay.id);
+      expect(pay.chargeOfId).toBeNull();
+      // the account's statement: one line, the payment with its charges
+      const statement = await ctx
+        .api(treasury)
+        .get(`/api/finance/accounts/${bankEgp}/movements?pageSize=100`)
+        .expect(200);
+      const shown = statement.body.items.filter(
+        (m: { expense: { id: number } | null }) => m.expense?.id === res.body.id,
+      );
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toMatchObject({ amount: '915', bankCharges: '15' });
+      expect(Number(shown[0].balanceAfter)).toBe(start - 915);
       // the journal counts what left the bank
       const journal = await ctx
         .api(treasury)
@@ -183,7 +199,9 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
       );
       expect(Number(row.amount)).toBe(915);
       expect(row.description).toContain('تحويل IB-5501');
-      expect(row.description).toContain('مصاريف بنكية 15');
+      // the charges apart from the words
+      expect(row.bankCharges).toBe('15.00');
+      expect(row.description).not.toContain('مصاريف بنكية');
     });
 
     it('editing the charges reposts the lines', async () => {
@@ -220,7 +238,7 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
           bankCharges: 3,
         })
         .expect(400);
-      expect(cheque.body.message).toContain('ليس للشيك مصاريف');
+      expect(cheque.body.message).toContain('ليس على الشيك عمولة بنك');
       await ctx
         .api(treasury)
         .post('/api/finance/transfers', {

@@ -154,12 +154,20 @@ export interface LedgerLine {
   cardPayment?: { id: number; reference: string; shipment: { fileNo: string }; expenseType: { name: string } } | null;
   transportPayment?: { id: number; reference: string | null; supplier: { id: number; name: string } } | null;
   partyMovement: { id: number; kind: 'FUNDING' | 'PAYMENT' | 'SHARED_DEBT'; payee: string | null; party: { id: number; name: string } } | null;
+  /** the bank's charges shown on this payment's line (its amount counts them), or null */
+  bankCharges?: string | null;
+  /** a bank's charges line on its own (on a payment that came in): its payment's line */
+  chargeOfId?: string | null;
 }
+
+/** «عهدة #29 · …» with its bank's charges: a line of the statement's words. */
+export const chargesWords = (l: Pick<LedgerLine, 'bankCharges' | 'chargeOfId'>) =>
+  l.chargeOfId ? 'عمولة البنك' : Number(l.bankCharges) > 0 ? `منها عمولة البنك ${money(l.bankCharges)}` : '';
 
 export interface Ledger extends Page<LedgerLine> {
   account: MoneyAccount;
   /** The period's totals, both directions. */
-  totals: { in: string; out: string; count: number };
+  totals: { in: string; out: string; count: number; bankCharges?: string };
 }
 
 export interface Operation {
@@ -171,6 +179,8 @@ export interface Operation {
   fileNo: string | null;
   currency: Currency;
   amount: string;
+  /** the bank's charges, on top of the amount, or null */
+  bankCharges?: string | null;
   date: string;
   approvalStatus: ApprovalStatus;
   createdBy: UserRef;

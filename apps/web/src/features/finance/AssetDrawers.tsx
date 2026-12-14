@@ -1,4 +1,5 @@
 import { Attachments } from './Attachments';
+import { ChargesSummary } from './ChargesSummary';
 import { Monitor, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
@@ -548,6 +549,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
     <Drawer open={open} onClose={onClose} title={tx ? `${TX_KINDS[tx.kind]} أصل ثابت · AT-${tx.id}` : 'أصل ثابت'} subtitle={tx?.asset ? `${tx.asset.assetNo} · ${tx.asset.name}` : undefined}>
       {tx && (
         <div className="space-y-4">
+          {tx.kind === 'PURCHASE' && <ChargesSummary amount={tx.amount} charges={tx.bankCharges} />}
           <div className="flex items-center gap-3 rounded-xl border border-line p-3">
             <span className="grid size-10 place-items-center rounded-lg bg-gold/10 text-gold">
               <Monitor className="size-5" />
@@ -561,7 +563,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
             <Row label="التاريخ" value={formatDate(tx.txDate)} />
             {tx.kind !== 'SCRAP' && <Row label={tx.kind === 'PURCHASE' ? 'سعر الشراء' : 'سعر البيع'} value={money(tx.amount, 'EGP')} />}
             {tx.account && <Row label={tx.kind === 'PURCHASE' ? 'دُفع من' : 'أُودع في'} value={tx.account.name} />}
-            {Number(tx.bankCharges) > 0 && <Row label="مصاريف بنكية" value={money(tx.bankCharges, 'EGP')} />}
+            {Number(tx.bankCharges) > 0 && <Row label="عمولة البنك" value={money(tx.bankCharges, 'EGP')} />}
             {tx.reference && <Row label="المرجع" value={tx.reference} />}
             {tx.party && <Row label={tx.kind === 'PURCHASE' ? 'المورّد' : 'المشتري'} value={tx.party} />}
             {tx.invoiceNo && <Row label="رقم الفاتورة" value={tx.invoiceNo} />}

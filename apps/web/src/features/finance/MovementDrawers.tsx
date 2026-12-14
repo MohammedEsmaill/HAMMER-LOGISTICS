@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { ChargesSummary } from './ChargesSummary';
 import { personName } from '@/lib/format';
 import { Attachments } from './Attachments';
 import { AR } from '@/lib/format';
@@ -204,6 +205,7 @@ export function TransferDrawer({ transfer, open, onClose }: { transfer: Transfer
       }
     >
       <form id="transfer-form" noValidate className="space-y-4" onSubmit={handleSubmit(submit)}>
+        {transfer && <ChargesSummary amount={transfer.amount} charges={transfer.bankCharges} currency={transfer.fromAccount.currency} />}
         <fieldset disabled={!editable} className="space-y-4">
           <SelectField label="من" options={accountOptions(fromAccounts, transfer?.fromAccount.id)} error={e.fromAccountId?.message} {...register('fromAccountId')} />
           <SelectField

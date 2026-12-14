@@ -1095,6 +1095,8 @@ model MoneyMovement {
   cardPaymentId      Int?           @map("card_payment_id")
   transportPaymentId Int?           @map("transport_payment_id")
   reversalOfId       BigInt?        @unique @map("reversal_of_id")
+  /// a bank's charges line: the payment line it was charged on (same document, same account)
+  chargeOfId         BigInt?        @unique @map("charge_of_id")
   createdById        Int            @map("created_by")
   createdAt          DateTime       @default(now()) @map("created_at")
 
@@ -1113,6 +1115,8 @@ model MoneyMovement {
   transportPayment TransportPayment?  @relation(fields: [transportPaymentId], references: [id], onDelete: Restrict)
   reversalOf       MoneyMovement?     @relation("MovementReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversedBy       MoneyMovement?     @relation("MovementReversal")
+  chargeOf         MoneyMovement?     @relation("MovementCharges", fields: [chargeOfId], references: [id], onDelete: Restrict)
+  bankCharge       MoneyMovement?     @relation("MovementCharges")
   createdBy        User               @relation("MovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@index([accountId, id])

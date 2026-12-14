@@ -19,6 +19,8 @@ export interface PostLine {
   documentId: number;
   actorId: number;
   reversalOfId?: bigint;
+  /** A bank's charges line: the payment line it was charged on. */
+  chargeOfId?: bigint;
 }
 
 const SOURCE_COLUMN: Record<
@@ -129,6 +131,7 @@ export class LedgerService {
         source: line.source,
         [SOURCE_COLUMN[line.source]]: line.documentId,
         reversalOfId: line.reversalOfId,
+        chargeOfId: line.chargeOfId,
         createdById: line.actorId,
       },
     });
@@ -160,8 +163,11 @@ export class LedgerService {
     const ordered = [...lines].sort((a, b) =>
       a.direction === b.direction ? 0 : a.direction === 'IN' ? -1 : 1,
     );
+    // a payment's line comes before its charges line (in, then by id), so the charges'
+    // reversal ties to the payment's reversal as it is posted
+    const reversals = new Map<bigint, bigint>();
     for (const l of ordered) {
-      await this.post(tx, {
+      const r = await this.post(tx, {
         accountId: l.accountId,
         direction: l.direction === 'IN' ? 'OUT' : 'IN',
         amount: l.amount,
@@ -170,7 +176,9 @@ export class LedgerService {
         documentId,
         actorId,
         reversalOfId: l.id,
+        chargeOfId: l.chargeOfId ? reversals.get(l.chargeOfId) : undefined,
       });
+      reversals.set(l.id, r.id);
     }
     return lines.length;
   }

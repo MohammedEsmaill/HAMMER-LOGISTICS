@@ -441,7 +441,7 @@ export class PartiesService {
     if (direction === 'OUT') return bankPayment(account, input);
     if (input.paymentMethod || (input.bankCharges ?? 0) > 0) {
       throw new BadRequestException(
-        'طريقة الدفع ومصاريف البنك للمبالغ الصادرة فقط',
+        'طريقة الدفع وعمولة البنك للمبالغ الصادرة فقط',
       );
     }
     return {
@@ -471,12 +471,12 @@ export class PartiesService {
       documentId: m.id,
       actorId,
     };
-    await this.ledger.post(tx, {
+    const of = await this.ledger.post(tx, {
       ...line,
       direction: m.direction,
       amount: m.amount,
     });
-    await postBankCharges(this.ledger, tx, { ...line, charges: m.bankCharges });
+    await postBankCharges(this.ledger, tx, { ...line, charges: m.bankCharges, of });
   }
 
   private payeeFor(kind: PartyMovementKind, payee?: string | null) {

@@ -260,7 +260,7 @@ export class TransfersService {
       documentId: id,
       actorId,
     };
-    await this.ledger.post(tx, {
+    const of = await this.ledger.post(tx, {
       ...line,
       accountId: f.fromAccountId,
       direction: 'OUT',
@@ -274,6 +274,7 @@ export class TransfersService {
       ...line,
       accountId: f.fromAccountId,
       charges: f.bankCharges,
+      of,
     });
   }
 

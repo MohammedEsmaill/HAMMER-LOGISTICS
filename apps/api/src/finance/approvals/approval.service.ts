@@ -1,3 +1,4 @@
+import { bankChargesOf } from '../bank-charges';
 import { approvedForClearer } from '../clearer-messages';
 import { recomputeClientPayments } from '../client-allocation';
 import {
@@ -560,6 +561,7 @@ export class ApprovalService {
           ).map((o) => o.id)
         : [],
     );
+    const charges = await bankChargesOf(this.prisma, rows);
     return {
       items: rows.map((r) => ({
         type: r.type,
@@ -576,6 +578,8 @@ export class ApprovalService {
         id: r.id,
         currency: r.currency,
         amount: r.amount,
+        // the bank's charges on top of the amount, or null
+        bankCharges: charges.get(`${r.type}:${r.id}`)?.toFixed(2) ?? null,
         date: r.operation_date,
         approvalStatus: r.approval_status,
         createdBy: {

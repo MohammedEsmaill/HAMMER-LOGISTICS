@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { ChargesSummary } from './ChargesSummary';
 import { useQuery } from '@tanstack/react-query';
 import { HandCoins, MessageCircle, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -552,6 +553,7 @@ export function ClearerPaymentDrawer({
       }
     >
       <form id="clearer-pay-form" noValidate onSubmit={submit} className="space-y-4">
+        {payment && <ChargesSummary amount={payment.amount} charges={payment.bankCharges} />}
         <fieldset disabled={!editable} className="space-y-4">
           {!payment && !clearer && (
             <ComboField

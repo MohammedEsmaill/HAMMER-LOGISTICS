@@ -4,6 +4,7 @@ import { AuthUser } from '../auth/auth-user';
 import { Page } from '../common/dto/list-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { canSeeRestricted } from './approvals/approval.service';
+import { bankChargesOf, withoutChargesWords } from './bank-charges';
 import { JournalQueryDto, JournalType } from './dto/journal.dto';
 
 export interface JournalRow {
@@ -13,6 +14,8 @@ export interface JournalRow {
   operationDate: Date;
   currency: 'EGP' | 'USD';
   amount: string;
+  /** the bank's charges on it (in the amount, but a transfer's: on top), or null */
+  bankCharges: string | null;
   flow: 'IN' | 'OUT' | 'MOVE';
   fromAccount: { id: number; name: string } | null;
   toAccount: { id: number; name: string } | null;
@@ -220,6 +223,7 @@ export class JournalService {
         ${where}
        ORDER BY ${order}, j."type", j."id"
        LIMIT ${take} OFFSET ${skip}`;
+    const charges = await bankChargesOf(this.prisma, raw);
     return raw.map((r) => ({
       type: r.type,
       id: r.id,
@@ -227,6 +231,7 @@ export class JournalService {
       operationDate: r.operation_date,
       currency: r.currency,
       amount: new Prisma.Decimal(r.amount).toFixed(2),
+      bankCharges: charges.get(`${r.type}:${r.id}`)?.toFixed(2) ?? null,
       flow: r.flow,
       fromAccount: r.from_account_id
         ? { id: r.from_account_id, name: r.from_name ?? '' }
@@ -236,7 +241,7 @@ export class JournalService {
         : null,
       counterparty: r.counterparty,
       fileNo: r.file_no,
-      description: r.description,
+      description: withoutChargesWords(r.description),
       approvalStatus: r.approval_status,
       createdBy: {
         id: r.created_by,
