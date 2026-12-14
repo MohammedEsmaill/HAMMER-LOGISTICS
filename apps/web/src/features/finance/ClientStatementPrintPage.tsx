@@ -69,7 +69,8 @@ function Table({ head, rows, foot }: { head: string[]; rows: ReactNode[][]; foot
   );
 }
 
-const ltr = (v: ReactNode) => <span dir="ltr">{v}</span>;
+// a number, a file or an amount stays on one line (not «HL26-» above «0001», nor «ج» under the amount)
+const ltr = (v: ReactNode) => <span dir="ltr" className="whitespace-nowrap">{v}</span>;
 
 export function Statement({ ledger, a, company, printedBy }: { ledger: ClientLedger; a: ClientAccount; company: CompanySettings; printedBy: string }) {
   const c = a.currency;

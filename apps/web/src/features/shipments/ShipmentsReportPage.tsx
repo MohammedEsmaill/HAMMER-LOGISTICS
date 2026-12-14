@@ -125,11 +125,11 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
         ))}
       </div>
 
-      <table className="mt-4 w-full border-collapse text-[9px]">
+      <table className="mt-4 w-full border-collapse text-[8.5px]">
         <thead>
           <tr style={{ background: INK, color: '#f1d27a' }}>
             {REPORT_COLUMNS.map((h) => (
-              <th key={h} className="border px-1.5 py-1.5 text-start font-bold whitespace-nowrap" style={{ borderColor: INK }}>
+              <th key={h} className="border px-1 py-1.5 text-start align-bottom font-bold" style={{ borderColor: INK }}>
                 {h}
               </th>
             ))}
@@ -138,32 +138,32 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
         <tbody>
           {report.items.map((s, i) => (
             <tr key={s.id} style={{ background: i % 2 ? '#faf8f3' : '#fff' }}>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{i + 1}</td>
-              <td className="border px-1.5 py-1 font-bold whitespace-nowrap" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.fileNo}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{i + 1}</td>
+              <td className="border px-1 py-1 font-bold whitespace-nowrap" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.fileNo}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>
                 {s.client.name}
                 <div style={{ color: '#6f685a' }}>{s.factory.name}</div>
               </td>
-              <td className="border px-1.5 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.hblDisplay ?? '—'}</td>
-              <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{containersText(s.containers) || '—'}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{num(s.packagesCount)}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.place?.name ?? '—'}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>
+              <td className="border px-1 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.hblDisplay ?? '—'}</td>
+              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{containersText(s.containers) || '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{num(s.packagesCount)}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.place?.name ?? '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>
                 {s.carrier?.name ?? '—'}
                 {s.vesselName && <div style={{ color: '#6f685a' }}>{s.vesselName}</div>}
               </td>
-              <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.eta) || '—'}</td>
-              <td className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.arrivalDate) || '—'}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.stageLabel}</td>
-              <td className="border px-1.5 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.certificateNo ?? '—'}</td>
+              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.eta) || '—'}</td>
+              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.arrivalDate) || '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.stageLabel}</td>
+              <td className="border px-1 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.certificateNo ?? '—'}</td>
               {[s.examinationDate, s.inspectionDate, s.approvalDate, s.releaseDate].map((d, j) => (
-                <td key={j} className="border px-1.5 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>
+                <td key={j} className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>
                   {reportDay(d) || '—'}
                 </td>
               ))}
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.declarant?.name ?? '—'}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.operationEmployee.fullName}</td>
-              <td className="border px-1.5 py-1" style={{ borderColor: LINE }}>{s.clearer.fullName}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.declarant?.name ?? '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.operationEmployee.fullName}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.clearer.fullName}</td>
             </tr>
           ))}
           {report.items.length === 0 && (

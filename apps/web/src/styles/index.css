@@ -205,8 +205,15 @@ body {
   section[aria-label^='Notifications'] {
     display: none !important;
   }
-  .report-page {
+  /* a sheet's frame (sized to the sheet on screen) takes the page's width on paper */
+  :is(.report-print, .report-print-landscape) .w-fit {
     width: auto !important;
+  }
+  /* the sheet fills the page's printable width (the A4 less its margins), never wider */
+  .report-page,
+  .sheet-fit {
+    width: auto !important;
+    max-width: 100% !important;
     min-height: auto !important;
     padding: 0 !important;
   }

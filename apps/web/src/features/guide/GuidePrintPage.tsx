@@ -15,7 +15,7 @@ export default function GuidePrintPage() {
   }, [guide]);
   if (!guide) return <NotFoundPage message="هذا الدليل ليس لدورك." />;
   return (
-    <div className="min-h-screen bg-surface-2" dir="rtl">
+    <div className="report-print min-h-screen bg-surface-2 print:bg-white" dir="rtl">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 print:hidden">
         <Link to={`/guide?role=${key}`} className="flex items-center gap-1 text-sm text-muted hover:text-gold">
           <ArrowRight className="size-4" /> الدليل
