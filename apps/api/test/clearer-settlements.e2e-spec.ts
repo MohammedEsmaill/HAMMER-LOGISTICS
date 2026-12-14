@@ -186,7 +186,8 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .get(`/api/finance/settlements/shipment/${id}`)
       .expect(200);
     expect(form.body.custodies).toHaveLength(3);
-    expect(form.body.cards.map((c: { id: number }) => c.id)).toEqual([card]);
+    // every card, the shipment clearer's first
+    expect(form.body.cards[0]).toMatchObject({ id: card, own: true });
 
     // no receipt number: asked to confirm
     const body = {

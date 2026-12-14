@@ -40,7 +40,7 @@ export interface WaitingCustodyRequest extends CustodyRequest {
   canCancel: boolean;
   clearerPosition?: { openCount: number; openTotal: string; balance: string; net: string };
   openCustodies?: OpenCustody[];
-  clearerAccounts?: { id: number; name: string; bankName: string | null; accountNumber: string | null }[];
+  clearerAccounts?: { id: number; name: string; bankName: string | null; accountNumber: string | null; debitCard?: boolean }[];
 }
 
 export interface ShipmentCustodyRequests {

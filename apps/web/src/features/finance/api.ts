@@ -71,6 +71,11 @@ export interface MoneyAccount {
   ownerParty: { id: number; name: string } | null;
   /** فيزا أشخاص: the clearer who carries the card */
   holderClearer?: { id: number; fullName: string } | null;
+  /** or an employee */
+  holderEmployee?: { id: number; fullName: string } | null;
+  /** a card: its balance at or under this tells the accounts staff */
+  lowBalanceAlert?: string;
+  lowBalanceAlerted?: boolean;
 }
 
 interface AccountRef {
@@ -312,9 +317,11 @@ export const financeApi = {
     /** a visa card (EGP) */
     card?: boolean;
     holderClearerId?: number;
+    holderEmployeeId?: number;
+    lowBalanceAlert?: number;
   }) =>
     api.post<MoneyAccount>('/finance/accounts', input),
-  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null }>) =>
+  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null; holderEmployeeId: number | null; lowBalanceAlert: number }>) =>
     api.patch<MoneyAccount>(`/finance/accounts/${id}`, input),
   /** the CEO / moderator: a bank account or a visa card with a zero balance */
   deleteAccount: (id: number) => api.delete<{ deleted: boolean; hidden: boolean }>(`/finance/accounts/${id}`),

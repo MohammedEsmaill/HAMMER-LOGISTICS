@@ -1,3 +1,4 @@
+import { useEmployeeOptions } from '../employees/api';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowDownLeft, ArrowUpRight, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -39,6 +40,10 @@ const bankSchema = z.object({
   ownerPartyId: z.preprocess((v) => (v === '' || v === undefined ? undefined : v), z.coerce.number().int().optional()),
   /** فيزا أشخاص: the clearer who carries the card (empty: the company's) */
   holderClearerId: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().int().optional()),
+  /** or an employee */
+  holderEmployeeId: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().int().optional()),
+  /** a card: its balance at or under this tells the accounts staff */
+  lowBalanceAlert: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().min(0, 'أدخل حداً صحيحاً').optional()),
 });
 /** A cash box has no bank and no account number. */
 const cashSchema = bankSchema.extend({ bankName: z.string().optional(), accountNumber: z.string().optional() });
@@ -63,6 +68,9 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
   const { data: parties = [] } = usePartyOptions(open && !account);
   const owners = parties.filter((p) => p.kind === 'OWNER');
   const { data: clearers = [] } = useClearerOptions();
+  const { data: employees = [] } = useEmployeeOptions(undefined, open);
+  // whose name a card is in: a clearer or an employee (or the company's own)
+  const [holderKind, setHolderKind] = useState<'CLEARER' | 'EMPLOYEE'>('CLEARER');
   // a personal account has no opening balance: the hidden field holds 0
   useEffect(() => {
     if (personal || noFigures) setValue('openingBalance', 0 as unknown as BankIn['openingBalance']);
@@ -77,7 +85,9 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
           card: f.ownership === 'CARD' || undefined,
           openingBalance: f.ownership === 'PERSONAL' ? 0 : f.openingBalance,
           ownerPartyId: f.ownership === 'PERSONAL' ? f.ownerPartyId : undefined,
-          holderClearerId: f.ownership === 'CARD' ? f.holderClearerId : undefined,
+          holderClearerId: f.ownership === 'CARD' && holderKind === 'CLEARER' ? f.holderClearerId : undefined,
+          holderEmployeeId: f.ownership === 'CARD' && holderKind === 'EMPLOYEE' ? f.holderEmployeeId : undefined,
+          lowBalanceAlert: f.ownership === 'CARD' ? f.lowBalanceAlert : undefined,
         });
       }
       const opening = !noFigures && Number(f.openingBalance) !== Number(account.openingBalance) ? f.openingBalance : undefined;
@@ -86,7 +96,13 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         ...(isCash ? {} : { bankName: f.bankName, accountNumber: f.accountNumber }),
         openingBalance: opening,
         ...(isCash ? {} : { isActive: active }),
-        ...(account.type === 'CARD' && (f.holderClearerId ?? null) !== (account.holderClearer?.id ?? null) ? { holderClearerId: f.holderClearerId ?? null } : {}),
+        ...(account.type === 'CARD'
+          ? {
+              holderClearerId: holderKind === 'CLEARER' ? (f.holderClearerId ?? null) : null,
+              holderEmployeeId: holderKind === 'EMPLOYEE' ? (f.holderEmployeeId ?? null) : null,
+              ...(f.lowBalanceAlert !== undefined && Number(f.lowBalanceAlert) !== Number(account.lowBalanceAlert) ? { lowBalanceAlert: f.lowBalanceAlert } : {}),
+            }
+          : {}),
       });
     },
     { success: account ? 'تم حفظ الحساب' : 'تمت إضافة الحساب البنكي', invalidate: [financeKeys.all] },
@@ -105,7 +121,10 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
       ownership: account?.ownership ?? 'COMPANY',
       ownerPartyId: account?.ownerParty?.id ?? '',
       holderClearerId: account?.holderClearer?.id ?? '',
+      holderEmployeeId: account?.holderEmployee?.id ?? '',
+      lowBalanceAlert: account?.lowBalanceAlert !== undefined ? Number(account.lowBalanceAlert) : 100000,
     } as unknown as BankIn);
+    setHolderKind(account?.holderEmployee ? 'EMPLOYEE' : 'CLEARER');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, account]);
 
@@ -176,13 +195,53 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
         )}
         {isCard && (
           <>
-            <SelectField
-              label="صاحب الكارت"
-              placeholder="كارت الشركة (ليس مع مستخلص)"
-              options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
-              {...register('holderClearerId')}
+            <div>
+              <div className="mb-1.5 text-sm font-medium text-muted">صاحب الكارت</div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup">
+                {(
+                  [
+                    ['CLEARER', 'مستخلص'],
+                    ['EMPLOYEE', 'موظف'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={holderKind === k}
+                    onClick={() => setHolderKind(k)}
+                    className={`focus-ring rounded-lg px-3 py-2 text-sm font-semibold ${holderKind === k ? 'gold-fill' : 'text-muted hover:text-ink'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {holderKind === 'CLEARER' ? (
+              <SelectField
+                label="المستخلص"
+                placeholder="كارت الشركة (ليس باسم أحد)"
+                options={clearers.map((c) => ({ value: c.id, label: c.fullName }))}
+                {...register('holderClearerId')}
+              />
+            ) : (
+              <SelectField
+                label="الموظف"
+                placeholder="اختر الموظف"
+                options={employees.map((x) => ({ value: x.id, label: x.fullName }))}
+                {...register('holderEmployeeId')}
+              />
+            )}
+            <TextField
+              label="تنبيه عند وصول الرصيد إلى"
+              type="number"
+              step="0.01"
+              min={0}
+              dir="ltr"
+              hint="عند وصول رصيد الكارت إلى هذا الحد أو أقل، يصل تنبيه لمدير الحسابات والمحاسب والخزينة والمراجع العام، مرة واحدة حتى يُغذّى"
+              error={e.lowBalanceAlert?.message}
+              {...register('lowBalanceAlert')}
             />
-            <p className="-mt-2 text-xs text-muted">يدفع المستخلص بالكارت إيصالات شحناته فقط، ويُغذّى بتحويل من الخزنة أو البنك.</p>
           </>
         )}
         {!personal && !noFigures && (

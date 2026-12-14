@@ -331,6 +331,7 @@ model Employee {
   salaryPayments    SalaryPayment[]
   advances          EmployeeAdvance[]
   custodies         Custody[]
+  cardsHeld         MoneyAccount[]    @relation("CardHolderEmployee")
 
   @@index([department, status])
   @@map("employees")
@@ -1018,26 +1019,33 @@ model AuditLog {
 
 /// The two cash boxes (one per currency) and the bank accounts.
 model MoneyAccount {
-  id              Int              @id @default(autoincrement())
-  name            String
-  type            MoneyAccountType
-  currency        Currency
-  bankName        String?          @map("bank_name")
-  accountNumber   String?          @map("account_number")
-  openingBalance  Decimal          @default(0) @map("opening_balance") @db.Decimal(14, 2)
-  balance         Decimal          @default(0) @db.Decimal(14, 2) // opening + movements; CHECK >= 0 on company accounts
+  id                Int              @id @default(autoincrement())
+  name              String
+  type              MoneyAccountType
+  currency          Currency
+  bankName          String?          @map("bank_name")
+  accountNumber     String?          @map("account_number")
+  openingBalance    Decimal          @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  balance           Decimal          @default(0) @db.Decimal(14, 2) // opening + movements; CHECK >= 0 on company accounts
   /// deleted by the CEO / moderator after its movements: hidden from the lists, its history kept
-  deletedAt       DateTime?        @map("deleted_at")
-  isActive        Boolean          @default(true) @map("is_active")
+  deletedAt         DateTime?        @map("deleted_at")
+  isActive          Boolean          @default(true) @map("is_active")
   /// A personal account belongs to an owner and is a payment channel: it may go below zero.
-  ownership       AccountOwnership @default(COMPANY)
-  ownerPartyId    Int?             @map("owner_party_id")
+  ownership         AccountOwnership @default(COMPANY)
+  ownerPartyId      Int?             @map("owner_party_id")
   /// فيزا أشخاص: a company card in a clearer's name, he pays shipment receipts with it
-  holderClearerId Int?             @map("holder_clearer_id")
-  createdAt       DateTime         @default(now()) @map("created_at")
-  updatedAt       DateTime         @updatedAt @map("updated_at")
+  holderClearerId   Int?             @map("holder_clearer_id")
+  /// or in an employee's name
+  holderEmployeeId  Int?             @map("holder_employee_id")
+  /// a card (Credit): its balance at or under this tells the accounts staff to fund it
+  lowBalanceAlert   Decimal          @default(100000) @map("low_balance_alert") @db.Decimal(14, 2)
+  /// told already (once, until it is funded above the line again)
+  lowBalanceAlerted Boolean          @default(false) @map("low_balance_alerted")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
 
   holderClearer      Clearer?                 @relation("CardHolder", fields: [holderClearerId], references: [id], onDelete: Restrict)
+  holderEmployee     Employee?                @relation("CardHolderEmployee", fields: [holderEmployeeId], references: [id], onDelete: Restrict)
   movements          MoneyMovement[]
   reconciliations    BankReconciliation[]
   reconciledItems    BankReconciliationItem[]
@@ -1768,6 +1776,8 @@ model Beneficiary {
   name          String
   kind          BeneficiaryKind
   clearerId     Int?            @map("clearer_id") // kind CLEARER: whose account it is
+  /// kind CLEARER: his debit visa (else his bank account)
+  debitCard     Boolean         @default(false) @map("debit_card")
   partyId       Int?            @map("party_id") // kind PARTY: the sister company or owner
   /// kind PARTY: the account's currency
   currency      Currency?
@@ -2305,6 +2315,8 @@ enum InboxKind {
   ACTIVITY
   /// to the CEO: the copies off the server have failed for two days
   BACKUP_FAILED
+  /// to the accounts staff: a visa card's balance reached its alert line
+  CARD_LOW_BALANCE
   /// a custody asked for from a shipment: to the general auditor, the treasury, then who asked
   CUSTODY_REQUEST
 }

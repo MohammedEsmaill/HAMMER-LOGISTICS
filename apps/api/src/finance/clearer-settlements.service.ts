@@ -162,15 +162,32 @@ export class ClearerSettlementsService {
           perContainer: true,
         },
       }),
-      this.prisma.moneyAccount.findMany({
-        where: {
-          type: 'CARD',
-          holderClearerId: shipment.clearerId,
-          isActive: true,
-        },
-        select: { id: true, name: true, balance: true },
-        orderBy: { name: 'asc' },
-      }),
+      // every active card, the shipment clearer's first; another's is marked
+      this.prisma.moneyAccount
+        .findMany({
+          where: { type: 'CARD', isActive: true, deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            balance: true,
+            holderClearerId: true,
+            holderClearer: { select: { fullName: true } },
+            holderEmployee: { select: { fullName: true } },
+          },
+          orderBy: { name: 'asc' },
+        })
+        .then((cards) =>
+          cards
+            .map(
+              ({ holderClearerId, holderClearer, holderEmployee, ...c }) => ({
+                ...c,
+                holder:
+                  holderClearer?.fullName ?? holderEmployee?.fullName ?? null,
+                own: holderClearerId === shipment.clearerId,
+              }),
+            )
+            .sort((a, b) => Number(b.own) - Number(a.own)),
+        ),
       this.position(this.prisma, shipment.clearerId),
     ]);
     return {
@@ -625,8 +642,9 @@ export class ClearerSettlementsService {
       const card = await tx.moneyAccount.findUnique({
         where: { id: line.accountId },
       });
-      if (!card || card.type !== 'CARD' || card.holderClearerId !== clearerId)
-        throw new BadRequestException('اختر كارتاً من كروت المستخلص');
+      // any company card: another clearer's too (its ledger names the shipment)
+      if (!card || card.type !== 'CARD')
+        throw new BadRequestException('اختر كارت الفيزا الذي دُفع منه');
       if (!card.isActive) throw new BadRequestException(`${card.name} موقوف`);
       const amount = decimal(line.amount);
       const commission = decimal(line.commission ?? 0);

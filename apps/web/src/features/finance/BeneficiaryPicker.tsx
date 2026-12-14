@@ -7,7 +7,7 @@ import { ErrorBox } from '@/components/ui/ErrorBox';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/auth/auth-context';
-import { BENEFICIARY_KINDS, beneficiariesApi, useBeneficiaries, type BeneficiaryKind } from './custody-api';
+import { BENEFICIARY_KINDS, beneficiariesApi, useBeneficiaries, type BeneficiaryKind, accountIcon } from './custody-api';
 
 /**
  * Picks the external account a bank transfer pays into, or adds a new one on the spot
@@ -30,7 +30,7 @@ export function BeneficiaryPicker({
   const { data: all = [] } = useBeneficiaries({ clearerId: clearer?.id });
   const list = all.filter((b) => b.kind !== 'AGENCY_REP');
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: '', kind: 'SHIPPING_AGENCY' as BeneficiaryKind, bankName: '', accountNumber: '' });
+  const [f, setF] = useState({ name: '', kind: 'SHIPPING_AGENCY' as BeneficiaryKind, bankName: '', accountNumber: '', debitCard: false });
   const [problem, setProblem] = useState('');
   const [failure, setFailure] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -51,11 +51,12 @@ export function BeneficiaryPicker({
         clearerId: clearer?.id,
         bankName: f.bankName.trim(),
         accountNumber: f.accountNumber.trim(),
+        ...(clearer ? { debitCard: f.debitCard } : {}),
       });
       await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
       onChange(created.id);
       setAdding(false);
-      setF({ name: '', kind: 'SHIPPING_AGENCY', bankName: '', accountNumber: '' });
+      setF({ name: '', kind: 'SHIPPING_AGENCY', bankName: '', accountNumber: '', debitCard: false });
     } catch (e) {
       setFailure(e);
     } finally {
@@ -68,7 +69,11 @@ export function BeneficiaryPicker({
       <ComboField
         label={clearer ? `حساب ${clearer.fullName}` : 'الحساب المستلم (المستفيد)'}
         placeholder={list.length ? 'اختر الحساب' : 'لا توجد حسابات مسجلة'}
-        options={list.map((b) => ({ value: b.id, label: `${b.name} · ${BENEFICIARY_KINDS[b.kind]}${b.bankName ? ` · ${b.bankName} ${b.accountNumber ?? ""}` : ""}` }))}
+        options={list.map((b) => ({
+          value: b.id,
+          // a clearer's own: 💳 his debit visa, 🏦 his bank account
+          label: `${clearer ? `${accountIcon(b)} ` : ''}${b.name} · ${clearer ? (b.debitCard ? 'فيزا Debit' : 'حساب بنكي') : BENEFICIARY_KINDS[b.kind]}${b.bankName ? ` · ${b.bankName} ${b.accountNumber ?? ''}` : ''}`,
+        }))}
         value={value}
         onChange={(v) => onChange(v === '' ? '' : Number(v))}
         error={error}
@@ -83,7 +88,15 @@ export function BeneficiaryPicker({
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="اسم المستفيد" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             {clearer ? (
-              <TextField label="النوع" value="مستخلص" disabled />
+              <SelectField
+                label="النوع"
+                options={[
+                  { value: 'BANK', label: '🏦 حساب بنكي' },
+                  { value: 'DEBIT', label: '💳 فيزا Debit' },
+                ]}
+                value={f.debitCard ? 'DEBIT' : 'BANK'}
+                onChange={(e) => setF({ ...f, debitCard: e.target.value === 'DEBIT' })}
+              />
             ) : (
               <SelectField
                 label="النوع"

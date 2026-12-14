@@ -410,9 +410,14 @@ export interface Beneficiary {
   /** a shipping agency may be kept by its name alone */
   bankName: string | null;
   accountNumber: string | null;
+  /** kind CLEARER: his debit visa (else his bank account) */
+  debitCard?: boolean;
   isActive: boolean;
   notes: string | null;
 }
+
+/** A clearer's own account at a glance: 💳 his debit visa, 🏦 his bank account. */
+export const accountIcon = (b: { debitCard?: boolean }) => (b.debitCard ? '💳' : '🏦');
 
 export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind?: BeneficiaryKind; activeOnly?: boolean }, enabled = true) =>
   useQuery({
@@ -422,7 +427,7 @@ export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind
   });
 
 export const beneficiariesApi = {
-  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string }) =>
+  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string; debitCard?: boolean }) =>
     api.post<Beneficiary>('/finance/beneficiaries', input),
   update: (id: number, input: { name?: string; bankName?: string; accountNumber?: string; isActive?: boolean }) =>
     api.patch<Beneficiary>(`/finance/beneficiaries/${id}`, input),

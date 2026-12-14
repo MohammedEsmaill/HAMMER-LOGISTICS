@@ -1427,3 +1427,104 @@ export function InterestDrawer({ open, onClose, movement = null }: { open: boole
     </Shell>
   );
 }
+
+/**
+ * «تغذية الفيزا»: a visa card funded from an EGP bank (transfer or cheque). The card's
+ * balance shows, and its alert line: under it, the accounts staff were told to fund it.
+ */
+export function CardFundingDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data: all = [] } = useAccounts();
+  const cards = all.filter((a) => a.type === 'CARD' && a.isActive);
+  const banks = all.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.isActive && a.currency === 'EGP');
+  const [cardId, setCardId] = useState<number | ''>('');
+  const [bankId, setBankId] = useState<number | ''>('');
+  const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
+  const [reference, setReference] = useState('');
+  const [amount, setAmount] = useState('');
+  const [charges, setCharges] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const card = cards.find((c) => c.id === cardId);
+  const bank = banks.find((b) => b.id === bankId);
+  const holder = card?.holderClearer?.fullName ?? card?.holderEmployee?.fullName;
+  const low = card && Number(card.balance) <= Number(card.lowBalanceAlert ?? 0);
+
+  useEffect(() => {
+    if (!open) return;
+    setCardId('');
+    setBankId('');
+    setMethod('TRANSFER');
+    setReference('');
+    setAmount('');
+    setCharges('');
+    setDate(today());
+    setNotes('');
+    setProblems({});
+  }, [open]);
+
+  const save = useAction(
+    () =>
+      financeApi.createTransfer({
+        fromAccountId: Number(bankId),
+        toAccountId: Number(cardId),
+        amount: Number(amount),
+        paymentMethod: method,
+        chequeNo: reference.trim(),
+        bankCharges: Number(charges || 0),
+        transferDate: date,
+        notes: notes.trim() || `تغذية ${card?.name ?? 'الفيزا'}`,
+      }),
+    { success: 'تم تسجيل تغذية الفيزا', invalidate: [financeKeys.all] },
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!card) p.card = 'اختر الكارت';
+    bankProblems(p, bank, reference, amount, charges);
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    setProblems(p);
+    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+
+  return (
+    <Shell open={open} onClose={onClose} title="تغذية الفيزا" saving={save.isPending} submitLabel="سجّل التغذية" formId="card-funding-form">
+      <form id="card-funding-form" noValidate onSubmit={submit} className="space-y-4">
+        <SelectField
+          label="الكارت"
+          placeholder={cards.length ? 'اختر الكارت' : 'لا توجد فيزا: أضفها من الخزن والحسابات'}
+          options={cards.map((c) => {
+            const who = c.holderClearer?.fullName ?? c.holderEmployee?.fullName;
+            return { value: c.id, label: `${c.name}${who ? ` · ${who}` : ''}` };
+          })}
+          value={cardId}
+          error={problems.card}
+          onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
+        />
+        {card && (
+          <p className={`rounded-xl border px-3 py-2 text-sm ${low ? 'border-warning/40 bg-warning/10 text-warning' : 'border-line bg-surface-2 text-muted'}`}>
+            رصيد الكارت <b dir="ltr">{money(card.balance, 'EGP')}</b>
+            {holder && ` · ${holder}`}
+            {card.lowBalanceAlert && ` · حد التنبيه ${money(card.lowBalanceAlert, 'EGP')}`}
+          </p>
+        )}
+        <BankFields
+          banks={banks}
+          accountId={bankId}
+          setAccountId={setBankId}
+          method={method}
+          setMethod={setMethod}
+          reference={reference}
+          setReference={setReference}
+          charges={charges}
+          setCharges={setCharges}
+          problems={problems}
+        />
+        <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
+        <EntryDate label="التاريخ" type="date" max={today()} value={date} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+        <TextField label="ملاحظات" placeholder="اختياري" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </form>
+    </Shell>
+  );
+}

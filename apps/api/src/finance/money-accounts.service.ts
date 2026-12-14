@@ -8,7 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
 import { Permission } from '../auth/permissions';
 import { canSeeRestricted } from './approvals/approval.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService, Tx } from '../prisma/prisma.service';
 import {
   CreateBankAccountDto,
   LedgerQueryDto,
@@ -19,6 +19,7 @@ import { decimal } from './money';
 const OWNER = {
   ownerParty: { select: { id: true, name: true } },
   holderClearer: { select: { id: true, fullName: true } },
+  holderEmployee: { select: { id: true, fullName: true } },
 } as const;
 
 const SOURCE_LABELS = {
@@ -80,10 +81,17 @@ export class MoneyAccountsService {
       ownerPartyId,
       card,
       holderClearerId,
+      holderEmployeeId,
+      lowBalanceAlert,
       ...fields
     } = dto;
-    if (holderClearerId && !card)
+    if (
+      (holderClearerId || holderEmployeeId || lowBalanceAlert !== undefined) &&
+      !card
+    )
       throw new BadRequestException('صاحب الكارت للفيزا فقط');
+    if (holderClearerId && holderEmployeeId)
+      throw new BadRequestException('الكارت باسم مستخلص أو موظف، لا الاثنين');
     const personal = ownership === 'PERSONAL';
     if (card && (personal || dto.currency !== 'EGP')) {
       throw new BadRequestException('يجب أن تكون الفيزا حساباً للشركة بالجنيه');
@@ -100,6 +108,7 @@ export class MoneyAccountsService {
       );
     }
     return this.prisma.$transaction(async (tx) => {
+      if (holderEmployeeId) await this.assertEmployee(tx, holderEmployeeId);
       if (personal) {
         const owner = await tx.internalParty.findUnique({
           where: { id: ownerPartyId },
@@ -121,6 +130,10 @@ export class MoneyAccountsService {
           ownership,
           ownerPartyId: personal ? ownerPartyId : null,
           holderClearerId: card ? (holderClearerId ?? null) : null,
+          holderEmployeeId: card ? (holderEmployeeId ?? null) : null,
+          ...(card && lowBalanceAlert !== undefined
+            ? { lowBalanceAlert: decimal(lowBalanceAlert) }
+            : {}),
         },
         include: OWNER,
       });
@@ -136,6 +149,13 @@ export class MoneyAccountsService {
       );
       return account;
     });
+  }
+
+  private async assertEmployee(tx: Tx, id: number) {
+    const employee = await tx.employee.findFirst({
+      where: { id, deletedAt: null, status: 'ACTIVE' },
+    });
+    if (!employee) throw new BadRequestException('الموظف غير موجود أو غير نشط');
   }
 
   async update(actor: AuthUser, id: number, dto: UpdateAccountDto) {
@@ -155,8 +175,17 @@ export class MoneyAccountsService {
       if (account.type === 'CASH' && dto.isActive === false) {
         throw new BadRequestException('لا يمكن إيقاف الخزنة');
       }
-      if (dto.holderClearerId !== undefined && account.type !== 'CARD')
+      if (
+        (dto.holderClearerId !== undefined ||
+          dto.holderEmployeeId !== undefined ||
+          dto.lowBalanceAlert !== undefined) &&
+        account.type !== 'CARD'
+      )
         throw new BadRequestException('صاحب الكارت للفيزا فقط');
+      if (dto.holderClearerId && dto.holderEmployeeId)
+        throw new BadRequestException('الكارت باسم مستخلص أو موظف، لا الاثنين');
+      if (dto.holderEmployeeId)
+        await this.assertEmployee(tx, dto.holderEmployeeId);
       if (dto.holderClearerId) {
         const holder = await tx.clearer.findFirst({
           where: { id: dto.holderClearerId, deletedAt: null },
@@ -173,6 +202,26 @@ export class MoneyAccountsService {
               holderClearer: dto.holderClearerId
                 ? { connect: { id: dto.holderClearerId } }
                 : { disconnect: true },
+            }
+          : {}),
+        // one holder: naming the employee drops the clearer, and the other way round
+        ...(dto.holderEmployeeId !== undefined
+          ? {
+              holderEmployee: dto.holderEmployeeId
+                ? { connect: { id: dto.holderEmployeeId } }
+                : { disconnect: true },
+              ...(dto.holderEmployeeId && dto.holderClearerId === undefined
+                ? { holderClearer: { disconnect: true } }
+                : {}),
+            }
+          : dto.holderClearerId
+            ? { holderEmployee: { disconnect: true } }
+            : {}),
+        ...(dto.lowBalanceAlert !== undefined
+          ? {
+              lowBalanceAlert: decimal(dto.lowBalanceAlert),
+              // a new line: told again when the balance reaches it
+              lowBalanceAlerted: false,
             }
           : {}),
       };

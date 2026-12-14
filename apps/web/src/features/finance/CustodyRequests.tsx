@@ -11,6 +11,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { financeKeys, money } from './api';
+import { accountIcon } from './custody-api';
 import {
   custodyRequestsApi,
   custodyRequestsKey,
@@ -259,7 +260,7 @@ function ReviewDrawer({ request, onClose }: { request: WaitingCustodyRequest | n
                 <SelectField
                   label="حساب المستخلص"
                   placeholder={request.clearerAccounts?.length ? 'اختر الحساب' : 'لا توجد حسابات للمستخلص'}
-                  options={(request.clearerAccounts ?? []).map((b) => ({ value: b.id, label: `${b.bankName ?? b.name} · ${b.accountNumber ?? ''}` }))}
+                  options={(request.clearerAccounts ?? []).map((b) => ({ value: b.id, label: `${accountIcon(b)} ${b.bankName ?? b.name} · ${b.accountNumber ?? ''}` }))}
                   value={beneficiaryId}
                   error={problems.beneficiary}
                   onChange={(e) => setBeneficiaryId(e.target.value)}

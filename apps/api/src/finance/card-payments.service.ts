@@ -142,8 +142,7 @@ export class CardPaymentsService {
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);
-      if (card.holderClearerId && card.holderClearerId !== clearerId)
-        throw new BadRequestException(`${card.name} باسم مستخلص آخر`);
+      // a clearer's card may pay a receipt on another clearer's shipment (its ledger says so)
       await assertReceiptsFree(tx, [dto.reference]);
       const total = decimal(dto.amount).plus(decimal(dto.commission ?? 0));
       if (card.balance.lessThan(total))

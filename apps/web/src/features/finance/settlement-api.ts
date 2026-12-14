@@ -114,7 +114,7 @@ export interface SettlementForm {
     price: string;
     perContainer: boolean;
   }[];
-  cards: { id: number; name: string; balance: string }[];
+  cards: { id: number; name: string; balance: string; holder: string | null; own: boolean }[];
   position: ClearerPosition;
 }
 

@@ -52,6 +52,17 @@ export class CreateBankAccountDto {
   @Min(1)
   holderClearerId?: number;
 
+  /** or in this employee's name */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  holderEmployeeId?: number;
+
+  /** a card: its balance at or under this tells the accounts staff (default 100,000) */
+  @IsOptional()
+  @Money()
+  lowBalanceAlert?: number;
+
   /** PERSONAL: an owner's own account, a payment channel (no balance, opening 0). */
   @IsOptional()
   @IsEnum(AccountOwnership)
@@ -100,6 +111,15 @@ export class UpdateAccountDto {
   @IsInt()
   @Min(1)
   holderClearerId?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  holderEmployeeId?: number | null;
+
+  @IsOptional()
+  @Money()
+  lowBalanceAlert?: number;
 }
 
 export class LedgerQueryDto extends ListQueryDto {

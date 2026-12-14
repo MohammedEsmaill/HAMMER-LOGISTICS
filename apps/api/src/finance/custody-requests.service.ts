@@ -143,6 +143,7 @@ export class CustodyRequestsService {
                   name: true,
                   bankName: true,
                   accountNumber: true,
+                  debitCard: true,
                 },
                 orderBy: { id: 'asc' },
               }),

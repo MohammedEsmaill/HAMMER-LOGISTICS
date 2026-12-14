@@ -25,6 +25,7 @@ const SELECT = {
   party: { select: { id: true, name: true, kind: true } },
   bankName: true,
   accountNumber: true,
+  debitCard: true,
   currency: true,
   isActive: true,
   notes: true,
@@ -73,6 +74,7 @@ export class BeneficiariesService {
         data: {
           ...dto,
           clearerId: dto.kind === 'CLEARER' ? dto.clearerId : null,
+          debitCard: dto.kind === 'CLEARER' && !!dto.debitCard,
           partyId: dto.kind === 'PARTY' ? dto.partyId : null,
           currency: dto.kind === 'PARTY' ? dto.currency : null,
           bankName: dto.bankName ?? null,

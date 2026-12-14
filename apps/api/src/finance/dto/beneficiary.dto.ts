@@ -36,6 +36,11 @@ export class CreateBeneficiaryDto {
   @Min(1)
   clearerId?: number;
 
+  /** kind CLEARER: his debit visa (else his bank account) */
+  @IsOptional()
+  @IsBoolean()
+  debitCard?: boolean;
+
   /** kind PARTY: the sister company or owner whose account it is. */
   @IsOptional()
   @IsInt()
@@ -100,6 +105,11 @@ export class UpdateBeneficiaryDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  /** kind CLEARER: his debit visa (else his bank account) */
+  @IsOptional()
+  @IsBoolean()
+  debitCard?: boolean;
 
   @IsOptional()
   @Trim()

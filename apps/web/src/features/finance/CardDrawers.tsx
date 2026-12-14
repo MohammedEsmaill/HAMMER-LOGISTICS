@@ -74,11 +74,10 @@ export function CardPaymentDrawer({
   const qc = useQueryClient();
   const picked = usePickedShipment(shipments?.items, shipmentId);
   const shipment = forShipment ?? picked;
-  // فيزا أشخاص: a clearer's card pays his own shipments' receipts only
-  const eligible = allCards.filter((c) => !c.holderClearer || !clearerId || c.holderClearer.id === clearerId || c.id === payment?.account.id);
-  // the clearer's own cards first: a company card only when he has none
-  const own = eligible.filter((c) => clearerId && c.holderClearer?.id === clearerId);
-  const cards = !payment && own.length ? own : eligible;
+  // any card pays: the clearer's own first, another clearer's (or an employee's) marked
+  const isOwn = (c: (typeof allCards)[number]) => !!clearerId && c.holderClearer?.id === clearerId;
+  const cards = [...allCards].sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
+  const holderOf = (c: (typeof allCards)[number]) => c.holderClearer?.fullName ?? c.holderEmployee?.fullName;
   const card = cards.find((c) => c.id === cardId);
   const [askNoRef, setAskNoRef] = useState(false);
   const total = (Number(amount) || 0) + (Number(commission) || 0);
@@ -219,8 +218,11 @@ export function CardPaymentDrawer({
             <>
               <SelectField
                 label="الفيزا"
-                placeholder={cards.length ? 'اختر...' : 'لا توجد فيزا لهذا المستخلص: أضفها من الخزن والحسابات'}
-                options={cards.map((c) => ({ value: c.id, label: `${c.name} · ${money(c.balance, 'EGP')}` }))}
+                placeholder={cards.length ? 'اختر...' : 'لا توجد فيزا: أضفها من الخزن والحسابات'}
+                options={cards.map((c) => ({
+                  value: c.id,
+                  label: `${c.name}${holderOf(c) ? ` · ${holderOf(c)}` : ''} · ${money(c.balance, 'EGP')}${clearerId && c.holderClearer && !isOwn(c) ? ' · مستخلص آخر' : ''}`,
+                }))}
                 value={cardId}
                 error={problems.card}
                 onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}

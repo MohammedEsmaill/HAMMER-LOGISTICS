@@ -6,6 +6,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { Tx } from '../prisma/prisma.service';
+import { alertUsers } from '../inbox/alert-users';
 import { formatAmount } from './money';
 
 export interface PostLine {
@@ -117,6 +118,7 @@ export class LedgerService {
       where: { id: account.id },
       data: { balance },
     });
+    if (account.type === 'CARD') await cardLowBalance(tx, account.id, balance);
     return tx.moneyMovement.create({
       data: {
         accountId: account.id,
@@ -172,4 +174,62 @@ export class LedgerService {
     }
     return lines.length;
   }
+}
+
+/** Who hears that a visa card needs funding: the accounts staff. */
+const CARD_ALERT_ROLES = [
+  'ACCOUNTS_MANAGER',
+  'ACCOUNTANT',
+  'TREASURY_MANAGER',
+  'GENERAL_AUDITOR',
+];
+
+/**
+ * A visa card at or under its alert line tells the accounts staff, once; funded above it
+ * again, it is ready to tell them the next time.
+ */
+async function cardLowBalance(
+  tx: Tx,
+  accountId: number,
+  balance: Prisma.Decimal,
+) {
+  const card = await tx.moneyAccount.findUniqueOrThrow({
+    where: { id: accountId },
+    select: {
+      id: true,
+      name: true,
+      lowBalanceAlert: true,
+      lowBalanceAlerted: true,
+      holderClearer: { select: { fullName: true } },
+      holderEmployee: { select: { fullName: true } },
+    },
+  });
+  const low = balance.lessThanOrEqualTo(card.lowBalanceAlert);
+  if (low === card.lowBalanceAlerted) return;
+  await tx.moneyAccount.update({
+    where: { id: card.id },
+    data: { lowBalanceAlerted: low },
+  });
+  if (!low) return;
+  const role = { name: { in: CARD_ALERT_ROLES } };
+  const users = await tx.user.findMany({
+    where: {
+      deletedAt: null,
+      isActive: true,
+      OR: [{ role }, { extraRoles: { some: { role } } }],
+    },
+    select: { id: true },
+  });
+  const holder = card.holderClearer?.fullName ?? card.holderEmployee?.fullName;
+  await alertUsers(
+    tx,
+    users.map((u) => u.id),
+    {
+      kind: 'CARD_LOW_BALANCE',
+      key: `card-low:${card.id}:${Date.now()}`,
+      title: `غذِّ ${card.name}${holder ? ` (${holder})` : ''}`,
+      body: `رصيده ${formatAmount(balance)} ج، عند حد التنبيه ${formatAmount(card.lowBalanceAlert)} ج أو أقل`,
+      link: `/treasury/${card.id}`,
+    },
+  );
 }
