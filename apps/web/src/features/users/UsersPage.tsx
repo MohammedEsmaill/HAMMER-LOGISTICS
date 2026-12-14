@@ -448,7 +448,7 @@ function AccountsTab() {
           {/* the signature on the invoices: the CEO and the moderator, for anyone (themselves too) */}
           {/* a clearer's bank accounts: added here only (the accountant picks from them) */}
           {u.clearer && can('users.manage') && (
-            <IconButton label="الحسابات البنكية" onClick={() => setBanking({ id: u.clearer!.id, name: u.clearer!.fullName })}>
+            <IconButton label="الحسابات البنكية والفيزا" onClick={() => setBanking({ id: u.clearer!.id, name: u.clearer!.fullName })}>
               <Landmark className="size-4" />
             </IconButton>
           )}

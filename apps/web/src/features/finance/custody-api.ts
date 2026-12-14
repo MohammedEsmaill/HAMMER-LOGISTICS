@@ -429,6 +429,6 @@ export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind
 export const beneficiariesApi = {
   create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string; debitCard?: boolean }) =>
     api.post<Beneficiary>('/finance/beneficiaries', input),
-  update: (id: number, input: { name?: string; bankName?: string; accountNumber?: string; isActive?: boolean }) =>
+  update: (id: number, input: { name?: string; bankName?: string; accountNumber?: string; isActive?: boolean; debitCard?: boolean }) =>
     api.patch<Beneficiary>(`/finance/beneficiaries/${id}`, input),
 };

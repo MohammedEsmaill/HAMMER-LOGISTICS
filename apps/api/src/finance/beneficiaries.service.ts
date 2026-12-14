@@ -74,7 +74,10 @@ export class BeneficiariesService {
         data: {
           ...dto,
           clearerId: dto.kind === 'CLEARER' ? dto.clearerId : null,
-          debitCard: dto.kind === 'CLEARER' && !!dto.debitCard,
+          // a clearer's debit visa, or the agencies' representative's (he pays the lines with it)
+          debitCard:
+            (dto.kind === 'CLEARER' || dto.kind === 'AGENCY_REP') &&
+            !!dto.debitCard,
           partyId: dto.kind === 'PARTY' ? dto.partyId : null,
           currency: dto.kind === 'PARTY' ? dto.currency : null,
           bankName: dto.bankName ?? null,

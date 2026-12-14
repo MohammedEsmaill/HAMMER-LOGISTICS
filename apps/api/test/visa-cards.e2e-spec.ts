@@ -218,6 +218,39 @@ describe('Visa cards in a person’s name, funded, and their alert line (e2e)', 
       })
       .expect(201);
     expect(bankAccount.body.debitCard).toBe(false);
+    // the agencies' representative: a name, then his visa
+    const rep = await ctx
+      .api(accountant)
+      .post('/api/finance/beneficiaries', {
+        name: 'مندوب التوكيلات',
+        kind: 'AGENCY_REP',
+      })
+      .expect(201);
+    expect(rep.body).toMatchObject({ debitCard: false, bankName: null });
+    const visa = await ctx
+      .api(accountant)
+      .patch(`/api/finance/beneficiaries/${rep.body.id}`, {
+        bankName: 'CIB',
+        accountNumber: '4412',
+        debitCard: true,
+      })
+      .expect(200);
+    expect(visa.body).toMatchObject({
+      debitCard: true,
+      bankName: 'CIB',
+      accountNumber: '4412',
+    });
+    const withVisa = await ctx
+      .api(accountant)
+      .post('/api/finance/beneficiaries', {
+        name: 'مندوب ثان',
+        kind: 'AGENCY_REP',
+        bankName: 'QNB',
+        accountNumber: '5512',
+        debitCard: true,
+      })
+      .expect(201);
+    expect(withVisa.body.debitCard).toBe(true);
   });
 
   it('«كشف المستخلص»: his cards and accounts, a card’s movements naming another clearer’s shipment, his shipments', async () => {

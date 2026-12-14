@@ -230,24 +230,46 @@ function NameOnlyPicker({
 }) {
   const queryClient = useQueryClient();
   const { data: rows = [] } = useBeneficiaries({ kind }, open);
-  const [adding, setAdding] = useState(false);
+  // the agencies' representative: his visa (the transfer goes to it, he pays the line with it)
+  const rep = kind === 'AGENCY_REP';
+  const [adding, setAdding] = useState<'new' | 'card' | false>(false);
   const [name, setName] = useState('');
+  const [bank, setBank] = useState('');
+  const [card, setCard] = useState('');
   const [problem, setProblem] = useState('');
+  const picked = rows.find((b) => b.id === value);
   useEffect(() => {
     if (!open) return;
     setAdding(false);
     setName('');
+    setBank('');
+    setCard('');
     setProblem('');
   }, [open]);
+  const reset = () => {
+    setAdding(false);
+    setName('');
+    setBank('');
+    setCard('');
+    setProblem('');
+  };
   const add = async () => {
-    if (name.trim().length < 2) return setProblem(`أدخل ${nameLabel}`);
+    if (adding === 'new' && name.trim().length < 2) return setProblem(`أدخل ${nameLabel}`);
+    const withCard = rep && (bank.trim() || card.trim());
+    if (withCard || adding === 'card') {
+      if (bank.trim().length < 2) return setProblem('أدخل اسم البنك');
+      if (!/^[A-Za-z0-9 -]{4,34}$/.test(card.trim())) return setProblem('رقم الكارت: من 4 إلى 34 رقماً');
+    }
     try {
-      const created = await beneficiariesApi.create({ kind, name: name.trim() });
+      const visa = withCard || adding === 'card' ? { bankName: bank.trim(), accountNumber: card.trim(), debitCard: true } : {};
+      if (adding === 'card' && picked) {
+        await beneficiariesApi.update(picked.id, visa);
+      } else {
+        const created = await beneficiariesApi.create({ kind, name: name.trim(), ...visa });
+        onChange(created.id);
+      }
       await queryClient.invalidateQueries({ queryKey: ['finance', 'beneficiaries'] });
-      onChange(created.id);
-      setAdding(false);
-      setName('');
-      setProblem('');
+      reset();
     } catch (e) {
       toastError(e);
     }
@@ -257,28 +279,44 @@ function NameOnlyPicker({
       <ComboField
         label={label}
         placeholder={placeholder}
-        options={rows.map((b) => ({ value: b.id, label: b.bankName ? `${b.name} · ${b.bankName} ${b.accountNumber ?? ''}` : b.name }))}
+        options={rows.map((b) => ({
+          value: b.id,
+          label: b.bankName ? `${b.name} · ${rep && b.debitCard ? '💳 ' : ''}${b.bankName} ${b.accountNumber ?? ''}` : b.name,
+        }))}
         value={value}
         onChange={(v) => onChange(v === '' ? '' : Number(v))}
         error={error}
       />
       {adding ? (
         <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
-          <TextField label={nameLabel} value={name} onChange={(e) => setName(e.target.value)} />
+          {adding === 'new' && <TextField label={nameLabel} value={name} onChange={(e) => setName(e.target.value)} />}
+          {rep && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextField label={adding === 'card' ? 'بنك الفيزا' : 'بنك الفيزا (اختياري)'} value={bank} onChange={(e) => setBank(e.target.value)} />
+              <TextField label={adding === 'card' ? 'رقم الكارت' : 'رقم الكارت (اختياري)'} dir="ltr" value={card} onChange={(e) => setCard(e.target.value)} />
+            </div>
+          )}
           {problem && <p className="text-xs text-danger">{problem}</p>}
           <div className="flex gap-2">
             <Button type="button" onClick={add}>
-              إضافة
+              {adding === 'card' ? 'حفظ الفيزا' : 'إضافة'}
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+            <Button type="button" variant="ghost" onClick={reset}>
               رجوع
             </Button>
           </div>
         </div>
       ) : (
-        <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding(true)}>
-          <Plus className="size-4" /> {addLabel}
-        </button>
+        <div className="flex flex-wrap gap-4">
+          <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding('new')}>
+            <Plus className="size-4" /> {addLabel}
+          </button>
+          {rep && picked && !picked.debitCard && (
+            <button type="button" className="flex items-center gap-1 text-sm text-gold hover:underline" onClick={() => setAdding('card')}>
+              💳 أضف فيزا {picked.name}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
