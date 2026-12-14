@@ -367,7 +367,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
     });
     const personal = account.ownership === 'PERSONAL';
     return {
-      title: `كشف حركة ${account.name}`,
+      title: `كشف حركة ${account.name} - ${CURRENCIES[cur].label}`,
       filters: filterWords([
         ['من', from],
         ['إلى', to],
