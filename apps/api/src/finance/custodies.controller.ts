@@ -294,6 +294,33 @@ export class LedgersController {
     return this.ledgers.clearer(id);
   }
 
+  /** «كشف المستخلص»: his cards and his own accounts. */
+  @Get('clearers/:id/accounts')
+  @RequirePermissions('finance.ledgers.view')
+  clearerAccounts(@Param('id', ParseIntPipe) id: number) {
+    return this.ledgers.clearerAccounts(id);
+  }
+
+  /** One of them: a card's ledger, or what was paid into his account, in a period. */
+  @Get('clearers/:id/accounts/:kind/:accountId')
+  @RequirePermissions('finance.ledgers.view')
+  clearerAccountMovements(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('kind', new ParseEnumPipe({ card: 'card', account: 'account' }))
+    kind: 'card' | 'account',
+    @Param('accountId', ParseIntPipe) accountId: number,
+    @Query() q: ClearerReportQueryDto,
+  ) {
+    return this.ledgers.clearerAccountMovements(id, kind, accountId, q);
+  }
+
+  /** His shipments, under way and finished: custodies, settlement items, visa receipts. */
+  @Get('clearers/:id/shipments')
+  @RequirePermissions('finance.ledgers.view')
+  clearerShipmentsReport(@Param('id', ParseIntPipe) id: number) {
+    return this.ledgers.clearerShipmentsReport(id);
+  }
+
   @Get('agents/:id')
   @RequirePermissions('finance.ledgers.view')
   agent(@Param('id', ParseIntPipe) id: number) {

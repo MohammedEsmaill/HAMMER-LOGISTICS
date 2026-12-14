@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { ReportButton } from '@/components/report/ReportButton';
 import type { TableReport } from '@/components/report/table-report';
 import { useState } from 'react';
@@ -308,6 +309,7 @@ export default function LedgersPage() {
   const all = can('finance.ledgers.view');
   const { data, error } = useHolders(all);
   const [tab, setTab] = useState<Tab>('clearers');
+  const navigate = useNavigate();
   const [open, setOpen] = useState<{ kind: Tab; id: number | null } | null>(null);
 
   if (!all) {
@@ -355,11 +357,11 @@ export default function LedgersPage() {
       {!data && !error && <div className="h-40 rounded-2xl shimmer" />}
       {data && tab === 'clearers' && (
         <>
-          <ClearerList rows={data.clearers} onOpen={(id) => setOpen({ kind: 'clearers', id })} />
+          <ClearerList rows={data.clearers} onOpen={(id) => navigate(`/ledgers/clearers/${id}`)} />
           <ClearerReports />
         </>
       )}
-      {tab === 'stats' && <ClearerStats onOpenClearer={(id) => setOpen({ kind: 'clearers', id })} />}
+      {tab === 'stats' && <ClearerStats onOpenClearer={(id) => navigate(`/ledgers/clearers/${id}`)} />}
       {data && tab === 'agents' && <HolderList rows={data.agents} currency="EGP" onOpen={(id) => setOpen({ kind: 'agents', id })} />}
       {data && tab === 'way-out' &&
         (data.wayOut ? (

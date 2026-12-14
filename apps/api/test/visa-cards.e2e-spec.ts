@@ -219,4 +219,48 @@ describe('Visa cards in a person’s name, funded, and their alert line (e2e)', 
       .expect(201);
     expect(bankAccount.body.debitCard).toBe(false);
   });
+
+  it('«كشف المستخلص»: his cards and accounts, a card’s movements naming another clearer’s shipment, his shipments', async () => {
+    const accounts = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/ledgers/clearers/${otherClearer}/accounts`)
+      .expect(200);
+    expect(accounts.body.cards.map((c: { id: number }) => c.id)).toEqual([
+      card,
+    ]);
+    expect(
+      accounts.body.accounts
+        .map((a: { debitCard: boolean }) => a.debitCard)
+        .sort(),
+    ).toEqual([false, true]);
+    const moves = await ctx
+      .api(ctx.ceoToken)
+      .get(
+        `/api/finance/ledgers/clearers/${otherClearer}/accounts/card/${card}`,
+      )
+      .expect(200);
+    const paid = moves.body.lines.find(
+      (l: { reference: string }) => l.reference === 'V-9201',
+    );
+    expect(paid).toMatchObject({
+      shipment: { id: shipmentId },
+      otherClearer: expect.any(String),
+      out: '10000',
+    });
+    expect(moves.body.lines[0].description).toContain('تغذية من');
+    // another clearer's card is not his
+    await ctx
+      .api(ctx.ceoToken)
+      .get(
+        `/api/finance/ledgers/clearers/${fx.ids.clearer}/accounts/card/${card}`,
+      )
+      .expect(404);
+    const report = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/ledgers/clearers/${fx.ids.clearer}/shipments`)
+      .expect(200);
+    const row = report.body.find((r: { id: number }) => r.id === shipmentId);
+    expect(row).toMatchObject({ state: 'OPEN', settlement: null, items: [] });
+    expect(Number(row.cards)).toBe(31000);
+  });
 });

@@ -403,6 +403,312 @@ export class HolderLedgerService {
     return rows;
   }
 
+  /**
+   * «كشف المستخلص» → «الحسابات»: his cards (company assets in his name) and his own
+   * accounts the office pays into (🏦 bank, 💳 debit visa), with what went through each.
+   */
+  async clearerAccounts(clearerId: number) {
+    await this.prisma.clearer.findUniqueOrThrow({ where: { id: clearerId } });
+    const [cards, accounts] = await Promise.all([
+      this.prisma.moneyAccount.findMany({
+        where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          bankName: true,
+          accountNumber: true,
+          balance: true,
+          lowBalanceAlert: true,
+          isActive: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.beneficiary.findMany({
+        where: { clearerId },
+        select: {
+          id: true,
+          name: true,
+          bankName: true,
+          accountNumber: true,
+          debitCard: true,
+          isActive: true,
+          custodies: {
+            where: { cancelledAt: null },
+            select: { amount: true },
+          },
+          feePayments: { select: { amount: true } },
+        },
+        orderBy: { id: 'asc' },
+      }),
+    ]);
+    return {
+      cards,
+      accounts: accounts.map(({ custodies, feePayments, ...a }) => {
+        const all = [...custodies, ...feePayments];
+        return {
+          ...a,
+          count: all.length,
+          total: all.reduce((t, x) => t.plus(x.amount), ZERO),
+        };
+      }),
+    };
+  }
+
+  /** One of his accounts' movements, in a period: a card's ledger, or what was paid into his own account. */
+  async clearerAccountMovements(
+    clearerId: number,
+    kind: 'card' | 'account',
+    id: number,
+    q: { from?: Date; to?: Date },
+  ) {
+    const range =
+      q.from || q.to
+        ? { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lte: q.to } : {}) }
+        : undefined;
+    if (kind === 'card') {
+      const card = await this.prisma.moneyAccount.findFirst({
+        where: { id, type: 'CARD', holderClearerId: clearerId },
+        select: { id: true, name: true, balance: true },
+      });
+      if (!card) throw new NotFoundException('الكارت غير موجود');
+      const rows = await this.prisma.moneyMovement.findMany({
+        where: { accountId: id, ...(range ? { movementDate: range } : {}) },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          movementDate: true,
+          direction: true,
+          amount: true,
+          balanceAfter: true,
+          source: true,
+          reversalOfId: true,
+          transfer: {
+            select: {
+              id: true,
+              fromAccount: { select: { name: true } },
+              chequeNo: true,
+            },
+          },
+          cardPayment: {
+            select: {
+              id: true,
+              reference: true,
+              expenseType: { select: { name: true } },
+              shipment: { select: { id: true, fileNo: true } },
+              clearer: { select: { id: true, fullName: true } },
+            },
+          },
+        },
+      });
+      return {
+        title: card.name,
+        balance: card.balance,
+        lines: rows.map((m) => {
+          const p = m.cardPayment;
+          const t = m.transfer;
+          return {
+            id: String(m.id),
+            date: m.movementDate,
+            description: m.reversalOfId
+              ? 'قيد عكسي'
+              : p
+                ? `إيصال فيزا · ${p.expenseType.name}`
+                : t && m.direction === 'IN'
+                  ? `تغذية من ${t.fromAccount.name}`
+                  : 'حركة',
+            reference: p?.reference ?? (t ? `TR-${t.id}` : ''),
+            shipment: p ? p.shipment : null,
+            // paid on another clearer's shipment
+            otherClearer:
+              p && p.clearer.id !== clearerId ? p.clearer.fullName : null,
+            doc: p
+              ? { kind: 'CARD', id: p.id }
+              : t
+                ? { kind: 'TRANSFER', id: t.id }
+                : null,
+            in: m.direction === 'IN' ? m.amount : ZERO,
+            out: m.direction === 'OUT' ? m.amount : ZERO,
+            balance: m.balanceAfter,
+          };
+        }),
+      };
+    }
+    const account = await this.prisma.beneficiary.findFirst({
+      where: { id, clearerId },
+      select: { id: true, name: true, bankName: true, accountNumber: true },
+    });
+    if (!account) throw new NotFoundException('الحساب غير موجود');
+    const [custodies, payments] = await Promise.all([
+      this.prisma.custody.findMany({
+        where: {
+          beneficiaryId: id,
+          cancelledAt: null,
+          ...(range ? { issueDate: range } : {}),
+        },
+        select: {
+          id: true,
+          custodyNo: true,
+          issueDate: true,
+          amount: true,
+          status: true,
+          sourceAccount: { select: { name: true } },
+          shipment: { select: { id: true, fileNo: true } },
+        },
+      }),
+      this.prisma.clearerFeePayment.findMany({
+        where: {
+          beneficiaryId: id,
+          ...(range ? { paymentDate: range } : {}),
+        },
+        select: {
+          id: true,
+          kind: true,
+          paymentDate: true,
+          amount: true,
+          account: { select: { name: true } },
+        },
+      }),
+    ]);
+    type Line = {
+      id: string;
+      date: Date;
+      description: string;
+      reference: string;
+      shipment: { id: number; fileNo: string } | null;
+      otherClearer: null;
+      doc: { kind: string; id: number };
+      in: Prisma.Decimal;
+      out: Prisma.Decimal;
+    };
+    const lines: Line[] = [
+      ...custodies.map((c): Line => ({
+        id: `C${c.id}`,
+        date: c.issueDate,
+        description: `عهدة ${c.status === 'OPEN' ? 'مفتوحة' : 'مُصفّاة'} · من ${c.sourceAccount.name}`,
+        reference: c.custodyNo,
+        shipment: c.shipment,
+        otherClearer: null,
+        doc: { kind: 'CUSTODY', id: c.id },
+        in: c.amount,
+        out: ZERO,
+      })),
+      ...payments.map((p): Line => ({
+        id: `F${p.id}`,
+        date: p.paymentDate,
+        description: `${p.kind === 'CUSTODY' ? 'عهدة نسخ سماح' : 'سداد للمستخلص'} · من ${p.account.name}`,
+        reference: `FP-${p.id}`,
+        shipment: null,
+        otherClearer: null,
+        doc: { kind: 'FEE_PAYMENT', id: p.id },
+        in: p.amount,
+        out: ZERO,
+      })),
+    ].sort((a, b) => a.date.getTime() - b.date.getTime());
+    let total = ZERO;
+    return {
+      title: `${account.bankName ?? account.name} · ${account.accountNumber ?? ''}`,
+      balance: null,
+      lines: lines.map((l) => {
+        total = total.plus(l.in);
+        return { ...l, balance: total };
+      }),
+    };
+  }
+
+  /**
+   * «كشف المستخلص» → «الشحنات»: each of his shipments, under way or finished, with its
+   * custodies, its settlement's items (what he spent, line by line), the visa receipts
+   * paid on it and what is left with him.
+   */
+  async clearerShipmentsReport(clearerId: number) {
+    const shipments = await this.prisma.shipment.findMany({
+      where: { clearerId },
+      orderBy: { id: 'desc' },
+      select: {
+        id: true,
+        fileNo: true,
+        certificateNo: true,
+        currentStage: true,
+        createdAt: true,
+        client: { select: { name: true } },
+        custodies: {
+          where: { holderType: 'CLEARER', cancelledAt: null },
+          select: {
+            id: true,
+            custodyNo: true,
+            amount: true,
+            status: true,
+            issueDate: true,
+          },
+          orderBy: { id: 'asc' },
+        },
+        clearerSettlement: {
+          select: {
+            id: true,
+            settlementNo: true,
+            status: true,
+            approvalStatus: true,
+            settlementDate: true,
+            fee: true,
+            cashTotal: true,
+            custodyTotal: true,
+            difference: true,
+            items: {
+              select: {
+                amount: true,
+                expenseType: { select: { name: true } },
+              },
+              orderBy: { lineNo: 'asc' },
+            },
+          },
+        },
+        cardPayments: {
+          where: { voidedAt: null, approvalStatus: { not: 'REJECTED' } },
+          select: { amount: true, commission: true },
+        },
+      },
+    });
+    return shipments.map((s) => {
+      const t =
+        s.clearerSettlement?.status === 'SAVED' ? s.clearerSettlement : null;
+      const custodyTotal = s.custodies.reduce((x, c) => x.plus(c.amount), ZERO);
+      const openTotal = s.custodies
+        .filter((c) => c.status === 'OPEN')
+        .reduce((x, c) => x.plus(c.amount), ZERO);
+      const cards = s.cardPayments.reduce(
+        (x, c) => x.plus(c.amount).plus(c.commission),
+        ZERO,
+      );
+      return {
+        id: s.id,
+        fileNo: s.fileNo,
+        certificateNo: s.certificateNo,
+        client: s.client.name,
+        // finished: settled; else still under way
+        state: t ? 'FINISHED' : 'OPEN',
+        settlement: t
+          ? {
+              id: t.id,
+              settlementNo: t.settlementNo,
+              date: t.settlementDate,
+              approved: t.approvalStatus === 'APPROVED',
+              fee: t.fee,
+              cash: t.cashTotal,
+              difference: t.difference,
+            }
+          : null,
+        custodies: s.custodies,
+        custodyTotal,
+        items: t
+          ? t.items.map((i) => ({ name: i.expenseType.name, amount: i.amount }))
+          : [],
+        cards,
+        // still with him: open custodies, or (settled) what the settlement left on him
+        remaining: t ? t.difference.negated() : openTotal,
+      };
+    });
+  }
+
   /** «حسابي على الشحنة»: his settlement (once approved), custodies, copies and card receipts. */
   async clearerShipment(clearerId: number, shipmentId: number) {
     const shipment = await this.prisma.shipment.findUnique({

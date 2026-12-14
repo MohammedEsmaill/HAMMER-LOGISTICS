@@ -61,6 +61,7 @@ const ShipmentInvoicesPrintPage = lazy(() => import('@/features/finance/Shipment
 const ShipmentsReportPage = lazy(() => import('@/features/shipments/ShipmentsReportPage'));
 const GuidePrintPage = lazy(() => import('@/features/guide/GuidePrintPage'));
 const ClientLedgerPage = lazy(() => import('@/features/finance/ClientLedgerPage'));
+const ClearerStatementPage = lazy(() => import('@/features/finance/ClearerStatementPage'));
 const ClientStatementPrintPage = lazy(() => import('@/features/finance/ClientStatementPrintPage'));
 const TRANSPORT_VIEW = [
   'finance.custody.manage',
@@ -254,6 +255,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission any={[...ACCOUNT_VIEW, 'finance.custody.manage']}>
             <ShipmentAccountPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'ledgers/clearers/:id',
+        element: (
+          <RequirePermission any={['finance.ledgers.view']}>
+            <ClearerStatementPage />
           </RequirePermission>
         ),
       },
