@@ -227,8 +227,8 @@ async function cardLowBalance(
     {
       kind: 'CARD_LOW_BALANCE',
       key: `card-low:${card.id}:${Date.now()}`,
-      title: `غذِّ ${card.name}${holder ? ` (${holder})` : ''}`,
-      body: `رصيده ${formatAmount(balance)} ج، عند حد التنبيه ${formatAmount(card.lowBalanceAlert)} ج أو أقل`,
+      title: `رصيد فيزا ${holder ?? card.name} أوشك على الوصول للحد الأدنى`,
+      body: `رصيد الفيزا ${formatAmount(balance)} ج · الحد الأدنى ${formatAmount(card.lowBalanceAlert)} ج`,
       link: `/treasury/${card.id}`,
     },
   );

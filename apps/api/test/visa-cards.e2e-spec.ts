@@ -168,7 +168,10 @@ describe('Visa cards in a person’s name, funded, and their alert line (e2e)', 
       ),
     ).toBe(true);
     expect(users[0]).toMatchObject({ link: `/treasury/${card}` });
-    expect(users[0].title).toContain('مستخلص الكارت');
+    expect(users[0].title).toBe(
+      'رصيد فيزا مستخلص الكارت أوشك على الوصول للحد الأدنى',
+    );
+    expect(users[0].body).toContain('الحد الأدنى 20,000.00 ج');
     const told = users.length;
     // still under: not told again
     await pay(1000, 'V-9202').expect(201);
