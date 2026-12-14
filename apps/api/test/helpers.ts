@@ -125,3 +125,14 @@ export async function closeTestContext(ctx: TestContext) {
   await ctx.prisma.$disconnect();
   await ctx.app.close();
 }
+
+/** «أغراض التحويل» as the migration fills the list (أرضيات and تخليص stopped). */
+export const PURPOSE = {
+  UNLOADING: 1,
+  DO_AMENDMENT: 2,
+  GUARD: 3,
+  FINE: 4,
+  RELEASE: 5,
+  STORAGE: 6,
+  CLEARANCE: 7,
+} as const;

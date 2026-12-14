@@ -1,6 +1,6 @@
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -101,7 +101,7 @@ describe('Original receipts not received yet (e2e)', () => {
       bankAccountId: bank,
       beneficiaryId: agency.body.id,
       paymentMethod: 'TRANSFER',
-      purpose: 'DO_AMENDMENT',
+      purposeId: PURPOSE.DO_AMENDMENT,
       amount: 4000,
     };
     // held, the receipt's number is required

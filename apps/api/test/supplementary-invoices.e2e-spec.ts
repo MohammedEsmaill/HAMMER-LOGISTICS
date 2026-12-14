@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -57,7 +57,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
     ctx.api(accountant).post('/api/finance/custodies', {
       shipmentId,
       holderType: 'BANK_TRANSFER',
-      purpose: 'DO_AMENDMENT',
+      purposeId: PURPOSE.DO_AMENDMENT,
       bankAccountId: bank,
       beneficiaryId: agency,
       paymentMethod: 'TRANSFER',

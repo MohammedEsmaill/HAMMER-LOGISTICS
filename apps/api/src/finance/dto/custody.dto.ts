@@ -2,7 +2,6 @@ import {
   ApprovalStatus,
   BankPaymentMethod,
   CustodyHolder,
-  CustodyPurpose,
   CustodyStatus,
   ReceiptKind,
   ClearerPaymentKind,
@@ -61,10 +60,11 @@ export class IssueCustodyDto extends BankPaymentDto {
   @Min(1)
   agentEmployeeId?: number;
 
-  /** Not for BANK_TRANSFER. */
+  /** A purpose of «أغراض التحويل» (not for a clearer custody). */
   @IsOptional()
-  @IsEnum(CustodyPurpose)
-  purpose?: CustodyPurpose;
+  @IsInt()
+  @Min(1)
+  purposeId?: number;
 
   /** BANK_TRANSFER: the bank account paid from (EGP or USD). CLEARER: an EGP bank, to pay by transfer. */
   @IsOptional()
@@ -165,8 +165,9 @@ export class UpdateIssueDto extends BankPaymentDto {
   amount?: number;
 
   @IsOptional()
-  @IsEnum(CustodyPurpose)
-  purpose?: CustodyPurpose;
+  @IsInt()
+  @Min(1)
+  purposeId?: number;
 
   @IsOptional()
   @Type(() => Date)

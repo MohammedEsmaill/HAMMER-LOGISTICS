@@ -6,13 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  Custody,
-  CustodyHolder,
-  CustodyPurpose,
-  Prisma,
-  ReceiptKind,
-} from '@prisma/client';
+import { Custody, CustodyHolder, Prisma, ReceiptKind } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
@@ -95,20 +89,19 @@ async function assertAccountOpen(tx: Tx, shipmentId: number) {
   }
 }
 
-/** What each holder type may be used for, paid from, and whether it may overspend (spec section 11). */
-/** The purposes a custody or a shipping-line transfer is recorded for, in the office's order. */
-const PURPOSES_OFFERED: CustodyPurpose[] = [
-  'UNLOADING',
-  'DO_AMENDMENT',
-  'GUARD',
-  'FINE',
-  'RELEASE',
-];
+/** Where each purpose of «أغراض التحويل» is offered, by holder type. */
+const PURPOSE_FLAG = {
+  AGENT: 'forAgent',
+  WAY_OUT: 'forUsd',
+  BANK_TRANSFER: 'forShippingLine',
+} as const;
 
+/** What each holder type may be used for, paid from, and whether it may overspend (spec section 11). */
 const HOLDERS: Record<
   CustodyHolder,
   {
-    purposes: CustodyPurpose[] | null;
+    /** recorded for a purpose of «أغراض التحويل» */
+    purposes: boolean;
     /** false: a purpose may be given (from the list) but need not be */
     purposeRequired?: boolean;
     overspend: boolean;
@@ -116,24 +109,24 @@ const HOLDERS: Record<
   }
 > = {
   AGENT: {
-    purposes: PURPOSES_OFFERED,
+    purposes: true,
     overspend: false,
     label: 'مندوب توكيلات',
   },
   // the USD cash box's spend on a shipment: on the shipment's account at once, no settlement
   WAY_OUT: {
-    purposes: PURPOSES_OFFERED,
+    purposes: true,
     overspend: false,
     label: 'معاملة دولاري',
   },
   CLEARER: {
-    purposes: null,
+    purposes: false,
     overspend: true,
     label: 'مستخلص',
   },
   // a transfer to a shipping line: its charges, for one of the purposes
   BANK_TRANSFER: {
-    purposes: PURPOSES_OFFERED,
+    purposes: true,
     purposeRequired: false,
     overspend: false,
     label: 'تحويل بنكي',
@@ -164,6 +157,7 @@ const INCLUDE = {
     },
   },
   rep: { select: { id: true, name: true } },
+  purpose: { select: { id: true, name: true } },
   settledBy: { select: { id: true, email: true } },
   computedFee: { select: { id: true, amount: true } },
 } as const;
@@ -179,17 +173,6 @@ export interface DuplicateReceipt {
  * the cash box (or paid straight from a bank), settled once with its items: the rest
  * comes back, or a clearer's overspend is paid out; the balances move at both times.
  */
-/** A transfer's item is named by its purpose. */
-const PURPOSE_LABELS: Record<CustodyPurpose, string> = {
-  UNLOADING: 'تفريغ',
-  DO_AMENDMENT: 'تعديل إذن',
-  GUARD: 'حراسة',
-  FINE: 'غرامة',
-  RELEASE: 'صرف',
-  STORAGE: 'أرضيات',
-  CLEARANCE: 'تخليص',
-};
-
 interface ResolvedItem {
   expenseTypeId: number;
   settlementItemId: number | null;
@@ -351,19 +334,14 @@ export class CustodiesService {
         await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
       else if (dto.prior)
         throw new BadRequestException('العهدة السابقة للمستخلص فقط');
-      if (
-        rule.purposes &&
-        (dto.purpose
-          ? !rule.purposes.includes(dto.purpose)
-          : rule.purposeRequired !== false)
-      ) {
-        throw new BadRequestException(`اختر الغرض المناسب لعهدة ${rule.label}`);
-      }
       // a clearer's custody has no purpose: whatever is sent is dropped
-      if (dto.holderType === 'CLEARER') dto.purpose = undefined;
-      if (!rule.purposes && dto.purpose) {
+      if (dto.holderType === 'CLEARER') dto.purposeId = undefined;
+      if (rule.purposes && !dto.purposeId && rule.purposeRequired !== false)
+        throw new BadRequestException(`اختر الغرض المناسب لعهدة ${rule.label}`);
+      if (!rule.purposes && dto.purposeId)
         throw new BadRequestException(`عهدة ${rule.label} ليس لها غرض`);
-      }
+      if (dto.purposeId)
+        await this.assertPurpose(tx, dto.holderType, dto.purposeId);
       const holder = await this.holderFields(tx, dto, shipment.clearerId);
       // عهدة سابقة: given before the system, no money moves now (the cash box only names it)
       if (dto.prior) {
@@ -443,7 +421,7 @@ export class CustodiesService {
           shipmentId: shipment.id,
           holderType: dto.holderType,
           ...holder,
-          purpose: dto.purpose ?? null,
+          purposeId: dto.purposeId ?? null,
           sourceAccountId: account.id,
           beneficiaryId: dto.beneficiaryId ?? null,
           transferRef: bank.reference,
@@ -537,15 +515,12 @@ export class CustodiesService {
         await payableBeneficiary(tx, dto.beneficiaryId);
       }
       const rule = HOLDERS[before.holderType];
-      if (before.holderType === 'CLEARER') dto.purpose = undefined;
-      if (
-        dto.purpose !== undefined &&
-        (!rule.purposes || !rule.purposes.includes(dto.purpose))
-      ) {
-        throw new BadRequestException(
-          `هذا الغرض غير مناسب لعهدة ${rule.label}`,
-        );
-      }
+      if (before.holderType === 'CLEARER') dto.purposeId = undefined;
+      if (dto.purposeId !== undefined && !rule.purposes)
+        throw new BadRequestException(`عهدة ${rule.label} ليس لها غرض`);
+      // a purpose stopped since stays on the custody that has it
+      if (dto.purposeId !== undefined && dto.purposeId !== before.purposeId)
+        await this.assertPurpose(tx, before.holderType, dto.purposeId);
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       const issueDate =
@@ -585,7 +560,7 @@ export class CustodiesService {
           ...(shipmentId !== before.shipmentId || resetApproval
             ? APPROVAL_RESET
             : {}),
-          purpose: dto.purpose,
+          purposeId: dto.purposeId,
           beneficiaryId: dto.beneficiaryId,
           repId: transfer ? dto.repId : undefined,
           transferRef: bank.reference,
@@ -1012,6 +987,25 @@ export class CustodiesService {
   }
 
   /** The issue line, and the bank's charges as a second line on the same account. */
+  /** A purpose of «أغراض التحويل»: active, and offered for this kind of custody. */
+  private async assertPurpose(
+    tx: Tx,
+    holderType: CustodyHolder,
+    purposeId: number,
+  ) {
+    const purpose = await tx.transferPurpose.findUnique({
+      where: { id: purposeId },
+    });
+    if (!purpose) throw new BadRequestException('الغرض غير موجود');
+    if (!purpose.isActive)
+      throw new BadRequestException(`الغرض «${purpose.name}» موقوف`);
+    const flag = PURPOSE_FLAG[holderType as keyof typeof PURPOSE_FLAG];
+    if (!flag || !purpose[flag])
+      throw new BadRequestException(
+        `الغرض «${purpose.name}» غير متاح لعهدة ${HOLDERS[holderType].label}`,
+      );
+  }
+
   /**
    * A transfer to a shipping line pays one receipt of the agency's: it is closed when
    * recorded, its one item (the purpose, the amount with the bank's charges, the receipt)
@@ -1027,8 +1021,12 @@ export class CustodiesService {
     const agency = c.beneficiaryId
       ? await tx.beneficiary.findUnique({ where: { id: c.beneficiaryId } })
       : null;
-    const name = c.purpose
-      ? PURPOSE_LABELS[c.purpose]
+    const name = c.purposeId
+      ? (
+          await tx.transferPurpose.findUniqueOrThrow({
+            where: { id: c.purposeId },
+          })
+        ).name
       : c.holderType === 'WAY_OUT'
         ? 'معاملة دولاري'
         : 'تحويل لخط ملاحي';

@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 describe('After the full test: names, the party, the early-stage warning, agent and auditor reach (e2e)', () => {
   let ctx: TestContext;
@@ -66,7 +66,7 @@ describe('After the full test: names, the party, the early-stage warning, agent 
         shipmentId: withCustody,
         holderType: 'AGENT',
         agentEmployeeId: agent.employeeId,
-        purpose: 'RELEASE',
+        purposeId: PURPOSE.RELEASE,
         amount: 500,
       })
       .expect(201);

@@ -17,14 +17,14 @@ import { BANK_METHODS, CURRENCIES, financeKeys, money, today, useAccounts } from
 import {
   custodyApi,
   HOLDERS,
-  PURPOSES,
+  purposeOptions,
+  useTransferPurposes,
   useCustody,
   useShipmentExpenseTypes,
   usePickedShipment,
   useShipmentSearch,
   type Custody,
   type HolderType,
-  type Purpose,
   type ReceiptKind,
   RECEIPT_KINDS,
 } from './custody-api';
@@ -84,7 +84,8 @@ export function IssueCustodyDrawer({
   const [clearerByBank, setClearerByBank] = useState(!cash);
   const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
   const [agentId, setAgentId] = useState<number | ''>('');
-  const [purpose, setPurpose] = useState<Purpose | ''>('');
+  const [purpose, setPurpose] = useState('');
+  const { data: purposes } = useTransferPurposes();
   const [bankId, setBankId] = useState<number | ''>('');
   const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
   const [amount, setAmount] = useState('');
@@ -113,7 +114,7 @@ export function IssueCustodyDrawer({
         holderType,
         ...(holderType === 'CLEARER' ? { confirmed, prior: isPrior || undefined } : {}),
         agentEmployeeId: holderType === 'AGENT' ? Number(agentId) : undefined,
-        purpose: rule.purposes ? (purpose as Purpose) : undefined,
+        purposeId: rule.purposes && purpose ? Number(purpose) : undefined,
         bankAccountId: byBank ? Number(bankId) : undefined,
         beneficiaryId: byBank ? Number(beneficiaryId) : undefined,
         ...(byBank ? { ...bankPaymentBody(pay), transferRef: pay.reference.trim() } : {}),
@@ -290,9 +291,9 @@ export function IssueCustodyDrawer({
         {rule.purposes && (
           <SelectField
             label="الغرض"
-            options={rule.purposes.map((p) => ({ value: p, label: PURPOSES[p] }))}
+            options={purposeOptions(purposes, rule.purposes).map((p) => ({ value: String(p.id), label: p.name }))}
             value={purpose}
-            onChange={(e) => setPurpose(e.target.value as Purpose)}
+            onChange={(e) => setPurpose(e.target.value)}
             error={problems.purpose}
           />
         )}
@@ -523,7 +524,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
           ) : (
             <Info
               label={isClearer ? 'المصدر' : 'الغرض'}
-              value={isClearer ? custody.sourceAccount.name : custody.purpose ? PURPOSES[custody.purpose] : '—'}
+              value={isClearer ? custody.sourceAccount.name : custody.purpose ? custody.purpose.name : '—'}
               hint={isClearer ? `ملف ${custody.shipment.fileNo}` : `من ${custody.sourceAccount.name}`}
             />
           )}

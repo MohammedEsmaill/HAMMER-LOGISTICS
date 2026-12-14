@@ -1,4 +1,5 @@
 import { ExpenseItemsTab } from './ExpenseItemsTab';
+import { TransferPurposesTab } from './TransferPurposesTab';
 import { ShipmentItemsTab } from './ShipmentItemsTab';
 import { TransportItemsTab } from './TransportItemsTab';
 import { ShipmentPapersTab } from './ShipmentPapersTab';
@@ -41,7 +42,7 @@ import {
 } from './api';
 import { matchesText } from '@/lib/search';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'transfer-purposes' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -62,6 +63,7 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'customs-offers', label: 'العروض الرقابية الجمركية' },
   { key: 'expense-items', label: 'بنود المصروفات' },
   { key: 'shipment-items', label: 'بنود الشحنة' },
+  { key: 'transfer-purposes', label: 'أغراض التحويل' },
   { key: 'transport-items', label: 'بنود النقل' },
   { key: 'bl-templates', label: 'قوالب البوالص' },
 ];
@@ -229,7 +231,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-receipts' || tab === 'customs-offers';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'transfer-purposes' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates';
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -380,6 +382,8 @@ export default function LookupsPage() {
         <ExpenseItemsTab />
       ) : tab === 'shipment-items' ? (
         <ShipmentItemsTab />
+      ) : tab === 'transfer-purposes' ? (
+        <TransferPurposesTab />
       ) : tab === 'transport-items' ? (
         <TransportItemsTab />
       ) : tab === 'shipment-papers' ? (

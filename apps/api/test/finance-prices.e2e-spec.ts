@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -40,7 +40,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         .post('/api/finance/custodies', {
           shipmentId,
           holderType,
-          purpose: holderType === 'CLEARER' ? 'CLEARANCE' : 'UNLOADING',
+          purposeId: holderType === 'CLEARER' ? PURPOSE.CLEARANCE : PURPOSE.UNLOADING,
           amount: 10000,
           ...extra,
         })

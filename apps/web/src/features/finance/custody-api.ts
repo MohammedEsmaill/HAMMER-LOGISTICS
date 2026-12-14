@@ -5,28 +5,37 @@ import type { Page } from '@/lib/mutations';
 import type { Approval, ApprovalStatus, BankPaid, BankPaymentMethod, Currency } from './api';
 
 export type HolderType = 'AGENT' | 'WAY_OUT' | 'CLEARER' | 'BANK_TRANSFER';
-export type Purpose = 'UNLOADING' | 'RELEASE' | 'STORAGE' | 'CLEARANCE' | 'DO_AMENDMENT' | 'GUARD' | 'FINE';
+/** Where a purpose of «أغراض التحويل» is offered (one list for the three). */
+export type PurposeFlag = 'forShippingLine' | 'forUsd' | 'forAgent';
 
-/** The purposes a custody or a shipping-line transfer is recorded for, in the office's order (as the API). */
-export const PURPOSES_OFFERED: Purpose[] = ['UNLOADING', 'DO_AMENDMENT', 'GUARD', 'FINE', 'RELEASE'];
+/** «أغراض التحويل» (the fixed lists): its name is the line's name on the client's statement. */
+export interface TransferPurpose {
+  id: number;
+  name: string;
+  forShippingLine: boolean;
+  forUsd: boolean;
+  forAgent: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  /** custodies and transfers recorded with it */
+  used: number;
+}
+
+export const transferPurposesKey = ['finance', 'transfer-purposes'] as const;
+export const useTransferPurposes = () =>
+  useQuery({ queryKey: transferPurposesKey, queryFn: () => api.get<TransferPurpose[]>('/finance/transfer-purposes') });
+
+/** The purposes offered for one kind (active), and the one a record already has even if stopped since. */
+export function purposeOptions(list: TransferPurpose[] | undefined, flag: PurposeFlag, current?: number | string) {
+  return (list ?? []).filter((p) => (p.isActive && p[flag]) || String(p.id) === String(current ?? ''));
+}
 
 /** Mirror of the API rules (custodies.service.ts HOLDERS). */
-export const HOLDERS: Record<HolderType, { label: string; purposes: Purpose[] | null; overspend: boolean; source: string }> = {
-  AGENT: { label: 'مندوب توكيلات', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الجنيه' },
-  WAY_OUT: { label: 'معاملة دولاري', purposes: PURPOSES_OFFERED, overspend: false, source: 'خزنة الدولار' },
+export const HOLDERS: Record<HolderType, { label: string; purposes: PurposeFlag | null; overspend: boolean; source: string }> = {
+  AGENT: { label: 'مندوب توكيلات', purposes: 'forAgent', overspend: false, source: 'خزنة الجنيه' },
+  WAY_OUT: { label: 'معاملة دولاري', purposes: 'forUsd', overspend: false, source: 'خزنة الدولار' },
   CLEARER: { label: 'مستخلص الشحنة', purposes: null, overspend: true, source: 'خزنة الجنيه' },
   BANK_TRANSFER: { label: 'تحويل بنكي', purposes: null, overspend: false, source: 'حساب بنكي' },
-};
-
-export const PURPOSES: Record<Purpose, string> = {
-  UNLOADING: 'تفريغ',
-  DO_AMENDMENT: 'تعديل إذن',
-  GUARD: 'حراسة',
-  FINE: 'غرامة',
-  RELEASE: 'صرف',
-  // no longer offered: the custodies recorded with them
-  STORAGE: 'أرضيات',
-  CLEARANCE: 'تخليص',
 };
 
 export interface CustodyItem {
@@ -65,7 +74,8 @@ export interface Custody extends Approval, BankPaid {
   holderType: HolderType;
   agent: { id: number; fullName: string; code: string } | null;
   clearer: { id: number; fullName: string } | null;
-  purpose: Purpose | null;
+  purposeId: number | null;
+  purpose: { id: number; name: string } | null;
   sourceAccount: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD'; currency: Currency };
   beneficiary: { id: number; name: string; kind: string; bankName: string; accountNumber: string } | null;
   transferRef: string | null;
@@ -287,7 +297,7 @@ export const custodyApi = {
     shipmentId: number;
     holderType: HolderType;
     agentEmployeeId?: number;
-    purpose?: Purpose;
+    purposeId?: number;
     bankAccountId?: number;
     beneficiaryId?: number;
     transferRef?: string;
@@ -317,7 +327,7 @@ export const custodyApi = {
       receiptNo?: string;
       receiptHeld?: boolean;
       amount?: number;
-      purpose?: Purpose;
+      purposeId?: number;
       issueDate?: string;
       notes?: string | null;
       paymentMethod?: BankPaymentMethod;

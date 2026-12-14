@@ -108,20 +108,6 @@ enum CustodyHolder {
 }
 
 /// تفريغ / صرف / أرضيات / تخليص
-enum CustodyPurpose {
-  UNLOADING
-  RELEASE
-  /// أرضيات: no longer offered, kept for the custodies recorded with it
-  STORAGE
-  CLEARANCE
-  /// تعديل إذن
-  DO_AMENDMENT
-  /// حراسة
-  GUARD
-  /// غرامة
-  FINE
-}
-
 enum CustodyStatus {
   OPEN
   SETTLED
@@ -1303,6 +1289,24 @@ model EmployeeAdvance {
   @@map("employee_advances")
 }
 
+/// «أغراض التحويل»: one list for a transfer to a shipping line, a USD spend and an
+/// agent's custody; each purpose says where it is offered. Its name is the line's name on
+/// the client's statement. One that was used is stopped, not deleted.
+model TransferPurpose {
+  id              Int       @id @default(autoincrement())
+  name            String    @unique
+  forShippingLine Boolean   @default(true) @map("for_shipping_line")
+  forUsd          Boolean   @default(true) @map("for_usd")
+  forAgent        Boolean   @default(true) @map("for_agent")
+  isActive        Boolean   @default(true) @map("is_active")
+  sortOrder       Int       @default(0) @map("sort_order")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  custodies       Custody[]
+
+  @@map("transfer_purposes")
+}
+
 /// The expense type lists; a type typed for the first time is added automatically.
 model ExpenseType {
   id        Int              @id @default(autoincrement())
@@ -1391,7 +1395,9 @@ model Custody {
   holderType         CustodyHolder      @map("holder_type")
   agentEmployeeId    Int?               @map("agent_employee_id")
   clearerId          Int?               @map("clearer_id")
-  purpose            CustodyPurpose?
+  /// what it was for (a transfer to a shipping line, a USD spend, an agent's custody)
+  purposeId          Int?               @map("purpose_id")
+  purpose            TransferPurpose?   @relation(fields: [purposeId], references: [id], onDelete: Restrict)
   sourceAccountId    Int                @map("source_account_id")
   beneficiaryId      Int?               @map("beneficiary_id") // BANK_TRANSFER: the external account paid
   transferRef        String?            @map("transfer_ref") // the bank transfer / cheque reference
@@ -1469,6 +1475,7 @@ model Custody {
   @@index([clearerId])
   @@index([agentEmployeeId])
   @@index([status, approvalStatus])
+  @@index([purposeId])
   @@map("custodies")
 }
 

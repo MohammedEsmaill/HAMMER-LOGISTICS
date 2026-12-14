@@ -1,6 +1,6 @@
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { CLEARER_PRICES, shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -153,7 +153,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           shipmentId,
           holderType: 'AGENT',
           agentEmployeeId: agentId,
-          purpose: 'UNLOADING',
+          purposeId: PURPOSE.UNLOADING,
           amount: 5000,
         })
         .expect(201);
@@ -206,7 +206,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           shipmentId,
           holderType: 'AGENT',
           agentEmployeeId: fx.employees.opsA,
-          purpose: 'UNLOADING',
+          purposeId: PURPOSE.UNLOADING,
           amount: 10,
         })
         .expect(400);
@@ -216,7 +216,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
           shipmentId,
           holderType: 'AGENT',
           agentEmployeeId: agentId,
-          purpose: 'CLEARANCE',
+          purposeId: PURPOSE.CLEARANCE,
           amount: 10,
         })
         .expect(400);
@@ -297,7 +297,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         .post('/api/finance/custodies', {
           shipmentId,
           holderType: 'WAY_OUT',
-          purpose: 'RELEASE',
+          purposeId: PURPOSE.RELEASE,
           amount: 700,
         })
         .expect(400);
@@ -306,7 +306,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         .post('/api/finance/custodies', {
           shipmentId,
           holderType: 'WAY_OUT',
-          purpose: 'RELEASE',
+          purposeId: PURPOSE.RELEASE,
           amount: 700,
           receiptNo: '7001-26',
         })
@@ -404,7 +404,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         bankAccountId: bankEgp,
         beneficiaryId: agencyId,
         paymentMethod: 'TRANSFER',
-        purpose: 'GUARD',
+        purposeId: PURPOSE.GUARD,
         bankCharges: 25,
         amount: 2500,
       };
@@ -482,7 +482,7 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
         bankAccountId: bankEgp,
         beneficiaryId: agencyId,
         paymentMethod: 'TRANSFER',
-        purpose: 'FINE',
+        purposeId: PURPOSE.FINE,
         bankCharges: 30,
         amount: 1000,
         receiptNo: '7101',
@@ -553,13 +553,13 @@ describe('Finance: custodies, clearer fees, statements (e2e)', () => {
     });
 
     it('refuses a second clearer custody on a shipment, and has no purpose', async () => {
-      const res = await ctx.api(treasury).post('/api/finance/custodies', { shipmentId: a, holderType: 'CLEARER', purpose: 'CLEARANCE', amount: 1000 }).expect(201);
+      const res = await ctx.api(treasury).post('/api/finance/custodies', { shipmentId: a, holderType: 'CLEARER', purposeId: PURPOSE.CLEARANCE, amount: 1000 }).expect(201);
       expect(res.body.purpose).toBeNull();
       custody = { id: res.body.id, version: res.body.version };
       const again = await ctx.api(treasury).post('/api/finance/custodies', { shipmentId: a, holderType: 'CLEARER', amount: 500 }).expect(400);
       expect(again.body.message).toContain(res.body.custodyNo);
       // an agent's custody on the same shipment is fine
-      await ctx.api(treasury).post('/api/finance/custodies', { shipmentId: a, holderType: 'AGENT', purpose: 'UNLOADING', agentEmployeeId: agentId, amount: 100 }).expect(201);
+      await ctx.api(treasury).post('/api/finance/custodies', { shipmentId: a, holderType: 'AGENT', purposeId: PURPOSE.UNLOADING, agentEmployeeId: agentId, amount: 100 }).expect(201);
     });
 
     it('moves an open custody to the right shipment of the same clearer, never another clearer', async () => {

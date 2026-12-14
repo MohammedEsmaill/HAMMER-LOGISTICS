@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 describe('Finance: shipment account, invoices, collections (e2e)', () => {
   let ctx: TestContext;
@@ -125,7 +125,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         shipmentId,
         holderType: 'AGENT',
         agentEmployeeId: agentId,
-        purpose: 'RELEASE',
+        purposeId: PURPOSE.RELEASE,
         amount: 5000,
       })
       .expect(201);
@@ -151,7 +151,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post('/api/finance/custodies', {
         shipmentId,
         holderType: 'WAY_OUT',
-        purpose: 'RELEASE',
+        purposeId: PURPOSE.RELEASE,
         amount: 800,
         receiptNo: '00663-26',
       })
@@ -174,7 +174,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
         shipmentId,
         holderType: 'AGENT',
         agentEmployeeId: agentId,
-        purpose: 'GUARD',
+        purposeId: PURPOSE.GUARD,
         amount: 100,
       })
       .expect(201);
@@ -665,7 +665,7 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .post('/api/finance/custodies', {
         shipmentId,
         holderType: 'WAY_OUT',
-        purpose: 'RELEASE',
+        purposeId: PURPOSE.RELEASE,
         amount: 10,
         receiptNo: '1-26',
       })

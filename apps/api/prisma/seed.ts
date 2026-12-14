@@ -728,6 +728,22 @@ async function main() {
       skipDuplicates: true,
     });
   }
+  // «أغراض التحويل»: the office's list, once (renamed or added ones stay as they are)
+  if ((await prisma.transferPurpose.count()) === 0) {
+    const purposes = [
+      ['تفريغ', true],
+      ['تعديل إذن', true],
+      ['حراسة', true],
+      ['غرامة', true],
+      ['صرف', true],
+      ['أرضيات', false],
+      ['تخليص', false],
+    ] as const;
+    for (const [i, [name, isActive]] of purposes.entries())
+      await prisma.transferPurpose.create({
+        data: { name, isActive, sortOrder: i + 1 },
+      });
+  }
   if ((await prisma.settlementItem.count()) === 0) {
     for (const [i, item] of SETTLEMENT_ITEMS.entries()) {
       const type = await prisma.expenseType.upsert({

@@ -11,7 +11,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { money, STATUS } from './api';
-import { HOLDERS, PURPOSES, useCustodies, type Custody, type CustodiesQuery, type HolderType } from './custody-api';
+import { HOLDERS, useCustodies, type Custody, type CustodiesQuery, type HolderType } from './custody-api';
 import { CustodyDrawer, IssueCustodyDrawer } from './CustodyDrawers';
 import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
@@ -72,7 +72,7 @@ export default function CustodiesPage() {
           rows: items.map((c) => [
             c.custodyNo,
             c.shipment.fileNo,
-            `${c.agent?.fullName ?? c.clearer?.fullName ?? HOLDERS[c.holderType].label}${c.purpose && c.holderType !== 'CLEARER' ? ` · ${PURPOSES[c.purpose]}` : ''}`,
+            `${c.agent?.fullName ?? c.clearer?.fullName ?? HOLDERS[c.holderType].label}${c.purpose && c.holderType !== 'CLEARER' ? ` · ${c.purpose.name}` : ''}`,
             c.issueDate,
             c.currency === 'USD' ? 'دولار' : 'جنيه',
             c.amount,
@@ -114,7 +114,7 @@ export default function CustodiesPage() {
           <div className="font-semibold">{c.agent?.fullName ?? c.clearer?.fullName ?? HOLDERS[c.holderType].label}</div>
           <div className="text-xs text-muted">
             {HOLDERS[c.holderType].label}
-            {c.purpose && c.holderType !== 'CLEARER' && ` · ${PURPOSES[c.purpose]}`}
+            {c.purpose && c.holderType !== 'CLEARER' && ` · ${c.purpose.name}`}
           </div>
         </div>
       ),

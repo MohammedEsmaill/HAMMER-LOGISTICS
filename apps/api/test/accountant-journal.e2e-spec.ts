@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -58,17 +58,17 @@ describe("The accountant's journal (e2e)", () => {
       amount: 18500,
     };
     // the old purposes are no longer offered
-    await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'CLEARANCE' }).expect(400);
-    await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'STORAGE' }).expect(400);
+    await ctx.api(accountant).post('/api/finance/custodies', { ...body, purposeId: PURPOSE.CLEARANCE }).expect(400);
+    await ctx.api(accountant).post('/api/finance/custodies', { ...body, purposeId: PURPOSE.STORAGE }).expect(400);
     // a bank transfer only, never a cheque
     const cheque = await ctx
       .api(accountant)
-      .post('/api/finance/custodies', { ...body, purpose: 'FINE', paymentMethod: 'CHEQUE', transferRef: '7788' })
+      .post('/api/finance/custodies', { ...body, purposeId: PURPOSE.FINE, paymentMethod: 'CHEQUE', transferRef: '7788' })
       .expect(400);
     expect(cheque.body.message).toContain('بشيك');
-    const res = await ctx.api(accountant).post('/api/finance/custodies', { ...body, purpose: 'DO_AMENDMENT' }).expect(201);
+    const res = await ctx.api(accountant).post('/api/finance/custodies', { ...body, purposeId: PURPOSE.DO_AMENDMENT }).expect(201);
     // closed on its receipt: nothing to settle
-    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purpose: 'DO_AMENDMENT', status: 'SETTLED', transferRef: null });
+    expect(res.body).toMatchObject({ holderType: 'BANK_TRANSFER', purposeId: PURPOSE.DO_AMENDMENT, status: 'SETTLED', transferRef: null });
     transferId = res.body.id;
   });
 
@@ -88,7 +88,7 @@ describe("The accountant's journal (e2e)", () => {
     await ctx.api(treasury).post('/api/finance/other-movements', { accountId: cash.id, kind: 'FUNDING', amount: 1000, reason: 'تمويل' }).expect(201);
     const custody = await ctx
       .api(treasury)
-      .post('/api/finance/custodies', { shipmentId, holderType: 'AGENT', agentEmployeeId: agent.employeeId, purpose: 'GUARD', amount: 500 })
+      .post('/api/finance/custodies', { shipmentId, holderType: 'AGENT', agentEmployeeId: agent.employeeId, purposeId: PURPOSE.GUARD, amount: 500 })
       .expect(201);
     await ctx
       .api(treasury)

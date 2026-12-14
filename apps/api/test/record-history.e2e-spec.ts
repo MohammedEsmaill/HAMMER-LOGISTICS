@@ -1,5 +1,5 @@
 import { shipmentFixtures, ShipmentFixtures } from './fixtures';
-import { closeTestContext, createTestContext, TestContext } from './helpers';
+import { closeTestContext, createTestContext, TestContext, PURPOSE } from './helpers';
 
 /** A valid ISO 6346 number for an owner code + 6 digits. */
 function containerNo(prefix: string): string {
@@ -95,7 +95,7 @@ describe('A record’s history from inside its page (e2e)', () => {
           bankAccountId: bank,
           beneficiaryId: agency.body.id,
           paymentMethod: 'TRANSFER',
-          purpose: 'DO_AMENDMENT',
+          purposeId: PURPOSE.DO_AMENDMENT,
           receiptNo: '4701-26',
           amount: 2000,
         })

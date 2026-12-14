@@ -15,7 +15,7 @@ import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAcc
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { beneficiariesApi, custodyApi, PURPOSES, PURPOSES_OFFERED, useBeneficiaries, usePickedShipment, useShipmentSearch, type Custody, type Purpose } from './custody-api';
+import { beneficiariesApi, custodyApi, purposeOptions, useBeneficiaries, usePickedShipment, useShipmentSearch, useTransferPurposes, type Custody } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -296,7 +296,10 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
-  const [purpose, setPurpose] = useState<Purpose | ''>('');
+  const [purpose, setPurpose] = useState('');
+  const { data: purposes } = useTransferPurposes();
+  // a long list is picked from a menu, a short one from buttons
+  const lineOptions = purposeOptions(purposes, 'forShippingLine', custody?.purposeId ?? undefined);
   const [accountId, setAccountId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
   const [reference, setReference] = useState('');
@@ -319,7 +322,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     if (!open) return;
     setShipmentId(custody?.shipment.id ?? '');
     setBeneficiaryId(custody?.beneficiary?.id ?? '');
-    setPurpose(custody?.purpose ?? '');
+    setPurpose(custody?.purposeId ? String(custody.purposeId) : '');
     setAccountId(custody?.sourceAccount.id ?? '');
     setMethod('TRANSFER');
     setReference('');
@@ -345,7 +348,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             shipmentId: Number(shipmentId),
             beneficiaryId: Number(beneficiaryId),
             repId: viaRep ? Number(repId) : null,
-            purpose: purpose as Purpose,
+            purposeId: Number(purpose),
             receiptNo: receiptNo.trim() || undefined,
             receiptHeld,
             bankCharges: Number(charges || 0),
@@ -357,7 +360,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         shipmentId: Number(shipmentId),
         holderType: 'BANK_TRANSFER',
         confirmBilled: confirmBilled || undefined,
-        purpose: purpose as Purpose,
+        purposeId: Number(purpose),
         bankAccountId: Number(accountId),
         beneficiaryId: Number(beneficiaryId),
         paymentMethod: 'TRANSFER',
@@ -436,14 +439,21 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           onChange={setBeneficiaryId}
           error={problems.beneficiary}
         />
-        <Field label="الغرض">
-          <Segment<Purpose | ''>
+        {lineOptions.length > 6 ? (
+          <SelectField
+            label="الغرض"
+            placeholder="اختر الغرض"
+            options={lineOptions.map((p) => ({ value: String(p.id), label: p.name }))}
             value={purpose}
-            options={PURPOSES_OFFERED.map((p) => [p, PURPOSES[p]] as [Purpose, string])}
-            onChange={setPurpose}
+            error={problems.purpose}
+            onChange={(e) => setPurpose(e.target.value)}
           />
-          {problems.purpose && <p className="mt-1 text-xs text-danger">{problems.purpose}</p>}
-        </Field>
+        ) : (
+          <Field label="الغرض">
+            <Segment<string> value={purpose} options={lineOptions.map((p) => [String(p.id), p.name] as [string, string])} onChange={setPurpose} />
+            {problems.purpose && <p className="mt-1 text-xs text-danger">{problems.purpose}</p>}
+          </Field>
+        )}
         <Field label="طريقة السداد">
           <Segment<'BANK' | 'REP'>
             value={viaRep ? 'REP' : 'BANK'}
@@ -509,7 +519,8 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
-  const [purpose, setPurpose] = useState<Purpose | ''>('');
+  const [purpose, setPurpose] = useState('');
+  const { data: purposes } = useTransferPurposes();
   const [amount, setAmount] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   const [receiptHeld, setReceiptHeld] = useState(true);
@@ -526,7 +537,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
     if (!open) return;
     setKind('SPEND');
     setShipmentId(custody?.shipment.id ?? '');
-    setPurpose(custody?.purpose ?? '');
+    setPurpose(custody?.purposeId ? String(custody.purposeId) : '');
     setAmount(custody ? String(Number(custody.amount)) : '');
     setReceiptNo(custody?.items?.[0]?.receiptNo ?? '');
     setReceiptHeld(custody?.items?.[0]?.receiptHeld ?? true);
@@ -554,7 +565,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
           ? custodyApi.updateIssue(custody.id, {
               version: custody.version,
               shipmentId: Number(shipmentId),
-              purpose: purpose as Purpose,
+              purposeId: Number(purpose),
               receiptNo: receiptNo.trim() || undefined,
               receiptHeld,
               amount: Number(amount),
@@ -564,7 +575,7 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
           : custodyApi.issue({
               shipmentId: Number(shipmentId),
               holderType: 'WAY_OUT',
-              purpose: purpose as Purpose,
+              purposeId: Number(purpose),
               receiptNo: receiptNo.trim() || undefined,
               receiptHeld,
               amount: Number(amount),
@@ -639,10 +650,10 @@ export function UsdCashDrawer({ open, onClose, custody }: { open: boolean; onClo
             <SelectField
               label="الغرض"
               placeholder="اختر الغرض"
-              options={PURPOSES_OFFERED.map((p) => ({ value: p, label: PURPOSES[p] }))}
+              options={purposeOptions(purposes, 'forUsd', custody?.purposeId ?? undefined).map((p) => ({ value: String(p.id), label: p.name }))}
               value={purpose}
               error={problems.purpose}
-              onChange={(e) => setPurpose(e.target.value as Purpose | '')}
+              onChange={(e) => setPurpose(e.target.value)}
             />
             <div className="grid gap-3 sm:grid-cols-2">
               <div>

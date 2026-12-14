@@ -12,6 +12,7 @@ import {
   PendingReceiptsController,
 } from './pending-receipts.controller';
 import { PendingReceiptsService } from './pending-receipts.service';
+import { TransferPurposesController } from './transfer-purposes.controller';
 import { BeneficiariesService } from './beneficiaries.service';
 import { ClearerFeesService } from './clearer-fees.service';
 import { ClientLedgerService } from './client-ledger.service';
@@ -91,6 +92,7 @@ import { AttachmentsService } from './attachments.service';
     ApprovalsController,
     PendingReceiptsController,
     PendingCountsController,
+    TransferPurposesController,
     PayrollController,
     ExpensesController,
     CustodiesController,
