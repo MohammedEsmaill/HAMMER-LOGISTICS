@@ -503,6 +503,12 @@ model User {
   managedPartyMovements     PartyMovement[]        @relation("PartyMovementManagerBy")
   approvedPartyMovements    PartyMovement[]        @relation("PartyMovementApprovedBy")
   rejectedPartyMovements    PartyMovement[]        @relation("PartyMovementRejectedBy")
+  createdPartyBoxEntries    PartyBoxEntry[]        @relation("PartyBoxEntryCreatedBy")
+  reviewedPartyBoxEntries   PartyBoxEntry[]        @relation("PartyBoxEntryReviewedBy")
+  managerPartyBoxEntries    PartyBoxEntry[]        @relation("PartyBoxEntryManagerBy")
+  approvedPartyBoxEntries   PartyBoxEntry[]        @relation("PartyBoxEntryApprovedBy")
+  rejectedPartyBoxEntries   PartyBoxEntry[]        @relation("PartyBoxEntryRejectedBy")
+  partyBoxLines             PartyBoxLine[]         @relation("PartyBoxLineCreatedBy")
   finishedAccounts          ShipmentAccount[]      @relation("AccountFinishedBy")
   statementOverrides        StatementOverride[]    @relation("OverrideBy")
   statementExtras           StatementExtraLine[]   @relation("ExtraLineBy")
@@ -1488,7 +1494,7 @@ model Custody {
   bankCharges        Decimal            @default(0) @map("bank_charges") @db.Decimal(14, 2)
   /// a shipping-line transfer or a USD spend: its bank's charges billed to the client with
   /// its receipt (true), or the company's general bank charges (false)
-  chargesOnClient Boolean @default(true) @map("charges_on_client")
+  chargesOnClient    Boolean            @default(true) @map("charges_on_client")
   currency           Currency
   amount             Decimal            @db.Decimal(14, 2)
   extraAmount        Decimal            @default(0) @map("extra_amount") @db.Decimal(14, 2) // a clearer's overspend, paid at settlement
@@ -2425,8 +2431,94 @@ model InternalParty {
   movements        PartyMovement[]
   personalAccounts MoneyAccount[]
   bankAccounts     Beneficiary[]
+  boxes            PartyBox[]
 
   @@map("internal_parties")
+}
+
+/// A sister company's own cash box (one per currency): its money, apart from the
+/// company's accounts and books. Money between us and it is a party movement with the box.
+model PartyBox {
+  id             Int      @id @default(autoincrement())
+  partyId        Int      @map("party_id")
+  currency       Currency
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  balance        Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  party     InternalParty   @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  entries   PartyBoxEntry[]
+  lines     PartyBoxLine[]
+  transfers PartyMovement[] @relation("PartyMovementBox")
+
+  @@unique([partyId, currency])
+  @@map("party_boxes")
+}
+
+/// Money in or out of a sister company's box only (not ours): through the approval cycle.
+model PartyBoxEntry {
+  id          Int            @id @default(autoincrement())
+  boxId       Int            @map("box_id")
+  direction   MoneyDirection
+  amount      Decimal        @db.Decimal(14, 2)
+  entryDate   DateTime       @map("entry_date") @db.Date
+  description String
+  notes       String?
+
+  approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
+  reviewedById    Int?           @map("reviewed_by")
+  reviewedAt      DateTime?      @map("reviewed_at")
+  managerById     Int?           @map("manager_by")
+  managerAt       DateTime?      @map("manager_at")
+  approvedById    Int?           @map("approved_by")
+  approvedAt      DateTime?      @map("approved_at")
+  rejectedById    Int?           @map("rejected_by")
+  rejectedAt      DateTime?      @map("rejected_at")
+  rejectionReason String?        @map("rejection_reason")
+  version         Int            @default(0)
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  box        PartyBox       @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  lines      PartyBoxLine[]
+  createdBy  User           @relation("PartyBoxEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User?          @relation("PartyBoxEntryReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy  User?          @relation("PartyBoxEntryManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy User?          @relation("PartyBoxEntryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy User?          @relation("PartyBoxEntryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+
+  @@index([boxId, entryDate])
+  @@index([approvalStatus])
+  @@map("party_box_entries")
+}
+
+/// A sister company's box ledger: one line per money in or out, with the balance after.
+model PartyBoxLine {
+  id              BigInt         @id @default(autoincrement())
+  boxId           Int            @map("box_id")
+  direction       MoneyDirection
+  amount          Decimal        @db.Decimal(14, 2)
+  balanceAfter    Decimal        @map("balance_after") @db.Decimal(14, 2)
+  lineDate        DateTime       @map("line_date") @db.Date
+  entryId         Int?           @map("entry_id")
+  partyMovementId Int?           @map("party_movement_id")
+  reversalOfId    BigInt?        @unique @map("reversal_of_id")
+  createdById     Int            @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  box           PartyBox       @relation(fields: [boxId], references: [id], onDelete: Restrict)
+  entry         PartyBoxEntry? @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  partyMovement PartyMovement? @relation(fields: [partyMovementId], references: [id], onDelete: Restrict)
+  reversalOf    PartyBoxLine?  @relation("PartyBoxLineReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy    PartyBoxLine?  @relation("PartyBoxLineReversal")
+  createdBy     User           @relation("PartyBoxLineCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([boxId, id])
+  @@index([entryId])
+  @@index([partyMovementId])
+  @@map("party_box_lines")
 }
 
 /// One movement between the office and a party; posts one ledger line on its account.
@@ -2445,6 +2537,9 @@ model PartyMovement {
   beneficiaryId     Int?               @map("beneficiary_id")
   /// PAYMENT to an owner: his personal account it went into (a channel, no balance of its own)
   personalAccountId Int?               @map("personal_account_id")
+  /// FUNDING / PAYMENT with a sister company: its own box on the other side (the money
+  /// leaves or reaches it as it reaches or leaves ours)
+  boxId             Int?               @map("box_id")
   reference         String?
   notes             String?
   /// Paid from a bank: by transfer or cheque (null when paid in cash).
@@ -2471,7 +2566,9 @@ model PartyMovement {
   account         MoneyAccount    @relation("PartyMovementAccount", fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
   beneficiary     Beneficiary?    @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
   personalAccount MoneyAccount?   @relation("PartyPaidPersonal", fields: [personalAccountId, currency], references: [id, currency], onDelete: Restrict)
+  box             PartyBox?       @relation("PartyMovementBox", fields: [boxId], references: [id], onDelete: Restrict)
   movements       MoneyMovement[]
+  boxLines        PartyBoxLine[]
   createdBy       User            @relation("PartyMovementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   reviewedBy      User?           @relation("PartyMovementReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
   managerBy       User?           @relation("PartyMovementManagerBy", fields: [managerById], references: [id], onDelete: Restrict)

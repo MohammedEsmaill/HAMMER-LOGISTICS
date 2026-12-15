@@ -114,6 +114,12 @@ export const APPROVABLE = {
     flow: 'TWO_LEVELS',
     restricted: false,
   },
+  PARTY_BOX: {
+    table: 'party_box_entries',
+    label: 'حركة خزنة شركة شقيقة',
+    flow: 'TWO_LEVELS',
+    restricted: false,
+  },
 } as const satisfies Record<
   string,
   { table: string; label: string; flow: ApprovalFlow; restricted: boolean }

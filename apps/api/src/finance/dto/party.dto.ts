@@ -93,6 +93,12 @@ export class CreatePartyMovementDto extends BankPaymentDto {
   @Min(1)
   personalAccountId?: number;
 
+  /** FUNDING / PAYMENT with a sister company: its own box on the other side */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  boxId?: number;
+
   @IsOptional()
   @Trim()
   @IsString()
@@ -111,6 +117,12 @@ export class UpdatePartyMovementDto extends BankPaymentDto {
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** the sister company's box on the other side (null: none) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  boxId?: number | null;
 
   @IsOptional()
   @IsInt()

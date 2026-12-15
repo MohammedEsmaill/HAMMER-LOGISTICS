@@ -252,20 +252,25 @@ export class ReportsService {
         amount: Prisma.Decimal;
       }[]
     >`
-      SELECT g."entry_date", g."currency", g."source_type", g."source_id", g."ref", g."description",
+      WITH g AS MATERIALIZED (
+        -- the ledger read once: the bank charges and the accounts they were paid from
+        SELECT * FROM "gl_lines_v"
+         WHERE ("account_key" = 'BANK_CHARGES' OR ("account_key" LIKE 'MA:%' AND "credit" > 0))
+           ${q.from ? Prisma.sql`AND "entry_date" >= ${q.from}::date` : Prisma.empty}
+           ${q.to ? Prisma.sql`AND "entry_date" <= ${q.to}::date` : Prisma.empty}
+      )
+      SELECT c."entry_date", c."currency", c."source_type", c."source_id", c."ref", c."description",
              s."file_no",
-             (SELECT a."name" FROM "gl_lines_v" m JOIN "money_accounts" a ON 'MA:' || a."id" = m."account_key"
-               WHERE m."source_type" = g."source_type" AND m."source_id" = g."source_id"
-                 AND m."credit" > 0 AND m."account_key" LIKE 'MA:%'
+             (SELECT a."name" FROM g m JOIN "money_accounts" a ON 'MA:' || a."id" = m."account_key"
+               WHERE m."source_type" = c."source_type" AND m."source_id" = c."source_id"
+                 AND m."account_key" LIKE 'MA:%'
                -- the charges' own line first; a transfer's paid them with its amount
-               ORDER BY (m."credit" = g."debit") DESC LIMIT 1) AS account,
-             g."debit" - g."credit" AS amount
-        FROM "gl_lines_v" g
-        LEFT JOIN "shipments" s ON s."id" = g."shipment_id"
-       WHERE g."account_key" = 'BANK_CHARGES'
-         ${q.from ? Prisma.sql`AND g."entry_date" >= ${q.from}::date` : Prisma.empty}
-         ${q.to ? Prisma.sql`AND g."entry_date" <= ${q.to}::date` : Prisma.empty}
-       ORDER BY g."entry_date", g."source_type", g."source_id"
+               ORDER BY (m."credit" = c."debit") DESC LIMIT 1) AS account,
+             c."debit" - c."credit" AS amount
+        FROM g c
+        LEFT JOIN "shipments" s ON s."id" = c."shipment_id"
+       WHERE c."account_key" = 'BANK_CHARGES'
+       ORDER BY c."entry_date", c."source_type", c."source_id"
        LIMIT ${JOURNAL_EXPORT_LIMIT}`;
     const totals = new Map<string, Prisma.Decimal>();
     for (const l of lines)

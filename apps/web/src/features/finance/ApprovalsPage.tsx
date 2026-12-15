@@ -67,6 +67,7 @@ const TYPE_OPTIONS = [
   { value: 'INVOICE', label: 'الفواتير' },
   { value: 'COLLECTION', label: 'التحصيل' },
   { value: 'PARTY', label: 'الحسابات الداخلية' },
+  { value: 'PARTY_BOX', label: 'خزن الشركات الشقيقة' },
   { value: 'ASSET', label: 'الأصول الثابتة' },
   { value: 'CARD', label: 'إيصالات الفيزا' },
   { value: 'PERMIT_COPY', label: 'نسخ السماح' },

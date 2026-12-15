@@ -6,7 +6,7 @@ export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
 export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT' | 'INTEREST';
 export type Direction = 'IN' | 'OUT';
-export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT' | 'PERMIT_COPY';
+export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PARTY_BOX';
 
 export type BankPaymentMethod = 'TRANSFER' | 'CHEQUE';
 
@@ -276,6 +276,7 @@ const DOC_PATH: Record<DocType, string> = {
   INVOICE: '/finance/invoices',
   COLLECTION: '/finance/collections',
   PARTY: '/finance/party-movements',
+  PARTY_BOX: '/finance/party-box-entries',
   ASSET: '/finance/asset-transactions',
   CARD: '/finance/card-payments',
   PERMIT_COPY: '/finance/permit-copies',

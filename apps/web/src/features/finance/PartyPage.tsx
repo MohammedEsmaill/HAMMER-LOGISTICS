@@ -14,7 +14,7 @@ import { formatDate } from '@/lib/format';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
 import { PartyMovementDrawer } from './PartyDrawers';
-import { balanceSide, lineKind, PARTY_KINDS, usePartyStatement, type PartyBalance, type StatementLine } from './parties-api';
+import { balanceSide, BOX_CURRENCY, lineKind, PARTY_KINDS, usePartyStatement, type PartyBalance, type StatementLine } from './parties-api';
 
 function BalanceTile({ title, balances }: { title: string; balances: PartyBalance[] }) {
   return (
@@ -38,6 +38,9 @@ function BalanceTile({ title, balances }: { title: string; balances: PartyBalanc
 }
 
 /** One party's statement: per currency, money from them (دائن) and to them (مدين), with the running balance. */
+/** Money moved with a sister company's own box: which side of it. */
+const boxWords = (l: StatementLine) => (l.box ? `${l.kind === 'FUNDING' ? 'من' : 'إلى'} خزنة ${BOX_CURRENCY[l.box.currency]} بالشركة` : '');
+
 export default function PartyPage() {
   const id = Number(useParams().id);
   const { can } = useAuth();
@@ -83,7 +86,7 @@ export default function PartyPage() {
           ],
           rows: own.map((l) => [
             l.movementDate,
-            [lineKind(l), l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · '),
+            [lineKind(l), l.account.name, boxWords(l), l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · '),
             l.direction === 'IN' ? l.amount : null,
             l.direction === 'OUT' ? l.amount : null,
             l.balance,
@@ -103,7 +106,7 @@ export default function PartyPage() {
         <div>
           <div className="font-semibold">{lineKind(l)}</div>
           <div className="text-xs text-muted">
-            {[l.account.name, l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · ')}
+            {[l.account.name, boxWords(l), l.payee, l.reference && `مرجع ${l.reference}`, l.notes].filter(Boolean).join(' · ')}
           </div>
         </div>
       ),

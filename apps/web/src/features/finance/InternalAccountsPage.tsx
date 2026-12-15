@@ -12,9 +12,28 @@ import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { money, type Currency } from './api';
 import { PartyDrawer, PartyMovementDrawer } from './PartyDrawers';
 import { BankAccountsDrawer } from './BankAccountsDrawer';
+import { BoxDrawer, BoxesStrip, OpenBoxesDrawer } from './PartyBoxes';
 import { balanceSide, PARTY_KINDS, useParties, type Party } from './parties-api';
 
-function PartyCard({ party, index, onOpen, onEdit, onBanks, figures }: { party: Party; index: number; onOpen: () => void; onEdit?: () => void; onBanks?: () => void; figures: boolean }) {
+function PartyCard({
+  party,
+  index,
+  onOpen,
+  onEdit,
+  onBanks,
+  onBox,
+  onOpenBoxes,
+  figures,
+}: {
+  party: Party;
+  index: number;
+  onOpen: () => void;
+  onEdit?: () => void;
+  onBanks?: () => void;
+  onBox: (id: number) => void;
+  onOpenBoxes?: () => void;
+  figures: boolean;
+}) {
   const Icon = party.kind === 'OWNER' ? UserRound : Building2;
   const balances = party.balances.filter((b) => Number(b.balance) !== 0);
   return (
@@ -72,6 +91,7 @@ function PartyCard({ party, index, onOpen, onEdit, onBanks, figures }: { party: 
           })}
         </div>
       )}
+      {figures && party.kind === 'SISTER_COMPANY' && <BoxesStrip party={party} onOpen={onBox} onCreate={onOpenBoxes} />}
       {party.personalAccounts.length > 0 && (
         <div className="border-t border-line pt-2 text-xs text-muted">
           حسابات شخصية: {party.personalAccounts.map((a) => `${a.name} (${a.currency})`).join('، ')}
@@ -93,6 +113,8 @@ export default function InternalAccountsPage() {
   const [partyOpen, setPartyOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [banking, setBanking] = useState<{ id: number; name: string } | null>(null);
+  const [box, setBox] = useState<number | null>(null);
+  const [opening, setOpening] = useState<Party | null>(null);
   const manage = can('finance.parties.manage');
   const record = can('finance.parties.record');
   // who only sets the parties up (the moderator) sees no balances and no statements
@@ -173,6 +195,8 @@ export default function InternalAccountsPage() {
                     figures={figures}
                     onOpen={() => figures && navigate(`/internal-accounts/${p.id}`)}
                     onBanks={manage ? () => setBanking({ id: p.id, name: p.name }) : undefined}
+                    onBox={setBox}
+                    onOpenBoxes={manage ? () => setOpening(p) : undefined}
                     onEdit={
                       manage
                         ? () => {
@@ -191,6 +215,8 @@ export default function InternalAccountsPage() {
       <PartyDrawer party={editing} open={partyOpen} onClose={() => setPartyOpen(false)} />
       <PartyMovementDrawer movement={null} open={recording} onClose={() => setRecording(false)} />
       <BankAccountsDrawer owner={banking ? { kind: 'PARTY', ...banking } : null} onClose={() => setBanking(null)} />
+      <BoxDrawer boxId={box} onClose={() => setBox(null)} />
+      <OpenBoxesDrawer party={opening} onClose={() => setOpening(null)} />
     </>
   );
 }

@@ -14,13 +14,15 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
 import { accountOptions, useEditable } from './finance-helpers';
-import { financeKeys, today, useAccounts } from './api';
+import { financeKeys, money, today, useAccounts } from './api';
 import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import {
+  BOX_CURRENCY,
   PARTY_KINDS,
   PARTY_MOVEMENT_KINDS,
   partiesApi,
+  usePartyBoxes,
   usePartyOptions,
   type Party,
   type PartyMovement,
@@ -133,13 +135,21 @@ export function PartyMovementDrawer({
   const { data: parties = [] } = usePartyOptions(open);
   const editable = useEditable(movement, 'finance.parties.record');
   const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
+  // with a sister company: its own box on the other side
+  const [boxId, setBoxId] = useState<number | ''>('');
   const [payErrors, setPayErrors] = useState<Partial<Record<keyof BankPaymentValue, string>>>({});
   const { register, handleSubmit, reset, control, formState } = useForm<MovementIn, unknown, MovementOut>({
     resolver: zodResolver(movementSchema),
   });
   const kind = useWatch({ control, name: 'kind' });
   const accountId = useWatch({ control, name: 'accountId' });
+  const pickedParty = useWatch({ control, name: 'partyId' });
   const account = allAccounts.find((a) => a.id === Number(accountId));
+  const sister = (movement?.party ?? parties.find((p) => p.id === Number(pickedParty)))?.kind === 'SISTER_COMPANY';
+  const { data: partyBoxes = [] } = usePartyBoxes(open && sister ? Number(movement?.party.id ?? pickedParty) : null);
+  const currency = movement?.currency ?? account?.currency;
+  const boxChoices = partyBoxes.filter((b) => !currency || b.currency === currency);
+  const withBox = sister && (kind === 'FUNDING' || kind === 'PAYMENT') && partyBoxes.length > 0;
   // money out of a bank: by transfer or cheque, with the charges
   const bankOut = account?.type === 'BANK' && kind !== 'FUNDING';
   const save = useAction(
@@ -154,6 +164,7 @@ export function PartyMovementDrawer({
             reference: (bankOut ? pay.reference.trim() : f.reference) || null,
             notes: f.notes || null,
             ...(bankOut ? bankPaymentBody(pay) : {}),
+            boxId: withBox && boxId ? Number(boxId) : null,
           })
         : partiesApi.createMovement({
             ...f,
@@ -161,6 +172,7 @@ export function PartyMovementDrawer({
             reference: (bankOut ? pay.reference.trim() : f.reference) || undefined,
             notes: f.notes || undefined,
             ...(bankOut ? bankPaymentBody(pay) : {}),
+            ...(withBox && boxId ? { boxId: Number(boxId) } : {}),
           }),
     { success: movement ? 'تم حفظ الحركة' : 'تم تسجيل الحركة', invalidate: [financeKeys.all] },
   );
@@ -169,6 +181,7 @@ export function PartyMovementDrawer({
     if (!open) return;
     save.reset();
     setPay(bankPaymentOf(movement, movement?.reference));
+    setBoxId(movement?.box?.id ?? '');
     setPayErrors({});
     reset({
       partyId: movement?.party.id ?? partyId ?? '',
@@ -235,6 +248,20 @@ export function PartyMovementDrawer({
             error={e.accountId?.message}
             {...register('accountId')}
           />
+          {withBox && (
+            <div className="space-y-1">
+              <SelectField
+                label={kind === 'PAYMENT' ? 'وصلت إلى خزنة الشركة (اختياري)' : 'خرجت من خزنة الشركة (اختياري)'}
+                placeholder="بدون خزنة"
+                options={boxChoices.map((b) => ({ value: b.id, label: `خزنة ${BOX_CURRENCY[b.currency]} · ${money(b.balance, b.currency)}` }))}
+                value={boxId}
+                onChange={(ev) => setBoxId(ev.target.value ? Number(ev.target.value) : '')}
+              />
+              <p className="text-xs text-muted">
+                {kind === 'PAYMENT' ? 'تزيد خزنة الشركة بنفس المبلغ، وتزيد مديونيتها لهامر.' : 'تقل خزنة الشركة بنفس المبلغ، وتقل مديونيتها لهامر.'}
+              </p>
+            </div>
+          )}
           <TextField label={`المبلغ${account ? ` (${account.currency})` : ''}`} type="number" step="0.01" min="0.01" dir="ltr" error={e.amount?.message} {...register('amount')} />
           {kind === 'SHARED_DEBT' && <TextField label="المدفوع له" error={e.payee?.message} {...register('payee')} />}
           {bankOut ? (

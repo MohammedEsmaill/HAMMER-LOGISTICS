@@ -21,7 +21,15 @@ import {
   UpdatePartyDto,
   UpdatePartyMovementDto,
 } from './dto/party.dto';
+import {
+  CreatePartyBoxDto,
+  CreatePartyBoxEntryDto,
+  PartyBoxLinesQueryDto,
+  UpdatePartyBoxDto,
+  UpdatePartyBoxEntryDto,
+} from './dto/party-box.dto';
 import { PartiesService } from './parties.service';
+import { PartyBoxesService } from './party-boxes.service';
 
 /** Reading: who sees the internal accounts, records on them or approves them. */
 const READ = [
@@ -102,5 +110,78 @@ export class PartyMovementsController {
     @Body() dto: UpdatePartyMovementDto,
   ) {
     return this.parties.update(actor, id, dto);
+  }
+}
+
+/** A sister company's own cash boxes (one per currency), their statements and entries. */
+@Controller('finance/parties/:partyId/boxes')
+export class PartyBoxesController {
+  constructor(private readonly boxes: PartyBoxesService) {}
+
+  @Get()
+  @RequireAnyPermission(...READ)
+  list(@Param('partyId', ParseIntPipe) partyId: number) {
+    return this.boxes.boxes(partyId);
+  }
+
+  @Post()
+  @RequirePermissions('finance.parties.manage')
+  create(
+    @CurrentUser() actor: AuthUser,
+    @Param('partyId', ParseIntPipe) partyId: number,
+    @Body() dto: CreatePartyBoxDto,
+  ) {
+    return this.boxes.create(actor, partyId, dto);
+  }
+}
+
+@Controller('finance/party-boxes')
+export class PartyBoxController {
+  constructor(private readonly boxes: PartyBoxesService) {}
+
+  @Patch(':id')
+  @RequirePermissions('finance.parties.manage')
+  update(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePartyBoxDto,
+  ) {
+    return this.boxes.update(actor, id, dto);
+  }
+
+  @Get(':id/lines')
+  @RequireAnyPermission(...READ)
+  lines(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() q: PartyBoxLinesQueryDto,
+  ) {
+    return this.boxes.lines(id, q);
+  }
+}
+
+@Controller('finance/party-box-entries')
+export class PartyBoxEntriesController {
+  constructor(private readonly boxes: PartyBoxesService) {}
+
+  @Get(':id')
+  @RequireAnyPermission(...READ)
+  get(@Param('id', ParseIntPipe) id: number) {
+    return this.boxes.getEntry(id);
+  }
+
+  @Post()
+  @RequirePermissions('finance.parties.record')
+  create(@CurrentUser() actor: AuthUser, @Body() dto: CreatePartyBoxEntryDto) {
+    return this.boxes.createEntry(actor, dto);
+  }
+
+  @Patch(':id')
+  @RequireAnyPermission(...EDIT)
+  update(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePartyBoxEntryDto,
+  ) {
+    return this.boxes.updateEntry(actor, id, dto);
   }
 }

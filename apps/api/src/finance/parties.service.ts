@@ -34,6 +34,7 @@ import {
 import { LedgerService } from './ledger.service';
 import { decimal } from './money';
 import { DOCUMENT_INCLUDE } from './transfers.service';
+import { PartyBoxesService } from './party-boxes.service';
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -74,6 +75,7 @@ export class PartiesService {
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
+    private readonly boxes: PartyBoxesService,
   ) {}
 
   /**
@@ -94,6 +96,11 @@ export class PartiesService {
           personalAccounts: {
             select: { id: true, name: true, bankName: true, currency: true },
           },
+          // a sister company's own boxes
+          boxes: {
+            select: { id: true, currency: true, balance: true },
+            orderBy: { currency: 'asc' },
+          },
           _count: { select: { movements: true } },
         },
       }),
@@ -108,7 +115,7 @@ export class PartiesService {
       balances: money
         ? this.balances(sums.filter((s) => s.partyId === p.id))
         : [],
-      ...(money ? {} : { _count: { movements: 0 } }),
+      ...(money ? {} : { _count: { movements: 0 }, boxes: [] }),
     }));
   }
 
@@ -184,7 +191,11 @@ export class PartiesService {
         : Promise.resolve([]),
       this.prisma.partyMovement.findMany({
         where: { partyId: id, movementDate: { gte: q.from, lte: q.to } },
-        include: { account: ACCOUNT, createdBy: DOCUMENT_INCLUDE.createdBy },
+        include: {
+          account: ACCOUNT,
+          box: { select: { id: true, currency: true } },
+          createdBy: DOCUMENT_INCLUDE.createdBy,
+        },
         orderBy: [{ movementDate: 'asc' }, { id: 'asc' }],
       }),
     ]);
@@ -265,6 +276,7 @@ export class PartiesService {
         account: ACCOUNT,
         beneficiary: { select: { id: true, name: true, bankName: true, accountNumber: true } },
         personalAccount: { select: { id: true, name: true, bankName: true, accountNumber: true } },
+        box: { select: { id: true, currency: true } },
         ...DOCUMENT_INCLUDE,
       },
     });
@@ -287,6 +299,9 @@ export class PartiesService {
       const bank = this.payment(direction, account, dto);
       const beneficiaryId = await this.partyAccount(tx, party.id, dto.kind, account.currency, dto.beneficiaryId);
       const personalAccountId = await this.personalAccount(tx, party.id, dto.kind, account.currency, dto.personalAccountId, beneficiaryId);
+      const boxId = dto.boxId
+        ? await this.boxes.boxFor(tx, dto.boxId, party.id, account.currency, dto.kind)
+        : null;
       const movement = await tx.partyMovement.create({
         data: {
           partyId: party.id,
@@ -299,12 +314,14 @@ export class PartiesService {
           payee,
           beneficiaryId,
           personalAccountId,
+          boxId,
           ...bank,
           notes: dto.notes,
           createdById: actor.id,
         },
       });
       await this.post(tx, movement, actor.id);
+      await this.postBox(tx, movement, actor.id);
       await this.audit.log(
         {
           userId: actor.id,
@@ -369,13 +386,26 @@ export class PartiesService {
         dto.payee !== undefined
           ? this.payeeFor(before.kind, dto.payee)
           : before.payee;
+      const boxId =
+        dto.boxId === undefined
+          ? before.boxId
+          : dto.boxId === null
+            ? null
+            : await this.boxes.boxFor(tx, dto.boxId, before.partyId, before.currency, before.kind);
       const moneyChanged =
         accountId !== before.accountId ||
         !amount.equals(before.amount) ||
         !bank.bankCharges.equals(before.bankCharges) ||
         movementDate.getTime() !== before.movementDate.getTime();
+      // the company's box moves with the amount and the date, or when another is named
+      const boxChanged =
+        boxId !== before.boxId ||
+        !amount.equals(before.amount) ||
+        movementDate.getTime() !== before.movementDate.getTime();
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'PARTY', id, actor.id);
+      if (boxChanged)
+        await this.boxes.reverse(tx, { partyMovementId: id }, actor.id);
       const after = await tx.partyMovement.update({
         where: { id },
         data: {
@@ -383,12 +413,14 @@ export class PartiesService {
           amount,
           movementDate,
           payee,
+          boxId,
           ...bank,
           notes: dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },
       });
       if (moneyChanged) await this.post(tx, after, actor.id);
+      if (boxChanged) await this.postBox(tx, after, actor.id);
       await this.audit.log(
         {
           userId: actor.id,
@@ -477,6 +509,32 @@ export class PartiesService {
       amount: m.amount,
     });
     await postBankCharges(this.ledger, tx, { ...line, charges: m.bankCharges, of });
+  }
+
+  /**
+   * The sister company's side: what we paid it reaches its box, what it funded us left
+   * its box (the amount only: the bank's charges are ours).
+   */
+  private async postBox(
+    tx: Tx,
+    m: {
+      id: number;
+      boxId: number | null;
+      direction: MoneyDirection;
+      amount: Prisma.Decimal;
+      movementDate: Date;
+    },
+    actorId: number,
+  ) {
+    if (!m.boxId) return;
+    await this.boxes.post(tx, {
+      boxId: m.boxId,
+      direction: m.direction === 'OUT' ? 'IN' : 'OUT',
+      amount: m.amount,
+      date: m.movementDate,
+      source: { partyMovementId: m.id },
+      actorId,
+    });
   }
 
   private payeeFor(kind: PartyMovementKind, payee?: string | null) {

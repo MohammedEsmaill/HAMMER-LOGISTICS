@@ -1,9 +1,13 @@
 import { LookupsModule } from '../lookups/lookups.module';
 import {
   PartiesController,
+  PartyBoxController,
+  PartyBoxEntriesController,
+  PartyBoxesController,
   PartyMovementsController,
 } from './parties.controller';
 import { PartiesService } from './parties.service';
+import { PartyBoxesService } from './party-boxes.service';
 import { Module } from '@nestjs/common';
 import { ApprovalService } from './approvals/approval.service';
 import { ApprovalsController } from './approvals/approvals.controller';
@@ -110,6 +114,9 @@ import { AttachmentsService } from './attachments.service';
     JournalController,
     PricesController,
     PartiesController,
+    PartyBoxesController,
+    PartyBoxController,
+    PartyBoxEntriesController,
     PartyMovementsController,
     GeneralLedgerController,
     FiscalMonthsController,
@@ -149,6 +156,7 @@ import { AttachmentsService } from './attachments.service';
     PricesService,
     JournalDaysService,
     PartiesService,
+    PartyBoxesService,
     GeneralLedgerService,
     FinancialStatementsService,
     FiscalMonthsService,
