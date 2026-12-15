@@ -236,7 +236,7 @@ export function Bell() {
                   {groups.map((g) => (
                     <button
                       key={g.type}
-                      onClick={() => go(g.type === 'DEPOSIT' ? '/journal?deposits=1' : `/approvals?waiting=1&type=${g.type}`)}
+                      onClick={() => go(g.type === 'DEPOSIT' ? '/pending' : `/approvals?waiting=1&type=${g.type}`)}
                       className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-start hover:bg-surface-2"
                     >
                       <ClipboardCheck className="size-5 shrink-0 text-gold" />

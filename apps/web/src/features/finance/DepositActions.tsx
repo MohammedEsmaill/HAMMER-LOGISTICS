@@ -1,16 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Landmark } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextField } from '@/components/ui/TextField';
 import { api } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { accountApi, type DepositStatus } from './account-api';
-import { financeKeys, money, today, type Currency } from './api';
+import { financeKeys, today, type Currency } from './api';
 
 export interface AwaitingDeposit {
   id: number;
@@ -43,9 +40,6 @@ export const useAwaitingDeposits = (enabled: boolean) =>
     queryFn: () => api.get<AwaitingDeposit[]>('/finance/collections/awaiting'),
     enabled,
   });
-
-const days = (iso: string) => Math.max(0, Math.round((Date.parse(today()) - Date.parse(iso.slice(0, 10))) / 86_400_000));
-const what = (d: { method: string; chequeNo: string | null }) => (d.method === 'CHEQUE' ? `شيك ${d.chequeNo ?? ''}`.trim() : 'تحويل');
 
 /**
  * «تأكيد الإيداع» and «ارتد / لم يُودَع» on a transfer or a cheque waiting for its deposit,
@@ -159,43 +153,3 @@ export function DepositButtons({
   );
 }
 
-/** The journal's list of transfers and cheques waiting for their deposit to be confirmed. */
-export function DepositsPanel() {
-  const { canAny } = useAuth();
-  const allowed = canAny(...AWAITING_READ);
-  const { data = [] } = useAwaitingDeposits(allowed);
-  // opened from the bell: brought into view
-  const [params] = useSearchParams();
-  const asked = params.get('deposits') === '1';
-  useEffect(() => {
-    if (asked && data.length) document.getElementById('deposits')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [asked, data.length]);
-  if (!allowed || !data.length) return null;
-  return (
-    <section id="deposits" className="card mb-4 space-y-2 border-warning/50 p-4">
-      <h3 className="flex items-center gap-2 font-bold">
-        <Landmark className="size-5 text-warning" />
-        بانتظار تأكيد الإيداع
-        <span className="rounded-full bg-warning/15 px-2 text-sm text-warning">{data.length}</span>
-      </h3>
-      {data.map((d) => {
-        const text = `${d.client.name} · ${what(d)} · ${money(d.amount, d.currency)} · ${d.account.name}`;
-        return (
-          <div key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-2/70 px-3 py-2.5">
-            <span className="size-2 shrink-0 rounded-full bg-warning" />
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold">
-                {d.client.name} · <span dir="ltr">{money(d.amount, d.currency)}</span>
-              </div>
-              <div className="text-xs text-muted">
-                CL-{d.id} · {what(d)} · {d.account.name} · {formatDate(d.collectionDate)}
-                {d.chequeDueDate && <> · استحقاق {formatDate(d.chequeDueDate)}</>} · منذ {days(d.collectionDate)} يوم
-              </div>
-            </div>
-            <DepositButtons doc={{ id: d.id, version: d.version, text }} status="AWAITING" compact canConfirm={d.canConfirm} />
-          </div>
-        );
-      })}
-    </section>
-  );
-}

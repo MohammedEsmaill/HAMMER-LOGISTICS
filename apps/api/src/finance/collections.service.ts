@@ -63,7 +63,7 @@ export async function depositAlert(
       c.account.name,
       ...(c.chequeNo ? [`شيك ${c.chequeNo}`] : []),
     ].join(' · '),
-    link: '/journal?deposits=1',
+    link: '/pending',
   };
 }
 

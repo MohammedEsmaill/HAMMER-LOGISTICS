@@ -35,7 +35,7 @@ import {
 } from './journal-api';
 import { dayTitle, openJournalReport } from './journal-api';
 import { JournalArchive } from './JournalArchive';
-import { DepositButtons, DepositsPanel } from './DepositActions';
+import { AWAITING_READ, DepositButtons, useAwaitingDeposits } from './DepositActions';
 import { FormTabs } from '../shipments/FormTabs';
 import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
@@ -208,6 +208,7 @@ export default function JournalPage() {
   // the original receipts not received yet: whoever records operations, and the managers
   const recorder = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.movements.create', 'finance.bank.record', 'finance.custody.manage', 'finance.custody.settle', 'finance.expenses.manage');
   const { data: pendingReceipts } = usePendingReceipts(recorder);
+  const { data: deposits = [] } = useAwaitingDeposits(canAny(...AWAITING_READ));
   const [pageSize, setPageSize] = usePageSize();
   // the filters live in the address; the types as a comma list
   const [list, setList] = useListState(
@@ -281,14 +282,25 @@ export default function JournalPage() {
         />
       </div>
 
-      <DepositsPanel />
-
-      {recorder && !!pendingReceipts?.length && (
-        <Link to="/pending?tab=receipts" className="card mb-4 flex items-center gap-2 p-3 text-sm hover:border-gold/50">
-          <Receipt className="size-4 text-warning" />
-          <span>
-            <b>{pendingReceipts.length}</b> {pendingReceipts.length === 1 ? 'إيصال أصلي لم يُستلم بعد' : 'إيصالات أصلية لم تُستلم بعد'}
-          </span>
+      {/* what waits in «الحركات المعلقة»: a note here, the actions there */}
+      {(deposits.length > 0 || (recorder && !!pendingReceipts?.length)) && (
+        <Link to={deposits.length ? '/pending' : '/pending?tab=receipts'} className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm hover:border-gold/50">
+          {deposits.length > 0 && (
+            <span className="flex items-center gap-2">
+              <Landmark className="size-4 text-warning" />
+              <span>
+                <b>{deposits.length}</b> {deposits.length === 1 ? 'إيداع بانتظار التأكيد' : 'إيداعات بانتظار التأكيد'}
+              </span>
+            </span>
+          )}
+          {recorder && !!pendingReceipts?.length && (
+            <span className="flex items-center gap-2">
+              <Receipt className="size-4 text-warning" />
+              <span>
+                <b>{pendingReceipts.length}</b> {pendingReceipts.length === 1 ? 'إيصال أصلي لم يُستلم بعد' : 'إيصالات أصلية لم تُستلم بعد'}
+              </span>
+            </span>
+          )}
           <span className="ms-auto text-gold">الحركات المعلقة ←</span>
         </Link>
       )}
