@@ -43,6 +43,8 @@ export const DATE_STAGES: Partial<Record<CustomsField, ShipmentStage>> = {
   paymentDate: 'DUTIES_PAID',
   releaseDate: 'CLEARED',
   deliveredToPortDate: 'DELIVERED_TO_PORT',
+  // an export: submitted once its certificate has a number and a date
+  certificateDate: 'SUBMITTED',
   releaseReceivedDate: 'RELEASE_RECEIVED',
   shippedDate: 'SHIPPED',
 };
@@ -159,12 +161,30 @@ export class ShipmentCustomsService {
     const flow = STAGE_FLOWS[shipmentKind(before.direction, before.mode)];
     const current = flow.findIndex((s) => s.stage === before.currentStage);
     let best: { index: number; field: CustomsField; day: Date } | null = null;
-    for (const field of sent) {
+    const certificateNo = (
+      dto.certificateNo !== undefined ? dto.certificateNo : before.certificateNo
+    )?.trim();
+    // the certificate's number written later still moves it by the date already there
+    const fields =
+      sent.includes('certificateNo') &&
+      !sent.includes('certificateDate') &&
+      !before.certificateNo?.trim()
+        ? [...sent, 'certificateDate' as CustomsField]
+        : sent;
+    for (const field of fields) {
       const stage = DATE_STAGES[field];
-      const value = dto[field] as Date | null | undefined;
+      const value = (
+        dto[field] !== undefined ? dto[field] : before[field]
+      ) as Date | null | undefined;
       if (!stage || !value) continue;
+      if (field === 'certificateDate' && !certificateNo) continue;
       const old = before[field] as Date | null;
-      if (old && old.getTime() === value.getTime()) continue;
+      if (
+        sent.includes(field) &&
+        old &&
+        old.getTime() === value.getTime()
+      )
+        continue;
       const index = flow.findIndex((s) => s.stage === stage);
       if (index > current && (!best || index > best.index))
         best = { index, field, day: value };

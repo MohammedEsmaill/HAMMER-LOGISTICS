@@ -84,11 +84,6 @@ const EXPORT_CUSTOMS: CustomsField[] = [
   'declarantId',
   'certificateDate',
   'storageYardId',
-  'deliveredToPortDate',
-  'examinationDate',
-  'inspectionDate',
-  'approvalDate',
-  'paymentDate',
   'releaseReceivedDate',
   'shippedDate',
 ];
@@ -162,7 +157,7 @@ export const SHIPMENT_TYPES: Record<ShipmentKind, TypeRules> = {
     voyageAndBooking: true,
     containers: true,
     customsRegime: false,
-    customsFields: [...EXPORT_CUSTOMS, ...FREE_DAYS_FIELDS],
+    customsFields: EXPORT_CUSTOMS,
   },
   EXPORT_AIR: {
     kind: 'EXPORT_AIR',
@@ -279,6 +274,4 @@ export const EXPORT_STAGES = [
   'DELIVERED_TO_PORT',
   'RELEASE_RECEIVED',
   'SHIPPED',
-  'ARRIVED_DESTINATION',
-  'DELIVERED_TO_IMPORTER',
 ] as const;

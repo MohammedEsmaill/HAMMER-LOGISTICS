@@ -40,9 +40,7 @@ const EXPORT_STEPS: StageStep[] = [
   { stage: 'SUBMITTED', group: 'CUSTOMS' },
   { stage: 'DELIVERED_TO_PORT', group: 'OPERATION' },
   { stage: 'RELEASE_RECEIVED', group: 'CUSTOMS' },
-  { stage: 'SHIPPED', group: 'OPERATION' },
-  { stage: 'ARRIVED_DESTINATION', group: 'OPERATION' },
-  { stage: 'DELIVERED_TO_IMPORTER', group: 'OPERATION' },
+  { stage: 'SHIPPED', group: 'CUSTOMS' },
 ];
 
 /** The ordered stages of every shipment type, as agreed in the spec (section 6). */

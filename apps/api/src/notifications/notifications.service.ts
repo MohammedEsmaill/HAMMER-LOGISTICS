@@ -466,9 +466,8 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Sea shipments whose free days at the port (storage, demurrage) end tomorrow: the
-   * shipment's operation employee, in the bell and on WhatsApp. Counted from the arrival
-   * (import) or the delivery of the containers to the port (export), that day being the
-   * first; until the shipment is cleared (import) or shipped (export).
+   * shipment's operation employee, in the bell and on WhatsApp. Counted from the arrival,
+   * that day being the first, until the shipment is cleared (imports only).
    */
   async freeDaysEnding(now = new Date()): Promise<number> {
     const tomorrow = new Date(todayCairo(now).getTime() + DAY_MS);
@@ -479,37 +478,18 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
           { storageFreeDays: { not: null } },
           { demurrageFreeDays: { not: null } },
         ],
-        AND: [
-          {
-            OR: [
-              {
-                direction: 'IMPORT',
-                arrivalDate: { not: null },
-                currentStage: { not: 'CLEARED' },
-              },
-              {
-                direction: 'EXPORT',
-                deliveredToPortDate: { not: null },
-                currentStage: {
-                  notIn: [
-                    'SHIPPED',
-                    'ARRIVED_DESTINATION',
-                    'DELIVERED_TO_IMPORTER',
-                  ],
-                },
-              },
-            ],
-          },
-          activeShipmentWhere(),
-        ],
+        // exports keep no free days
+        direction: 'IMPORT',
+        arrivalDate: { not: null },
+        currentStage: { not: 'CLEARED' },
+        AND: [activeShipmentWhere()],
       },
       select: SHIPMENT_INFO,
       orderBy: { id: 'asc' },
     });
     let queued = 0;
     for (const s of rows) {
-      const start =
-        s.direction === 'IMPORT' ? s.arrivalDate! : s.deliveredToPortDate!;
+      const start = s.arrivalDate!;
       for (const [label, days, tag] of [
         ['الحراسة', s.storageFreeDays, 'STORAGE'],
         ['الغرامة', s.demurrageFreeDays, 'DEMURRAGE'],

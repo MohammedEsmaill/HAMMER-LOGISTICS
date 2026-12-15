@@ -389,7 +389,7 @@ describe('Shipment registration (e2e)', () => {
         .expect(201);
       expect(res.body.customsRegime).toBeNull();
       expect(res.body.operationEmployee.id).toBe(opsA.employeeId);
-      expect(res.body.stages.at(-1).label).toBe('تم التسليم للمستورد');
+      expect(res.body.stages.at(-1).label).toBe('تم الشحن');
     });
 
     it('refuses an export free-zone shipment', () =>
