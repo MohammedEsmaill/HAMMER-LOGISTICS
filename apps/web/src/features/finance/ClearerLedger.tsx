@@ -558,10 +558,13 @@ export function ClearerPaymentDrawer({
           {!payment && !clearer && (
             <ComboField
               label="المستخلص"
-              options={clearers.map((c) => ({
-                value: c.id,
-                label: c.fullName,
-              }))}
+              // a permit-copy custody is for the permit-copy clearers only
+              options={clearers
+                .filter((c) => !custody || c.permitCopiesOnly)
+                .map((c) => ({
+                  value: c.id,
+                  label: c.fullName,
+                }))}
               value={clearerId}
               onChange={(v) => setClearerId(v === '' ? '' : Number(v))}
             />
