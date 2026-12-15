@@ -62,6 +62,8 @@ export const RECEIPT_KINDS: Record<ReceiptKind, { label: string; line: (no: stri
 
 export interface Custody extends Approval, BankPaid {
   id: number;
+  /** a shipping-line transfer: its bank charges billed to the client (true) or the company's */
+  chargesOnClient?: boolean;
   /** The shipment's factory price for each settlement item. */
   itemPrices?: { settlementItemId: number; price: string }[];
   /** What a clearer kept of it: taken off his fees. */
@@ -307,6 +309,8 @@ export const custodyApi = {
     repId?: number;
     paymentMethod?: BankPaymentMethod;
     bankCharges?: number;
+    /** a shipping-line transfer: its bank charges on the client (default) or the company */
+    chargesOnClient?: boolean;
     amount: number;
     issueDate?: string;
     notes?: string;
@@ -333,6 +337,7 @@ export const custodyApi = {
       paymentMethod?: BankPaymentMethod;
       transferRef?: string;
       bankCharges?: number;
+      chargesOnClient?: boolean;
     },
   ) =>
     api.patch<Custody>(`/finance/custodies/${id}`, input),

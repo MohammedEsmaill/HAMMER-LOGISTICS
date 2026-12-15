@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, money, STATUS, type Currency } from './api';
 import { JOURNAL_TYPES, journalChargesWords, type JournalRow, type JournalTotals } from './journal-api';
-import { REPORT_KINDS, type AccountsReport, type BalanceRow, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { chargeOperation, otherCharges, REPORT_KINDS, type AccountsReport, type BalanceRow, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 import { dayTitle } from './journal-api';
 
 const INK = '#141414';
@@ -286,7 +286,9 @@ function JournalBody({ report }: { report: JournalReport }) {
 }
 
 function ExpensesBody({ report }: { report: ExpensesReport }) {
-  const totals = new Map(report.summary.totals.map((t) => [t.currency, Number(t.out)]));
+  // with the bank charges the company bore on its other operations
+  const totals = new Map(report.summary.totals.map((t) => [t.currency, Number(t.out) + otherCharges(report, t.currency)]));
+  const charges = report.bankCharges ?? { lines: [], totals: [] };
   return (
     <>
       <SectionTitle n={1}>ملخص التقرير بالبنود</SectionTitle>
@@ -302,17 +304,19 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
               <Td ltr>{totals.get(b.currency) ? `${((Number(b.total) / totals.get(b.currency)!) * 100).toFixed(1)}%` : '—'}</Td>
             </tr>
           ))}
-        {Number(report.summary.bankCharges) > 0 && (
-          <tr>
-            <Td strong>عمولة البنك على المصروفات</Td>
-            <Td>{CURRENCIES.EGP.label}</Td>
-            <Td />
-            <Td ltr strong>
-              {money(report.summary.bankCharges, 'EGP')}
-            </Td>
-            <Td />
-          </tr>
-        )}
+        {charges.totals
+          .filter((t) => Number(t.total) > 0)
+          .map((t) => (
+            <tr key={`charges-${t.currency}`}>
+              <Td strong>المصاريف البنكية</Td>
+              <Td>{CURRENCIES[t.currency].label}</Td>
+              <Td>{charges.lines.filter((l) => l.currency === t.currency).length}</Td>
+              <Td ltr strong>
+                {money(t.total, t.currency)}
+              </Td>
+              <Td ltr>{totals.get(t.currency) ? `${((Number(t.total) / totals.get(t.currency)!) * 100).toFixed(1)}%` : '—'}</Td>
+            </tr>
+          ))}
         {report.summary.totals.map((t) => (
           <TotalRow
             key={t.currency}
@@ -325,7 +329,7 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
                 {t.count}
               </Td>,
               <Td key="v" ltr strong>
-                {money(t.out, t.currency)}
+                {money(totals.get(t.currency) ?? t.out, t.currency)}
               </Td>,
               <Td key="p" ltr>
                 100%
@@ -335,7 +339,46 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
         ))}
       </Table>
       {report.summary.byItem.length === 0 && <p className="mt-2 text-sm">لا توجد مصاريف في هذه الفترة.</p>}
-      <SectionTitle n={2}>التفاصيل</SectionTitle>
+      <SectionTitle n={2}>المصاريف البنكية</SectionTitle>
+      {charges.lines.length ? (
+        <Table head={['التاريخ', 'العملية', 'البيان', 'الملف', 'الحساب', 'العمولة']}>
+          {charges.lines.map((l, i) => (
+            <tr key={`${l.type}-${l.id}-${i}`} style={{ background: i % 2 ? '#faf8f3' : '#fff', breakInside: 'avoid' }}>
+              <Td className="whitespace-nowrap">{day(l.date)}</Td>
+              <Td strong>{chargeOperation(l)}</Td>
+              <Td>{l.description ?? ''}</Td>
+              <Td ltr className="whitespace-nowrap">
+                {l.fileNo ?? '—'}
+              </Td>
+              <Td>{l.account ?? '—'}</Td>
+              <Td ltr tone="out">
+                {money(l.amount, l.currency)}
+              </Td>
+            </tr>
+          ))}
+          {charges.totals.map((t) => (
+            <TotalRow
+              key={t.currency}
+              cells={[
+                <Td key="l" strong>{`إجمالي المصاريف البنكية (${CURRENCIES[t.currency].label})`}</Td>,
+                <Td key="a" />,
+                <Td key="b" />,
+                <Td key="c" />,
+                <Td key="d" />,
+                <Td key="v" ltr strong>
+                  {money(t.total, t.currency)}
+                </Td>,
+              ]}
+            />
+          ))}
+        </Table>
+      ) : (
+        <p className="mt-2 text-sm">لا توجد مصاريف بنكية على الشركة في هذه الفترة.</p>
+      )}
+      <p className="mt-2 text-[10px]" style={{ color: '#6b6b6b' }}>
+        عمولة البنك على كل العمليات المحسوبة على الشركة، ومنها عمولة المصروفات العمومية. أما العمولة المحسوبة على العميل مع الإيصال فلا تدخل هنا.
+      </p>
+      <SectionTitle n={3}>التفاصيل</SectionTitle>
       <OperationsTable rows={report.rows} totals={report.summary.totals} />
     </>
   );

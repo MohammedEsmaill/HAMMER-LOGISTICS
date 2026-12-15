@@ -75,8 +75,38 @@ export interface ExpensesReport extends ReportHead {
     byItem: { category: ExpenseCategory; name: string; currency: Currency; total: string; count: number }[];
     bankCharges: string;
   };
+  /** «المصاريف البنكية»: every bank charge the company bore in the period, from any operation */
+  bankCharges: {
+    lines: BankChargeLine[];
+    totals: { currency: Currency; total: string }[];
+  };
   rows: JournalRow[];
 }
+
+export interface BankChargeLine {
+  date: string;
+  currency: Currency;
+  type: string;
+  id: number;
+  ref: string | null;
+  description: string | null;
+  fileNo: string | null;
+  account: string | null;
+  amount: string;
+}
+
+/** The operation a bank charge was paid on, in words: «عهدة TL26-0002». */
+export const chargeOperation = (l: BankChargeLine) =>
+  [JOURNAL_TYPES[l.type as JournalType]?.label, l.ref].filter(Boolean).join(' ');
+
+/**
+ * The charges the company bore beyond the general expenses' own (theirs are in their
+ * amounts already), per currency: what the report's total adds.
+ */
+export const otherCharges = (r: ExpensesReport, currency: Currency) => {
+  const all = Number(r.bankCharges?.totals.find((t) => t.currency === currency)?.total ?? 0);
+  return currency === 'EGP' ? all - Number(r.summary.bankCharges) : all;
+};
 
 export interface AccountLine {
   id: string;

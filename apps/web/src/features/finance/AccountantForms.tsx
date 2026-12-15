@@ -105,6 +105,8 @@ function BankFields({
   transferOnly = false,
   noReference = false,
   chargesLabel = 'عمولة البنك',
+  onClient,
+  setOnClient,
 }: {
   banks: MoneyAccount[];
   accountId: number | '';
@@ -123,6 +125,9 @@ function BankFields({
   /** known by another number (a shipping line's receipt): no reference asked */
   noReference?: boolean;
   chargesLabel?: string;
+  /** a shipping-line transfer: the charges billed to the client with the receipt, or the company's */
+  onClient?: boolean;
+  setOnClient?: (v: boolean) => void;
 }) {
   return (
     <>
@@ -156,6 +161,15 @@ function BankFields({
         {!noReference && method === 'CHEQUE' && <TextField label="رقم الشيك (اختياري)" dir="ltr" value={reference} error={problems.reference} onChange={(e) => setReference(e.target.value)} />}
         {withCharges && setCharges && method !== 'CHEQUE' && (
           <TextField label={chargesLabel} dir="ltr" inputMode="decimal" value={charges} error={problems.charges} onChange={(e) => setCharges(e.target.value.replace(/[^\d.]/g, ''))} />
+        )}
+        {setOnClient && withCharges && method !== 'CHEQUE' && (
+          <label className="flex cursor-pointer items-start gap-2 self-end rounded-xl border border-line bg-surface-2 p-3 text-sm">
+            <input type="checkbox" checked={!!onClient} onChange={(e) => setOnClient(e.target.checked)} className="mt-0.5 size-4 accent-[var(--gold)]" />
+            <span>
+              <b>العمولة على العميل</b>
+              <span className="block text-xs text-muted">{onClient ? 'تُضاف على نفس رقم الإيصال في كشف العميل' : 'تُحسب على الشركة في «المصاريف البنكية»'}</span>
+            </span>
+          </label>
         )}
       </div>
     </>
@@ -345,6 +359,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
   const [receiptHeld, setReceiptHeld] = useState(true);
   const [amount, setAmount] = useState('');
   const [charges, setCharges] = useState('');
+  const [onClient, setOnClient] = useState(true);
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
   // paid by bank to the agency, or through the agencies' representative's visa
@@ -368,6 +383,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
     setReceiptHeld(custody?.items?.[0]?.receiptHeld ?? true);
     setAmount(custody ? String(Number(custody.amount)) : '');
     setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
+    setOnClient(custody?.chargesOnClient ?? true);
     setDate(custody?.issueDate.slice(0, 10) ?? today());
     setNotes(custody?.notes ?? '');
     setViaRep(!!custody?.rep);
@@ -390,6 +406,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
             receiptNo: receiptNo.trim() || undefined,
             receiptHeld,
             bankCharges: Number(charges || 0),
+            chargesOnClient: onClient,
             amount: Number(amount),
             ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
             notes: notes.trim() || null,
@@ -406,6 +423,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         receiptNo: receiptNo.trim() || undefined,
         receiptHeld,
         bankCharges: Number(charges || 0),
+        chargesOnClient: onClient,
         amount: Number(amount),
         issueDate: date,
         notes: notes.trim() || undefined,
@@ -526,6 +544,8 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           charges={charges}
           setCharges={setCharges}
           chargesLabel="عمولة البنك"
+          onClient={onClient}
+          setOnClient={setOnClient}
           problems={problems}
           transferOnly
           noReference

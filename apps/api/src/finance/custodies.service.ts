@@ -444,6 +444,8 @@ export class CustodiesService {
         transferRef: bank.reference,
         paymentMethod: bank.paymentMethod,
         bankCharges: bank.bankCharges,
+        // only a transfer billed on its receipt carries them to the client
+        chargesOnClient: direct ? (dto.chargesOnClient ?? true) : true,
         currency: account.currency,
         amount: decimal(dto.amount),
         issueDate: await openDate(tx, dto.issueDate, 'تاريخ الصرف'),
@@ -591,6 +593,7 @@ export class CustodiesService {
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
           bankCharges: bank.bankCharges,
+          chargesOnClient: transfer ? dto.chargesOnClient : undefined,
           notes: dto.notes === undefined ? undefined : dto.notes,
         },
       });
@@ -1068,8 +1071,9 @@ export class CustodiesService {
           expenseTypeId: type.id,
           settlementItemId: null,
           quantity: 1,
-          // the client pays it with the bank's charges, on one line
-          amount: c.amount.plus(c.bankCharges),
+          // the client pays it with the bank's charges, on one line (unless the
+          // company bears them: then they are its general bank charges)
+          amount: c.chargesOnClient ? c.amount.plus(c.bankCharges) : c.amount,
           receiptNo,
           receiptKind: receiptNo ? 'PAYMENT_RECEIPT' : null,
           description: agency?.name ?? null,

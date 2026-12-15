@@ -96,6 +96,11 @@ export class IssueCustodyDto extends BankPaymentDto {
   @IsBoolean()
   receiptHeld?: boolean;
 
+  /** A shipping-line transfer or a USD spend: its bank's charges billed to the client (default) or the company's */
+  @IsOptional()
+  @IsBoolean()
+  chargesOnClient?: boolean;
+
   /** A transfer to a shipping line paid by the agencies' representative's visa: who */
   @IsOptional()
   @IsInt()
@@ -152,6 +157,11 @@ export class UpdateIssueDto extends BankPaymentDto {
   @IsOptional()
   @IsBoolean()
   receiptHeld?: boolean;
+
+  /** A shipping-line transfer or a USD spend: its bank's charges billed to the client (default) or the company's */
+  @IsOptional()
+  @IsBoolean()
+  chargesOnClient?: boolean;
 
   /** A transfer to a shipping line: paid by the representative's visa (null: by bank to the agency) */
   @IsOptional()

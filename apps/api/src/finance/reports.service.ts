@@ -229,8 +229,66 @@ export class ReportsService {
         })),
         bankCharges: fixed(charges.total),
       },
+      // «المصاريف البنكية»: every bank charge the company bore in the period, from any
+      // operation (the general expenses' own are in their amounts above)
+      bankCharges: await this.companyBankCharges(q),
       rows,
       truncated,
+    };
+  }
+
+  /** The bank's charges on the company (the ledger's «المصاريف البنكية»), line by line. */
+  private async companyBankCharges(q: JournalQueryDto) {
+    const lines = await this.prisma.$queryRaw<
+      {
+        entry_date: Date;
+        currency: string;
+        source_type: string;
+        source_id: number;
+        ref: string | null;
+        description: string | null;
+        file_no: string | null;
+        account: string | null;
+        amount: Prisma.Decimal;
+      }[]
+    >`
+      SELECT g."entry_date", g."currency", g."source_type", g."source_id", g."ref", g."description",
+             s."file_no",
+             (SELECT a."name" FROM "gl_lines_v" m JOIN "money_accounts" a ON 'MA:' || a."id" = m."account_key"
+               WHERE m."source_type" = g."source_type" AND m."source_id" = g."source_id"
+                 AND m."credit" > 0 AND m."account_key" LIKE 'MA:%'
+               -- the charges' own line first; a transfer's paid them with its amount
+               ORDER BY (m."credit" = g."debit") DESC LIMIT 1) AS account,
+             g."debit" - g."credit" AS amount
+        FROM "gl_lines_v" g
+        LEFT JOIN "shipments" s ON s."id" = g."shipment_id"
+       WHERE g."account_key" = 'BANK_CHARGES'
+         ${q.from ? Prisma.sql`AND g."entry_date" >= ${q.from}::date` : Prisma.empty}
+         ${q.to ? Prisma.sql`AND g."entry_date" <= ${q.to}::date` : Prisma.empty}
+       ORDER BY g."entry_date", g."source_type", g."source_id"
+       LIMIT ${JOURNAL_EXPORT_LIMIT}`;
+    const totals = new Map<string, Prisma.Decimal>();
+    for (const l of lines)
+      totals.set(
+        l.currency,
+        (totals.get(l.currency) ?? new Prisma.Decimal(0)).plus(l.amount),
+      );
+    return {
+      lines: lines.map((l) => ({
+        date: l.entry_date,
+        currency: l.currency,
+        type: l.source_type,
+        id: l.source_id,
+        ref: l.ref,
+        description: withoutChargesWords(l.description),
+        fileNo: l.file_no,
+        account: l.account,
+        amount: fixed(l.amount),
+      })),
+      totals: [...totals].map(([currency, total]) => ({
+        currency,
+        total: fixed(total),
+      })),
     };
   }
 

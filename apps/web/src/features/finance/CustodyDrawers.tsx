@@ -521,7 +521,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               value={custody.beneficiary.name}
               hint={`من ${custody.sourceAccount.name}${custody.beneficiary.bankName ? ` · ${custody.beneficiary.bankName} ${custody.beneficiary.accountNumber ?? ''}` : ''}${
                 custody.transferRef ? ` · ${custody.paymentMethod === 'CHEQUE' ? 'شيك' : 'تحويل'} ${custody.transferRef}` : ''
-              }${custody.rep ? ` · بفيزا المندوب ${custody.rep.name}` : ''}${Number(custody.bankCharges ?? 0) > 0 ? ` · عمولة البنك ${money(custody.bankCharges, cur)}` : ''}`}
+              }${custody.rep ? ` · بفيزا المندوب ${custody.rep.name}` : ''}${Number(custody.bankCharges ?? 0) > 0 ? ` · عمولة البنك ${money(custody.bankCharges, cur)}${custody.directTransfer ? (custody.chargesOnClient === false ? ' (على الشركة)' : ' (على العميل)') : ''}` : ''}`}
             />
           ) : (
             <Info

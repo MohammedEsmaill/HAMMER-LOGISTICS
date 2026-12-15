@@ -1486,6 +1486,9 @@ model Custody {
   paymentMethod      BankPaymentMethod? @map("payment_method")
   /// The bank's charges on this payment, taken from the same account with it.
   bankCharges        Decimal            @default(0) @map("bank_charges") @db.Decimal(14, 2)
+  /// a shipping-line transfer or a USD spend: its bank's charges billed to the client with
+  /// its receipt (true), or the company's general bank charges (false)
+  chargesOnClient Boolean @default(true) @map("charges_on_client")
   currency           Currency
   amount             Decimal            @db.Decimal(14, 2)
   extraAmount        Decimal            @default(0) @map("extra_amount") @db.Decimal(14, 2) // a clearer's overspend, paid at settlement

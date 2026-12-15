@@ -72,6 +72,55 @@ describe("The accountant's journal (e2e)", () => {
     transferId = res.body.id;
   });
 
+  it("a shipping line's bank charges: on the client with the receipt, or the company's general bank charges", async () => {
+    const agency = await ctx.api(accountant).post('/api/finance/beneficiaries', { name: 'Hapag Lloyd', kind: 'SHIPPING_AGENCY' }).expect(201);
+    const body = {
+      shipmentId,
+      holderType: 'BANK_TRANSFER',
+      bankAccountId: bank,
+      beneficiaryId: agency.body.id,
+      paymentMethod: 'TRANSFER',
+      purposeId: PURPOSE.DO_AMENDMENT,
+      amount: 2000,
+      bankCharges: 30,
+    };
+    const item = async (id: number) =>
+      ctx.prisma.custodyItem.findFirstOrThrow({ where: { custodyId: id } });
+    const gl = async (id: number) =>
+      ctx.prisma.$queryRaw<{ account_key: string; debit: string }[]>`
+        SELECT "account_key", "debit"::text FROM "gl_lines_v"
+         WHERE "source_type" = 'CUSTODY' AND "source_id" = ${id} AND "debit" > 0 ORDER BY 1`;
+    // the default: on the client, on the receipt's line
+    const onClient = await ctx.api(accountant).post('/api/finance/custodies', { ...body, receiptNo: '7701-26' }).expect(201);
+    expect(onClient.body.chargesOnClient).toBe(true);
+    expect(Number((await item(onClient.body.id)).amount)).toBe(2030);
+    expect(await gl(onClient.body.id)).toEqual([{ account_key: 'REIMBURSABLE', debit: '2030.00' }]);
+    // the company's: the receipt without them, a bank charge in the ledger
+    const company = await ctx
+      .api(accountant)
+      .post('/api/finance/custodies', { ...body, receiptNo: '7702-26', chargesOnClient: false })
+      .expect(201);
+    expect(company.body.chargesOnClient).toBe(false);
+    expect(Number((await item(company.body.id)).amount)).toBe(2000);
+    expect(await gl(company.body.id)).toEqual([
+      { account_key: 'BANK_CHARGES', debit: '30.00' },
+      { account_key: 'REIMBURSABLE', debit: '2000.00' },
+    ]);
+    // and in the general expenses report, under «المصاريف البنكية»
+    const today = new Date().toISOString().slice(0, 10);
+    const report = await ctx.api(ctx.ceoToken).get(`/api/finance/journal/reports/expenses?from=${today}&to=${today}`).expect(200);
+    const refs = report.body.bankCharges.lines.map((l: { ref: string }) => l.ref);
+    expect(refs).toContain(company.body.custodyNo);
+    expect(refs).not.toContain(onClient.body.custodyNo);
+    // turned back to the client by an edit: on the receipt again, out of the bank charges
+    await ctx
+      .api(accountant)
+      .patch(`/api/finance/custodies/${company.body.id}`, { version: company.body.version, chargesOnClient: true })
+      .expect(200);
+    expect(Number((await item(company.body.id)).amount)).toBe(2030);
+    expect(await gl(company.body.id)).toEqual([{ account_key: 'REIMBURSABLE', debit: '2030.00' }]);
+  });
+
   it('the recorder edits the transfer until it is reviewed; the treasury manager does not settle an agent\'s custody', async () => {
     const treasury = (await ctx.userWithRole('7312', 'TREASURY_MANAGER', 'ACCOUNTS')).token;
     const version = async (id: number) => (await ctx.api(treasury).get(`/api/finance/custodies/${id}`).expect(200)).body.version;

@@ -4,7 +4,7 @@ import type { Workbook, Worksheet } from 'exceljs';
 import type { CompanySettings } from './account-api';
 import { CURRENCIES, STATUS, type Currency } from './api';
 import { JOURNAL_TYPES, journalChargesWords, type JournalRow, type JournalTotals } from './journal-api';
-import { REPORT_KINDS, type AccountsReport, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
+import { chargeOperation, otherCharges, REPORT_KINDS, type AccountsReport, type ClientsReport, type ExpensesReport, type JournalReport, type Report } from './report-api';
 
 const INK = 'FF141414';
 const GOLD = 'FFD4A73C';
@@ -281,7 +281,9 @@ function journalSheets(wb: Workbook, report: JournalReport, head: Head) {
 function expensesSheets(wb: Workbook, report: ExpensesReport, head: Head) {
   const summary = head(wb.addWorksheet('الملخص'), 5);
   summary.heading('ملخص التقرير: المصاريف حسب البند');
-  const totals = new Map(report.summary.totals.map((t) => [t.currency, n(t.out)]));
+  // with the bank charges the company bore on its other operations
+  const totals = new Map(report.summary.totals.map((t) => [t.currency, n(t.out) + otherCharges(report, t.currency)]));
+  const charges = report.bankCharges ?? { lines: [], totals: [] };
   summary.table(
     [
       { header: 'البند', width: 30 },
@@ -300,11 +302,33 @@ function expensesSheets(wb: Workbook, report: ExpensesReport, head: Head) {
           n(b.total),
           totals.get(b.currency) ? Math.round((n(b.total) / totals.get(b.currency)!) * 1000) / 10 : null,
         ]),
-      ...(n(report.summary.bankCharges) > 0 ? [['عمولة البنك على المصروفات', CURRENCIES.EGP.label, null, n(report.summary.bankCharges), null]] : []),
+      ...charges.totals
+        .filter((t) => n(t.total) > 0)
+        .map((t) => [
+          'المصاريف البنكية',
+          CURRENCIES[t.currency].label,
+          charges.lines.filter((l) => l.currency === t.currency).length,
+          n(t.total),
+          totals.get(t.currency) ? Math.round((n(t.total) / totals.get(t.currency)!) * 1000) / 10 : null,
+        ]),
     ],
-    report.summary.totals.map((t) => [`الإجمالي (${CURRENCIES[t.currency].label})`, CURRENCIES[t.currency].label, t.count, n(t.out), 100]),
+    report.summary.totals.map((t) => [`الإجمالي (${CURRENCIES[t.currency].label})`, CURRENCIES[t.currency].label, t.count, totals.get(t.currency) ?? n(t.out), 100]),
   );
   summary.signatures();
+  const bank = head(wb.addWorksheet('المصاريف البنكية'), 6);
+  bank.heading('المصاريف البنكية: عمولة البنك على الشركة من كل العمليات');
+  bank.table(
+    [
+      { header: 'التاريخ', width: 14 },
+      { header: 'العملية', width: 24 },
+      { header: 'البيان', width: 40 },
+      { header: 'الملف', width: 14 },
+      { header: 'الحساب', width: 20 },
+      { header: 'العمولة', width: 14, money: true },
+    ],
+    charges.lines.map((l) => [day(l.date), chargeOperation(l), l.description ?? '', l.fileNo ?? '', l.account ?? '', n(l.amount)]),
+    charges.totals.map((t) => [`إجمالي المصاريف البنكية (${CURRENCIES[t.currency].label})`, '', '', '', '', n(t.total)]),
+  );
   const detail = head(wb.addWorksheet('التفاصيل'), OPERATION_COLS.length);
   detail.heading('التفاصيل');
   operations(detail, report.rows, report.summary.totals);
