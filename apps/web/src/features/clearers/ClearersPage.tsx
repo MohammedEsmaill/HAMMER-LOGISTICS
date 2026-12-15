@@ -33,6 +33,7 @@ import { allPages, filterWords, type TableReport } from '@/components/report/tab
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { WorkplacePicker, type Workplaces } from './WorkplacePicker';
 import { HistoryButton } from '../audit/HistoryButton';
+import { AccountButtons, BankAccountsDrawer, useAccountCounts, type AccountsOwner } from '../finance/BankAccountsDrawer';
 
 const pricesSchema = z.object(
   Object.fromEntries(PRICE_FIELDS.map((f) => [f.key, money])) as Record<keyof Prices, typeof money>,
@@ -249,6 +250,7 @@ export default function ClearersPage() {
   const { data: zones = [] } = useLookup('free-zones');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Clearer | null>(null);
+  const [banking, setBanking] = useState<AccountsOwner | null>(null);
   const [deleting, setDeleting] = useState<Clearer | null>(null);
   const setActive = useAction((c: { id: number; isActive: boolean }) => clearersApi.update(c.id, { isActive: c.isActive }), {
     invalidate: [clearerKeys.all],
@@ -297,6 +299,7 @@ export default function ClearersPage() {
     };
   };
 
+  const accountCounts = useAccountCounts('CLEARER');
   const columns: Column<Clearer>[] = [
     {
       header: 'المستخلص',
@@ -338,7 +341,8 @@ export default function ClearersPage() {
       header: '',
       className: 'w-0 whitespace-nowrap',
       cell: (c) => (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-1">
+          <AccountButtons counts={accountCounts.get(c.id)} onOpen={(debitCard) => setBanking({ kind: 'CLEARER', id: c.id, name: c.fullName, debitCard })} />
           <IconButton label="تعديل" onClick={() => setEditing(c)}>
             <Pencil className="size-4" />
           </IconButton>
@@ -389,6 +393,7 @@ export default function ClearersPage() {
       </div>
       <CreateClearerDrawer open={creating} onClose={() => setCreating(false)} />
       <EditClearerDrawer clearer={editing} onClose={() => setEditing(null)} />
+      <BankAccountsDrawer owner={banking} onClose={() => setBanking(null)} />
       <ConfirmDialog
         open={!!deleting}
         title="حذف المستخلص"

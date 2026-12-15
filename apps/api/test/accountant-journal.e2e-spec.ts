@@ -148,12 +148,12 @@ describe("The accountant's journal (e2e)", () => {
       .expect(403);
   });
 
-  it("adds a clearer's account from the users screen only, and a party's from the internal accounts", async () => {
+  it("adds a clearer's account from the clearers screen only, and a party's from the internal accounts", async () => {
     const clearer = await ctx
       .api(accountant)
       .post('/api/finance/beneficiaries', { name: 'حساب المستخلص', kind: 'CLEARER', clearerId: fx.ids.clearer, bankName: 'NBE', accountNumber: 'EG110022' })
       .expect(403);
-    expect(clearer.body.message).toContain('المستخدمين');
+    expect(clearer.body.message).toContain('المستخلصون');
     await ctx
       .api(ctx.ceoToken)
       .post('/api/finance/beneficiaries', { name: 'حساب المستخلص', kind: 'CLEARER', clearerId: fx.ids.clearer, bankName: 'NBE', accountNumber: 'EG110022' })

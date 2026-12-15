@@ -342,6 +342,9 @@ export class BeneficiariesController {
   @RequireAnyPermission(
     ...READ,
     'users.manage',
+    'clearers.manage',
+    'employees.manage',
+    'finance.payroll.manage',
     'finance.parties.view',
     'finance.parties.record',
     'finance.parties.manage',
@@ -356,6 +359,9 @@ export class BeneficiariesController {
     'finance.custody.manage',
     'finance.bank.record',
     'users.manage',
+    'clearers.manage',
+    'employees.manage',
+    'finance.payroll.manage',
     'finance.fees.pay',
     'finance.parties.manage',
   )
@@ -368,6 +374,9 @@ export class BeneficiariesController {
     'finance.custody.manage',
     'finance.bank.record',
     'users.manage',
+    'clearers.manage',
+    'employees.manage',
+    'finance.payroll.manage',
     'finance.fees.pay',
     'finance.parties.manage',
   )

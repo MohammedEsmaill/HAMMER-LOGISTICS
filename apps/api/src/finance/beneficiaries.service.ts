@@ -23,6 +23,7 @@ const SELECT = {
   kind: true,
   clearer: { select: { id: true, fullName: true } },
   party: { select: { id: true, name: true, kind: true } },
+  employee: { select: { id: true, fullName: true } },
   bankName: true,
   accountNumber: true,
   debitCard: true,
@@ -44,6 +45,7 @@ export class BeneficiariesService {
       kind: q.kind,
       clearerId: q.clearerId,
       partyId: q.partyId,
+      employeeId: q.employeeId,
       isActive: q.activeOnly === false ? undefined : true,
       ...(q.search
         ? {
@@ -68,16 +70,20 @@ export class BeneficiariesService {
       assertMayKeep(actor, dto.kind);
       await this.checkClearer(tx, dto.kind, dto.clearerId);
       await this.checkParty(tx, dto.kind, dto.partyId);
+      await this.checkEmployee(tx, dto.kind, dto.employeeId);
       if (dto.kind === 'PARTY' && !dto.currency)
         throw new BadRequestException('اختر عملة الحساب');
       const created = await tx.beneficiary.create({
         data: {
           ...dto,
           clearerId: dto.kind === 'CLEARER' ? dto.clearerId : null,
-          // a clearer's debit visa, or the agencies' representative's (he pays the lines with it)
+          // a clearer's or an employee's debit visa, or the agencies' representative's
           debitCard:
-            (dto.kind === 'CLEARER' || dto.kind === 'AGENCY_REP') &&
+            (dto.kind === 'CLEARER' ||
+              dto.kind === 'EMPLOYEE' ||
+              dto.kind === 'AGENCY_REP') &&
             !!dto.debitCard,
+          employeeId: dto.kind === 'EMPLOYEE' ? dto.employeeId : null,
           partyId: dto.kind === 'PARTY' ? dto.partyId : null,
           currency: dto.kind === 'PARTY' ? dto.currency : null,
           bankName: dto.bankName ?? null,
@@ -143,6 +149,19 @@ export class BeneficiariesService {
     if (!party) throw new BadRequestException('الجهة غير موجودة');
   }
 
+  private async checkEmployee(tx: Tx, kind: string, employeeId?: number) {
+    if (kind !== 'EMPLOYEE') {
+      if (employeeId)
+        throw new BadRequestException('الموظف للحساب الذي نوعه موظف فقط');
+      return;
+    }
+    if (!employeeId) throw new BadRequestException('اختر الموظف صاحب الحساب');
+    const employee = await tx.employee.findFirst({
+      where: { id: employeeId, deletedAt: null },
+    });
+    if (!employee) throw new BadRequestException('الموظف غير موجود');
+  }
+
   private async checkClearer(tx: Tx, kind: string, clearerId?: number) {
     if (kind !== 'CLEARER') {
       if (clearerId)
@@ -158,24 +177,31 @@ export class BeneficiariesService {
 }
 
 /**
- * Who keeps which accounts: a clearer's from the users screen (or with his fees), a
- * sister company's or owner's from the internal accounts, the rest with the payment.
+ * Who keeps which accounts: a clearer's from the clearers screen (or with his fees), an
+ * employee's from the employees screen (or with the payroll), a sister company's or
+ * owner's from the internal accounts, the rest with the payment.
  */
 function assertMayKeep(actor: AuthUser, kind: BeneficiaryKind) {
   const ok =
     kind === 'CLEARER'
-      ? can(actor, 'users.manage') || can(actor, 'finance.fees.pay')
-      : kind === 'PARTY'
-        ? can(actor, 'finance.parties.manage')
-        : can(actor, 'finance.custody.manage') ||
-          can(actor, 'finance.bank.record');
+      ? can(actor, 'clearers.manage') ||
+        can(actor, 'users.manage') ||
+        can(actor, 'finance.fees.pay')
+      : kind === 'EMPLOYEE'
+        ? can(actor, 'employees.manage') || can(actor, 'finance.payroll.manage')
+        : kind === 'PARTY'
+          ? can(actor, 'finance.parties.manage')
+          : can(actor, 'finance.custody.manage') ||
+            can(actor, 'finance.bank.record');
   if (!ok)
     throw new ForbiddenException(
       kind === 'CLEARER'
-        ? 'تُضاف حسابات المستخلص من «المستخدمين»'
-        : kind === 'PARTY'
-          ? 'تُضاف حسابات الجهات من «الحسابات الداخلية»'
-          : 'ليس لديك صلاحية لهذا الإجراء',
+        ? 'تُضاف حسابات المستخلص من «المستخلصون»'
+        : kind === 'EMPLOYEE'
+          ? 'تُضاف حسابات الموظف من «الموظفون»'
+          : kind === 'PARTY'
+            ? 'تُضاف حسابات الجهات من «الحسابات الداخلية»'
+            : 'ليس لديك صلاحية لهذا الإجراء',
     );
 }
 

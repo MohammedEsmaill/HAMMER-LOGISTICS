@@ -36,10 +36,16 @@ export class CreateBeneficiaryDto {
   @Min(1)
   clearerId?: number;
 
-  /** kind CLEARER: his debit visa (else his bank account) */
+  /** kind CLEARER / EMPLOYEE: his debit visa (else his bank account) */
   @IsOptional()
   @IsBoolean()
   debitCard?: boolean;
+
+  /** kind EMPLOYEE: the employee whose account it is. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  employeeId?: number;
 
   /** kind PARTY: the sister company or owner whose account it is. */
   @IsOptional()
@@ -134,6 +140,12 @@ export class BeneficiariesQueryDto extends ListQueryDto {
   @IsInt()
   @Min(1)
   partyId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  employeeId?: number;
 
   /** false lists the stopped ones too. */
   @IsOptional()

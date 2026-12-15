@@ -122,6 +122,8 @@ enum BeneficiaryKind {
   OTHER
   /// a sister company's or an owner's own bank account (internal accounts)
   PARTY
+  /// an employee's own bank account or debit visa (salaries and advances are transferred to it)
+  EMPLOYEE
 }
 
 /// The document a settlement line stands for; it sets the line printed on the statement.
@@ -329,6 +331,7 @@ model Employee {
   accountantClients Client[]          @relation("ClientAccountant")
   operatedShipments Shipment[]        @relation("ShipmentOperation")
   salaryPayments    SalaryPayment[]
+  bankAccounts      Beneficiary[]
   advances          EmployeeAdvance[]
   custodies         Custody[]
   cardsHeld         MoneyAccount[]    @relation("CardHolderEmployee")
@@ -1242,6 +1245,8 @@ model SalaryPayment {
   /// Paid from a bank: by transfer only, with its reference.
   paymentMethod    BankPaymentMethod? @map("payment_method")
   reference        String?
+  /// the employee's own account or debit visa it was transferred to (from a bank only)
+  beneficiaryId    Int?               @map("beneficiary_id")
   currency         Currency           @default(EGP)
   paymentDate      DateTime           @map("payment_date") @db.Date
   notes            String?
@@ -1261,14 +1266,15 @@ model SalaryPayment {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  employee   Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  account    MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
-  movements  MoneyMovement[]
-  createdBy  User            @relation("SalaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy User?           @relation("SalaryReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy  User?           @relation("SalaryManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy User?           @relation("SalaryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy User?           @relation("SalaryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  employee    Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary?    @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
+  movements   MoneyMovement[]
+  createdBy   User            @relation("SalaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?           @relation("SalaryReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?           @relation("SalaryManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?           @relation("SalaryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?           @relation("SalaryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@unique([employeeId, salaryMonth])
   @@index([approvalStatus])
@@ -1285,6 +1291,8 @@ model EmployeeAdvance {
   /// Paid from a bank: by transfer only, with its reference.
   paymentMethod BankPaymentMethod? @map("payment_method")
   reference     String?
+  /// the employee's own account or debit visa it was transferred to (from a bank only)
+  beneficiaryId Int?               @map("beneficiary_id")
   currency      Currency           @default(EGP)
   notes         String?
 
@@ -1303,14 +1311,15 @@ model EmployeeAdvance {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  employee   Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  account    MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
-  movements  MoneyMovement[]
-  createdBy  User            @relation("AdvanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  reviewedBy User?           @relation("AdvanceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
-  managerBy  User?           @relation("AdvanceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
-  approvedBy User?           @relation("AdvanceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
-  rejectedBy User?           @relation("AdvanceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
+  employee    Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  beneficiary Beneficiary?    @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  account     MoneyAccount    @relation(fields: [accountId, currency], references: [id, currency], onDelete: Restrict)
+  movements   MoneyMovement[]
+  createdBy   User            @relation("AdvanceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy  User?           @relation("AdvanceReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  managerBy   User?           @relation("AdvanceManagerBy", fields: [managerById], references: [id], onDelete: Restrict)
+  approvedBy  User?           @relation("AdvanceApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy  User?           @relation("AdvanceRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([employeeId])
   @@index([approvalStatus])
@@ -1789,9 +1798,10 @@ model Beneficiary {
   name          String
   kind          BeneficiaryKind
   clearerId     Int?            @map("clearer_id") // kind CLEARER: whose account it is
-  /// kind CLEARER: his debit visa (else his bank account)
+  /// kind CLEARER / EMPLOYEE: his debit visa (else his bank account)
   debitCard     Boolean         @default(false) @map("debit_card")
   partyId       Int?            @map("party_id") // kind PARTY: the sister company or owner
+  employeeId    Int?            @map("employee_id") // kind EMPLOYEE: whose account it is
   /// kind PARTY: the account's currency
   currency      Currency?
   /// a shipping agency may be kept by its name alone (the transfers name it)
@@ -1805,6 +1815,9 @@ model Beneficiary {
 
   clearer        Clearer?            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
   party          InternalParty?      @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  employee       Employee?           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  salaries       SalaryPayment[]
+  advances       EmployeeAdvance[]
   partyPaid      PartyMovement[]
   createdBy      User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   custodies      Custody[]
@@ -1814,6 +1827,7 @@ model Beneficiary {
 
   custodyRequests CustodyRequest[]
 
+  @@index([employeeId])
   @@unique([bankName, accountNumber])
   @@map("beneficiaries")
 }

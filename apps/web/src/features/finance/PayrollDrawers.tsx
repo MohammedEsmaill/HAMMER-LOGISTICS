@@ -15,6 +15,7 @@ import { useEmployeeOptions } from '../employees/api';
 import { financeKeys, money, STATUS, today, useAccounts } from './api';
 import { accountOptions, useBankOnly, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
+import { accountIcon, useBeneficiaries } from './custody-api';
 import {
   ADJUSTMENTS,
   currentMonth,
@@ -50,6 +51,23 @@ function Footer({ onClose, form, busy, label }: { onClose: () => void; form: str
 const transferBody = (accounts: { id: number; type: string }[], accountId: number | '') =>
   accounts.find((a) => a.id === accountId)?.type === 'BANK' ? { paymentMethod: 'TRANSFER' as const, reference: null } : { paymentMethod: null, reference: null };
 
+/** Paid from a bank: which of the employee's own accounts / debit visas it went to (optional). */
+function EmployeeAccountField({ employeeId, value, onChange, keep }: { employeeId: number | ''; value: number | ''; onChange: (v: number | '') => void; keep?: number }) {
+  const { data: all = [], isFetched } = useBeneficiaries({ employeeId: employeeId || undefined, activeOnly: false }, !!employeeId);
+  if (!employeeId) return null;
+  const list = all.filter((b) => b.isActive || b.id === keep);
+  if (isFetched && list.length === 0) return <p className="rounded-xl border border-dashed border-line p-3 text-xs text-muted">لا يوجد حساب بنكي ولا فيزا مسجلة للموظف. تُضاف من صفحة «الموظفون».</p>;
+  return (
+    <SelectField
+      label="حُوِّل إلى (اختياري)"
+      placeholder="بدون تحديد"
+      options={list.map((b) => ({ value: b.id, label: `${accountIcon(b)} ${b.debitCard ? 'فيزا Debit' : 'حساب بنكي'} · ${b.bankName ?? ''} ${b.accountNumber ?? ''}` }))}
+      value={value}
+      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : '')}
+    />
+  );
+}
+
 export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null; open: boolean; onClose: () => void }) {
   const editable = useEditable(salary, 'finance.payroll.manage');
   const { data: employees = [] } = useEmployeeOptions(undefined, open && !salary);
@@ -61,10 +79,12 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
   const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
   const [advanceDeduction, setAdvanceDeduction] = useState<number | string>('');
   const [accountId, setAccountId] = useState<number | ''>('');
+  const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
   const [paymentDate, setPaymentDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const preview = useSalaryPreview(salary ? undefined : employeeId || undefined, month).data;
+  const fromBank = egp.find((a) => a.id === accountId)?.type === 'BANK';
 
   const save = useAction(
     () => {
@@ -73,6 +93,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
         advanceDeduction: Number(advanceDeduction || 0),
         accountId: Number(accountId),
         ...transferBody(egp, accountId),
+        beneficiaryId: fromBank ? beneficiaryId || null : null,
         paymentDate,
         notes: notes.trim() || null,
       };
@@ -92,6 +113,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
     setAdjustments(salary?.adjustments ?? []);
     setAdvanceDeduction(salary ? salary.advanceDeduction : '');
     setAccountId(salary?.account.id ?? (egp.find((a) => a.type === 'CASH') ?? egp[0])?.id ?? '');
+    setBeneficiaryId(salary?.beneficiary?.id ?? '');
     setPaymentDate(salary?.paymentDate.slice(0, 10) ?? today());
     setNotes(salary?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -228,6 +250,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
               onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
               error={problems.account}
             />
+            {fromBank && <EmployeeAccountField employeeId={employeeId} value={beneficiaryId} onChange={setBeneficiaryId} keep={salary?.beneficiary?.id} />}
             <EntryDate label="تاريخ الصرف" type="date" editing={!!salary} max={today()} value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} error={problems.date} />
             <TextField label="ملاحظات (اختياري)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
           </div>
@@ -284,14 +307,17 @@ export function AdvanceDrawer({
   const [employeeId, setEmployeeId] = useState<number | ''>('');
   const [amount, setAmount] = useState<number | string>('');
   const [accountId, setAccountId] = useState<number | ''>('');
+  const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
+  const fromBank = egp.find((a) => a.id === accountId)?.type === 'BANK';
+  const toAccount = fromBank ? beneficiaryId || null : null;
   const [advanceDate, setAdvanceDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const save = useAction(
     () =>
       advance
-        ? officeApi.updateAdvance(advance.id, { version: advance.version, amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), advanceDate, notes: notes.trim() || null })
-        : officeApi.createAdvance({ employeeId: Number(employeeId), amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), advanceDate, notes: notes.trim() || undefined }),
+        ? officeApi.updateAdvance(advance.id, { version: advance.version, amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), beneficiaryId: toAccount, advanceDate, notes: notes.trim() || null })
+        : officeApi.createAdvance({ employeeId: Number(employeeId), amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), beneficiaryId: toAccount, advanceDate, notes: notes.trim() || undefined }),
     { success: advance ? 'تم حفظ السلفة' : 'تم صرف السلفة', invalidate: [financeKeys.all] },
   );
 
@@ -302,6 +328,7 @@ export function AdvanceDrawer({
     setEmployeeId(advance?.employee.id ?? presetEmployee ?? '');
     setAmount(advance?.amount ?? '');
     setAccountId(advance?.account.id ?? (egp.find((a) => a.type === 'CASH') ?? egp[0])?.id ?? '');
+    setBeneficiaryId(advance?.beneficiary?.id ?? '');
     setAdvanceDate(advance?.advanceDate.slice(0, 10) ?? today());
     setNotes(advance?.notes ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -344,6 +371,7 @@ export function AdvanceDrawer({
             onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
             error={problems.account}
           />
+          {fromBank && <EmployeeAccountField employeeId={employeeId} value={beneficiaryId} onChange={setBeneficiaryId} keep={advance?.beneficiary?.id} />}
           <EntryDate label="التاريخ" type="date" editing={!!advance} max={today()} value={advanceDate} onChange={(e) => setAdvanceDate(e.target.value)} error={problems.date} />
           <TextField label="ملاحظات (اختياري)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>

@@ -13,6 +13,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
@@ -80,6 +81,13 @@ export class CreateSalaryDto {
   @MaxLength(50)
   reference?: string;
 
+  /** From a bank: the employee's own account or debit visa it went to (null clears it). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number | null;
+
   @IsOptional()
   @Type(() => Date)
   @IsDate()
@@ -123,6 +131,13 @@ export class UpdateSalaryDto {
   @IsString()
   @MaxLength(50)
   reference?: string;
+
+  /** From a bank: the employee's own account or debit visa it went to (null clears it). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number | null;
 
   @IsOptional()
   @Type(() => Date)
@@ -185,6 +200,13 @@ export class CreateAdvanceDto {
   @MaxLength(50)
   reference?: string;
 
+  /** From a bank: the employee's own account or debit visa it went to (null clears it). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number | null;
+
   @IsOptional()
   @Type(() => Date)
   @IsDate()
@@ -221,6 +243,13 @@ export class UpdateAdvanceDto {
   @IsString()
   @MaxLength(50)
   reference?: string;
+
+  /** From a bank: the employee's own account or debit visa it went to (null clears it). */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number | null;
 
   @IsOptional()
   @Type(() => Date)

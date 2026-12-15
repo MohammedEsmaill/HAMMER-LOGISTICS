@@ -32,6 +32,9 @@ const EMPLOYEE = {
 const ACCOUNT = {
   select: { id: true, name: true, type: true, currency: true },
 } as const;
+const BENEFICIARY = {
+  select: { id: true, bankName: true, accountNumber: true, debitCard: true },
+} as const;
 const ZERO = new Prisma.Decimal(0);
 
 /** "2026-11" → 2026-11-01 (date only). */
@@ -111,7 +114,12 @@ export class PayrollService {
   async getSalary(id: number) {
     const salary = await this.prisma.salaryPayment.findUnique({
       where: { id },
-      include: { employee: EMPLOYEE, account: ACCOUNT, ...DOCUMENT_INCLUDE },
+      include: {
+        employee: EMPLOYEE,
+        account: ACCOUNT,
+        beneficiary: BENEFICIARY,
+        ...DOCUMENT_INCLUDE,
+      },
     });
     if (!salary) throw new NotFoundException('المرتب غير موجود');
     return salary;
@@ -155,6 +163,13 @@ export class PayrollService {
           ...figures,
           accountId: account.id,
           ...transferPayment(account, dto),
+          beneficiaryId: await this.employeeAccount(
+            tx,
+            employee.id,
+            account,
+            dto.beneficiaryId,
+            null,
+          ),
           paymentDate: await openDate(tx, dto.paymentDate, 'تاريخ الصرف'),
           notes: dto.notes,
           createdById: actor.id,
@@ -236,6 +251,13 @@ export class PayrollService {
           ...figures,
           accountId,
           ...bank,
+          beneficiaryId: await this.employeeAccount(
+            tx,
+            before.employeeId,
+            account,
+            dto.beneficiaryId,
+            before.beneficiaryId,
+          ),
           paymentDate,
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
@@ -355,7 +377,12 @@ export class PayrollService {
   async getAdvance(id: number) {
     const advance = await this.prisma.employeeAdvance.findUnique({
       where: { id },
-      include: { employee: EMPLOYEE, account: ACCOUNT, ...DOCUMENT_INCLUDE },
+      include: {
+        employee: EMPLOYEE,
+        account: ACCOUNT,
+        beneficiary: BENEFICIARY,
+        ...DOCUMENT_INCLUDE,
+      },
     });
     if (!advance) throw new NotFoundException('السلفة غير موجودة');
     return advance;
@@ -377,6 +404,13 @@ export class PayrollService {
           amount: decimal(dto.amount),
           accountId: account.id,
           ...transferPayment(account, dto),
+          beneficiaryId: await this.employeeAccount(
+            tx,
+            employee.id,
+            account,
+            dto.beneficiaryId,
+            null,
+          ),
           advanceDate: await openDate(tx, dto.advanceDate, 'تاريخ السلفة'),
           notes: dto.notes,
           createdById: actor.id,
@@ -450,6 +484,13 @@ export class PayrollService {
           amount,
           accountId,
           ...bank,
+          beneficiaryId: await this.employeeAccount(
+            tx,
+            before.employeeId,
+            account,
+            dto.beneficiaryId,
+            before.beneficiaryId,
+          ),
           advanceDate,
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...(resetApproval ? APPROVAL_RESET : {}),
@@ -596,6 +637,28 @@ export class PayrollService {
     return (advances._sum.amount ?? ZERO).minus(
       deducted._sum.advanceDeduction ?? ZERO,
     );
+  }
+
+  /**
+   * The employee's own account or debit visa a bank payment went to: kept only when paid
+   * from a bank; a newly chosen one must be the employee's and active.
+   */
+  private async employeeAccount(
+    tx: Tx,
+    employeeId: number,
+    account: { type: string },
+    given: number | null | undefined,
+    before: number | null,
+  ): Promise<number | null> {
+    if (account.type === 'CASH') return null;
+    if (given === undefined) return before;
+    if (given === null || given === before) return given;
+    const b = await tx.beneficiary.findUnique({ where: { id: given } });
+    if (!b || b.employeeId !== employeeId) {
+      throw new BadRequestException('الحساب المحوَّل إليه ليس من حسابات الموظف');
+    }
+    if (!b.isActive) throw new BadRequestException('هذا الحساب موقوف');
+    return b.id;
   }
 
   private async lockEmployee(tx: Tx, id: number): Promise<Employee> {

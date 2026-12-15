@@ -395,13 +395,14 @@ export const custodyApi = {
   adjustFee: (input: { feeId: number; amount: number; notes: string }) => api.post<Fee>('/finance/clearer-fees/adjustments', input),
 };
 
-export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'AGENCY_REP' | 'CLEARER' | 'OTHER' | 'PARTY';
+export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'AGENCY_REP' | 'CLEARER' | 'OTHER' | 'PARTY' | 'EMPLOYEE';
 export const BENEFICIARY_KINDS: Record<BeneficiaryKind, string> = {
   SHIPPING_AGENCY: 'توكيل ملاحي',
   AGENCY_REP: 'مندوب التوكيلات',
   CLEARER: 'مستخلص',
   OTHER: 'جهة أخرى',
   PARTY: 'حساب داخلي',
+  EMPLOYEE: 'موظف',
 };
 
 export interface Beneficiary {
@@ -410,12 +411,13 @@ export interface Beneficiary {
   kind: BeneficiaryKind;
   clearer: { id: number; fullName: string } | null;
   party?: { id: number; name: string; kind?: 'SISTER_COMPANY' | 'OWNER' } | null;
+  employee?: { id: number; fullName: string } | null;
   /** kind PARTY: the account's currency */
   currency?: Currency | null;
   /** a shipping agency may be kept by its name alone */
   bankName: string | null;
   accountNumber: string | null;
-  /** kind CLEARER: his debit visa (else his bank account) */
+  /** kind CLEARER / EMPLOYEE: his debit visa (else his bank account) */
   debitCard?: boolean;
   isActive: boolean;
   notes: string | null;
@@ -424,7 +426,7 @@ export interface Beneficiary {
 /** A clearer's own account at a glance: 💳 his debit visa, 🏦 his bank account. */
 export const accountIcon = (b: { debitCard?: boolean }) => (b.debitCard ? '💳' : '🏦');
 
-export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind?: BeneficiaryKind; activeOnly?: boolean }, enabled = true) =>
+export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; employeeId?: number; kind?: BeneficiaryKind; activeOnly?: boolean }, enabled = true) =>
   useQuery({
     queryKey: ['finance', 'beneficiaries', q],
     queryFn: () => api.get<Beneficiary[]>('/finance/beneficiaries', { ...q, pageSize: 200 }),
@@ -432,7 +434,7 @@ export const useBeneficiaries = (q: { clearerId?: number; partyId?: number; kind
   });
 
 export const beneficiariesApi = {
-  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string; debitCard?: boolean }) =>
+  create: (input: { name: string; kind: BeneficiaryKind; clearerId?: number; partyId?: number; employeeId?: number; currency?: Currency; bankName?: string; accountNumber?: string; notes?: string; debitCard?: boolean }) =>
     api.post<Beneficiary>('/finance/beneficiaries', input),
   update: (id: number, input: { name?: string; bankName?: string; accountNumber?: string; isActive?: boolean; debitCard?: boolean }) =>
     api.patch<Beneficiary>(`/finance/beneficiaries/${id}`, input),

@@ -33,6 +33,7 @@ import {
   type EmployeeStatus,
 } from './api';
 import { HistoryButton } from '../audit/HistoryButton';
+import { AccountButtons, BankAccountsDrawer, useAccountCounts, type AccountsOwner } from '../finance/BankAccountsDrawer';
 
 const departmentOptions = Object.entries(DEPARTMENTS).map(([value, label]) => ({ value, label }));
 
@@ -206,6 +207,9 @@ export default function EmployeesPage() {
   const [editing, setEditing] = useState<Employee | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<Employee | null>(null);
+  const keepsAccounts = can('employees.manage') || can('finance.payroll.manage');
+  const accountCounts = useAccountCounts('EMPLOYEE', keepsAccounts);
+  const [banking, setBanking] = useState<AccountsOwner | null>(null);
   const remove = useAction((id: number) => employeesApi.remove(id), {
     success: 'تم حذف الموظف',
     invalidate: [employeeKeys.all],
@@ -280,7 +284,8 @@ export default function EmployeesPage() {
       header: '',
       className: 'w-0 whitespace-nowrap',
       cell: (e) => (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-1">
+          {keepsAccounts && <AccountButtons counts={accountCounts.get(e.id)} onOpen={(debitCard) => setBanking({ kind: 'EMPLOYEE', id: e.id, name: e.fullName, debitCard })} />}
           <IconButton label="تعديل" onClick={() => open(e)}>
             <Pencil className="size-4" />
           </IconButton>
@@ -333,6 +338,7 @@ export default function EmployeesPage() {
       </div>
 
       <EmployeeDrawer employee={editing} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <BankAccountsDrawer owner={banking} onClose={() => setBanking(null)} />
       <ConfirmDialog
         open={!!deleting}
         title="حذف الموظف"
