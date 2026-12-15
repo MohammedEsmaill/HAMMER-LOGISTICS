@@ -429,7 +429,9 @@ export class CollectionsService {
         createdBy: {
           select: { email: true, employee: { select: { fullName: true } } },
         },
-        shipment: { select: { id: true, fileNo: true } },
+        shipment: {
+          select: { id: true, fileNo: true, hblNumber: true, mblNumber: true, certificateNo: true },
+        },
         id: true,
         version: true,
         method: true,

@@ -24,7 +24,8 @@ export interface AwaitingDeposit {
   reference: string | null;
   client: { id: number; name: string };
   account: { id: number; name: string };
-  shipment: { id: number; fileNo: string } | null;
+  // its bills of lading and certificate: for the search only
+  shipment: { id: number; fileNo: string; hblNumber?: string | null; mblNumber?: string | null; certificateNo?: string | null } | null;
   createdAt: string;
   recordedBy: { id: number; name: string };
   /** the accounts manager, financial relations, or who recorded it */

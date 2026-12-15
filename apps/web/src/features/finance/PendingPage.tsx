@@ -44,6 +44,10 @@ const kindOf = (d: AwaitingDeposit) => (d.method === 'CHEQUE' ? 'شيك' : 'تح
  * and the original receipts not received yet. The managers see all; the rest their own,
  * and confirm or receive them.
  */
+/** A shipment's numbers to search by: its file, its bills of lading (house and master) and its certificate. */
+const shipmentWords = (s: { fileNo: string; hblNumber?: string | null; mblNumber?: string | null; certificateNo?: string | null } | null) =>
+  s ? [s.fileNo, s.hblNumber, s.mblNumber, s.certificateNo] : [];
+
 export default function PendingPage() {
   const { canAny } = useAuth();
   const seesDeposits = canAny(...AWAITING_READ);
@@ -79,12 +83,12 @@ export default function PendingPage() {
       (!recorder || d.recordedBy.id === Number(recorder)) &&
       (!method || d.method === method) &&
       (!currency || d.currency === currency) &&
-      (!q || [d.client.name, d.chequeNo, d.amount, d.account.name, d.shipment?.fileNo, `CL-${d.id}`].some((v) => v && String(v).toLowerCase().includes(q))),
+      (!q || [d.client.name, d.chequeNo, d.amount, d.account.name, ...shipmentWords(d.shipment), `CL-${d.id}`].some((v) => v && String(v).toLowerCase().includes(q))),
   );
   const receiptFilter = (r: PendingReceipt) =>
     (!recorder || r.recordedBy.id === Number(recorder)) &&
     (!currency || r.currency === currency) &&
-    (!q || [r.what, r.ref, r.receiptNo, r.amount, r.party, r.shipment?.fileNo].some((v) => v && String(v).toLowerCase().includes(q)));
+    (!q || [r.what, r.ref, r.receiptNo, r.amount, r.party, ...shipmentWords(r.shipment)].some((v) => v && String(v).toLowerCase().includes(q)));
 
   const columns: Column<AwaitingDeposit>[] = [
     { header: 'التاريخ', cell: (d) => formatDate(d.collectionDate) },
@@ -163,7 +167,7 @@ export default function PendingPage() {
         <SearchInput
           value={search}
           onChange={setSearch}
-          placeholder={tab === 'deposits' ? 'بحث بالعميل أو رقم الشيك أو المبلغ…' : tab === 'requests' ? 'بحث بالشحنة أو المستخلص أو المبلغ…' : 'بحث بالعملية أو رقم الإيصال أو الشحنة…'}
+          placeholder={tab === 'deposits' ? 'بحث بالعميل أو رقم الشيك أو المبلغ أو البوليصة أو الشهادة…' : tab === 'requests' ? 'بحث بالشحنة أو المستخلص أو المبلغ…' : 'بحث بالعملية أو رقم الإيصال أو الشحنة أو البوليصة أو الشهادة…'}
         />
         {tab !== 'requests' && <SelectField label="سجّلها" placeholder="الكل" options={recorders} value={recorder} onChange={(e) => setRecorder(e.target.value)} />}
         {tab === 'deposits' && (

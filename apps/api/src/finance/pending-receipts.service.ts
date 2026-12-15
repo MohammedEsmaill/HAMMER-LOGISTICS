@@ -33,7 +33,13 @@ export interface PendingReceipt {
   what: string;
   /** its number (custody, settlement, supplier's invoice) */
   ref: string | null;
-  shipment: { id: number; fileNo: string } | null;
+  shipment: {
+    id: number;
+    fileNo: string;
+    hblNumber: string | null;
+    mblNumber: string | null;
+    certificateNo: string | null;
+  } | null;
   party: string | null;
   amount: string;
   currency: 'EGP' | 'USD';
@@ -52,7 +58,10 @@ type Row = Omit<PendingReceipt, 'recordedBy' | 'canReceive'> & {
   recordedById: number;
 };
 
-const SHIPMENT = { select: { id: true, fileNo: true } } as const;
+// its bills of lading and certificate are for the search only (not shown)
+const SHIPMENT = {
+  select: { id: true, fileNo: true, hblNumber: true, mblNumber: true, certificateNo: true },
+} as const;
 
 /** Sees and takes everyone's receipts: the accounts manager and the CEO. */
 const managesAll = (actor: AuthUser) =>

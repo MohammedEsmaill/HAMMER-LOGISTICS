@@ -130,6 +130,15 @@ describe('Original receipts not received yet (e2e)', () => {
       recordedBy: { id: accountant.id },
       canReceive: true,
     });
+    // the shipment's bills of lading and certificate come with it, to search by
+    const shipment = await ctx.prisma.shipment.findUniqueOrThrow({
+      where: { id: shipmentId },
+    });
+    expect(row.shipment).toMatchObject({
+      hblNumber: shipment.hblNumber,
+      mblNumber: shipment.mblNumber,
+      certificateNo: shipment.certificateNo,
+    });
     // an edit that leaves the box out keeps it awaited
     const version = (
       await ctx

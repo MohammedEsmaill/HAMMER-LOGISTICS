@@ -8,7 +8,7 @@ export interface PendingReceipt {
   id: number;
   what: string;
   ref: string | null;
-  shipment: { id: number; fileNo: string } | null;
+  shipment: { id: number; fileNo: string; hblNumber?: string | null; mblNumber?: string | null; certificateNo?: string | null } | null;
   party: string | null;
   amount: string;
   currency: 'EGP' | 'USD';
