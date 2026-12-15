@@ -1,4 +1,6 @@
 import { EntryDate } from './EntryDate';
+import { PartyBoxPicker } from './PartyBoxes';
+import { usePartyBoxes } from './parties-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -1049,6 +1051,9 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
   const [kind, setKind] = useState<'FUNDING' | 'PAYMENT'>('FUNDING');
   const { data: partyAccounts = [], isFetching } = useBeneficiaries({ partyId: partyId || undefined }, !!partyId && kind === 'PAYMENT');
   const [beneficiaryId, setBeneficiaryId] = useState<number | ''>('');
+  // a sister company's own box on the other side
+  const [boxId, setBoxId] = useState<number | ''>('');
+  const sister = parties.find((p) => p.id === partyId)?.kind === 'SISTER_COMPANY';
   const [accountId, setAccountId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
   const [reference, setReference] = useState('');
@@ -1057,13 +1062,16 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
   const account = banks.find((a) => a.id === accountId);
-  const noAccount = kind === 'PAYMENT' && !!partyId && !isFetching && partyAccounts.length === 0;
+  const { data: partyBoxes = [] } = usePartyBoxes(sister ? Number(partyId) : null);
+  // paid into its box, a sister company needs no bank account of its own
+  const noAccount = kind === 'PAYMENT' && !!partyId && !isFetching && partyAccounts.length === 0 && partyBoxes.length === 0;
 
   useEffect(() => {
     if (!open) return;
     setPartyId('');
     setKind('FUNDING');
     setBeneficiaryId('');
+    setBoxId('');
     setAccountId('');
     setMethod('TRANSFER');
     setReference('');
@@ -1083,7 +1091,8 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
         amount: Number(amount),
         paymentMethod: method,
         reference: reference.trim(),
-        ...(kind === 'PAYMENT' ? { beneficiaryId: Number(beneficiaryId) } : {}),
+        ...(kind === 'PAYMENT' && beneficiaryId ? { beneficiaryId: Number(beneficiaryId) } : {}),
+        ...(sister && boxId ? { boxId: Number(boxId) } : {}),
         movementDate: date,
         notes: notes.trim() || undefined,
       }),
@@ -1096,7 +1105,7 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
     if (!partyId) p.party = 'اختر الجهة';
     if (kind === 'PAYMENT') {
       if (noAccount) p.beneficiary = 'لا يوجد حساب بنكي مسجل للجهة';
-      else if (!beneficiaryId) p.beneficiary = 'اختر حساب الجهة';
+      else if (!beneficiaryId && !boxId) p.beneficiary = 'اختر حساب الجهة';
     }
     if (kind === 'PAYMENT') bankProblems(p, account, reference, amount);
     else {
@@ -1130,10 +1139,12 @@ export function InternalTransferDrawer({ open, onClose }: { open: boolean; onClo
             onChange={setKind}
           />
         </Field>
+        {sister && <PartyBoxPicker partyId={Number(partyId)} kind={kind} currency={account?.currency} value={boxId} onChange={setBoxId} />}
         {kind === 'PAYMENT' &&
-          (noAccount ? (
+          !boxId &&
+          (noAccount || (!isFetching && partyAccounts.length === 0) ? (
             <div className="flex gap-2 rounded-xl bg-danger/10 p-3 text-sm text-danger">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" /> لا يوجد حساب بنكي مسجل للجهة
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {noAccount ? 'لا يوجد حساب بنكي مسجل للجهة' : 'لا يوجد حساب بنكي مسجل للجهة: اختر خزنة الشركة'}
             </div>
           ) : (
             <SelectField
@@ -1189,6 +1200,8 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
   const [accountId, setAccountId] = useState<number | ''>('');
   const [toId, setToId] = useState<number | ''>('');
   const [target, setTarget] = useState('');
+  // a sister company's own box on the other side
+  const [boxId, setBoxId] = useState<number | ''>('');
   const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
   const [reference, setReference] = useState('');
   const [amount, setAmount] = useState('');
@@ -1219,6 +1232,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
     setAccountId('');
     setToId('');
     setTarget('');
+    setBoxId('');
     setMethod('TRANSFER');
     setReference('');
     setAmount('');
@@ -1255,6 +1269,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
         ...bank,
         ...(kind === 'PAYMENT' && t === 'B' ? { beneficiaryId: Number(id) } : {}),
         ...(kind === 'PAYMENT' && t === 'P' ? { personalAccountId: Number(id) } : {}),
+        ...(between === 'SISTER_COMPANY' && boxId ? { boxId: Number(boxId) } : {}),
         movementDate: date,
         notes: notes.trim() || undefined,
       });
@@ -1268,7 +1283,7 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
     if (between !== 'ASSETS' && !partyId) p.party = 'اختر الجهة';
     if (!account) p.account = 'اختر الخزنة أو الحساب';
     if (between === 'ASSETS' && !toId) p.to = 'اختر الحساب المستلم';
-    if (between !== 'ASSETS' && kind === 'PAYMENT' && isBank && !target) p.target = targets.length ? 'اختر الحساب' : 'لا يوجد حساب بنفس العملة';
+    if (between !== 'ASSETS' && kind === 'PAYMENT' && isBank && !target && !boxId) p.target = targets.length ? 'اختر الحساب' : 'لا يوجد حساب بنفس العملة';
     if (isBank && reference.trim() && !REF.test(reference.trim())) p.reference = 'رقم الشيك حروف وأرقام فقط';
     if (charges && !/^\d+(\.\d{1,2})?$/.test(charges)) p.charges = 'مبلغ غير صحيح';
     if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
@@ -1336,7 +1351,8 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
             />
           ) : (
             kind === 'PAYMENT' &&
-            isBank && (
+            isBank &&
+            !boxId && (
               <SelectField
                 label="لحساب"
                 placeholder={partyId ? 'اختر' : 'اختر الجهة أولاً'}
@@ -1349,6 +1365,9 @@ export function TreasuryTransferDrawer({ open, onClose }: { open: boolean; onClo
             )
           )}
         </div>
+        {between === 'SISTER_COMPANY' && partyId && (
+          <PartyBoxPicker partyId={Number(partyId)} kind={kind} currency={account?.currency} value={boxId} onChange={setBoxId} />
+        )}
         {isBank && (
           <>
             <Field label="طريقة الدفع">

@@ -14,7 +14,8 @@ import { CURRENCIES, financeKeys, money, today, type Currency, type Direction } 
 import { EntryDate } from './EntryDate';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { BOX_CURRENCY, boxLineWords, partiesApi, useBoxStatement, type BoxLine, type Party, type PartyBoxEntry } from './parties-api';
+import { BOX_CURRENCY, boxLineWords, partiesApi, useBoxStatement, usePartyBoxes, type BoxLine, type Party, type PartyBoxEntry } from './parties-api';
+import { SelectField } from '@/components/ui/SelectField';
 
 /** A sister company's boxes on its card: their balances, each opening its statement. */
 export function BoxesStrip({ party, onOpen, onCreate }: { party: Party; onOpen: (id: number) => void; onCreate?: () => void }) {
@@ -323,5 +324,45 @@ export function PartyBoxEntryDrawer({
         {entry && <ApprovalTrail doc={entry} />}
       </div>
     </Drawer>
+  );
+}
+
+/**
+ * Money between us and a sister company: its own box on the other side, when it has one
+ * in the currency. Nothing shows for a party with no box.
+ */
+export function PartyBoxPicker({
+  partyId,
+  kind,
+  currency,
+  value,
+  onChange,
+}: {
+  partyId: number | null;
+  kind: 'FUNDING' | 'PAYMENT';
+  currency?: Currency;
+  value: number | '';
+  onChange: (v: number | '') => void;
+}) {
+  const { data: boxes = [] } = usePartyBoxes(partyId);
+  const choices = boxes.filter((b) => !currency || b.currency === currency);
+  // another party or currency: the box picked no longer fits
+  useEffect(() => {
+    if (value && !choices.some((b) => b.id === value)) onChange('');
+  }, [value, choices, onChange]);
+  if (!choices.length) return null;
+  return (
+    <div className="space-y-1">
+      <SelectField
+        label={kind === 'PAYMENT' ? 'وصلت إلى خزنة الشركة (اختياري)' : 'خرجت من خزنة الشركة (اختياري)'}
+        placeholder="بدون خزنة"
+        options={choices.map((b) => ({ value: b.id, label: `خزنة ${BOX_CURRENCY[b.currency]} · ${money(b.balance, b.currency)}` }))}
+        value={value}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : '')}
+      />
+      <p className="text-xs text-muted">
+        {kind === 'PAYMENT' ? 'تزيد خزنة الشركة بنفس المبلغ، وتزيد مديونيتها لهامر.' : 'تقل خزنة الشركة بنفس المبلغ، وتقل مديونيتها لهامر.'}
+      </p>
+    </div>
   );
 }
