@@ -258,4 +258,47 @@ describe('Shipment documents (e2e)', () => {
       .patch(`/api/shipment-document-types/${invoice.id}`, { required: false })
       .expect(200);
   });
+
+  it('the fixed list: a paper renamed and deleted by who keeps the lists; one in use only stopped', async () => {
+    const types = await ctx
+      .api(ctx.ceoToken)
+      .get('/api/shipment-document-types')
+      .expect(200);
+    const used = types.body.find(
+      (t: { name: string }) => t.name === 'الفاتورة التجارية',
+    );
+    const inUse = await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/shipment-document-types/${used.id}`)
+      .expect(400);
+    expect(inUse.body.message).toContain('أوقفه');
+
+    const created = await ctx
+      .api(ctx.ceoToken)
+      .post('/api/shipment-document-types', {
+        section: 'CUSTOMS',
+        name: 'مستند للحذف',
+      })
+      .expect(201);
+    const renamed = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/shipment-document-types/${created.body.id}`, {
+        name: 'مستند بعد التعديل',
+      })
+      .expect(200);
+    expect(renamed.body.name).toBe('مستند بعد التعديل');
+    await ctx
+      .api(fx.tokens.scan)
+      .delete(`/api/shipment-document-types/${created.body.id}`)
+      .expect(403);
+    await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/shipment-document-types/${created.body.id}`)
+      .expect(200);
+    expect(
+      await ctx.prisma.shipmentDocumentType.findUnique({
+        where: { id: created.body.id },
+      }),
+    ).toBeNull();
+  });
 });

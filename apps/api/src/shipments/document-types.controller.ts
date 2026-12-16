@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -31,7 +32,8 @@ const SELECT = {
 
 /**
  * The fixed list of shipment papers (the fixed lists screen): per section, required
- * or not, for import, export or both. A type in use is stopped, never deleted.
+ * or not, for import, export or both. A type in use is stopped, never deleted; one
+ * no shipment has used yet may be deleted.
  */
 @Controller('shipment-document-types')
 export class ShipmentDocumentTypesController {
@@ -140,5 +142,37 @@ export class ShipmentDocumentTypesController {
       );
       return after;
     });
+  }
+
+  /** Only a type no paper was filed under: one in use is stopped instead. */
+  @Delete(':id')
+  @RequirePermissions('lookups.manage')
+  async remove(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.shipmentDocumentType.findUnique({
+        where: { id },
+        select: { ...SELECT, _count: { select: { documents: true } } },
+      });
+      if (!before) throw new NotFoundException('نوع المستند غير موجود');
+      if (before._count.documents)
+        throw new BadRequestException(
+          `«${before.name}» مرفوع على ${before._count.documents} مستند في الشحنات: أوقفه بدلاً من الحذف`,
+        );
+      await tx.shipmentDocumentType.delete({ where: { id } });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'shipment_document_type',
+          entityId: id,
+          before,
+        },
+        tx,
+      );
+    });
+    return { ok: true };
   }
 }

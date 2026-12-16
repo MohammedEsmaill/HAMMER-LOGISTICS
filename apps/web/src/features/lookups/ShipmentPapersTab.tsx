@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
-import { Switch } from '@/components/ui/misc';
+import { IconButton, Switch } from '@/components/ui/misc';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { toastError } from '@/lib/mutations';
@@ -16,7 +17,8 @@ const DIRECTIONS = [
 
 /**
  * The fixed list of shipment papers, per section: a required one holds a shipment's
- * invoices back until it is uploaded. A type in use is stopped, not deleted.
+ * invoices back until it is uploaded. Renamed or deleted by who keeps the lists: a type
+ * already used on a shipment is stopped, not deleted.
  */
 export function ShipmentPapersTab() {
   const { can } = useAuth();
@@ -25,6 +27,8 @@ export function ShipmentPapersTab() {
   const { data: types = [] } = useDocumentTypes();
   const [adding, setAdding] = useState<DocumentSection | null>(null);
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<{ id: number; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<DocumentType | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['shipment-document-types'] });
   const update = (t: DocumentType, input: Parameters<typeof documentTypesApi.update>[1]) =>
@@ -39,6 +43,12 @@ export function ShipmentPapersTab() {
     } catch (e) {
       toastError(e);
     }
+  };
+
+  const rename = async (t: DocumentType) => {
+    if (!editing || editing.name.trim().length < 2) return;
+    if (editing.name.trim() !== t.name) await update(t, { name: editing.name.trim() });
+    setEditing(null);
   };
 
   return (
@@ -57,7 +67,29 @@ export function ShipmentPapersTab() {
             .filter((t) => t.section === section)
             .map((t) => (
               <div key={t.id} className={`flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 ${t.isActive ? '' : 'opacity-50'}`}>
-                <span className="min-w-40 flex-1 font-semibold">{t.name}</span>
+                {editing?.id === t.id ? (
+                  <div className="flex min-w-40 flex-1 items-end gap-1">
+                    <TextField
+                      label="اسم المستند"
+                      className="flex-1"
+                      autoFocus
+                      value={editing.name}
+                      onChange={(e) => setEditing({ id: t.id, name: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') rename(t);
+                        if (e.key === 'Escape') setEditing(null);
+                      }}
+                    />
+                    <IconButton label="حفظ الاسم" onClick={() => rename(t)}>
+                      <Check className="size-4" />
+                    </IconButton>
+                    <IconButton label="إلغاء" onClick={() => setEditing(null)}>
+                      <X className="size-4" />
+                    </IconButton>
+                  </div>
+                ) : (
+                  <span className="min-w-40 flex-1 font-semibold">{t.name}</span>
+                )}
                 <div className="w-36">
                   <SelectField
                     label="الاتجاه"
@@ -77,6 +109,16 @@ export function ShipmentPapersTab() {
                   <Switch checked={t.isActive} label={`${t.name} نشط`} disabled={!manage} onChange={(isActive) => update(t, { isActive })} />
                   نشط
                 </label>
+                {manage && editing?.id !== t.id && (
+                  <div className="flex">
+                    <IconButton label={`تعديل ${t.name}`} onClick={() => setEditing({ id: t.id, name: t.name })}>
+                      <Pencil className="size-4" />
+                    </IconButton>
+                    <IconButton label={`حذف ${t.name}`} tone="danger" onClick={() => setDeleting(t)}>
+                      <Trash2 className="size-4" />
+                    </IconButton>
+                  </div>
+                )}
               </div>
             ))}
           {adding === section && (
@@ -90,6 +132,14 @@ export function ShipmentPapersTab() {
           )}
         </section>
       ))}
+      <ConfirmDialog
+        open={!!deleting}
+        title="حذف المستند"
+        message={`سيُحذف «${deleting?.name ?? ''}» من القائمة. إن كان مرفوعاً على شحنات فلن يُحذف: أوقفه بدلاً من ذلك.`}
+        confirmLabel="حذف"
+        onConfirm={() => documentTypesApi.remove(deleting!.id).then(refresh)}
+        onClose={() => setDeleting(null)}
+      />
     </div>
   );
 }

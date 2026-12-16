@@ -99,6 +99,7 @@ export const documentTypesApi = {
     api.post<DocumentType>('/shipment-document-types', input),
   update: (id: number, input: Partial<Pick<DocumentType, 'name' | 'required' | 'direction' | 'isActive'>>) =>
     api.patch<DocumentType>(`/shipment-document-types/${id}`, input),
+  remove: (id: number) => api.delete(`/shipment-document-types/${id}`),
 };
 
 export interface InspectionItem {
