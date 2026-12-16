@@ -101,9 +101,23 @@ export function ShipmentPapersTab() {
                     onChange={(e) => update(t, { direction: (e.target.value || null) as DocumentType['direction'] })}
                   />
                 </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={t.required} label={`${t.name} إجباري`} disabled={!manage} onChange={(required) => update(t, { required })} />
-                  إجباري
+                <label className={`flex items-center gap-2 text-sm ${t.direction === 'EXPORT' ? 'opacity-40' : ''}`}>
+                  <Switch
+                    checked={t.requiredImport}
+                    label={`${t.name} إجباري في الوارد`}
+                    disabled={!manage || t.direction === 'EXPORT'}
+                    onChange={(requiredImport) => update(t, { requiredImport })}
+                  />
+                  إجباري في الوارد
+                </label>
+                <label className={`flex items-center gap-2 text-sm ${t.direction === 'IMPORT' ? 'opacity-40' : ''}`}>
+                  <Switch
+                    checked={t.requiredExport}
+                    label={`${t.name} إجباري في الصادر`}
+                    disabled={!manage || t.direction === 'IMPORT'}
+                    onChange={(requiredExport) => update(t, { requiredExport })}
+                  />
+                  إجباري في الصادر
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <Switch checked={t.isActive} label={`${t.name} نشط`} disabled={!manage} onChange={(isActive) => update(t, { isActive })} />

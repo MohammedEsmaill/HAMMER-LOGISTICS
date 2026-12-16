@@ -6,7 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DocumentSection, Prisma } from '@prisma/client';
+import { Direction, DocumentSection, Prisma } from '@prisma/client';
 import type { Tx } from '../prisma/prisma.service';
 import { assertUpload, MAX_UPLOAD_BYTES, toPdf } from '../storage/compress';
 import { randomUUID } from 'node:crypto';
@@ -45,6 +45,10 @@ export interface UploadedFile {
   size: number;
 }
 
+/** The papers required on a shipment of this direction. */
+const requiredOn = (direction: Direction) =>
+  direction === 'IMPORT' ? { requiredImport: true } : { requiredExport: true };
+
 /**
  * The required papers of a shipment (its direction's) that are not on it yet. Its
  * invoices are not issued while one is missing.
@@ -60,7 +64,7 @@ export async function missingDocuments(
   const [types, present] = await Promise.all([
     db.shipmentDocumentType.findMany({
       where: {
-        required: true,
+        ...requiredOn(shipment.direction),
         isActive: true,
         OR: [{ direction: null }, { direction: shipment.direction }],
       },
@@ -102,7 +106,7 @@ export class ShipmentDocumentsService {
     const [types, present] = await Promise.all([
       this.prisma.shipmentDocumentType.findMany({
         where: {
-          required: true,
+          ...requiredOn(shipment.direction),
           isActive: true,
           OR: [{ direction: null }, { direction: shipment.direction }],
         },

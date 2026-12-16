@@ -373,7 +373,7 @@ function UploadDrawer({
   };
 
   const typeOptions = (Object.keys(DOCUMENT_SECTIONS) as DocumentSection[]).flatMap((sec) =>
-    live.filter((t) => t.section === sec).map((t) => ({ value: t.id, label: `${DOCUMENT_SECTIONS[sec]} · ${t.name}${t.required ? ' (إجباري)' : ''}` })),
+    live.filter((t) => t.section === sec).map((t) => ({ value: t.id, label: `${DOCUMENT_SECTIONS[sec]} · ${t.name}${(shipment.direction === 'IMPORT' ? t.requiredImport : t.requiredExport) ? ' (إجباري)' : ''}` })),
   );
 
   return (

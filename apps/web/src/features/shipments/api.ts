@@ -77,7 +77,9 @@ export interface DocumentType {
   id: number;
   section: DocumentSection;
   name: string;
-  required: boolean;
+  /** a missing one holds an import's / an export's invoices back */
+  requiredImport: boolean;
+  requiredExport: boolean;
   /** null: import and export alike */
   direction: 'IMPORT' | 'EXPORT' | null;
   sortOrder: number;
@@ -95,9 +97,9 @@ export const useDocumentChecklist = (shipmentId: number) =>
   });
 
 export const documentTypesApi = {
-  create: (input: { section: DocumentSection; name: string; required?: boolean; direction?: 'IMPORT' | 'EXPORT' | null }) =>
+  create: (input: { section: DocumentSection; name: string; requiredImport?: boolean; requiredExport?: boolean; direction?: 'IMPORT' | 'EXPORT' | null }) =>
     api.post<DocumentType>('/shipment-document-types', input),
-  update: (id: number, input: Partial<Pick<DocumentType, 'name' | 'required' | 'direction' | 'isActive'>>) =>
+  update: (id: number, input: Partial<Pick<DocumentType, 'name' | 'requiredImport' | 'requiredExport' | 'direction' | 'isActive'>>) =>
     api.patch<DocumentType>(`/shipment-document-types/${id}`, input),
   remove: (id: number) => api.delete(`/shipment-document-types/${id}`),
 };

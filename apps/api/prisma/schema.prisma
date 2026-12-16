@@ -1827,8 +1827,8 @@ model Beneficiary {
 
   custodyRequests CustodyRequest[]
 
-  @@index([employeeId])
   @@unique([bankName, accountNumber])
+  @@index([employeeId])
   @@map("beneficiaries")
 }
 
@@ -2865,15 +2865,18 @@ model CardPayment {
 /// The fixed list of shipment papers, per section. A required one (for both directions or
 /// one) must be on the shipment before its invoices are issued.
 model ShipmentDocumentType {
-  id        Int             @id @default(autoincrement())
-  section   DocumentSection
-  name      String
-  required  Boolean         @default(false)
+  id             Int             @id @default(autoincrement())
+  section        DocumentSection
+  name           String
+  /// a missing one holds an import's invoices back
+  requiredImport Boolean         @default(false) @map("required_import")
+  /// a missing one holds an export's invoices back
+  requiredExport Boolean         @default(false) @map("required_export")
   /// null: import and export alike
-  direction Direction?
-  sortOrder Int             @default(0) @map("sort_order")
-  isActive  Boolean         @default(true) @map("is_active")
-  createdAt DateTime        @default(now()) @map("created_at")
+  direction      Direction?
+  sortOrder      Int             @default(0) @map("sort_order")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
 
   documents ShipmentDocument[]
 

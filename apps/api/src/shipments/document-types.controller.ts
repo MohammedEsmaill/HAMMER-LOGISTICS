@@ -8,7 +8,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Direction, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -24,11 +24,22 @@ const SELECT = {
   id: true,
   section: true,
   name: true,
-  required: true,
+  requiredImport: true,
+  requiredExport: true,
   direction: true,
   sortOrder: true,
   isActive: true,
 } satisfies Prisma.ShipmentDocumentTypeSelect;
+
+/** Required on each direction, never on one the paper is not for. */
+const requiredFor = (
+  direction: Direction | null,
+  requiredImport: boolean,
+  requiredExport: boolean,
+) => ({
+  requiredImport: requiredImport && direction !== 'EXPORT',
+  requiredExport: requiredExport && direction !== 'IMPORT',
+});
 
 /**
  * The fixed list of shipment papers (the fixed lists screen): per section, required
@@ -72,7 +83,11 @@ export class ShipmentDocumentTypesController {
         data: {
           section: dto.section,
           name,
-          required: dto.required ?? false,
+          // a paper of one direction only is required on that one only
+          requiredImport:
+            (dto.requiredImport ?? false) && dto.direction !== 'EXPORT',
+          requiredExport:
+            (dto.requiredExport ?? false) && dto.direction !== 'IMPORT',
           direction: dto.direction ?? null,
           sortOrder: (last._max.sortOrder ?? 0) + 1,
         },
@@ -117,7 +132,11 @@ export class ShipmentDocumentTypesController {
         where: { id },
         data: {
           name,
-          required: dto.required,
+          ...requiredFor(
+            dto.direction !== undefined ? dto.direction : before.direction,
+            dto.requiredImport ?? before.requiredImport,
+            dto.requiredExport ?? before.requiredExport,
+          ),
           direction: dto.direction,
           isActive: dto.isActive,
         },

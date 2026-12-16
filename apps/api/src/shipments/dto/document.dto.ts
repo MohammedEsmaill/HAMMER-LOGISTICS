@@ -45,9 +45,15 @@ export class DocumentTypeDto {
   @MaxLength(120)
   name!: string;
 
+  /** required on an import's papers */
   @IsOptional()
   @IsBoolean()
-  required?: boolean;
+  requiredImport?: boolean;
+
+  /** required on an export's papers */
+  @IsOptional()
+  @IsBoolean()
+  requiredExport?: boolean;
 
   /** null: import and export alike */
   @IsOptional()
@@ -63,9 +69,15 @@ export class UpdateDocumentTypeDto {
   @MaxLength(120)
   name?: string;
 
+  /** required on an import's papers */
   @IsOptional()
   @IsBoolean()
-  required?: boolean;
+  requiredImport?: boolean;
+
+  /** required on an export's papers */
+  @IsOptional()
+  @IsBoolean()
+  requiredExport?: boolean;
 
   @IsOptional()
   @IsEnum(Direction)

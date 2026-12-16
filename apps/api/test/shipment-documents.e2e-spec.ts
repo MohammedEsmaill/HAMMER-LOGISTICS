@@ -206,12 +206,16 @@ describe('Shipment documents (e2e)', () => {
     // only the fixed lists screen sets it required, for import only
     await ctx
       .api(fx.tokens.scan)
-      .patch(`/api/shipment-document-types/${invoice.id}`, { required: true })
+      .patch(`/api/shipment-document-types/${invoice.id}`, {
+        requiredImport: true,
+      })
       .expect(403);
     await ctx
       .api(ctx.ceoToken)
       .patch(`/api/shipment-document-types/${invoice.id}`, {
-        required: true,
+        requiredImport: true,
+        // an import's paper only: never required on an export
+        requiredExport: true,
         direction: 'IMPORT',
       })
       .expect(200);
@@ -255,7 +259,45 @@ describe('Shipment documents (e2e)', () => {
     expect(after.body[0].present).toBe(true);
     await ctx
       .api(ctx.ceoToken)
-      .patch(`/api/shipment-document-types/${invoice.id}`, { required: false })
+      .patch(`/api/shipment-document-types/${invoice.id}`, {
+        requiredImport: false,
+        direction: null,
+      })
+      .expect(200);
+  });
+
+  it('required on exports only: an import does not wait for it', async () => {
+    const created = await ctx
+      .api(ctx.ceoToken)
+      .post('/api/shipment-document-types', {
+        section: 'CUSTOMS',
+        name: 'شهادة المنشأ للصادر',
+        requiredExport: true,
+      })
+      .expect(201);
+    expect(created.body).toMatchObject({
+      requiredImport: false,
+      requiredExport: true,
+      direction: null,
+    });
+    const list = await ctx
+      .api(fx.tokens.scan)
+      .get(`/api/shipments/${shipmentId}/documents/checklist`)
+      .expect(200);
+    expect(list.body.map((t: { id: number }) => t.id)).not.toContain(
+      created.body.id,
+    );
+    // made an import's paper: required on exports no more
+    const imported = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/shipment-document-types/${created.body.id}`, {
+        direction: 'IMPORT',
+      })
+      .expect(200);
+    expect(imported.body.requiredExport).toBe(false);
+    await ctx
+      .api(ctx.ceoToken)
+      .delete(`/api/shipment-document-types/${created.body.id}`)
       .expect(200);
   });
 
