@@ -487,11 +487,14 @@ export class ClearerSettlementsService {
         _sum: { difference: true },
       }),
       db.clearerFeePayment.aggregate({
-        where: { clearerId },
+        where: { clearerId, approvalStatus: { not: 'CANCELLED' } },
         _sum: { amount: true },
       }),
       db.permitCopy.aggregate({
-        where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+        where: {
+          clearerId,
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
         _sum: { amount: true, tip: true },
       }),
     ]);
@@ -531,7 +534,11 @@ export class ClearerSettlementsService {
   /** The shipment's card receipts (not voided): before the settlement and with it. */
   private cardPaymentsOf(db: Tx | PrismaService, shipmentId: number) {
     return db.cardPayment.findMany({
-      where: { shipmentId, voidedAt: null },
+      where: {
+        shipmentId,
+        voidedAt: null,
+        approvalStatus: { not: 'CANCELLED' },
+      },
       include: {
         account: { select: { id: true, name: true } },
         expenseType: { select: { id: true, name: true } },

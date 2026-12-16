@@ -113,7 +113,7 @@ export class ClientLedgerService {
       this.prisma.invoice.findMany({
         where: {
           voidedAt: null,
-          approvalStatus: { not: 'REJECTED' },
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
           ...(clientId ? { shipment: { clientId } } : {}),
         },
         select: {
@@ -148,7 +148,7 @@ export class ClientLedgerService {
       }),
       this.prisma.collection.findMany({
         where: {
-          approvalStatus: { not: 'REJECTED' },
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
           // a bounced cheque never paid anything
           depositStatus: { not: 'BOUNCED' },
           ...(clientId ? { clientId } : {}),

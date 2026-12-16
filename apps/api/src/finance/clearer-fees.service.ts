@@ -253,7 +253,10 @@ export class ClearerFeesService {
     if (!kept.length) return;
     const fees = await tx.clearerFee.findMany({
       where: { clearerId },
-      include: { adjustments: true, payments: true },
+      include: {
+        adjustments: true,
+        payments: { where: { approvalStatus: { not: 'CANCELLED' } } },
+      },
       orderBy: { id: 'asc' },
     });
     // what is still open on each fee before any offset
@@ -322,6 +325,7 @@ export class ClearerFeesService {
           include: { createdBy: { select: { id: true, email: true } } },
         },
         payments: {
+          where: { approvalStatus: { not: 'CANCELLED' } },
           orderBy: { id: 'asc' },
           include: {
             createdBy: { select: { id: true, email: true } },
@@ -375,7 +379,9 @@ export class ClearerFeesService {
       clearerId: q.clearerId,
       shipmentId: q.shipmentId,
       // not paid yet: no payment recorded (the remaining is checked below)
-      ...(q.unpaid ? { payments: { none: {} } } : {}),
+      ...(q.unpaid
+        ? { payments: { none: { approvalStatus: { not: 'CANCELLED' } } } }
+        : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.clearerFee.findMany({

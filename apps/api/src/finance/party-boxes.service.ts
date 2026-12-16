@@ -384,7 +384,7 @@ export class PartyBoxesService {
   }
 
   /** Reverses a document's live lines on its box (before posting its corrected ones). */
-  async reverse(tx: Tx, source: LineSource, actorId: number) {
+  async reverse(tx: Tx, source: LineSource, actorId: number, on?: Date) {
     const lines = await tx.partyBoxLine.findMany({
       where: { ...source, reversalOfId: null, reversedBy: null },
       orderBy: { id: 'asc' },
@@ -398,7 +398,7 @@ export class PartyBoxesService {
         boxId: l.boxId,
         direction: l.direction === 'IN' ? 'OUT' : 'IN',
         amount: l.amount,
-        date: l.lineDate,
+        date: on ?? l.lineDate,
         source,
         actorId,
         reversalOfId: l.id,

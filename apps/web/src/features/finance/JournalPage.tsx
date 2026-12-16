@@ -141,7 +141,7 @@ export function JournalTable({
       cell: (r) => (
         <div className="mx-auto max-w-80 min-w-48">
           {r.counterparty && <div className="font-medium">{r.counterparty}</div>}
-          <div className="line-clamp-2 text-sm text-muted">{r.description || '—'}</div>
+          <div className={`line-clamp-2 text-sm text-muted ${r.approvalStatus === 'CANCELLED' && !r.cancelRow ? 'line-through' : ''}`}>{r.description || '—'}</div>
           {r.fileNo && <div className="text-xs text-gold">ملف {r.fileNo}</div>}
         </div>
       ),
@@ -175,7 +175,7 @@ export function JournalTable({
       header: 'الحالة',
       cell: (r) => (
         <div className="flex flex-col items-start gap-1">
-          <Badge tone={STATUS[r.approvalStatus].tone}>{STATUS[r.approvalStatus].label}</Badge>
+          {r.cancelRow ? <Badge tone="danger">رجوع فلوس الإلغاء</Badge> : <Badge tone={STATUS[r.approvalStatus].tone}>{STATUS[r.approvalStatus].label}</Badge>}
           {r.deposit?.status === 'AWAITING' && <Badge tone="warning">بانتظار الإيداع</Badge>}
           {r.deposit?.status === 'BOUNCED' && <Badge tone="danger">ارتد</Badge>}
           {r.deposit?.status === 'DEPOSITED' && r.deposit.byId && r.deposit.date && <Badge tone="success">✓ أُودِع {formatDate(r.deposit.date)}</Badge>}
@@ -192,7 +192,7 @@ export function JournalTable({
     },
     { header: 'سجّلها', cell: (r) => <span className="text-sm text-muted">{personName(r.createdBy)}</span> },
   ];
-  return <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.type}-${r.id}`} loading={loading} error={error} empty={empty} onRowClick={onOpen} />;
+  return <DataTable columns={columns} rows={rows} rowKey={(r) => `${r.type}-${r.id}${r.cancelRow ? '-c' : ''}`} loading={loading} error={error} empty={empty} onRowClick={onOpen} />;
 }
 
 /**

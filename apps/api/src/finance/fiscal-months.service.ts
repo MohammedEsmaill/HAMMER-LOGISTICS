@@ -207,21 +207,21 @@ export class FiscalMonthsService {
       { ref: string; d: Date; kind: string }[]
     >`
       SELECT * FROM (
-        SELECT 'TR-' || "id" AS ref, "transfer_date" AS d, 'تحويل' AS kind FROM "transfers" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'OM-' || "id", "movement_date", 'حركة خزنة' FROM "other_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'SL-' || "id", "payment_date", 'مرتب' FROM "salary_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'AD-' || "id", "advance_date", 'سلفة' FROM "employee_advances" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'EX-' || "id", "expense_date", 'مصروف' FROM "general_expenses" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT "custody_no", "issue_date", 'عهدة' FROM "custodies" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'FA-' || "id", "adjustment_date", 'تسوية أتعاب' FROM "clearer_fee_adjustments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'FP-' || "id", "payment_date", 'صرف أتعاب' FROM "clearer_fee_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'CL-' || "id", "collection_date", 'تحصيل' FROM "collections" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي' FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة' FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'VC-' || "id", "payment_date", 'إيصال فيزا' FROM "card_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'TP-' || "id", "payment_date", 'صرف لمورد النقل' FROM "transport_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة مورد نقل' FROM "transport_claims" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
-        UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت' FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED')
+        SELECT 'TR-' || "id" AS ref, "transfer_date" AS d, 'تحويل' AS kind FROM "transfers" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'OM-' || "id", "movement_date", 'حركة خزنة' FROM "other_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'SL-' || "id", "payment_date", 'مرتب' FROM "salary_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'AD-' || "id", "advance_date", 'سلفة' FROM "employee_advances" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'EX-' || "id", "expense_date", 'مصروف' FROM "general_expenses" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT "custody_no", "issue_date", 'عهدة' FROM "custodies" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'FA-' || "id", "adjustment_date", 'تسوية أتعاب' FROM "clearer_fee_adjustments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'FP-' || "id", "payment_date", 'صرف أتعاب' FROM "clearer_fee_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'CL-' || "id", "collection_date", 'تحصيل' FROM "collections" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي' FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة' FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'VC-' || "id", "payment_date", 'إيصال فيزا' FROM "card_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'TP-' || "id", "payment_date", 'صرف لمورد النقل' FROM "transport_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة مورد نقل' FROM "transport_claims" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت' FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
       ) p
       WHERE p.d BETWEEN ${start}::date AND ${end}::date
       ORDER BY p.d`;

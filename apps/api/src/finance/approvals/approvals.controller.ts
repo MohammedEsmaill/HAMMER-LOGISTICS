@@ -42,6 +42,8 @@ export class ApprovalsController {
     'finance.approve',
     'finance.approved.edit',
     'finance.movements.create',
+    'finance.cancel',
+    'finance.cancel.request',
   )
   list(@CurrentUser() actor: AuthUser, @Query() query: ApprovalQueryDto) {
     return this.approvals.list(actor, query);

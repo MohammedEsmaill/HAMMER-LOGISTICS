@@ -148,7 +148,7 @@ export async function clientAccount(tx: Tx, clientId: number) {
       // the money in the account: a transfer or a cheque once its deposit is confirmed
       where: {
         clientId,
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         depositStatus: 'DEPOSITED',
       },
       select: {

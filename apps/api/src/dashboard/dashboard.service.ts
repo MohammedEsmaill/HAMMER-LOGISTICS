@@ -218,7 +218,7 @@ export class DashboardService {
             SELECT cl."opening_balance"
                    + coalesce((SELECT sum(t."difference") FROM "clearer_settlements" t
                                 WHERE t."clearer_id" = cl."id" AND t."status" = 'SAVED'), 0)
-                   - coalesce((SELECT sum(p."amount") FROM "clearer_fee_payments" p WHERE p."clearer_id" = cl."id"), 0)
+                   - coalesce((SELECT sum(p."amount") FROM "clearer_fee_payments" p WHERE p."clearer_id" = cl."id" AND p."approval_status" <> 'CANCELLED'), 0)
                    AS "balance"
               FROM "clearers" cl WHERE cl."deleted_at" IS NULL
           ) b`;

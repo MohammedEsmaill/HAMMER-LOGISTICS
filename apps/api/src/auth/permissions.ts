@@ -45,6 +45,9 @@ export const PERMISSIONS = {
     'موافقة مدير الحسابات (الدورة القديمة، غير مستخدمة)',
   'finance.approve': 'الاعتماد النهائي للحركات المالية (مدير الحسابات)',
   'finance.approved.edit': 'تعديل حركة مالية بعد اعتمادها',
+  'finance.cancel': 'إلغاء حركة مالية مباشرة، والبت في طلبات الإلغاء',
+  'finance.cancel.request':
+    'طلب إلغاء حركة مالية (يعتمده مدير العلاقات المالية)',
   'finance.payroll.manage': 'صرف المرتبات والسلف وكشوف السلف',
   'finance.expenses.manage': 'صرف المصاريف العمومية',
   'finance.expenses.report': 'تقرير المصاريف العمومية',
@@ -108,6 +111,7 @@ export const MODERATOR_PERMISSIONS: ReadonlySet<Permission> = new Set([
 export const HEAD_MANAGER_ROLE = 'HEAD_MANAGER';
 export const NOT_HEAD_MANAGER: ReadonlySet<Permission> = new Set([
   'roles.manage',
+  'finance.cancel',
   'finance.review',
   'finance.manager_approve',
   'finance.approve',
@@ -133,6 +137,7 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'backups.manage',
   'finance.months.close',
   'finance.approved.edit',
+  'finance.cancel',
   'finance.fees.adjust',
   'clients.manage',
   'employees.manage',

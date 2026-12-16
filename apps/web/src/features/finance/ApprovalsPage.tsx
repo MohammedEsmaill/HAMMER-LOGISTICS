@@ -1,4 +1,5 @@
 import { SearchInput } from '@/components/ui/SearchInput';
+import { CancellationsPanel } from './CancellationsPanel';
 import { personName } from '@/lib/format';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -401,6 +402,7 @@ export default function ApprovalsPage() {
   return (
     <>
       <PageHeader title="اعتماد المعاملات المالية" actions={<ReportButton build={report} />} />
+      <CancellationsPanel onOpen={setOpen} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="الحالة" className="flex overflow-hidden rounded-xl border border-line">
           {tabs.map((t) => (

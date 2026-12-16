@@ -88,6 +88,8 @@ import {
 import { TransportService } from '../transport/transport.service';
 import { AttachmentsController } from './attachments.controller';
 import { AttachmentsService } from './attachments.service';
+import { CancellationsController } from './cancellations/cancellations.controller';
+import { CancellationsService } from './cancellations/cancellations.service';
 
 @Module({
   imports: [LookupsModule, WhatsappModule],
@@ -129,6 +131,7 @@ import { AttachmentsService } from './attachments.service';
     ShipmentTransportController,
     TransportFinanceController,
     AttachmentsController,
+    CancellationsController,
   ],
   providers: [
     PendingReceiptsService,
@@ -167,6 +170,7 @@ import { AttachmentsService } from './attachments.service';
     ClearerWhatsappService,
     TransportService,
     AttachmentsService,
+    CancellationsService,
   ],
   exports: [
     ShipmentAccountService,

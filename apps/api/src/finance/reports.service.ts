@@ -46,7 +46,7 @@ export class ReportsService {
 
   /** Totals per currency and per operation type, then every operation. */
   private async journalReport(actor: AuthUser, q: JournalQueryDto) {
-    const { rows, totals, truncated } = await this.journal.all(actor, q);
+    const { rows, totals, truncated } = await this.journal.all(actor, q, true);
     const byType = new Map<
       string,
       {
@@ -163,7 +163,7 @@ export class ReportsService {
 
   /** Expense totals per expense type, then every expense. */
   private async expenses(actor: AuthUser, q: JournalQueryDto) {
-    const { rows, totals, truncated } = await this.journal.all(actor, q);
+    const { rows, totals, truncated } = await this.journal.all(actor, q, true);
     const ids = rows.map((r) => r.id);
     // per main item, and within it per type; the bank charges paid with them on their own line
     const byItem = ids.length

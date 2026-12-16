@@ -135,6 +135,9 @@ export const NAV: NavItem[] = [
       'finance.approve',
       'finance.approved.edit',
       'finance.movements.create',
+      // the cancellation requests are decided there
+      'finance.cancel',
+      'finance.cancel.request',
     ],
   },
   {

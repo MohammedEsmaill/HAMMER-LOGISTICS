@@ -145,7 +145,7 @@ async function approvedBalance(tx: Tx, clearerId: number) {
                    WHERE t."clearer_id" = c."id" AND t."status" = 'SAVED' AND t."approval_status" = 'APPROVED'), 0)
       + COALESCE((SELECT sum(p."amount" + p."tip") FROM "permit_copies" p
                    WHERE p."clearer_id" = c."id" AND p."approval_status" = 'APPROVED'), 0)
-      - COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id"), 0))::text AS b
+      - COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id" AND f."approval_status" <> 'CANCELLED'), 0))::text AS b
       FROM "clearers" c WHERE c."id" = ${clearerId}`;
   return row?.b ?? '0';
 }
@@ -239,7 +239,7 @@ export async function monthlyClearerSummaries(tx: Tx, monthStart: Date) {
                     AND t."status" = 'SAVED' AND t."approval_status" = 'APPROVED' AND t."settlement_date" < ${monthStart}), 0)
        + COALESCE((SELECT sum(p."amount" + p."tip") FROM "permit_copies" p WHERE p."clearer_id" = c."id"
                     AND p."approval_status" = 'APPROVED' AND p."copy_date" < ${monthStart}), 0)
-       - COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id"
+       - COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id" AND f."approval_status" <> 'CANCELLED'
                     AND f."payment_date" < ${monthStart}), 0))::text AS opening,
       (SELECT count(*)::int FROM "clearer_settlements" t WHERE t."clearer_id" = c."id" AND t."status" = 'SAVED'
          AND t."approval_status" = 'APPROVED' AND t."settlement_date" >= ${monthStart} AND t."settlement_date" < ${next}) AS st_count,
@@ -249,9 +249,9 @@ export async function monthlyClearerSummaries(tx: Tx, monthStart: Date) {
          AND p."copy_date" >= ${monthStart} AND p."copy_date" < ${next}) AS pc_count,
       COALESCE((SELECT sum(p."amount" + p."tip") FROM "permit_copies" p WHERE p."clearer_id" = c."id" AND p."approval_status" = 'APPROVED'
          AND p."copy_date" >= ${monthStart} AND p."copy_date" < ${next}), 0)::text AS pc_sum,
-      (SELECT count(*)::int FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id"
+      (SELECT count(*)::int FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id" AND f."approval_status" <> 'CANCELLED'
          AND f."payment_date" >= ${monthStart} AND f."payment_date" < ${next}) AS pay_count,
-      COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id"
+      COALESCE((SELECT sum(f."amount") FROM "clearer_fee_payments" f WHERE f."clearer_id" = c."id" AND f."approval_status" <> 'CANCELLED'
          AND f."payment_date" >= ${monthStart} AND f."payment_date" < ${next}), 0)::text AS pay_sum,
       (SELECT count(*)::int FROM "custodies" u WHERE u."clearer_id" = c."id" AND u."holder_type" = 'CLEARER'
          AND u."status" = 'OPEN' AND u."cancelled_at" IS NULL) AS open_count,
@@ -259,7 +259,7 @@ export async function monthlyClearerSummaries(tx: Tx, monthStart: Date) {
          AND u."status" = 'OPEN' AND u."cancelled_at" IS NULL), 0)::text AS open_sum,
       ((SELECT count(*)::int FROM "clearer_settlements" t WHERE t."clearer_id" = c."id" AND t."status" = 'SAVED'
           AND t."approval_status" <> 'APPROVED')
-       + (SELECT count(*)::int FROM "permit_copies" p WHERE p."clearer_id" = c."id" AND p."approval_status" NOT IN ('APPROVED', 'REJECTED'))) AS waiting
+       + (SELECT count(*)::int FROM "permit_copies" p WHERE p."clearer_id" = c."id" AND p."approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED'))) AS waiting
       FROM "clearers" c
      WHERE c."deleted_at" IS NULL AND c."is_active"`;
   let queued = 0;

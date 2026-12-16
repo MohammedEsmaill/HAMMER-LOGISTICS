@@ -46,7 +46,7 @@ export class PermitCopiesService {
   async ofShipment(shipmentId: number) {
     const [items, last] = await Promise.all([
       this.prisma.permitCopy.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
         include: INCLUDE,
         orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
       }),

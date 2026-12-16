@@ -35,7 +35,7 @@ export async function truckingDraft(
       },
       trips: true,
       transportClaims: {
-        where: { approvalStatus: { not: 'REJECTED' } },
+        where: { approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
         select: { amount: true, demurrage: true, freightVat: true },
       },
     },

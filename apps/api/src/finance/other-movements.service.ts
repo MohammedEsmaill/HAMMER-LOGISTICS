@@ -298,7 +298,7 @@ export class OtherMovementsService {
       where: {
         accountId,
         kind: 'INTEREST',
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
       _sum: { amount: true },

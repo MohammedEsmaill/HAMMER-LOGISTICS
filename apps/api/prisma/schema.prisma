@@ -250,6 +250,8 @@ enum ApprovalStatus {
   MANAGER_APPROVED
   APPROVED
   REJECTED
+  /// cancelled (إلغاء): its money returned on the cancel day, out of every account and report
+  CANCELLED
 }
 
 /// Every stage of every shipment type. The ordered list per type lives in code.
@@ -519,6 +521,8 @@ model User {
   custodiesCancelled        Custody[]              @relation("CustodyCancelledBy")
   assetsCreated             FixedAsset[]           @relation("AssetCreatedBy")
   assetTxCreated            AssetTransaction[]     @relation("AssetTxCreatedBy")
+  cancelsRequested          DocumentCancellation[] @relation("CancelRequestedBy")
+  cancelsDecided            DocumentCancellation[] @relation("CancelDecidedBy")
   cardPaymentsCreated       CardPayment[]          @relation("CardPaymentCreatedBy")
   permitCopiesCreated       PermitCopy[]           @relation("PermitCopyCreatedBy")
   attachmentsUploaded       FinanceAttachment[]    @relation("AttachmentUploadedBy")
@@ -1276,7 +1280,8 @@ model SalaryPayment {
   approvedBy  User?           @relation("SalaryApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   rejectedBy  User?           @relation("SalaryRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
-  @@unique([employeeId, salaryMonth])
+  /// one live salary per employee and month (a cancelled one frees the month): a partial unique index in SQL
+  @@index([employeeId, salaryMonth])
   @@index([approvalStatus])
   @@map("salary_payments")
 }
@@ -2346,6 +2351,8 @@ enum InboxKind {
   CARD_LOW_BALANCE
   /// a custody asked for from a shipment: to the general auditor, the treasury, then who asked
   CUSTODY_REQUEST
+  /// a money document cancelled or asked to be: to the financial relations manager and the CEO
+  CANCELLATION
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.
@@ -3192,4 +3199,37 @@ model UserActivitySpan {
   @@index([userId, startedAt])
   @@index([startedAt])
   @@map("user_activity_spans")
+}
+
+enum CancellationStatus {
+  /// asked by the accounts manager: the financial relations manager decides
+  REQUESTED
+  CANCELLED
+  DECLINED
+}
+
+/// A money document cancelled (or asked to be): its money returned on cancelDate by a reversal.
+model DocumentCancellation {
+  id             Int                @id @default(autoincrement())
+  /// the approvable type: EXPENSE, CARD, FEE_PAYMENT, TRANSPORT, SALARY, ADVANCE, TRANSFER, OTHER, PARTY, PARTY_BOX
+  docType        String             @map("doc_type")
+  docId          Int                @map("doc_id")
+  status         CancellationStatus
+  reason         String
+  /// the document's approval status before it was cancelled
+  previousStatus ApprovalStatus?    @map("previous_status")
+  requestedById  Int                @map("requested_by")
+  requestedAt    DateTime           @default(now()) @map("requested_at")
+  decidedById    Int?               @map("decided_by")
+  decidedAt      DateTime?          @map("decided_at")
+  declineReason  String?            @map("decline_reason")
+  /// the business date of the reversal (the cancel day)
+  cancelDate     DateTime?          @map("cancel_date") @db.Date
+
+  requestedBy User  @relation("CancelRequestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User? @relation("CancelDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([docType, docId])
+  @@index([status])
+  @@map("document_cancellations")
 }

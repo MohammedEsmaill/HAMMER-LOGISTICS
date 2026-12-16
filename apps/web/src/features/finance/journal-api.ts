@@ -48,6 +48,8 @@ export interface JournalRow {
   fileNo: string | null;
   description: string;
   approvalStatus: ApprovalStatus;
+  /** a cancellation's return on its day (the operation itself stays on its own day) */
+  cancelRow?: boolean;
   createdBy: { id: number; email: string };
   createdAt: string;
   /** a collection by transfer or cheque: whether it reached the account */

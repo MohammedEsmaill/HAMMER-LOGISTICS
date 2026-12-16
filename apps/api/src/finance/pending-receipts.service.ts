@@ -145,6 +145,8 @@ export class PendingReceiptsService {
         : db.generalExpense.findMany({
             where: {
               ...pending,
+              // a cancelled expense waits for no receipt
+              approvalStatus: { not: 'CANCELLED' },
               ...(recordedById ? { createdById: recordedById } : {}),
             },
             select: {
@@ -162,6 +164,7 @@ export class PendingReceiptsService {
         where: {
           ...pending,
           voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
           ...(shipmentId ? { shipmentId } : {}),
           ...(recordedById ? { createdById: recordedById } : {}),
         },

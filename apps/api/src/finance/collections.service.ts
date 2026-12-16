@@ -420,7 +420,7 @@ export class CollectionsService {
     const rows = await this.prisma.collection.findMany({
       where: {
         depositStatus: 'AWAITING',
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         ...(all ? {} : { createdById: actor.id }),
       },
       select: {
@@ -462,7 +462,7 @@ export class CollectionsService {
     return this.prisma.collection.count({
       where: {
         depositStatus: 'AWAITING',
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         ...(seesAllDeposits(actor) ? {} : { createdById: actor.id }),
       },
     });

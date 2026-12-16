@@ -548,6 +548,15 @@ const GRANTS: {
       FINANCIAL_RELATIONS: ['shipments.invoices.view'],
     },
   },
+  {
+    // Dec 2026: cancelling money documents: the financial relations manager directly,
+    // the accounts manager by a request the financial relations manager decides
+    id: 'document-cancellations',
+    roles: {
+      FINANCIAL_RELATIONS: ['finance.cancel'],
+      ACCOUNTS_MANAGER: ['finance.cancel.request'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

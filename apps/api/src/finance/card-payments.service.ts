@@ -309,12 +309,13 @@ export class CardPaymentsService {
 }
 
 /** A closed custody settlement shows what the clearer's cards paid on its shipment: kept up to date. */
-async function refreshSettlementCards(
+/** A settlement's visa total: its shipment's live receipts (not voided, not cancelled). */
+export async function refreshSettlementCards(
   tx: Prisma.TransactionClient,
   shipmentId: number,
 ) {
   const payments = await tx.cardPayment.findMany({
-    where: { shipmentId, voidedAt: null },
+    where: { shipmentId, voidedAt: null, approvalStatus: { not: 'CANCELLED' } },
     select: { amount: true, commission: true },
   });
   const cardTotal = payments.reduce(

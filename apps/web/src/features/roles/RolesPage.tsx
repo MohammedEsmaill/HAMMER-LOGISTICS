@@ -31,7 +31,7 @@ type Form = z.infer<typeof schema>;
 
 /** The two shipment-view permissions are alternatives: ticking one clears the other. */
 /** What the head manager never holds. */
-const NOT_HEAD_MANAGER = new Set(['roles.manage', 'finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit']);
+const NOT_HEAD_MANAGER = new Set(['roles.manage', 'finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.cancel']);
 
 const EXCLUSIVE: Record<string, string> = {
   'shipments.view.all': 'shipments.view.own',

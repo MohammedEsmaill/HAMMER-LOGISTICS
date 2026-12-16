@@ -94,7 +94,7 @@ export class HolderLedgerService {
           },
         }),
         this.prisma.clearerFeePayment.findMany({
-          where: { clearerId },
+          where: { clearerId, approvalStatus: { not: 'CANCELLED' } },
           include: { account: { select: { name: true } } },
         }),
         this.prisma.moneyAccount.findMany({
@@ -107,7 +107,10 @@ export class HolderLedgerService {
           select: { id: true, containersCount: true },
         }),
         this.prisma.permitCopy.findMany({
-          where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+          where: {
+            clearerId,
+            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+          },
           include: {
             shipment: {
               select: {
@@ -124,7 +127,7 @@ export class HolderLedgerService {
           where: {
             clearerId,
             voidedAt: null,
-            approvalStatus: { not: 'REJECTED' },
+            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
           },
           _sum: { amount: true, commission: true },
         }),
@@ -367,7 +370,10 @@ export class HolderLedgerService {
         },
       }),
       this.prisma.permitCopy.findMany({
-        where: { clearerId, approvalStatus: { not: 'REJECTED' } },
+        where: {
+          clearerId,
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
         select: { shipmentId: true },
       }),
     ]);
@@ -436,7 +442,10 @@ export class HolderLedgerService {
             where: { cancelledAt: null },
             select: { amount: true },
           },
-          feePayments: { select: { amount: true } },
+          feePayments: {
+            where: { approvalStatus: { not: 'CANCELLED' } },
+            select: { amount: true },
+          },
         },
         orderBy: { id: 'asc' },
       }),
@@ -558,6 +567,7 @@ export class HolderLedgerService {
       this.prisma.clearerFeePayment.findMany({
         where: {
           beneficiaryId: id,
+          approvalStatus: { not: 'CANCELLED' },
           ...(range ? { paymentDate: range } : {}),
         },
         select: {
@@ -663,7 +673,10 @@ export class HolderLedgerService {
           },
         },
         cardPayments: {
-          where: { voidedAt: null, approvalStatus: { not: 'REJECTED' } },
+          where: {
+            voidedAt: null,
+            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+          },
           select: { amount: true, commission: true },
         },
       },
@@ -716,7 +729,11 @@ export class HolderLedgerService {
       select: { id: true, fileNo: true, clearerId: true },
     });
     const copies = await this.prisma.permitCopy.findMany({
-      where: { shipmentId, clearerId, approvalStatus: { not: 'REJECTED' } },
+      where: {
+        shipmentId,
+        clearerId,
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+      },
       orderBy: { id: 'asc' },
     });
     if (!shipment || (shipment.clearerId !== clearerId && !copies.length))
@@ -752,7 +769,7 @@ export class HolderLedgerService {
           shipmentId,
           clearerId,
           voidedAt: null,
-          approvalStatus: { not: 'REJECTED' },
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         },
         include: { expenseType: { select: { name: true } } },
         orderBy: { paymentDate: 'asc' },
@@ -885,7 +902,7 @@ export class HolderLedgerService {
       this.prisma.clearerSettlement.findMany({
         where: {
           status: 'SAVED',
-          approvalStatus: { not: 'REJECTED' },
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
           ...(range ? { settlementDate: range } : {}),
         },
         select: {
@@ -1091,6 +1108,7 @@ export class HolderLedgerService {
       const rows = await this.prisma.cardPayment.findMany({
         where: {
           voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
           ...(clearerId ? { clearerId } : {}),
           ...(range ? { paymentDate: range } : {}),
         },

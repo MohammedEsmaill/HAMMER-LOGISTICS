@@ -54,6 +54,8 @@ export async function assertReceiptsFree(
         JOIN "shipments" s ON s."id" = p."shipment_id"
         JOIN "money_accounts" a ON a."id" = p."account_id"
        WHERE p."reference" IS NOT NULL AND p."id" NOT IN (${Prisma.join(card)})
+         -- a receipt taken off its settlement or cancelled frees its number
+         AND p."voided_at" IS NULL AND p."approval_status" <> 'CANCELLED'
       UNION ALL
       SELECT upper(regexp_replace(n."reference", '\\s', '', 'g')), s."file_no", 'نسخة سماح ' || cl."full_name"
         FROM "permit_copies" n

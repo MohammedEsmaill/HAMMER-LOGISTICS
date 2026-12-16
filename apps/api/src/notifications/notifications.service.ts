@@ -553,7 +553,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const custodies = await this.prisma.custody.findMany({
       where: {
         status: 'OPEN',
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         issueDate: {
           lte: new Date(today.getTime() - OPEN_CUSTODY_DAYS * DAY_MS),
         },
@@ -793,7 +793,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const late = await this.prisma.collection.findMany({
       where: {
         depositStatus: 'AWAITING',
-        approvalStatus: { not: 'REJECTED' },
+        approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         collectionDate: {
           lte: new Date(today.getTime() - DEPOSIT_REMIND_DAYS * DAY_MS),
         },

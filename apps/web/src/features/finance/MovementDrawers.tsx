@@ -1,4 +1,6 @@
 import { EntryDate } from './EntryDate';
+import { CancelSection } from './CancelSection';
+import { isCancelable, type CancelableType } from './cancel-api';
 import { ChargesSummary } from './ChargesSummary';
 import { personName } from '@/lib/format';
 import { Attachments } from './Attachments';
@@ -41,7 +43,9 @@ const who = personName;
  * manager approves. Older documents may still show the accounts manager middle step,
  * or (salaries and advances) a single approval.
  */
-export function ApprovalTrail({ doc, history }: { doc: Approval & { id?: number }; history?: HistoryKind }) {
+export function ApprovalTrail({ doc, history, cancelType }: { doc: Approval & { id?: number }; history?: HistoryKind; cancelType?: CancelableType }) {
+  // a money document that may be cancelled shows its cancellation here
+  const cancel = cancelType ?? (isCancelable(history) ? history : undefined);
   const { can, user } = useAuth();
   const singleStep = !!doc.approvedAt && !doc.reviewedAt;
   const steps = [
@@ -53,7 +57,7 @@ export function ApprovalTrail({ doc, history }: { doc: Approval & { id?: number 
     { label: 'الاعتماد النهائي', by: doc.approvedBy, at: doc.approvedAt, done: !!doc.approvedAt, role: 'مدير الحسابات', permission: 'finance.approve' as const },
   ];
   // the step it waits at now (none once approved or rejected)
-  const open = doc.approvalStatus === 'APPROVED' || doc.approvalStatus === 'REJECTED' ? -1 : steps.findIndex((s) => !s.done);
+  const open = doc.approvalStatus === 'APPROVED' || doc.approvalStatus === 'REJECTED' || doc.approvalStatus === 'CANCELLED' ? -1 : steps.findIndex((s) => !s.done);
   const mine = (s: (typeof steps)[number]) => !!s.permission && can(s.permission) && doc.createdBy.id !== user?.id;
   return (
     <div className="space-y-3 rounded-xl border border-line p-4">
@@ -101,6 +105,7 @@ export function ApprovalTrail({ doc, history }: { doc: Approval & { id?: number 
           </div>
         </div>
       )}
+      {cancel && doc.id ? <CancelSection type={cancel} id={doc.id} version={doc.version} /> : null}
     </div>
   );
 }

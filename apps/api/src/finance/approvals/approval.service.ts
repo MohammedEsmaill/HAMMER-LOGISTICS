@@ -841,6 +841,7 @@ export const STATUS_LABELS: Record<ApprovalStatus, string> = {
   MANAGER_APPROVED: 'وافق مدير الحسابات',
   APPROVED: 'معتمدة',
   REJECTED: 'مرفوضة',
+  CANCELLED: 'ملغاة',
 };
 
 /**
@@ -858,6 +859,8 @@ export function assertCanEdit(
     createdAt?: Date | null;
   },
 ): { resetApproval: boolean } {
+  if (doc.approvalStatus === 'CANCELLED')
+    throw new BadRequestException('الحركة ملغاة، ولا تُعدَّل');
   if (doc.approvalStatus === 'APPROVED') {
     if (!can(actor, 'finance.approved.edit')) {
       throw new ForbiddenException(

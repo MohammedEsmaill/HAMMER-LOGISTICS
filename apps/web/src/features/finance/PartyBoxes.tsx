@@ -321,7 +321,7 @@ export function PartyBoxEntryDrawer({
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}
-        {entry && <ApprovalTrail doc={entry} />}
+        {entry && <ApprovalTrail doc={entry} cancelType="PARTY_BOX" />}
       </div>
     </Drawer>
   );

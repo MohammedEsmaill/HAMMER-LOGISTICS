@@ -62,9 +62,12 @@ export class PayrollService {
   /** What the salary form needs before paying: basic, advance balance, already paid. */
   async preview(employeeId: number, month: string) {
     const employee = await this.findEmployee(this.prisma, employeeId);
-    const paid = await this.prisma.salaryPayment.findUnique({
+    // a cancelled salary frees its month
+    const paid = await this.prisma.salaryPayment.findFirst({
       where: {
-        employeeId_salaryMonth: { employeeId, salaryMonth: monthStart(month) },
+        employeeId,
+        salaryMonth: monthStart(month),
+        approvalStatus: { not: 'CANCELLED' },
       },
       select: { id: true, net: true, paymentDate: true },
     });
@@ -100,7 +103,11 @@ export class PayrollService {
           take: q.pageSize,
         }),
         this.prisma.salaryPayment.count({ where }),
-        this.prisma.salaryPayment.aggregate({ where, _sum: { net: true } }),
+        // a cancelled salary is listed, not counted
+        this.prisma.salaryPayment.aggregate({
+          where: { ...where, AND: [{ approvalStatus: { not: 'CANCELLED' } }] },
+          _sum: { net: true },
+        }),
       ])
       .then(([items, total, sum]) => ({
         items,
@@ -133,12 +140,11 @@ export class PayrollService {
     const id = await this.prisma.$transaction(async (tx) => {
       // the employee row lock serialises everything that touches their advance balance
       const employee = await this.lockEmployee(tx, dto.employeeId);
-      const exists = await tx.salaryPayment.findUnique({
+      const exists = await tx.salaryPayment.findFirst({
         where: {
-          employeeId_salaryMonth: {
-            employeeId: employee.id,
-            salaryMonth: month,
-          },
+          employeeId: employee.id,
+          salaryMonth: month,
+          approvalStatus: { not: 'CANCELLED' },
         },
       });
       if (exists) {
@@ -527,7 +533,7 @@ export class PayrollService {
     const employee = await this.findEmployee(this.prisma, employeeId);
     const [advances, salaries] = await Promise.all([
       this.prisma.employeeAdvance.findMany({
-        where: { employeeId },
+        where: { employeeId, approvalStatus: { not: 'CANCELLED' } },
         select: {
           id: true,
           amount: true,
@@ -537,7 +543,11 @@ export class PayrollService {
         },
       }),
       this.prisma.salaryPayment.findMany({
-        where: { employeeId, advanceDeduction: { gt: 0 } },
+        where: {
+          employeeId,
+          advanceDeduction: { gt: 0 },
+          approvalStatus: { not: 'CANCELLED' },
+        },
         select: {
           id: true,
           advanceDeduction: true,
@@ -604,9 +614,9 @@ export class PayrollService {
       SELECT e."id" AS "employee_id", e."full_name", e."code",
              coalesce(a."total", 0) AS "advances", coalesce(s."total", 0) AS "deducted"
         FROM "employees" e
-        JOIN (SELECT "employee_id", sum("amount") AS "total" FROM "employee_advances" GROUP BY 1) a
+        JOIN (SELECT "employee_id", sum("amount") AS "total" FROM "employee_advances" WHERE "approval_status" <> 'CANCELLED' GROUP BY 1) a
           ON a."employee_id" = e."id"
-        LEFT JOIN (SELECT "employee_id", sum("advance_deduction") AS "total" FROM "salary_payments" GROUP BY 1) s
+        LEFT JOIN (SELECT "employee_id", sum("advance_deduction") AS "total" FROM "salary_payments" WHERE "approval_status" <> 'CANCELLED' GROUP BY 1) s
           ON s."employee_id" = e."id"
        ORDER BY e."full_name"`;
     return rows.map((r) => ({
@@ -626,11 +636,11 @@ export class PayrollService {
   ): Promise<Prisma.Decimal> {
     const [advances, deducted] = await Promise.all([
       tx.employeeAdvance.aggregate({
-        where: { employeeId },
+        where: { employeeId, approvalStatus: { not: 'CANCELLED' } },
         _sum: { amount: true },
       }),
       tx.salaryPayment.aggregate({
-        where: { employeeId },
+        where: { employeeId, approvalStatus: { not: 'CANCELLED' } },
         _sum: { advanceDeduction: true },
       }),
     ]);

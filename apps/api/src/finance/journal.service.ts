@@ -58,6 +58,7 @@ interface RawRow {
   file_no: string | null;
   description: string;
   approval_status: string;
+  cancel_row: boolean;
   created_by: number;
   created_email: string;
   created_name: string;
@@ -171,8 +172,9 @@ export class JournalService {
   }
 
   /** Every matching row, oldest first, for a report (capped). */
-  async all(actor: AuthUser, q: JournalQueryDto) {
-    const where = this.where(actor, q);
+  /** Every row of the filter; `live`: a report's, without the cancelled operations. */
+  async all(actor: AuthUser, q: JournalQueryDto, live = false) {
+    const where = this.where(actor, q, live);
     const [rows, totals] = await Promise.all([
       this.rows(where, JOURNAL_EXPORT_LIMIT, 0, true),
       this.totals(where),
@@ -180,7 +182,7 @@ export class JournalService {
     return { rows, totals, truncated: rows.length === JOURNAL_EXPORT_LIMIT };
   }
 
-  private where(actor: AuthUser, q: JournalQueryDto): Prisma.Sql {
+  private where(actor: AuthUser, q: JournalQueryDto, live = false): Prisma.Sql {
     const parts: Prisma.Sql[] = [];
     if (!canSeeRestricted(actor)) parts.push(Prisma.sql`NOT j."restricted"`);
     if (q.from) parts.push(Prisma.sql`j."operation_date" >= ${q.from}::date`);
@@ -194,6 +196,8 @@ export class JournalService {
     }
     if (q.currency) parts.push(Prisma.sql`j."currency" = ${q.currency}`);
     if (q.status) parts.push(Prisma.sql`j."approval_status" = ${q.status}`);
+    // a report counts what happened: a cancelled operation and its return left out
+    if (live) parts.push(Prisma.sql`j."approval_status" <> 'CANCELLED'`);
     if (q.flow) parts.push(Prisma.sql`j."flow" = ${q.flow}`);
     if (q.createdBy) parts.push(Prisma.sql`j."created_by" = ${q.createdBy}`);
     if (q.search) parts.push(journalSearch(q.search));
@@ -243,6 +247,8 @@ export class JournalService {
       fileNo: r.file_no,
       description: withoutChargesWords(r.description),
       approvalStatus: r.approval_status,
+      // a cancellation's return on its day (the operation itself stays on its own day)
+      cancelRow: r.cancel_row,
       createdBy: {
         id: r.created_by,
         email: r.created_email,

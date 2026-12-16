@@ -322,7 +322,10 @@ export class ExpensesService {
 
   /** The report: totals per main item, per type and per payee for the filter, and the grand total. */
   async report(q: ExpensesQueryDto) {
-    const where = await this.where(q);
+    // a cancelled expense is not spent
+    const where: Prisma.GeneralExpenseWhereInput = {
+      AND: [await this.where(q), { approvalStatus: { not: 'CANCELLED' } }],
+    };
     const [byType, byPayee, sum, types, charges] = await Promise.all([
       this.prisma.generalExpense.groupBy({
         by: ['expenseTypeId'],

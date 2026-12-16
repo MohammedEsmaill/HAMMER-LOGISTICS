@@ -54,7 +54,7 @@ export class JournalQueryDto extends ListQueryDto {
   currency?: 'EGP' | 'USD';
 
   @IsOptional()
-  @IsIn(['PENDING', 'REVIEWED', 'MANAGER_APPROVED', 'APPROVED', 'REJECTED'])
+  @IsIn(['PENDING', 'REVIEWED', 'MANAGER_APPROVED', 'APPROVED', 'REJECTED', 'CANCELLED'])
   status?: string;
 
   @IsOptional()

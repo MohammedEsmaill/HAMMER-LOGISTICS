@@ -104,8 +104,10 @@ export class PartiesService {
           _count: { select: { movements: true } },
         },
       }),
+      // a cancelled movement owes nothing
       this.prisma.partyMovement.groupBy({
         by: ['partyId', 'currency', 'direction'],
+        where: { approvalStatus: { not: 'CANCELLED' } },
         orderBy: [{ partyId: 'asc' }],
         _sum: { amount: true },
       }),
@@ -184,13 +186,13 @@ export class PartiesService {
       q.from
         ? this.prisma.partyMovement.groupBy({
             by: ['partyId', 'currency', 'direction'],
-            where: { partyId: id, movementDate: { lt: q.from } },
+            where: { partyId: id, movementDate: { lt: q.from }, approvalStatus: { not: 'CANCELLED' } },
             orderBy: [{ partyId: 'asc' }],
             _sum: { amount: true },
           })
         : Promise.resolve([]),
       this.prisma.partyMovement.findMany({
-        where: { partyId: id, movementDate: { gte: q.from, lte: q.to } },
+        where: { partyId: id, movementDate: { gte: q.from, lte: q.to }, approvalStatus: { not: 'CANCELLED' } },
         include: {
           account: ACCOUNT,
           box: { select: { id: true, currency: true } },
@@ -211,7 +213,7 @@ export class PartiesService {
               kind: 'INTEREST',
               direction: 'OUT',
               beneficiary: { partyId: id },
-              approvalStatus: { not: 'REJECTED' },
+              approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
               movementDate: { gte: q.from, lte: q.to },
             },
             include: { account: ACCOUNT, createdBy: DOCUMENT_INCLUDE.createdBy },
@@ -238,7 +240,7 @@ export class PartiesService {
     });
     const sums = await this.prisma.partyMovement.groupBy({
       by: ['partyId', 'currency', 'direction'],
-      where: { partyId: id, movementDate: { lte: q.to } },
+      where: { partyId: id, movementDate: { lte: q.to }, approvalStatus: { not: 'CANCELLED' } },
       orderBy: [{ partyId: 'asc' }],
       _sum: { amount: true },
     });

@@ -3,7 +3,7 @@ import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 
 export type Currency = 'EGP' | 'USD';
-export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED';
+export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT' | 'INTEREST';
 export type Direction = 'IN' | 'OUT';
 export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PARTY_BOX';
@@ -45,6 +45,7 @@ export const STATUS: Record<ApprovalStatus, { label: string; tone: 'muted' | 'go
   MANAGER_APPROVED: { label: 'وافق مدير الحسابات', tone: 'gold' },
   APPROVED: { label: 'معتمدة', tone: 'success' },
   REJECTED: { label: 'مرفوضة', tone: 'danger' },
+  CANCELLED: { label: 'ملغاة', tone: 'danger' },
 };
 
 export const OTHER_KINDS: Record<OtherKind, string> = {

@@ -30,7 +30,7 @@ export class ShipmentProfitService {
       await Promise.all([
         this.prisma.custody.findMany({
           // a rejected custody was reversed: no money left the box
-          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
           select: {
             custodyNo: true,
             status: true,
@@ -52,7 +52,7 @@ export class ShipmentProfitService {
           where: {
             shipmentId,
             voidedAt: null,
-            approvalStatus: { not: 'REJECTED' },
+            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
           },
           select: { amount: true, commission: true },
         }),
@@ -60,12 +60,12 @@ export class ShipmentProfitService {
         truckingDraft(this.prisma, shipmentId),
         // نسخة السماح: the copy (billed) and its tip (ours), paid by the clearer
         this.prisma.permitCopy.findMany({
-          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
           select: { amount: true, tip: true },
         }),
         // the transport suppliers' بياتات and receipts: spent, billed on the statement
         this.prisma.transportClaim.findMany({
-          where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+          where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
           select: { demurrage: true, itemsTotal: true },
         }),
       ]);

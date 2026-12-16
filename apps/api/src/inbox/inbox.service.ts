@@ -162,7 +162,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       const count = await this.prisma.collection.count({
         where: {
           depositStatus: 'AWAITING',
-          approvalStatus: { not: 'REJECTED' },
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
         },
       });
       if (count)

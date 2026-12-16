@@ -19,6 +19,8 @@ const STATUS_MESSAGES: Record<number, string> = {
 export class ApiError extends Error {
   readonly status: number;
   readonly messages: string[];
+  /** the API's whole answer, for the extra details some refusals carry */
+  body?: unknown;
 
   constructor(status: number, messages: string[]) {
     const list = messages.length
@@ -42,7 +44,9 @@ export class ApiError extends Error {
     const messages = list.filter(
       (m): m is string => typeof m === 'string' && /[؀-ۿ]/.test(m),
     );
-    return new ApiError(status, messages);
+    const error = new ApiError(status, messages);
+    error.body = body;
+    return error;
   }
 
   static network(): ApiError {

@@ -40,6 +40,8 @@ export type Permission =
   | 'finance.manager_approve'
   | 'finance.approve'
   | 'finance.approved.edit'
+  | 'finance.cancel'
+  | 'finance.cancel.request'
   | 'finance.payroll.manage'
   | 'finance.expenses.manage'
   | 'finance.expenses.report'

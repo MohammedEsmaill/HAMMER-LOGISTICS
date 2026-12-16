@@ -148,6 +148,8 @@ export class LedgerService {
     source: MovementSource,
     documentId: number,
     actorId: number,
+    /** the reversal's business date (a cancellation: its day); else each line's own */
+    on?: Date,
   ): Promise<number> {
     const lines = await tx.moneyMovement.findMany({
       where: {
@@ -173,7 +175,7 @@ export class LedgerService {
         accountId: l.accountId,
         direction: l.direction === 'IN' ? 'OUT' : 'IN',
         amount: l.amount,
-        date: l.movementDate,
+        date: on ?? l.movementDate,
         source,
         documentId,
         actorId,

@@ -487,9 +487,13 @@ export class ShipmentAccountService {
             where: { depositStatus: 'DEPOSITED' },
             select: { currency: true, amount: true },
           },
-          cardPayments: { select: { amount: true, commission: true } },
+          // a receipt taken off its settlement, or cancelled, is not spent on the shipment
+          cardPayments: {
+            where: { voidedAt: null, approvalStatus: { not: 'CANCELLED' } },
+            select: { amount: true, commission: true },
+          },
           permitCopies: {
-            where: { approvalStatus: { not: 'REJECTED' } },
+            where: { approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
             select: { amount: true, tip: true },
           },
         },
@@ -1070,12 +1074,12 @@ export class ShipmentAccountService {
         orderBy: { id: 'asc' },
       }),
       db.cardPayment.findMany({
-        where: { shipmentId, voidedAt: null },
+        where: { shipmentId, voidedAt: null, approvalStatus: { not: 'CANCELLED' } },
         include: { expenseType: { select: { name: true } } },
         orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
       }),
       db.permitCopy.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
         orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
       }),
       // not on the statement, but spent all the same
@@ -1091,7 +1095,7 @@ export class ShipmentAccountService {
       }),
       // the transport suppliers' بياتات and receipts
       db.transportClaim.findMany({
-        where: { shipmentId, approvalStatus: { not: 'REJECTED' } },
+        where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
         include: {
           items: {
             orderBy: { lineNo: 'asc' },
