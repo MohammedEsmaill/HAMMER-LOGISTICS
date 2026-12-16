@@ -110,85 +110,8 @@ export class ClientLedgerService {
           createdAt: true,
         },
       }),
-      this.prisma.invoice.findMany({
-        where: {
-          voidedAt: null,
-          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
-          ...(clientId ? { shipment: { clientId } } : {}),
-        },
-        select: {
-          id: true,
-          type: true,
-          currency: true,
-          invoiceNo: true,
-          taxSerial: true,
-          etaUuid: true,
-          invoiceDate: true,
-          total: true,
-          approvalStatus: true,
-          adjustments: {
-            where: { status: 'APPLIED' },
-            select: {
-              id: true,
-              description: true,
-              deltaSubtotal: true,
-              deltaVat: true,
-              adjustmentDate: true,
-            },
-          },
-          shipment: {
-            select: {
-              id: true,
-              fileNo: true,
-              clientId: true,
-              account: { select: { status: true } },
-            },
-          },
-        },
-      }),
-      this.prisma.collection.findMany({
-        where: {
-          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
-          // a bounced cheque never paid anything
-          depositStatus: { not: 'BOUNCED' },
-          ...(clientId ? { clientId } : {}),
-        },
-        select: {
-          id: true,
-          clientId: true,
-          currency: true,
-          amount: true,
-          method: true,
-          collectionDate: true,
-          depositStatus: true,
-          depositDate: true,
-          chequeNo: true,
-          reference: true,
-          approvalStatus: true,
-          targets: {
-            select: {
-              shipmentId: true,
-              invoiceId: true,
-              amount: true,
-              invoice: {
-                select: {
-                  invoiceNo: true,
-                  taxSerial: true,
-                  etaUuid: true,
-                  type: true,
-                },
-              },
-            },
-          },
-          shipment: {
-            select: {
-              id: true,
-              fileNo: true,
-              account: { select: { status: true } },
-            },
-          },
-        },
-      }),
+      this.invoices(clientId),
+      this.collections(clientId),
     ]);
     return [
       ...invoices.flatMap((i): Item[] => {
@@ -288,6 +211,164 @@ export class ClientLedgerService {
   }
 
   /**
+   * The invoices in the balance (not voided, rejected or cancelled), each with its
+   * applied changes and its shipment, read in one query (years of invoices: Prisma's
+   * nested reads were seconds).
+   */
+  private async invoices(clientId?: number) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        id: number;
+        type: InvoiceType;
+        currency: Currency;
+        invoice_no: string;
+        tax_serial: string | null;
+        eta_uuid: string | null;
+        invoice_date: Date;
+        total: Prisma.Decimal;
+        approval_status: ApprovalStatus;
+        shipment_id: number;
+        file_no: string;
+        client_id: number;
+        account_status: ShipmentAccountStatus | null;
+        adjustments: {
+          id: number;
+          description: string;
+          deltaSubtotal: string;
+          deltaVat: string;
+          adjustmentDate: string;
+        }[];
+      }[]
+    >`
+      SELECT i."id", i."type"::text AS "type", i."currency"::text AS "currency",
+             i."invoice_no", i."tax_serial", i."eta_uuid", i."invoice_date", i."total",
+             i."approval_status"::text AS "approval_status",
+             s."id" AS "shipment_id", s."file_no", s."client_id",
+             a."status"::text AS "account_status",
+             COALESCE((
+               SELECT json_agg(json_build_object(
+                        'id', d."id", 'description', d."description",
+                        'deltaSubtotal', d."delta_subtotal"::text, 'deltaVat', d."delta_vat"::text,
+                        'adjustmentDate', d."adjustment_date") ORDER BY d."id")
+                 FROM "invoice_adjustments" d
+                WHERE d."invoice_id" = i."id" AND d."status" = 'APPLIED'), '[]') AS "adjustments"
+        FROM "invoices" i
+        JOIN "shipments" s ON s."id" = i."shipment_id"
+        LEFT JOIN "shipment_accounts" a ON a."shipment_id" = s."id"
+       WHERE i."voided_at" IS NULL
+         AND i."approval_status" NOT IN ('REJECTED', 'CANCELLED')
+         AND (${clientId ?? null}::int IS NULL OR s."client_id" = ${clientId ?? null}::int)
+       ORDER BY i."id"`;
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      currency: r.currency,
+      invoiceNo: r.invoice_no,
+      taxSerial: r.tax_serial,
+      etaUuid: r.eta_uuid,
+      invoiceDate: r.invoice_date,
+      total: new Prisma.Decimal(r.total),
+      approvalStatus: r.approval_status,
+      adjustments: r.adjustments.map((d) => ({
+        id: d.id,
+        description: d.description,
+        deltaSubtotal: new Prisma.Decimal(d.deltaSubtotal),
+        deltaVat: new Prisma.Decimal(d.deltaVat),
+        adjustmentDate: new Date(d.adjustmentDate),
+      })),
+      shipment: {
+        id: r.shipment_id,
+        fileNo: r.file_no,
+        clientId: r.client_id,
+        account: r.account_status ? { status: r.account_status } : null,
+      },
+    }));
+  }
+
+  /** The collections in the balance (not rejected, cancelled or bounced), with their chosen invoices. */
+  private async collections(clientId?: number) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        id: number;
+        client_id: number;
+        currency: Currency;
+        amount: Prisma.Decimal;
+        method: CollectionMethod;
+        collection_date: Date;
+        deposit_status: string;
+        deposit_date: Date | null;
+        cheque_no: string | null;
+        reference: string | null;
+        approval_status: ApprovalStatus;
+        shipment_id: number | null;
+        file_no: string | null;
+        account_status: ShipmentAccountStatus | null;
+        targets: {
+          shipmentId: number;
+          invoiceId: number;
+          amount: string;
+          invoice: {
+            invoiceNo: string;
+            taxSerial: string | null;
+            etaUuid: string | null;
+            type: InvoiceType;
+          };
+        }[];
+      }[]
+    >`
+      SELECT c."id", c."client_id", c."currency"::text AS "currency", c."amount",
+             c."method"::text AS "method", c."collection_date",
+             c."deposit_status"::text AS "deposit_status", c."deposit_date",
+             c."cheque_no", c."reference", c."approval_status"::text AS "approval_status",
+             s."id" AS "shipment_id", s."file_no", a."status"::text AS "account_status",
+             COALESCE((
+               SELECT json_agg(json_build_object(
+                        'shipmentId', t."shipment_id", 'invoiceId', t."invoice_id",
+                        'amount', t."amount"::text,
+                        'invoice', json_build_object('invoiceNo', j."invoice_no",
+                          'taxSerial', j."tax_serial", 'etaUuid', j."eta_uuid", 'type', j."type"))
+                        ORDER BY t."id")
+                 FROM "collection_targets" t
+                 JOIN "invoices" j ON j."id" = t."invoice_id"
+                WHERE t."collection_id" = c."id"), '[]') AS "targets"
+        FROM "collections" c
+        LEFT JOIN "shipments" s ON s."id" = c."shipment_id"
+        LEFT JOIN "shipment_accounts" a ON a."shipment_id" = s."id"
+       WHERE c."approval_status" NOT IN ('REJECTED', 'CANCELLED')
+         -- a bounced cheque never paid anything
+         AND c."deposit_status"::text <> 'BOUNCED'
+         AND (${clientId ?? null}::int IS NULL OR c."client_id" = ${clientId ?? null}::int)
+       ORDER BY c."id"`;
+    return rows.map((r) => ({
+      id: r.id,
+      clientId: r.client_id,
+      currency: r.currency,
+      amount: new Prisma.Decimal(r.amount),
+      method: r.method,
+      collectionDate: r.collection_date,
+      depositStatus: r.deposit_status,
+      depositDate: r.deposit_date,
+      chequeNo: r.cheque_no,
+      reference: r.reference,
+      approvalStatus: r.approval_status,
+      targets: r.targets.map((t) => ({
+        shipmentId: t.shipmentId,
+        invoiceId: t.invoiceId,
+        amount: new Prisma.Decimal(t.amount),
+        invoice: t.invoice,
+      })),
+      shipment:
+        r.shipment_id === null
+          ? null
+          : {
+              id: r.shipment_id,
+              fileNo: r.file_no!,
+              account: r.account_status ? { status: r.account_status } : null,
+            },
+    }));
+  }
+
+  /**
    * Per shipment (and the opening balance): billed, paid by the running account, what
    * is left and its age (approved documents).
    */
@@ -332,8 +413,11 @@ export class ClientLedgerService {
       done.filter((i) => i.debit.gt(0)).map((i) => [i.shipmentId, i]),
     );
     const groups = new Map<number | null, typeof lines>();
-    for (const l of lines)
-      groups.set(l.shipmentId, [...(groups.get(l.shipmentId) ?? []), l]);
+    for (const l of lines) {
+      const list = groups.get(l.shipmentId);
+      if (list) list.push(l);
+      else groups.set(l.shipmentId, [l]);
+    }
     const rows = [...groups.entries()].map(([shipmentId, group]) => {
       const billed = group.reduce((t, l) => t.plus(l.amount), ZERO);
       const collected = group.reduce((t, l) => t.plus(l.covered), ZERO);
@@ -499,8 +583,11 @@ export class ClientLedgerService {
     const today = todayCairo();
     const names = new Map(clients.map((c) => [c.id, c.name]));
     const byClient = new Map<number, Item[]>();
-    for (const i of items)
-      byClient.set(i.clientId, [...(byClient.get(i.clientId) ?? []), i]);
+    for (const i of items) {
+      const list = byClient.get(i.clientId);
+      if (list) list.push(i);
+      else byClient.set(i.clientId, [i]);
+    }
     return [...byClient.entries()]
       .map(([id, own]) => ({
         client: { id, name: names.get(id) ?? '—' },

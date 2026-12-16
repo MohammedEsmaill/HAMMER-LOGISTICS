@@ -52,18 +52,31 @@ export function allocate(debts: Debt[], payments: Payment[]) {
     }
     return money.minus(take);
   };
+  // each invoice's and each shipment's lines, oldest first (years of invoices: a payment
+  // looks up its own instead of reading them all)
+  const group = (key: (l: Allocated) => number | null) => {
+    const map = new Map<number, Allocated[]>();
+    for (const line of lines) {
+      const k = key(line);
+      if (k === null) continue;
+      const list = map.get(k);
+      if (list) list.push(line);
+      else map.set(k, [line]);
+    }
+    return map;
+  };
+  const byInvoice = group((l) => l.invoiceId);
+  const byShipment = group((l) => l.shipmentId);
   const pool: { ref: number | null; amount: Prisma.Decimal }[] = [];
   for (const p of payments) {
     const ref = p.ref ?? null;
     let left = p.amount;
     if (p.invoiceId != null)
-      for (const line of lines)
-        if (line.invoiceId === p.invoiceId && left.gt(0))
-          left = pay(line, left, ref);
+      for (const line of byInvoice.get(p.invoiceId) ?? [])
+        if (left.gt(0)) left = pay(line, left, ref);
     if (p.shipmentId !== null)
-      for (const line of lines)
-        if (line.shipmentId === p.shipmentId && left.gt(0))
-          left = pay(line, left, ref);
+      for (const line of byShipment.get(p.shipmentId) ?? [])
+        if (left.gt(0)) left = pay(line, left, ref);
     if (left.gt(0)) pool.push({ ref, amount: left });
   }
   for (const line of lines)
@@ -218,10 +231,17 @@ export async function recomputeClientPayments(tx: Tx, clientId: number) {
     where: { shipment: { clientId } },
     select: { shipmentId: true, paymentStatus: true },
   });
+  // each shipment's lines in both currencies, read once
+  const byShipment = new Map<number, Allocated[]>();
+  for (const c of CURRENCIES)
+    for (const l of account[c].lines) {
+      if (l.shipmentId === null) continue;
+      const list = byShipment.get(l.shipmentId);
+      if (list) list.push(l);
+      else byShipment.set(l.shipmentId, [l]);
+    }
   for (const s of shipments) {
-    const own = CURRENCIES.flatMap((c) =>
-      account[c].lines.filter((l) => l.shipmentId === s.shipmentId),
-    );
+    const own = byShipment.get(s.shipmentId) ?? [];
     const billed = own.some((l) => l.amount.gt(0));
     const status: PaymentStatus =
       billed && own.every((l) => l.covered.gte(l.amount))

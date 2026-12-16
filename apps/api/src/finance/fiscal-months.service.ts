@@ -61,10 +61,9 @@ export class FiscalMonthsService {
 
   /** From the first month with any entry to the current one, newest first. */
   async list() {
-    const [[first], rows] = await Promise.all([
-      this.prisma.$queryRaw<
-        { d: Date | null }[]
-      >`SELECT MIN("entry_date") AS d FROM "gl_lines_v"`,
+    // every month's figures from one read of the books per currency; the first month
+    // with any entry starts the list
+    const [rows, ...perCurrency] = await Promise.all([
       this.prisma.fiscalMonth.findMany({
         include: {
           closedBy: {
@@ -83,7 +82,15 @@ export class FiscalMonthsService {
           },
         },
       }),
+      ...CURRENCIES.map((c) => this.statements.monthlyIncome(c)),
     ]);
+    const monthly = Object.fromEntries(
+      CURRENCIES.map((c, i) => [c, perCurrency[i]]),
+    );
+    const firstKey = perCurrency.flatMap((m) => [...m.keys()]).sort()[0];
+    const first = {
+      d: firstKey ? new Date(`${firstKey}-01T00:00:00Z`) : null,
+    };
     const today = todayCairo();
     const current = new Date(
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1),
@@ -117,12 +124,14 @@ export class FiscalMonthsService {
             net: snap.net,
           };
         else {
-          const s = await this.statements.incomeStatement(c, m, monthEnd(m));
-          figures[c] = {
-            revenues: s.revenues.total,
-            expenses: s.expenses.total,
-            net: s.net,
-          };
+          const s = monthly[c].get(text(m).slice(0, 7));
+          figures[c] = s
+            ? {
+                revenues: s.revenues.total,
+                expenses: s.expenses.total,
+                net: s.net,
+              }
+            : { revenues: '0.00', expenses: '0.00', net: '0.00' };
         }
       }
       const who = (

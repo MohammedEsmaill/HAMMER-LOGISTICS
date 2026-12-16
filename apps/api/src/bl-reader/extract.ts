@@ -929,7 +929,11 @@ export function extract(
 
   // patterns that hold on any bill
   const byPage = new Map<number, Line[]>();
-  for (const l of lines) byPage.set(l.page, [...(byPage.get(l.page) ?? []), l]);
+  for (const l of lines) {
+    const list = byPage.get(l.page);
+    if (list) list.push(l);
+    else byPage.set(l.page, [l]);
+  }
   for (const [page, ls] of byPage) {
     const text = ls
       .map((l) => l.text)

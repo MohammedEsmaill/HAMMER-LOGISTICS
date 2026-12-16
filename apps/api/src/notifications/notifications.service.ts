@@ -770,8 +770,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       SELECT "type", "id", "created_by", "rejection_reason" FROM "financial_operations_v"
        WHERE "approval_status" = 'REJECTED' ORDER BY "id"`;
     const byUser = new Map<number, typeof rows>();
-    for (const r of rows)
-      byUser.set(r.created_by, [...(byUser.get(r.created_by) ?? []), r]);
+    for (const r of rows) {
+      const list = byUser.get(r.created_by);
+      if (list) list.push(r);
+      else byUser.set(r.created_by, [r]);
+    }
     const day = todayCairo(now).toISOString().slice(0, 10);
     for (const [userId, mine] of byUser) {
       const shown = mine
@@ -808,8 +811,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         today.getTime() - RECEIPT_REMIND_DAYS * DAY_MS,
     );
     const byUser = new Map<number, typeof late>();
-    for (const r of late)
-      byUser.set(r.recordedById, [...(byUser.get(r.recordedById) ?? []), r]);
+    for (const r of late) {
+      const list = byUser.get(r.recordedById);
+      if (list) list.push(r);
+      else byUser.set(r.recordedById, [r]);
+    }
     const day = today.toISOString().slice(0, 10);
     for (const [userId, rows] of byUser) {
       const shown = rows

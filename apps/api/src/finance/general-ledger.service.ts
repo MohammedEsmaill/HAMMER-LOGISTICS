@@ -180,7 +180,65 @@ export class GeneralLedgerService {
        WHERE "currency" = ${currency}
          AND (${to ?? null}::date IS NULL OR "entry_date" <= ${to ?? null}::date)
        GROUP BY "account_key"`;
+    return this.build(currency, from, to, rows, await this.chart());
+  }
+
+  /**
+   * Each month's movement in one currency, read once for the whole range (the month-end
+   * list shows every month's income statement): month (yyyy-mm) → its trial balance,
+   * without the opening.
+   */
+  async monthlyMovement(currency: Currency, from?: Date, to?: Date) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        m: string;
+        account_key: string;
+        d: Prisma.Decimal;
+        c: Prisma.Decimal;
+      }[]
+    >`
+      SELECT to_char("entry_date", 'YYYY-MM') AS m, "account_key",
+             COALESCE(SUM("debit"), 0) AS d, COALESCE(SUM("credit"), 0) AS c
+        FROM "gl_lines_v"
+       WHERE "currency" = ${currency}
+         AND (${from ?? null}::date IS NULL OR "entry_date" >= ${from ?? null}::date)
+         AND (${to ?? null}::date IS NULL OR "entry_date" <= ${to ?? null}::date)
+       GROUP BY 1, 2`;
     const chart = await this.chart();
+    const byMonth = new Map<string, typeof rows>();
+    for (const r of rows) {
+      const list = byMonth.get(r.m);
+      if (list) list.push(r);
+      else byMonth.set(r.m, [r]);
+    }
+    return new Map(
+      [...byMonth].map(([m, list]) => [
+        m,
+        this.build(
+          currency,
+          undefined,
+          undefined,
+          list.map((r) => ({ ...r, before_d: ZERO, before_c: ZERO })),
+          chart,
+        ),
+      ]),
+    );
+  }
+
+  /** The trial balance from its rows: every account and the groups above it. */
+  private build(
+    currency: Currency,
+    from: Date | undefined,
+    to: Date | undefined,
+    rows: {
+      account_key: string;
+      before_d: Prisma.Decimal;
+      before_c: Prisma.Decimal;
+      d: Prisma.Decimal;
+      c: Prisma.Decimal;
+    }[],
+    chart: GlAccount[],
+  ) {
     const byKey = new Map(rows.map((r) => [r.account_key, r]));
     const totals = new Map<string, { opening: Totals; period: Totals }>();
     const add = (code: string, opening: Totals, period: Totals) => {

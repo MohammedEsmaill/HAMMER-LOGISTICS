@@ -61,6 +61,23 @@ export class FinancialStatementsService {
   /** Revenues less expenses within the period. */
   async incomeStatement(currency: Currency, from?: Date, to?: Date) {
     const { lines } = await this.gl.trialBalance(currency, from, to);
+    return this.income(currency, lines, from, to);
+  }
+
+  /** Each month's revenues, expenses and net in a range, from one read of the books. */
+  async monthlyIncome(currency: Currency, from?: Date, to?: Date) {
+    const months = await this.gl.monthlyMovement(currency, from, to);
+    return new Map(
+      [...months].map(([m, tb]) => [m, this.income(currency, tb.lines)]),
+    );
+  }
+
+  private income(
+    currency: Currency,
+    lines: TrialLine[],
+    from?: Date,
+    to?: Date,
+  ) {
     const revenue = (l: TrialLine) =>
       new Prisma.Decimal(l.credit).minus(l.debit);
     const expense = (l: TrialLine) =>
