@@ -22,6 +22,7 @@ import { useAction } from '@/lib/mutations';
 import { financeKeys, money, STATUS, today, useAccounts, useDocument, type ApprovalStatus, type ExpenseCategory } from './api';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
+import { CardElsewhereNote, groupedCardOptions } from './card-kinds';
 import { ApprovalTrail } from './MovementDrawers';
 import { officeApi, useExpenseReport, useExpenses, useExpenseTypes, type Expense, type ExpenseReport, type ExpensesQuery } from './office-api';
 import { api } from '@/lib/api-client';
@@ -40,8 +41,8 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const editable = useEditable(expense, can('finance.expenses.manage') ? 'finance.expenses.manage' : 'finance.bank.record');
   const { data: types = [] } = useExpenseTypes();
   const { data: accounts = [] } = useAccounts();
-  // cash is the treasury manager's; banks the accountant's too
-  const payable = accounts.filter((a) => a.currency === 'EGP' && (a.type === 'BANK' || can('finance.expenses.manage')));
+  // cash is the treasury manager's; banks and visas the accountant's too
+  const payable = accounts.filter((a) => a.currency === 'EGP' && (a.type !== 'CASH' || can('finance.expenses.manage')));
   const box = accounts.find((a) => a.type === 'CASH' && a.currency === 'EGP');
   const listId = useId();
   const [f, setF] = useState({ expenseType: '', category: '' as ExpenseCategory | '', accountId: '', payee: '', amount: '', receiptNo: '', expenseDate: today(), notes: '' });
@@ -146,11 +147,21 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <SelectField
             label="صُرف من"
             disabled={!!expense}
-            options={accountOptions(expense?.account && account ? [account] : payable, expense?.account?.id)}
+            options={(() => {
+              const shown = expense?.account && account ? [account] : payable;
+              const labels = new Map(accountOptions(shown, expense?.account?.id).map((o) => [o.value, o.label]));
+              return groupedCardOptions(
+                shown.filter((a) => labels.has(a.id)),
+                (a) => labels.get(a.id)!,
+                ['EMPLOYEE', 'CLEARER', 'OTHER'],
+                'الخزن والبنوك',
+              );
+            })()}
             value={f.accountId}
             onChange={set('accountId')}
             error={problems.accountId}
           />
+          <CardElsewhereNote account={account} />
           <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
           <div>

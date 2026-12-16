@@ -173,6 +173,8 @@ export interface Ledger extends Page<LedgerLine> {
 export interface Operation {
   type: DocType;
   typeLabel: string;
+  /** a visa spent outside its use (allowed, told to the reviewers) */
+  warning?: string | null;
   id: number;
   /** who it is with (client, supplier, clearer, employee ...) and its file */
   party: string | null;

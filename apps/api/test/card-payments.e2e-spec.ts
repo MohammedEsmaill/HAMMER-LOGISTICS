@@ -94,30 +94,29 @@ describe('The visa card (e2e)', () => {
     expect(await balance(card)).toBe('10000');
   });
 
-  it('pays only shipment receipts: other payments may not use it', async () => {
-    const box = await ctx.prisma.moneyAccount.findFirstOrThrow({
-      where: { type: 'CASH', currency: 'EGP' },
+  it('pays shipment receipts and general expenses only: an advance may not use it', async () => {
+    const employee = await ctx.prisma.employee.create({
+      data: {
+        code: '8119',
+        fullName: 'موظف الكارت',
+        nationalId: '29001010081190',
+        phone: '01000081190',
+        department: 'ACCOUNTS',
+        jobTitle: 'Accountant',
+        hireDate: new Date('2024-01-01'),
+        basicSalary: 5000,
+      },
     });
-    await ctx
-      .api(treasury)
-      .post('/api/finance/other-movements', {
-        accountId: box.id,
-        kind: 'FUNDING',
-        amount: 5000,
-        reason: 'تمويل',
-      })
-      .expect(201);
-    await ctx
+    const refused = await ctx
       .api(ctx.ceoToken)
-      .post('/api/finance/expenses', {
-        expenseType: 'كهرباء',
-        category: 'BILLS_UTILITIES',
-        payee: 'X',
+      .post('/api/finance/advances', {
+        employeeId: employee.id,
         amount: 10,
-        receiptNo: '1',
         accountId: card,
+        paymentMethod: 'TRANSFER',
       })
       .expect(400);
+    expect(refused.body.message).toContain('فيزا');
   });
 
   it('records a receipt on the shipment: the card goes down by the amount and the commission', async () => {

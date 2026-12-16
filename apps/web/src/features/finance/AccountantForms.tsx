@@ -1,5 +1,6 @@
 import { EntryDate } from './EntryDate';
 import { PartyBoxPicker } from './PartyBoxes';
+import { CardElsewhereNote, groupedCardOptions } from './card-kinds';
 import { usePartyBoxes } from './parties-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus } from 'lucide-react';
@@ -896,7 +897,12 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const { data: accounts = [] } = useAccounts();
   const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.isActive && a.currency === 'EGP');
   const box = egpBox(accounts);
-  const [byBank, setByBank] = useState(!cash);
+  // a visa too: an employee's is for general expenses, a clearer's is allowed and said so
+  const cards = accounts.filter((a) => a.type === 'CARD' && a.isActive && a.currency === 'EGP');
+  const [via, setVia] = useState<'CASH' | 'BANK' | 'CARD'>(cash ? 'CASH' : 'BANK');
+  const byBank = via === 'BANK';
+  const [cardId, setCardId] = useState<number | ''>('');
+  const card = cards.find((a) => a.id === cardId);
   const { data: types = [] } = useExpenseTypes();
   const [typeId, setTypeId] = useState<number | ''>('');
   // a new item on the list, from here (the treasury manager)
@@ -936,7 +942,8 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
 
   useEffect(() => {
     if (!open) return;
-    setByBank(!cash);
+    setVia(cash ? 'CASH' : 'BANK');
+    setCardId('');
     setAdding(false);
     setAddProblem('');
     setTypeId('');
@@ -959,7 +966,9 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         amount: Number(amount),
         ...(byBank
           ? { accountId: Number(accountId), paymentMethod: method, reference: reference.trim(), bankCharges: Number(charges || 0) }
-          : { accountId: box!.id }),
+          : via === 'CARD'
+            ? { accountId: Number(cardId) }
+            : { accountId: box!.id }),
         receiptNo: receiptNo.trim() || undefined,
         receiptHeld,
         expenseDate: date,
@@ -973,7 +982,11 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
     const p: Record<string, string> = {};
     if (!type) p.type = 'اختر البند';
     if (byBank) bankProblems(p, account, reference, amount, charges);
-    else cashProblems(p, box, amount);
+    else if (via === 'CARD') {
+      if (!card) p.card = 'اختر الفيزا';
+      if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
+      else if (card && Number(amount) > Number(card.balance)) p.amount = `رصيد ${card.name} ${money(card.balance)} فقط`;
+    } else cashProblems(p, box, amount);
     if ((receiptHeld || receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
@@ -1011,8 +1024,27 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
             </button>
           ))}
         <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={amount} error={problems.amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
-        {cash && <PaySegment byBank={byBank} onChange={setByBank} />}
-        {!byBank ? (
+        {(cash || cards.length > 0) && (
+          <Field label="طريقة الصرف">
+            <Segment<'CASH' | 'BANK' | 'CARD'>
+              value={via}
+              options={[...(cash ? [['CASH', 'نقدي'] as ['CASH', string]] : []), ['BANK', 'تحويل بنكي'], ...(cards.length ? [['CARD', 'فيزا'] as ['CARD', string]] : [])]}
+              onChange={setVia}
+            />
+          </Field>
+        )}
+        {via === 'CARD' ? (
+          <>
+            <SelectField
+              label="الفيزا"
+              options={groupedCardOptions(cards, (c) => `${c.name}${c.holderEmployee || c.holderClearer ? ` · ${(c.holderEmployee ?? c.holderClearer)!.fullName}` : ''} · ${money(c.balance, 'EGP')}`, ['EMPLOYEE', 'CLEARER', 'OTHER'])}
+              value={cardId}
+              error={problems.card}
+              onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
+            />
+            <CardElsewhereNote account={card} />
+          </>
+        ) : !byBank ? (
           box && <div className="text-sm text-muted">من {box.name} · رصيد {money(box.balance, box.currency)}</div>
         ) : (
         <BankFields

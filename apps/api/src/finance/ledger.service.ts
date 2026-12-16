@@ -55,6 +55,8 @@ const SOURCE_COLUMN: Record<
 /** The visa card pays shipment receipts only; it is funded by a transfer or by the management. */
 const CARD_SOURCES: ReadonlySet<MovementSource> = new Set([
   'CARD_PAYMENT',
+  // an employee's visa pays general expenses too (a clearer's is allowed, with a warning)
+  'EXPENSE',
   'TRANSFER',
   'OTHER',
 ]);
@@ -105,7 +107,7 @@ export class LedgerService {
       !line.reversalOfId
     ) {
       throw new BadRequestException(
-        `${account.name} فيزا: تُصرف منها إيصالات الشحنات فقط («إيصال فيزا»)`,
+        `${account.name} فيزا: تُصرف منها إيصالات الشحنات والمصاريف العمومية فقط`,
       );
     }
     const delta = line.direction === 'IN' ? line.amount : line.amount.negated();

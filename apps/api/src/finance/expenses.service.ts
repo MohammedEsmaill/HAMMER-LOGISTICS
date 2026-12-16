@@ -23,6 +23,13 @@ import {
   postBankCharges,
 } from './bank-payment';
 import { egpCashBox, egpPayingAccount } from './paying-account';
+
+/** Paid by visa: no bank method, reference or charges. */
+const NO_BANK = {
+  paymentMethod: null,
+  bankCharges: new Prisma.Decimal(0),
+  reference: null,
+};
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 import { receiptHeld } from './receipts';
@@ -411,8 +418,14 @@ export class ExpensesService {
       const account = dto.accountId
         ? await egpPayingAccount(tx, dto.accountId)
         : await egpCashBox(tx);
-      assertMayRecordOn(actor, account, 'finance.expenses.manage');
-      const bank = bankPayment(account, dto);
+      // a visa: recorded as a bank's is, with no method, reference or charges
+      assertMayRecordOn(
+        actor,
+        account.type === 'CARD' ? { type: 'BANK' } : account,
+        'finance.expenses.manage',
+      );
+      const bank =
+        account.type === 'CARD' ? NO_BANK : bankPayment(account, dto);
       const type = await this.typeFor(
         tx,
         dto.expenseType,
@@ -460,16 +473,21 @@ export class ExpensesService {
       const account = await tx.moneyAccount.findUniqueOrThrow({
         where: { id: before.accountId },
       });
-      const bank = bankPayment(account, {
-        paymentMethod:
-          dto.paymentMethod !== undefined
-            ? dto.paymentMethod
-            : before.paymentMethod,
-        reference:
-          dto.reference !== undefined ? dto.reference : before.reference,
-        bankCharges:
-          dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
-      });
+      const bank =
+        account.type === 'CARD'
+          ? NO_BANK
+          : bankPayment(account, {
+              paymentMethod:
+                dto.paymentMethod !== undefined
+                  ? dto.paymentMethod
+                  : before.paymentMethod,
+              reference:
+                dto.reference !== undefined ? dto.reference : before.reference,
+              bankCharges:
+                dto.bankCharges !== undefined
+                  ? dto.bankCharges
+                  : before.bankCharges,
+            });
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       const expenseDate =

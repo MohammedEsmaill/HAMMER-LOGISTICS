@@ -10,6 +10,7 @@ import { ComboField } from '@/components/ui/ComboField';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { SelectField } from '@/components/ui/SelectField';
+import { groupedCardOptions } from './card-kinds';
 import { TextField } from '@/components/ui/TextField';
 import { toastError, useAction } from '@/lib/mutations';
 import { useClearerOptions } from '../shipments/api';
@@ -219,10 +220,11 @@ export function CardPaymentDrawer({
               <SelectField
                 label="الفيزا"
                 placeholder={cards.length ? 'اختر...' : 'لا توجد فيزا: أضفها من الخزن والحسابات'}
-                options={cards.map((c) => ({
-                  value: c.id,
-                  label: `${c.name}${holderOf(c) ? ` · ${holderOf(c)}` : ''} · ${money(c.balance, 'EGP')}${clearerId && c.holderClearer && !isOwn(c) ? ' · مستخلص آخر' : ''}`,
-                }))}
+                options={groupedCardOptions(
+                  cards,
+                  (c) => `${c.name}${holderOf(c) ? ` · ${holderOf(c)}` : ''} · ${money(c.balance, 'EGP')}${clearerId && c.holderClearer && !isOwn(c) ? ' · مستخلص آخر' : ''}`,
+                  ['CLEARER', 'EMPLOYEE', 'OTHER'],
+                )}
                 value={cardId}
                 error={problems.card}
                 onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}

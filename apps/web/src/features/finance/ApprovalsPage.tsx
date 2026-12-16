@@ -306,6 +306,7 @@ export default function ApprovalsPage() {
             {o.typeLabel} #{o.id}
           </div>
           <div className="text-xs whitespace-nowrap text-muted">{personName(o.createdBy)}</div>
+          {o.warning && <div className="mt-1 inline-block rounded-md border border-warning/50 bg-warning/10 px-1.5 text-[11px] whitespace-nowrap text-warning">⚠ {o.warning}</div>}
         </div>
       ),
     },
