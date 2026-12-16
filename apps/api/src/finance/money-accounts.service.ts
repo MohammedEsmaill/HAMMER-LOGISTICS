@@ -438,6 +438,14 @@ export class MoneyAccountsService {
                 shipment: { select: { fileNo: true } },
               },
             },
+            assetTransaction: {
+              select: {
+                id: true,
+                kind: true,
+                party: true,
+                asset: { select: { assetNo: true, name: true } },
+              },
+            },
             transportPayment: {
               select: {
                 id: true,
@@ -456,6 +464,8 @@ export class MoneyAccountsService {
             feePayment: {
               select: {
                 id: true,
+                kind: true,
+                clearer: { select: { fullName: true } },
                 fee: {
                   select: {
                     clearer: { select: { fullName: true } },

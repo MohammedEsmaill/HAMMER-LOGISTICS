@@ -393,6 +393,8 @@ export const custodyApi = {
   ) =>
     api.patch<FeePayment>(`/finance/clearer-fees/payments/${id}`, input),
   adjustFee: (input: { feeId: number; amount: number; notes: string }) => api.post<Fee>('/finance/clearer-fees/adjustments', input),
+  updateAdjustment: (id: number, input: { version: number; amount?: number; notes?: string }) =>
+    api.patch<FeeAdjustment>(`/finance/clearer-fees/adjustments/${id}`, input),
 };
 
 export type BeneficiaryKind = 'SHIPPING_AGENCY' | 'AGENCY_REP' | 'CLEARER' | 'OTHER' | 'PARTY' | 'EMPLOYEE';

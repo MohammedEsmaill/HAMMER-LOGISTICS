@@ -13,6 +13,7 @@ import {
   AdjustFeeDto,
   FeesQueryDto,
   PayFeeDto,
+  UpdateFeeAdjustmentDto,
   UpdateFeePaymentDto,
 } from './dto/custody.dto';
 import { LedgerService } from './ledger.service';
@@ -587,6 +588,54 @@ export class ClearerFeesService {
       );
     });
     return this.get(dto.feeId);
+  }
+
+  /** The CEO corrects an adjustment while it waits or after it was rejected: it goes back to review. */
+  async updateAdjustment(
+    actor: AuthUser,
+    id: number,
+    dto: UpdateFeeAdjustmentDto,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'FEE_ADJUSTMENT', id, dto.version);
+      const before = await tx.clearerFeeAdjustment.findUniqueOrThrow({
+        where: { id },
+      });
+      if (before.reason !== 'CEO_OVERRIDE')
+        throw new BadRequestException(
+          'تسوية الحاويات تتبع عدد حاويات الشحنة: عدّل العدد من بيانات الشحنة',
+        );
+      const { resetApproval } = assertCanEdit(actor, before);
+      await this.lockFee(tx, before.feeId);
+      const amount =
+        dto.amount !== undefined ? decimal(dto.amount) : before.amount;
+      const fee = await this.summary(tx, before.feeId);
+      if (fee.total.minus(before.amount).plus(amount).lessThan(fee.paid))
+        throw new BadRequestException(
+          `ستجعل التسوية الأتعاب أقل مما صُرف بالفعل (${formatAmount(fee.paid)} ج)`,
+        );
+      const after = await tx.clearerFeeAdjustment.update({
+        where: { id },
+        data: {
+          amount,
+          notes: dto.notes,
+          ...(resetApproval ? APPROVAL_RESET : {}),
+        },
+      });
+      await this.allocateKept(tx, fee.clearerId);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'clearer_fee_adjustment',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.getAdjustment(id);
   }
 
   async getAdjustment(id: number) {

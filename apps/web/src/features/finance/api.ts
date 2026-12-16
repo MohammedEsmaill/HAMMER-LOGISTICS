@@ -150,10 +150,11 @@ export interface LedgerLine {
   advance: { id: number; employee: { id: number; fullName: string } } | null;
   expense: { id: number; payee: string; receiptNo: string | null; expenseType: { name: string } } | null;
   custody: { id: number; custodyNo: string; holderType: string; shipment: { fileNo: string } } | null;
-  feePayment: { id: number; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } } | null;
+  feePayment: { id: number; kind?: 'PAYMENT' | 'CUSTODY'; clearer?: { fullName: string } | null; fee: { clearer: { fullName: string }; shipment: { fileNo: string } } | null } | null;
   collection: { id: number; client: { name: string }; shipment: { fileNo: string } | null } | null;
-  cardPayment?: { id: number; reference: string; shipment: { fileNo: string }; expenseType: { name: string } } | null;
+  cardPayment?: { id: number; reference: string | null; shipment: { fileNo: string }; expenseType: { name: string } } | null;
   transportPayment?: { id: number; reference: string | null; supplier: { id: number; name: string } } | null;
+  assetTransaction?: { id: number; kind: 'PURCHASE' | 'SALE' | 'SCRAP'; party: string | null; asset: { assetNo: string; name: string } } | null;
   partyMovement: { id: number; kind: 'FUNDING' | 'PAYMENT' | 'SHARED_DEBT'; payee: string | null; party: { id: number; name: string } } | null;
   /** the bank's charges shown on this payment's line (its amount counts them), or null */
   bankCharges?: string | null;

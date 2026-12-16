@@ -300,9 +300,18 @@ function describe(l: LedgerLine): string {
   if (l.advance) return l.advance.employee.fullName;
   if (l.custody) return `${l.custody.custodyNo} · ملف ${l.custody.shipment.fileNo}`;
   if (l.collection) return `${l.collection.client.name} · ${l.collection.shipment ? `ملف ${l.collection.shipment.fileNo}` : 'على الحساب'}`;
-  if (l.cardPayment) return `${l.cardPayment.expenseType.name} · ملف ${l.cardPayment.shipment.fileNo} · إيصال ${l.cardPayment.reference}`;
+  if (l.cardPayment) return `${l.cardPayment.expenseType.name} · ملف ${l.cardPayment.shipment.fileNo}${l.cardPayment.reference ? ` · إيصال ${l.cardPayment.reference}` : ''}`;
+  if (l.assetTransaction) {
+    const t = l.assetTransaction;
+    return `${t.kind === 'SALE' ? 'بيع' : 'شراء'} ${t.asset.name} (${t.asset.assetNo})${t.party ? ` · ${t.party}` : ''}`;
+  }
   if (l.transportPayment) return `صرف لمورد النقل · ${l.transportPayment.supplier.name}${l.transportPayment.reference ? ` · ${l.transportPayment.reference}` : ''}`;
-  if (l.feePayment) return `أتعاب ${l.feePayment.fee.clearer.fullName} · ملف ${l.feePayment.fee.shipment.fileNo}`;
+  if (l.feePayment) {
+    const p = l.feePayment;
+    // a payment on a shipment's fee, or straight to the clearer (on his balance, or a custody)
+    if (p.fee) return `أتعاب ${p.fee.clearer.fullName} · ملف ${p.fee.shipment.fileNo}`;
+    return `${p.kind === 'CUSTODY' ? 'صرف عهدة' : 'سداد'} للمستخلص ${p.clearer?.fullName ?? ''}`;
+  }
   if (l.partyMovement) return `${l.partyMovement.party.name}${l.partyMovement.payee ? ` · ${l.partyMovement.payee}` : ''}`;
   if (l.expense) return `${l.expense.expenseType.name} · ${l.expense.payee} · إيصال ${l.expense.receiptNo}`;
   return l.sourceLabel;
@@ -311,7 +320,7 @@ function describe(l: LedgerLine): string {
 /** The document a statement line came from. */
 export const lineDocument = (l: LedgerLine) => ({
   type: (l.source === 'CARD_PAYMENT' ? 'CARD' : l.source === 'TRANSPORT_PAYMENT' ? 'TRANSPORT' : l.source) as DocType,
-  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id ?? l.cardPayment?.id ?? l.transportPayment?.id)!,
+  id: (l.transfer?.id ?? l.otherMovement?.id ?? l.salary?.id ?? l.advance?.id ?? l.expense?.id ?? l.custody?.id ?? l.feePayment?.id ?? l.collection?.id ?? l.partyMovement?.id ?? l.cardPayment?.id ?? l.transportPayment?.id ?? l.assetTransaction?.id)!,
 });
 
 /** The account statement: every line with its running balance, by period, page by page. */

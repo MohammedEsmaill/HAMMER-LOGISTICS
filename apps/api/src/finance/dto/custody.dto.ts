@@ -392,6 +392,28 @@ export class AdjustFeeDto {
   notes!: string;
 }
 
+/** A CEO adjustment corrected (a rejected one goes back to review). */
+export class UpdateFeeAdjustmentDto {
+  @IsInt()
+  @Min(0)
+  version!: number;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false },
+    { message: 'المبلغ رقم موجب أو سالب (رقمان عشريان على الأكثر)' },
+  )
+  @NotEquals(0, { message: 'لا يمكن أن يكون مبلغ التسوية صفراً' })
+  amount?: number;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MinLength(3, { message: 'اكتب سبب التسوية' })
+  @MaxLength(500)
+  notes?: string;
+}
+
 export class FeesQueryDto extends ListQueryDto {
   @IsOptional()
   @Type(() => Number)

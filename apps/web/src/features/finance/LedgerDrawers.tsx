@@ -333,24 +333,83 @@ function AdjustFeeDrawer({ fee, onClose }: { fee: Fee | null; onClose: () => voi
 
 /** A fee adjustment, read-only (the approvals screen opens it). */
 export function FeeAdjustmentDrawer({ adjustment, open, onClose }: { adjustment: FeeAdjustment | null; open: boolean; onClose: () => void }) {
+  const { can } = useAuth();
+  // the CEO's own adjustment is corrected here (a rejected one goes back to review); the containers' one follows the shipment
+  const editable = useEditable(adjustment, 'finance.fees.adjust') && can('finance.fees.adjust') && adjustment?.reason === 'CEO_OVERRIDE';
+  const [amount, setAmount] = useState('');
+  const [notes, setNotes] = useState('');
+  const [problem, setProblem] = useState('');
+  const save = useAction(
+    () => custodyApi.updateAdjustment(adjustment!.id, { version: adjustment!.version, amount: Number(amount), notes: notes.trim() }),
+    { success: 'تم حفظ التسوية', invalidate: [financeKeys.all] },
+  );
+  useEffect(() => {
+    if (!open || !adjustment) return;
+    save.reset();
+    setProblem('');
+    setAmount(adjustment.amount);
+    setNotes(adjustment.notes ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open, adjustment]);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^-?\d+(\.\d{1,2})?$/.test(amount.trim()) || Number(amount) === 0) return setProblem('أدخل مبلغاً موجباً أو سالباً (لا يكون صفراً)');
+    if (notes.trim().length < 3) return setProblem('اكتب سبب التسوية');
+    setProblem('');
+    save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
   return (
-    <Drawer open={open} onClose={onClose} title={adjustment ? `تسوية أتعاب #${adjustment.id}` : 'تسوية أتعاب'}>
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={adjustment ? `تسوية أتعاب #${adjustment.id}` : 'تسوية أتعاب'}
+      footer={
+        editable && (
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              إلغاء
+            </Button>
+            <Button form="adjustment-form" type="submit" loading={save.isPending}>
+              حفظ التعديل
+            </Button>
+          </div>
+        )
+      }
+    >
       {adjustment && (
         <div className="space-y-4">
           <div className="space-y-2 rounded-xl bg-surface-2 p-4 text-sm">
             <div>
               {adjustment.fee.clearer.fullName} · ملف {adjustment.fee.shipment.fileNo}
             </div>
-            <div className="text-lg font-bold" dir="ltr" style={{ textAlign: 'right' }}>
-              {Number(adjustment.amount) > 0 ? '+' : ''}
-              {money(adjustment.amount, 'EGP')}
-            </div>
-            <div className="text-muted">
-              {adjustment.reason === 'CONTAINERS_CHANGED'
-                ? `تغيّر عدد الحاويات من ${adjustment.containersFrom} إلى ${adjustment.containersTo}`
-                : adjustment.notes}
-            </div>
+            {!editable && (
+              <>
+                <div className="text-lg font-bold" dir="ltr" style={{ textAlign: 'right' }}>
+                  {Number(adjustment.amount) > 0 ? '+' : ''}
+                  {money(adjustment.amount, 'EGP')}
+                </div>
+                <div className="text-muted">
+                  {adjustment.reason === 'CONTAINERS_CHANGED'
+                    ? `تغيّر عدد الحاويات من ${adjustment.containersFrom} إلى ${adjustment.containersTo}`
+                    : adjustment.notes}
+                </div>
+              </>
+            )}
           </div>
+          {editable && (
+            <form id="adjustment-form" noValidate onSubmit={submit} className="space-y-4">
+              <TextField
+                label="المبلغ (+ زيادة / − تخفيض)"
+                dir="ltr"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.-]/g, ''))}
+              />
+              <TextField label="السبب" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              {problem && <p className="text-sm text-danger">{problem}</p>}
+              {save.error ? <ErrorBox error={save.error} /> : null}
+            </form>
+          )}
           <ApprovalTrail doc={adjustment} history="FEE_ADJUSTMENT" />
         </div>
       )}

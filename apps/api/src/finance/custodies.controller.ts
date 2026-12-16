@@ -30,6 +30,7 @@ import {
 import { CustodiesService } from './custodies.service';
 import {
   AdjustFeeDto,
+  UpdateFeeAdjustmentDto,
   ClearerReportQueryDto,
   CustodiesQueryDto,
   FeesQueryDto,
@@ -204,6 +205,17 @@ export class ClearerFeesController {
   @RequirePermissions('finance.fees.adjust')
   adjust(@CurrentUser() actor: AuthUser, @Body() dto: AdjustFeeDto) {
     return this.fees.adjust(actor, dto);
+  }
+
+  /** CEO: correct an adjustment (a rejected one goes back to review). */
+  @Patch('adjustments/:id')
+  @RequirePermissions('finance.fees.adjust')
+  updateAdjustment(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateFeeAdjustmentDto,
+  ) {
+    return this.fees.updateAdjustment(actor, id, dto);
   }
 }
 
