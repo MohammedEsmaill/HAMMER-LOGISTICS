@@ -124,7 +124,7 @@ export default function ShipmentsPage() {
           <SearchInput
             value={q.search}
             onChange={(search) => set({ search })}
-            placeholder="رقم الملف، البوليصة، الرقم التعريفي، رقم 46، الحاوية، المركب، العميل، المستخلص، الموظف أو البضاعة"
+            placeholder="رقم الملف، البوليصة، الرقم التعريفي، رقم 46، الحاوية، المركب، العميل، المستخلص، الموظف، البضاعة أو عدد الطرود"
           />
         }
         active={[q.kind, q.stage, q.declarantId, q.documents].filter(Boolean).length}
@@ -173,6 +173,11 @@ export default function ShipmentsPage() {
           />
         </div>
       </FilterBar>
+      {data?.approximate && (
+        <p className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2 text-sm">
+          لا توجد شحنة بما كُتب حرفياً؛ هذه أقرب النتائج (حرف أو رقم مختلف).
+        </p>
+      )}
       <DataTable
         columns={columns}
         rows={data?.items}

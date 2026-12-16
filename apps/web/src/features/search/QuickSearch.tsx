@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Compass, Container, CornerDownLeft, FileText, Landmark, Search, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, Clock, Compass, Container, CornerDownLeft, FileText, HardHat, Landmark, Receipt, Search, Truck, Wallet, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,13 +8,23 @@ import { useAuth } from '@/auth/auth-context';
 import { NAV } from '@/layout/nav';
 import { api } from '@/lib/api-client';
 
-type Group = 'pages' | 'shipments' | 'invoices' | 'custodies' | 'clients' | 'recent';
+type Group = 'pages' | 'shipments' | 'invoices' | 'custodies' | 'clients' | 'clearers' | 'suppliers' | 'receipts' | 'amounts' | 'recent';
 
 interface Hit {
   group: Group;
   title: string;
   subtitle: string;
   link: string;
+  /** found by a near spelling, not as typed */
+  approx?: boolean;
+  /** the typed number is this record's number exactly */
+  exact?: boolean;
+}
+
+interface Found {
+  hits: Hit[];
+  /** nothing as typed: the nearest names, to search again with one click */
+  suggestions: string[];
 }
 
 const GROUPS: Record<Group, { label: string; icon: LucideIcon }> = {
@@ -24,7 +34,58 @@ const GROUPS: Record<Group, { label: string; icon: LucideIcon }> = {
   invoices: { label: 'الفواتير', icon: FileText },
   custodies: { label: 'العهد', icon: Wallet },
   clients: { label: 'حسابات العملاء', icon: Landmark },
+  clearers: { label: 'المستخلصون', icon: HardHat },
+  suppliers: { label: 'موردو النقل', icon: Truck },
+  receipts: { label: 'الإيصالات', icon: Receipt },
+  amounts: { label: 'حركات بنفس المبلغ', icon: Banknote },
 };
+
+/** The letter forms people type either way, for the highlight (as the server compares). */
+const VARIANTS: Record<string, string> = {
+  ا: '[اأإآٱ]',
+  أ: '[اأإآٱ]',
+  إ: '[اأإآٱ]',
+  آ: '[اأإآٱ]',
+  ي: '[يىی]',
+  ى: '[يىی]',
+  ه: '[هة]',
+  ة: '[هة]',
+  ك: '[كک]',
+};
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+/**
+ * The typed text found inside a title, highlighted: letters and digits only for
+ * numbers (HL26 0001 lights HL26-0001), the Arabic letter forms and diacritics loose.
+ */
+function Highlight({ text, typed }: { text: string; typed: string }) {
+  const chars = [...typed.trim()]
+    .map((c) => (ARABIC_DIGITS.includes(c) ? String(ARABIC_DIGITS.indexOf(c)) : c))
+    .filter((c) => /[\p{L}\p{N}]/u.test(c));
+  if (chars.length < 2) return <>{text}</>;
+  const pattern = chars
+    .map((c) => {
+      const one = VARIANTS[c] ?? c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // anything but letters and digits between (dashes, spaces, diacritics)
+      return `${one}[^\\p{L}\\p{N}]*`;
+    })
+    .join('');
+  let match: RegExpExecArray | null = null;
+  try {
+    match = new RegExp(pattern, 'iu').exec(text);
+  } catch {
+    match = null;
+  }
+  if (!match) return <>{text}</>;
+  const end = match.index + match[0].replace(/[^\p{L}\p{N}]+$/u, '').length;
+  return (
+    <>
+      {text.slice(0, match.index)}
+      <mark className="rounded bg-gold/30 px-0.5 text-inherit">{text.slice(match.index, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
+}
 
 const RECENT_KEY = 'hl.search.recent';
 
@@ -91,9 +152,9 @@ export function QuickSearch() {
     }
   }, [open]);
 
-  const { data: found = [], isFetching } = useQuery({
+  const { data: result, isFetching } = useQuery({
     queryKey: ['search', q],
-    queryFn: () => api.get<Hit[]>('/search', { q }),
+    queryFn: () => api.get<Found>('/search', { q }),
     enabled: open && q.length >= 2,
     staleTime: 30_000,
   });
@@ -109,6 +170,8 @@ export function QuickSearch() {
     return items;
   }, [canAny]);
 
+  const found = result?.hits ?? [];
+  const suggestions = q === text.trim() ? (result?.suggestions ?? []) : [];
   const hits = useMemo<Hit[]>(() => {
     const t = fold(text.trim());
     if (!t) return readRecent().map((h) => ({ ...h, group: 'recent' as const }));
@@ -189,6 +252,26 @@ export function QuickSearch() {
                   <kbd className="rounded border border-line px-1.5 text-[10px] text-muted">Esc</kbd>
                 </div>
                 <div className="max-h-[60vh] overflow-y-auto p-2">
+                  {suggestions.length > 0 && (
+                    <div className="px-3 py-3 text-center">
+                      <p className="mb-2 text-sm">لا توجد نتيجة مطابقة. هل تقصد:</p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {suggestions.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => {
+                              setText(s);
+                              input.current?.focus();
+                            }}
+                            className="rounded-full border border-gold bg-gold/10 px-3 py-1 text-sm font-semibold text-gold hover:bg-gold/20"
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {hits.map((h, i) => {
                     const heading = h.group !== last;
                     last = h.group;
@@ -204,10 +287,16 @@ export function QuickSearch() {
                           <Icon className="size-4 shrink-0 text-muted" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold" dir="auto">
-                              {h.title}
+                              {h.approx || h.group === 'recent' ? h.title : <Highlight text={h.title} typed={text} />}
                             </span>
-                            {h.subtitle && <span className="block truncate text-xs text-muted">{h.subtitle}</span>}
+                            {h.subtitle && (
+                              <span className="block truncate text-xs text-muted">
+                                {h.approx || h.group === 'recent' ? h.subtitle : <Highlight text={h.subtitle} typed={text} />}
+                              </span>
+                            )}
                           </span>
+                          {h.exact && <span className="shrink-0 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] text-success">مطابق</span>}
+                          {h.approx && <span className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] text-gold">تقريبي</span>}
                           {i === active && <CornerDownLeft className="size-4 text-gold" />}
                         </button>
                       </div>

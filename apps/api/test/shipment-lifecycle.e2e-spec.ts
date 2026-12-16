@@ -612,7 +612,7 @@ describe('Shipment lifecycle (e2e)', () => {
           .api(token)
           .get(`/api/search?q=${encodeURIComponent(q)}`)
           .expect(200)
-      ).body as Hit[];
+      ).body.hits as Hit[];
 
     it('finds a shipment by file, container, bill and certificate (form 46) numbers', async () => {
       const s = await register();

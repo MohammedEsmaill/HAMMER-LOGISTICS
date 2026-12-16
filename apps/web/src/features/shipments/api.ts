@@ -251,7 +251,7 @@ export const useShipments = (q: ShipmentsQuery) =>
   useQuery({
     queryKey: shipmentKeys.list(q),
     queryFn: () =>
-      api.get<Page<ShipmentListItem>>('/shipments', { ...shipmentFilters(q), documents: q.documents || undefined, page: q.page, pageSize: q.pageSize ?? 25 }),
+      api.get<Page<ShipmentListItem> & { approximate?: boolean }>('/shipments', { ...shipmentFilters(q), documents: q.documents || undefined, page: q.page, pageSize: q.pageSize ?? 25 }),
     placeholderData: keepPreviousData,
   });
 

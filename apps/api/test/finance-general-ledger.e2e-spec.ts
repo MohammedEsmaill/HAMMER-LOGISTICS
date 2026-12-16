@@ -45,12 +45,22 @@ describe('General ledger (e2e)', () => {
   });
 
   it('splits a period into opening, movement and closing', async () => {
-    const all = (await ctx.api(ctx.ceoToken).get('/api/finance/gl/trial-balance?currency=EGP').expect(200)).body as {
-      lines: Line[];
-    };
+    const whole = async () =>
+      (await ctx.api(ctx.ceoToken).get('/api/finance/gl/trial-balance?currency=EGP').expect(200)).body as {
+        lines: Line[];
+      };
     const from = new Date().toISOString().slice(0, 10);
-    const part = (await ctx.api(ctx.ceoToken).get(`/api/finance/gl/trial-balance?currency=EGP&from=${from}`).expect(200))
-      .body as { lines: Line[] };
+    // the other test files write in parallel: read until nothing moved between the reads
+    let all = await whole();
+    let part = { lines: [] as Line[] };
+    for (let i = 0; i < 5; i++) {
+      part = (await ctx.api(ctx.ceoToken).get(`/api/finance/gl/trial-balance?currency=EGP&from=${from}`).expect(200)).body as {
+        lines: Line[];
+      };
+      const again = await whole();
+      if (JSON.stringify(again) === JSON.stringify(all)) break;
+      all = again;
+    }
     for (const l of part.lines) {
       const whole = all.lines.find((x) => x.key === l.key);
       expect(Number(l.closing)).toBeCloseTo(Number(whole?.closing ?? 0), 2);

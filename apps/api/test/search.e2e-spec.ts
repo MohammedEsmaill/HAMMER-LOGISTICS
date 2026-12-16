@@ -50,7 +50,10 @@ describe('Search: the numbers as typed, the names shown (e2e)', () => {
       );
       expect(accounts.items.map((s: { id: number }) => s.id)).toContain(id);
       const quick = await found(`/api/search?q=${q}`);
-      expect(quick.map((h: { title: string }) => h.title)).toContain(fileNo);
+      // the file number first, its client beside it
+      expect(
+        quick.hits.some((h: { title: string }) => h.title.startsWith(fileNo)),
+      ).toBe(true);
     }
   });
 

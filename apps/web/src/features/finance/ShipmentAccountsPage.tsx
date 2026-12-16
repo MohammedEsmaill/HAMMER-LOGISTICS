@@ -188,6 +188,9 @@ export default function ShipmentAccountsPage() {
           <TextField label="إلى" type="date" value={q.to} onChange={(e) => set({ to: e.target.value })} />
         </div>
       </FilterBar>
+      {data?.approximate && (
+        <p className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-2 text-sm">لا توجد شحنة بما كُتب حرفياً؛ هذه أقرب النتائج (حرف أو رقم مختلف).</p>
+      )}
       <DataTable columns={columns} rows={data?.items} rowKey={(r) => r.id} loading={isLoading} error={error} empty="لا توجد شحنات مطابقة لهذه الفلاتر" onRowClick={(r) => navigate(`/shipment-accounts/${r.id}`)} />
       <div className="mt-4">
         <Pagination page={q.page} pageSize={pageSize} total={data?.total ?? 0} onChange={(page) => set({ page })} onPageSizeChange={(n) => (setPageSize(n), set({ page: 1 }))} />

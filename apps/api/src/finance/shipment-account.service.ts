@@ -1,4 +1,4 @@
-import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
+import { shipmentSearch } from '../shipments/shipment-search';
 import {
   phaseWhere,
   settlementOpen,
@@ -344,77 +344,6 @@ export class ShipmentAccountService {
           some: { voidedAt: null, vatRate: { gt: 0 }, taxSerial: null },
         },
       });
-    if (q.search) {
-      const term = westernDigits(q.search.trim());
-      const code = term.toUpperCase().replace(/[\s-]/g, '');
-      and.push({
-        OR: [
-          { fileNo: { contains: term.toUpperCase() } },
-          // the file number and the bills, spaces and dashes left out on both sides
-          {
-            id: {
-              in: await idsLikeCode(
-                this.prisma,
-                'shipments',
-                ['file_no', 'hbl_number', 'mbl_number'],
-                term,
-              ),
-            },
-          },
-          {
-            id: {
-              in: await idsLikeCode(
-                this.prisma,
-                'bill_numbers',
-                ['number'],
-                term,
-                'shipment_id',
-              ),
-            },
-          },
-          { certificateNo: { contains: term, mode: 'insensitive' } },
-          // an invoice of it, by its number or its tax serial
-          {
-            invoices: {
-              some: {
-                OR: [
-                  { invoiceNo: { contains: term, mode: 'insensitive' } },
-                  { taxSerial: { contains: term, mode: 'insensitive' } },
-                ],
-              },
-            },
-          },
-          { mblNumber: { contains: term, mode: 'insensitive' } },
-          { hblNumber: { contains: term, mode: 'insensitive' } },
-          {
-            billNumbers: {
-              some: { number: { contains: code, mode: 'insensitive' } },
-            },
-          },
-          {
-            containers: {
-              some: { containerNo: { contains: code, mode: 'insensitive' } },
-            },
-          },
-          // the client and the clearer, the Arabic letter forms loose
-          {
-            clientId: {
-              in: await idsLike(this.prisma, 'clients', ['name'], term),
-            },
-          },
-          {
-            clearerId: {
-              in: await idsLike(this.prisma, 'clearers', ['full_name'], term),
-            },
-          },
-          {
-            invoices: {
-              some: { taxSerial: { contains: term, mode: 'insensitive' } },
-            },
-          },
-        ],
-      });
-    }
     const phaseStatus =
       q.phase === 'ISSUED' || q.phase === 'FINISHED' ? q.phase : undefined;
     const accountStatus =
@@ -445,6 +374,27 @@ export class ShipmentAccountService {
         : {}),
       ...(and.length ? { AND: and } : {}),
     };
+    // the shipment's numbers, names or invoices as typed; nothing found: the near spellings
+    let approximate = false;
+    if (q.search?.trim()) {
+      const exact = await shipmentSearch(this.prisma, q.search, 'exact', {
+        invoices: true,
+      });
+      where.AND = [...and, exact];
+      // (only when the typed text itself matches no shipment, whatever the other filters)
+      const scope = clientIds ? { clientId: { in: clientIds } } : {};
+      if (
+        !(await this.prisma.shipment.count({ where: { AND: [scope, exact] } }))
+      ) {
+        where.AND = [
+          ...and,
+          await shipmentSearch(this.prisma, q.search, 'near', {
+            invoices: true,
+          }),
+        ];
+        approximate = true;
+      }
+    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.shipment.findMany({
         where,
@@ -556,7 +506,13 @@ export class ShipmentAccountService {
           .reduce((t, c) => t.plus(c.amount), ZERO),
       })),
     }));
-    return { items, total, page: q.page, pageSize: q.pageSize };
+    return {
+      items,
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
+      ...(approximate && total ? { approximate } : {}),
+    };
   }
 
   async get(shipmentId: number) {

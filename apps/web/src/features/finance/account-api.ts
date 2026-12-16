@@ -454,7 +454,7 @@ export const accountsParams = ({ kind, ...q }: AccountsQuery) => {
 export const useShipmentAccounts = (q: AccountsQuery) =>
   useQuery({
     queryKey: accountKeys.list(q),
-    queryFn: () => api.get<Page<AccountRow>>('/finance/shipment-accounts', { pageSize: 25, ...accountsParams(q) }),
+    queryFn: () => api.get<Page<AccountRow> & { approximate?: boolean }>('/finance/shipment-accounts', { pageSize: 25, ...accountsParams(q) }),
     placeholderData: keepPreviousData,
   });
 

@@ -1,5 +1,6 @@
 import { missingDocumentsWhere, missingSections } from './document-sections';
-import { idsLike, idsLikeCode, westernDigits } from '../common/arabic-search';
+import { MatchMode } from '../common/arabic-search';
+import { shipmentSearch } from './shipment-search';
 import { transportSupplierOf } from './transport-supplier';
 import {
   BadRequestException,
@@ -99,8 +100,25 @@ export class ShipmentsService {
   async list(
     actor: AuthUser,
     query: ShipmentsQueryDto,
-  ): Promise<Page<unknown>> {
-    const where = await this.listWhere(actor, query);
+  ): Promise<Page<unknown> & { approximate?: boolean }> {
+    let where = await this.listWhere(actor, query);
+    // nothing found as typed: the near spellings (a letter or a digit off), marked so
+    let approximate = false;
+    // (only when the typed text itself matches no shipment, whatever the other filters)
+    if (
+      query.search?.trim() &&
+      !(await this.prisma.shipment.count({
+        where: {
+          AND: [
+            shipmentScope(actor),
+            await shipmentSearch(this.prisma, query.search, 'exact'),
+          ],
+        },
+      }))
+    ) {
+      where = await this.listWhere(actor, query, 'near');
+      approximate = true;
+    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.shipment.findMany({
         where,
@@ -120,21 +138,22 @@ export class ShipmentsService {
       // an empty HB/L shows and prints as the MB/L (spec section 17)
       hblDisplay: s.hblNumber ?? s.mblNumber,
     }));
-    return { items, total, page: query.page, pageSize: query.pageSize };
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      ...(approximate && total ? { approximate } : {}),
+    };
   }
 
   /** The list's filters and the user's scope, shared by the list and its report. */
   private async listWhere(
     actor: AuthUser,
     query: ShipmentsQueryDto,
+    mode: MatchMode = 'exact',
   ): Promise<Prisma.ShipmentWhereInput> {
-    const search = query.search
-      ? westernDigits(query.search.trim()).toUpperCase()
-      : undefined;
-    // a container or a bill is typed with spaces or dashes too: MKLU 402244-7
-    const code = search?.replace(/[\s-]/g, '');
-    const named = (table: string) =>
-      idsLike(this.prisma, table, ['full_name'], query.search ?? '');
+    const search = query.search?.trim() || undefined;
     return {
       AND: [
         shipmentScope(actor),
@@ -150,70 +169,7 @@ export class ShipmentsService {
           : query.documents === 'complete'
             ? { NOT: missingDocumentsWhere() }
             : {},
-        search
-          ? {
-              OR: [
-                { fileNo: { contains: search } },
-                // the file number and the bills, spaces and dashes left out on both sides
-                {
-                  id: {
-                    in: await idsLikeCode(
-                      this.prisma,
-                      'shipments',
-                      ['file_no', 'hbl_number', 'mbl_number'],
-                      search,
-                    ),
-                  },
-                },
-                {
-                  id: {
-                    in: await idsLikeCode(
-                      this.prisma,
-                      'bill_numbers',
-                      ['number'],
-                      search,
-                      'shipment_id',
-                    ),
-                  },
-                },
-                { referenceNumber: { contains: code } },
-                { certificateNo: { contains: search, mode: 'insensitive' } },
-                { hblNumber: { contains: search, mode: 'insensitive' } },
-                { mblNumber: { contains: search, mode: 'insensitive' } },
-                {
-                  billNumbers: {
-                    some: { number: { contains: code, mode: 'insensitive' } },
-                  },
-                },
-                { vesselName: { contains: search, mode: 'insensitive' } },
-                {
-                  containers: {
-                    some: {
-                      containerNo: { contains: code, mode: 'insensitive' },
-                    },
-                  },
-                },
-                // the names, the Arabic letter forms loose (احمد = أحمد)
-                {
-                  clientId: {
-                    in: await idsLike(this.prisma, 'clients', ['name'], search),
-                  },
-                },
-                { clearerId: { in: await named('clearers') } },
-                { operationEmployeeId: { in: await named('employees') } },
-                {
-                  id: {
-                    in: await idsLike(
-                      this.prisma,
-                      'shipments',
-                      ['commodity'],
-                      search,
-                    ),
-                  },
-                },
-              ],
-            }
-          : {},
+        search ? await shipmentSearch(this.prisma, search, mode) : {},
       ],
     };
   }
