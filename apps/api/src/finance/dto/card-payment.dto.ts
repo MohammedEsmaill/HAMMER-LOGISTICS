@@ -17,6 +17,11 @@ import { PositiveMoney } from '../money';
 
 /** A shipment receipt paid with the visa card. */
 export class CreateCardPaymentDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   /** the visa card */
   @IsInt()
   @Min(1)
@@ -70,9 +75,26 @@ export class CreateCardPaymentDto {
 }
 
 export class UpdateCardPaymentDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** moved to another card (recorded on the wrong one) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  accountId?: number;
+
+  /** moved to another shipment (recorded on the wrong one): both accounts open */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  shipmentId?: number;
 
   @IsOptional()
   @IsInt()

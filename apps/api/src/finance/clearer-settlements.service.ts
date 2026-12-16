@@ -315,6 +315,7 @@ export class ClearerSettlementsService {
             settlementId: existing?.id,
             cardPaymentIds: ownCards.map((o) => o.id),
           },
+          { shipmentId: shipment.id, confirmed: dto.confirmReceiptElsewhere },
         );
         // a tip has no receipt, nor a customs offer
         const offers = new Set(

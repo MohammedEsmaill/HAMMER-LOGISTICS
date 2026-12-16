@@ -71,7 +71,10 @@ export class PermitCopiesService {
     const id = await this.prisma.$transaction(async (tx) => {
       await this.openTemporary(tx, dto.shipmentId);
       await this.assertClearer(tx, dto.clearerId);
-      await assertReceiptsFree(tx, [dto.reference]);
+      await assertReceiptsFree(tx, [dto.reference], {}, {
+        shipmentId: dto.shipmentId,
+        confirmed: dto.confirmReceiptElsewhere,
+      });
       const copy = await tx.permitCopy.create({
         data: {
           shipmentId: dto.shipmentId,
@@ -109,7 +112,12 @@ export class PermitCopiesService {
       await this.openTemporary(tx, before.shipmentId);
       if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
       if (dto.reference)
-        await assertReceiptsFree(tx, [dto.reference], { permitCopyId: id });
+        await assertReceiptsFree(
+          tx,
+          [dto.reference],
+          { permitCopyId: id },
+          { shipmentId: before.shipmentId, confirmed: dto.confirmReceiptElsewhere },
+        );
       const after = await tx.permitCopy.update({
         where: { id },
         data: {

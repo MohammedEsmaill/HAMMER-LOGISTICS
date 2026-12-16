@@ -2,6 +2,7 @@ import { EntryDate } from './EntryDate';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useReceiptElsewhere } from './receipt-elsewhere';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { SelectField } from '@/components/ui/SelectField';
@@ -62,8 +63,9 @@ export function PermitCopyDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, copy]);
 
+  const elsewhere = useReceiptElsewhere();
   const save = useAction(
-    () =>
+    () => elsewhere.guard((confirmReceiptElsewhere) =>
       copy
         ? permitApi.update(copy.id, {
             version: copy.version,
@@ -73,6 +75,7 @@ export function PermitCopyDrawer({
             reference: reference.trim() || null,
             receiptHeld,
             copyDate: date,
+            confirmReceiptElsewhere,
           })
         : permitApi.create({
             shipmentId: forShipment!.id,
@@ -82,7 +85,8 @@ export function PermitCopyDrawer({
             reference: reference.trim() || undefined,
             receiptHeld,
             copyDate: date,
-          }),
+            confirmReceiptElsewhere,
+          })),
     { success: copy ? 'تم حفظ نسخة السماح' : 'تم تسجيل نسخة السماح', invalidate: [financeKeys.all] },
   );
   const remove = useAction(() => permitApi.remove(copy!.id, copy!.version), { success: 'تم حذف نسخة السماح', invalidate: [financeKeys.all] });
@@ -178,6 +182,7 @@ export function PermitCopyDrawer({
         onConfirm={() => remove.mutateAsync(undefined).then(onClose)}
         onClose={() => setDeleting(false)}
       />
+      {elsewhere.dialog}
     </Drawer>
   );
 }

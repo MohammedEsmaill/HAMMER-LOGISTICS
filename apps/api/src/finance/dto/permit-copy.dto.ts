@@ -14,6 +14,11 @@ import { PositiveMoney } from '../money';
 
 /** نسخة السماح on a temporary-admission shipment. */
 export class CreatePermitCopyDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(1)
   shipmentId!: number;
@@ -57,6 +62,11 @@ export class CreatePermitCopyDto {
 }
 
 export class UpdatePermitCopyDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(0)
   version!: number;

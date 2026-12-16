@@ -450,6 +450,10 @@ export class TransportService {
         tx,
         dto.items.map((l) => l.receiptNo),
         { transportClaimId: claim.id },
+        {
+          shipmentId: claim.shipmentId,
+          confirmed: dto.confirmReceiptElsewhere,
+        },
       );
       // each receipt keeps its state (held, awaited) by its number
       const held = heldByNumber(

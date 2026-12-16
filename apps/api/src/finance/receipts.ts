@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 
@@ -6,10 +6,14 @@ import { PrismaService, Tx } from '../prisma/prisma.service';
 export const receiptKey = (no: string | null | undefined) =>
   (no ?? '').replace(/\s+/g, '').toUpperCase();
 
+/** A receipt number on another shipment, not yet confirmed: the form asks, then sends `confirmReceiptElsewhere`. */
+export const RECEIPT_ELSEWHERE = 'RECEIPT_ELSEWHERE';
+
 /**
- * A receipt number is used once in the whole system: on a settlement line (cash), a
- * card payment, a permit copy or a transport supplier's invoice, whatever the shipment or the clearer. `except` leaves out the rows being
- * rewritten (a settlement's own lines, the card payment being edited).
+ * A receipt number is used once on a shipment: on a settlement line (cash), a card
+ * payment, a permit copy or a transport supplier's invoice. On another shipment it is
+ * allowed once confirmed (`scope`), refused without a scope. `except` leaves out the rows
+ * being rewritten (a settlement's own lines, the card payment being edited).
  */
 export async function assertReceiptsFree(
   db: Tx | PrismaService,
@@ -21,6 +25,8 @@ export async function assertReceiptsFree(
     permitCopyId?: number;
     transportClaimId?: number;
   } = {},
+  /** the shipment it is recorded on, and whether a use on another one was confirmed */
+  scope?: { shipmentId: number; confirmed?: boolean },
 ) {
   const keys = numbers.map(receiptKey).filter(Boolean);
   const seen = new Set<string>();
@@ -33,11 +39,11 @@ export async function assertReceiptsFree(
   const card = except.cardPaymentIds?.length ? except.cardPaymentIds : [0];
   const copy = except.permitCopyId ?? 0;
   const claim = except.transportClaimId ?? 0;
-  const [hit] = await db.$queryRaw<
-    { no: string; file_no: string; what: string }[]
+  const hits = await db.$queryRaw<
+    { no: string; file_no: string; what: string; shipment_id: number }[]
   >`
-    SELECT x.no, x.file_no, x.what FROM (
-      SELECT upper(regexp_replace(i."receipt_no", '\\s', '', 'g')) AS no, s."file_no",
+    SELECT x.no, x.file_no, x.what, x.shipment_id FROM (
+      SELECT upper(regexp_replace(i."receipt_no", '\\s', '', 'g')) AS no, s."file_no", s."id" AS shipment_id,
              COALESCE('تصفية ' || cl."full_name", 'عهدة ' || c."custody_no") AS what
         FROM "custody_items" i
         LEFT JOIN "custodies" c ON c."id" = i."custody_id"
@@ -49,7 +55,8 @@ export async function assertReceiptsFree(
          AND (${except.settlementId ?? null}::int IS NULL OR i."settlement_id" IS DISTINCT FROM ${except.settlementId ?? null}::int)
          AND (${except.custodyId ?? null}::int IS NULL OR i."custody_id" IS DISTINCT FROM ${except.custodyId ?? null}::int)
       UNION ALL
-      SELECT upper(regexp_replace(p."reference", '\\s', '', 'g')), s."file_no", 'فيزا ' || a."name"
+      SELECT upper(regexp_replace(p."reference", '\\s', '', 'g')), s."file_no", s."id",
+             CASE WHEN a."name" LIKE 'فيزا%' THEN a."name" ELSE 'فيزا ' || a."name" END
         FROM "card_payments" p
         JOIN "shipments" s ON s."id" = p."shipment_id"
         JOIN "money_accounts" a ON a."id" = p."account_id"
@@ -57,23 +64,31 @@ export async function assertReceiptsFree(
          -- a receipt taken off its settlement or cancelled frees its number
          AND p."voided_at" IS NULL AND p."approval_status" <> 'CANCELLED'
       UNION ALL
-      SELECT upper(regexp_replace(n."reference", '\\s', '', 'g')), s."file_no", 'نسخة سماح ' || cl."full_name"
+      SELECT upper(regexp_replace(n."reference", '\\s', '', 'g')), s."file_no", s."id", 'نسخة سماح ' || cl."full_name"
         FROM "permit_copies" n
         JOIN "shipments" s ON s."id" = n."shipment_id"
         JOIN "clearers" cl ON cl."id" = n."clearer_id"
        WHERE n."reference" IS NOT NULL AND n."id" <> ${copy}
       UNION ALL
-      SELECT upper(regexp_replace(ci."receipt_no", '\\s', '', 'g')), s."file_no", 'نقل ' || sp."name"
+      SELECT upper(regexp_replace(ci."receipt_no", '\\s', '', 'g')), s."file_no", s."id", 'نقل ' || sp."name"
         FROM "transport_claim_items" ci
         JOIN "transport_claims" tc ON tc."id" = ci."claim_id"
         JOIN "shipments" s ON s."id" = tc."shipment_id"
         JOIN "transport_suppliers" sp ON sp."id" = tc."supplier_id"
        WHERE ci."receipt_no" IS NOT NULL AND ci."claim_id" <> ${claim}
-    ) x WHERE x.no IN (${Prisma.join(keys)}) LIMIT 1`;
-  if (hit)
+    ) x WHERE x.no IN (${Prisma.join(keys)}) LIMIT 5`;
+  if (!hits.length) return;
+  const same = scope && hits.find((h) => h.shipment_id === scope.shipmentId);
+  const hit = same ?? hits[0];
+  if (!scope || same)
     throw new BadRequestException(
-      `رقم الإيصال ${hit.no} مسجّل من قبل على شحنة ${hit.file_no} (${hit.what})`,
+      `رقم الإيصال ${hit.no} مسجّل من قبل على ${same ? 'نفس الشحنة' : 'شحنة'} ${hit.file_no} (${hit.what})`,
     );
+  if (!scope.confirmed)
+    throw new ConflictException({
+      code: RECEIPT_ELSEWHERE,
+      message: `رقم الإيصال ${hit.no} مسجّل على شحنة أخرى ${hit.file_no} (${hit.what}). تأكد أنه إيصال مختلف ثم أكّد التسجيل`,
+    });
 }
 
 /** Whether the original receipt is with the accountant, and when and by whom it came later. */

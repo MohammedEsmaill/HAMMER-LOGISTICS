@@ -37,8 +37,8 @@ export const usePendingCounts = () =>
 
 export const receiptsApi = {
   /** the original came: its number is written with it */
-  received: (kind: PendingKind, id: number, receiptNo: string) =>
-    api.post<{ ok: true }>(`/finance/receipts/${kind}/${id}/received`, { receiptNo }),
+  received: (kind: PendingKind, id: number, receiptNo: string, confirmReceiptElsewhere?: boolean) =>
+    api.post<{ ok: true }>(`/finance/receipts/${kind}/${id}/received`, { receiptNo, confirmReceiptElsewhere }),
 };
 
 /** The receipt number's label: optional while the original is awaited (written when it comes). */

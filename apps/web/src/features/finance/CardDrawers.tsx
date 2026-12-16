@@ -13,6 +13,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { groupedCardOptions } from './card-kinds';
 import { TextField } from '@/components/ui/TextField';
 import { toastError, useAction } from '@/lib/mutations';
+import { useReceiptElsewhere } from './receipt-elsewhere';
 import { useClearerOptions } from '../shipments/api';
 import { financeKeys, money, today, useAccounts } from './api';
 import { cardApi, cardKeys, useCardItems, type CardPayment } from './card-api';
@@ -83,11 +84,17 @@ export function CardPaymentDrawer({
   const [askNoRef, setAskNoRef] = useState(false);
   const total = (Number(amount) || 0) + (Number(commission) || 0);
 
+  const elsewhere = useReceiptElsewhere();
+  // a receipt recorded on the wrong shipment or card is moved here (both shipments open)
+  const moved = !!payment && shipmentId !== '' && shipmentId !== payment.shipment.id;
+  const cardChanged = !!payment && cardId !== '' && cardId !== payment.account.id;
   const save = useAction(
-    () =>
+    () => elsewhere.guard((confirmReceiptElsewhere) =>
       payment
         ? cardApi.update(payment.id, {
             version: payment.version,
+            accountId: cardChanged ? Number(cardId) : undefined,
+            shipmentId: moved ? Number(shipmentId) : undefined,
             clearerId: clearerId ? Number(clearerId) : undefined,
             expenseTypeId: itemId ? Number(itemId) : undefined,
             amount: Number(amount),
@@ -96,6 +103,7 @@ export function CardPaymentDrawer({
             receiptHeld,
             paymentDate: date,
             notes: notes.trim() || null,
+            confirmReceiptElsewhere,
           })
         : cardApi.create({
             accountId: Number(cardId),
@@ -108,7 +116,8 @@ export function CardPaymentDrawer({
             receiptHeld,
             paymentDate: date,
             notes: notes.trim() || undefined,
-          }),
+            confirmReceiptElsewhere,
+          })),
     { success: payment ? 'تم حفظ إيصال الفيزا' : 'تم تسجيل إيصال الفيزا', invalidate: [financeKeys.all, ['shipments']] },
   );
 
@@ -135,8 +144,8 @@ export function CardPaymentDrawer({
 
   // the shipment's clearer, unless another was picked
   useEffect(() => {
-    if (!payment && shipment?.clearer) setClearerId(shipment.clearer.id);
-  }, [shipment, payment]);
+    if ((!payment || moved) && shipment?.clearer) setClearerId(shipment.clearer.id);
+  }, [shipment, payment, moved]);
   useEffect(() => {
     if (open && !payment && itemId === '' && items.length) setItemId(defaultItem(items));
   }, [open, payment, items, itemId]);
@@ -164,7 +173,7 @@ export function CardPaymentDrawer({
     if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
     if (!validFee(commission)) p.commission = 'أدخل عمولة صحيحة';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
-    if (!payment && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} غير كافٍ`;
+    if ((!payment || cardChanged) && card && total > Number(card.balance)) p.amount = `رصيد الفيزا ${money(card.balance, 'EGP')} غير كافٍ`;
     setProblems(p);
     if (Object.keys(p).length) return;
     if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'أدخل اسم كل مرفق' });
@@ -210,7 +219,7 @@ export function CardPaymentDrawer({
     >
       <form id="card-form" noValidate onSubmit={submit} className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
-          {payment ? (
+          {payment && !editable ? (
             <div className="rounded-xl bg-surface-2 p-3 text-sm">
               {payment.account.name} · ملف <b dir="ltr">{payment.shipment.fileNo}</b>
               {payment.shipment.certificateNo && <> · شهادة <span dir="ltr">{payment.shipment.certificateNo}</span></>}
@@ -229,7 +238,7 @@ export function CardPaymentDrawer({
                 error={problems.card}
                 onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
               />
-              {forShipment ? (
+              {forShipment && !payment ? (
                 <p className="rounded-xl bg-surface-2 p-3 text-sm">
                   ملف <b dir="ltr">{forShipment.fileNo}</b> · {forShipment.client.name}
                 </p>
@@ -237,16 +246,30 @@ export function CardPaymentDrawer({
                 <ComboField
                   label="الشحنة"
                   placeholder="رقم الشهادة أو البوليصة أو الملف أو العميل"
-                  options={(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` }))}
+                  options={withSaved(
+                    (shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name} · ${s.commodity}` })),
+                    payment && { value: payment.shipment.id, label: `${payment.shipment.fileNo} · ${payment.shipment.client.name}` },
+                  )}
                   value={shipmentId}
                   onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
                   onQueryChange={setSearch}
                   error={problems.shipment}
                 />
               )}
+              {(moved || cardChanged) && (
+                <p className="rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">
+                  {moved && (
+                    <>
+                      يُنقل الإيصال من ملف <b dir="ltr">{payment!.shipment.fileNo}</b> إلى الشحنة المختارة، ويخرج من تصفية الشحنة القديمة.{' '}
+                    </>
+                  )}
+                  {cardChanged && <>يُرد المبلغ إلى {payment!.account.name} ويُخصم من الفيزا المختارة. </>}
+                  يعود الإيصال للمراجعة بعد الحفظ.
+                </p>
+              )}
             </>
           )}
-          {!forShipment && (
+          {(!forShipment || moved) && (
           <SelectField
             label="المستخلص الذي دفع"
             options={withSaved(clearers.map((c) => ({ value: c.id, label: c.fullName })), payment && { value: payment.clearer.id, label: payment.clearer.fullName })}
@@ -301,6 +324,7 @@ export function CardPaymentDrawer({
         onConfirm={persist}
         onClose={() => setAskNoRef(false)}
       />
+      {elsewhere.dialog}
     </Drawer>
   );
 }

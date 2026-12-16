@@ -330,6 +330,7 @@ export class PendingReceiptsService {
     kind: PendingKind,
     id: number,
     receiptNo: string,
+    confirmed?: boolean,
   ) {
     const row = (await this.rows()).find((r) => r.kind === kind && r.id === id);
     if (!row) {
@@ -374,6 +375,9 @@ export class PendingReceiptsService {
                       })
                     ).claimId,
                   },
+          row.shipment
+            ? { shipmentId: row.shipment.id, confirmed }
+            : undefined,
         );
       }
       const where = { id, receiptHeld: false };

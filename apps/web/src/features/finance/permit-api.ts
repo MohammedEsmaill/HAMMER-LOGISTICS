@@ -24,6 +24,8 @@ export interface PermitCopyInput {
   receiptHeld?: boolean;
   copyDate?: string;
   notes?: string;
+  /** a number already on another shipment: the user confirmed it is another receipt */
+  confirmReceiptElsewhere?: boolean;
 }
 
 /** The usual copy price and tip: the accountant may change them. */

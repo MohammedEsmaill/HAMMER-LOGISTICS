@@ -143,7 +143,12 @@ export class CardPaymentsService {
       await this.assertClearer(tx, clearerId);
       await this.assertItem(tx, dto.expenseTypeId);
       // a clearer's card may pay a receipt on another clearer's shipment (its ledger says so)
-      await assertReceiptsFree(tx, [dto.reference]);
+      await assertReceiptsFree(
+        tx,
+        [dto.reference],
+        {},
+        { shipmentId: shipment.id, confirmed: dto.confirmReceiptElsewhere },
+      );
       const total = decimal(dto.amount).plus(decimal(dto.commission ?? 0));
       if (card.balance.lessThan(total))
         throw new BadRequestException(
@@ -188,10 +193,31 @@ export class CardPaymentsService {
       if (before.voidedAt)
         throw new BadRequestException('تمت إزالة إيصال الفيزا هذا من التصفية');
       const { resetApproval } = assertCanEdit(actor, before);
-      if (dto.reference !== undefined)
-        await assertReceiptsFree(tx, [dto.reference], { cardPaymentIds: [id] });
       await assertDayEditable(tx, actor, before.paymentDate);
       await this.openShipment(tx, before.shipmentId);
+      // a receipt recorded on the wrong shipment or card is moved, not deleted and re-entered
+      const shipmentId = dto.shipmentId ?? before.shipmentId;
+      const moved = shipmentId !== before.shipmentId;
+      const target = moved ? await this.openShipment(tx, shipmentId) : null;
+      const accountId = dto.accountId ?? before.accountId;
+      const cardChanged = accountId !== before.accountId;
+      if (cardChanged) {
+        const card = await tx.moneyAccount.findUnique({
+          where: { id: accountId },
+        });
+        if (!card || card.type !== 'CARD')
+          throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
+        if (!card.isActive)
+          throw new BadRequestException(`${card.name} موقوفة`);
+      }
+      // the number is checked again when it, or the shipment it is on, changes
+      if (dto.reference !== undefined || moved)
+        await assertReceiptsFree(
+          tx,
+          [dto.reference === undefined ? before.reference : dto.reference],
+          { cardPaymentIds: [id] },
+          { shipmentId, confirmed: dto.confirmReceiptElsewhere },
+        );
       if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
       if (dto.expenseTypeId) await this.assertItem(tx, dto.expenseTypeId);
       const amount =
@@ -205,15 +231,42 @@ export class CardPaymentsService {
           ? await openDate(tx, dto.paymentDate, 'تاريخ الصرف', actor)
           : before.paymentDate;
       const moneyChanged =
+        cardChanged ||
         !amount.equals(before.amount) ||
         !commission.equals(before.commission) ||
         paymentDate.getTime() !== before.paymentDate.getTime();
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'CARD_PAYMENT', id, actor.id);
+      if (cardChanged) {
+        // the receiving card pays it all: its balance after the old card got its money back
+        const card = await tx.moneyAccount.findUniqueOrThrow({
+          where: { id: accountId },
+        });
+        const total = amount.plus(commission);
+        if (card.balance.lessThan(total))
+          throw new BadRequestException(
+            `رصيد الكارت ${card.name} ${formatAmount(card.balance)} فقط، والإيصال ${formatAmount(total)}: اشحنه أولاً`,
+          );
+      }
+      if (moved) {
+        // its lines on the old shipment's statement go with it, and it leaves that settlement
+        await tx.$executeRaw`
+          DELETE FROM "statement_exclusions" WHERE "source" IN ('CARD', 'CARD_FEE') AND "ref_id" = ${id}`;
+        await tx.$executeRaw`
+          DELETE FROM "statement_line_settings" WHERE "source" IN ('CARD', 'CARD_FEE') AND "ref_id" = ${id}`;
+      }
       const after = await tx.cardPayment.update({
         where: { id },
         data: {
-          clearerId: dto.clearerId,
+          accountId,
+          shipmentId,
+          ...(moved
+            ? {
+                settlementId: null,
+                clearerId:
+                  dto.clearerId ?? target!.clearerId ?? before.clearerId,
+              }
+            : { clearerId: dto.clearerId }),
           expenseTypeId: dto.expenseTypeId,
           amount,
           commission,
@@ -236,6 +289,7 @@ export class CardPaymentsService {
       });
       if (moneyChanged) await this.post(tx, after, actor.id);
       await refreshSettlementCards(tx, after.shipmentId);
+      if (moved) await refreshSettlementCards(tx, before.shipmentId);
       await this.audit.log(
         {
           userId: actor.id,

@@ -1,4 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { useReceiptElsewhere } from './receipt-elsewhere';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -129,9 +130,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
           },
     ),
   });
+  const elsewhere = useReceiptElsewhere();
   const save = useAction(
     (confirmNoReceipt: boolean) =>
-      settlementApi.save(body(confirmNoReceipt)).then(() => undefined),
+      elsewhere.guard((confirmReceiptElsewhere) =>
+        settlementApi.save({ ...body(confirmNoReceipt), confirmReceiptElsewhere }).then(() => undefined),
+      ),
     {
       success: saved ? 'تم حفظ تعديل التصفية' : 'تم إغلاق تصفية العهدة',
       invalidate: [financeKeys.all],
@@ -337,6 +341,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
         onConfirm={() => save.mutateAsync(true).then(onClose)}
         onClose={() => setAskNoReceipt(0)}
       />
+      {elsewhere.dialog}
     </Drawer>
   );
 }

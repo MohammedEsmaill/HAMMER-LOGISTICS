@@ -251,7 +251,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       30.69, 350, 1831, 2046.16,
     ]);
 
-    // a receipt number is used once in the whole system
+    // a receipt number on another shipment: asked first (the same shipment refuses it)
     const other = await register();
     const dup = await ctx
       .api(accountant)
@@ -260,8 +260,9 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         fee: 0,
         items: [{ expenseType: 'وزن', amount: 100, receiptNo: 'r-5521' }],
       })
-      .expect(400);
-    expect(dup.body.message).toContain('مسجّل من قبل');
+      .expect(409);
+    expect(dup.body.code).toBe('RECEIPT_ELSEWHERE');
+    expect(dup.body.message).toContain('شحنة أخرى');
 
     // the books add up
     const [gl] = await ctx.prisma.$queryRaw<
@@ -521,7 +522,7 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
         fee: 0,
         items: [{ expenseType: 'توكيل', amount: 10, receiptNo: 'N-5521' }],
       })
-      .expect(400);
+      .expect(409);
 
     const st = await position();
     expect(Number(st.position.balance)).toBe(before + 370);

@@ -102,6 +102,11 @@ export class SettlementCardLineDto {
 }
 
 export class SaveSettlementDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(1)
   shipmentId!: number;

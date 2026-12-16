@@ -11,6 +11,7 @@ import { IconButton } from '@/components/ui/misc';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
+import { useReceiptElsewhere } from '../finance/receipt-elsewhere';
 import { financeKeys, money, today, useAccounts } from '../finance/api';
 import { Attachments, PendingAttachments, uploadPending, type PendingFile } from '../finance/Attachments';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from '../finance/BankPaymentFields';
@@ -89,11 +90,12 @@ export function ClaimDrawer({
     items: lines.map((l) => ({ itemId: Number(l.itemId), quantity: Number(l.quantity), unitPrice: n(l.unitPrice), receiptNo: l.receiptNo.trim() || undefined, receiptHeld: isTip(l) ? undefined : (l.receiptHeld ?? true) })),
     total: n(total),
   });
+  const elsewhere = useReceiptElsewhere();
   const save = useAction(
-    () =>
+    () => elsewhere.guard((confirmReceiptElsewhere) =>
       claim
-        ? transportApi.updateClaim(claim.id, { version: claim.version, ...body(), notes: notes.trim() || null })
-        : transportApi.createClaim({ shipmentId: Number(shipmentId), ...body(), notes: notes.trim() || undefined }),
+        ? transportApi.updateClaim(claim.id, { version: claim.version, ...body(), notes: notes.trim() || null, confirmReceiptElsewhere })
+        : transportApi.createClaim({ shipmentId: Number(shipmentId), ...body(), notes: notes.trim() || undefined, confirmReceiptElsewhere })),
     { success: claim ? 'تم حفظ فاتورة المورد' : 'تم تسجيل فاتورة المورد', invalidate: [financeKeys.all, transportKeys.all, ['shipment-accounts']] },
   );
 
@@ -292,6 +294,7 @@ export function ClaimDrawer({
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
         {claim && <ApprovalTrail doc={claim} history="TRANSPORT_CLAIM" />}
       </form>
+      {elsewhere.dialog}
     </Drawer>
   );
 }

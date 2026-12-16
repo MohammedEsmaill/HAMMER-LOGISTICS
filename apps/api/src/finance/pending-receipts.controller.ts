@@ -7,7 +7,7 @@ import {
   Post,
   Body,
 } from '@nestjs/common';
-import { Matches, MaxLength } from 'class-validator';
+import { IsBoolean, IsOptional, Matches, MaxLength } from 'class-validator';
 import { Trim } from '../common/validation';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -24,6 +24,11 @@ import type { PendingKind } from './pending-receipts.service';
 
 /** The receipt's number, written when the original is received. */
 export class ReceiveReceiptDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
     message: 'رقم الإيصال إجباري (حروف وأرقام)',
@@ -91,6 +96,12 @@ export class PendingReceiptsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReceiveReceiptDto,
   ) {
-    return this.receipts.receive(actor, kind, id, dto.receiptNo);
+    return this.receipts.receive(
+      actor,
+      kind,
+      id,
+      dto.receiptNo,
+      dto.confirmReceiptElsewhere,
+    );
   }
 }

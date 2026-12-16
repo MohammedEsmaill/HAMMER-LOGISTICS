@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api-error';
 import { formatDate } from '@/lib/format';
 import { financeKeys, money } from './api';
 import { HistoryButton } from '../audit/HistoryButton';
+import { useReceiptElsewhere } from './receipt-elsewhere';
 import { pendingReceiptsKey, receiptsApi, usePendingReceipts, type PendingReceipt } from './receipts-api';
 
 const DAY_MS = 86_400_000;
@@ -39,11 +40,12 @@ export function PendingReceiptsTable({ filter }: { filter?: (r: PendingReceipt) 
     setNumber(r.receiptNo ?? '');
     setTaking(r);
   };
+  const elsewhere = useReceiptElsewhere();
   const receive = async () => {
     const r = taking!;
     const no = number.trim();
     if (!/^[A-Za-z0-9/-]{1,30}$/.test(no)) throw new ApiError(400, ['اكتب رقم الإيصال أو الفاتورة (حروف وأرقام)']);
-    await receiptsApi.received(r.kind, r.id, no);
+    await elsewhere.guard((confirmed) => receiptsApi.received(r.kind, r.id, no, confirmed));
     toast.success(`استُلم الإيصال ${no.toUpperCase()}`);
     await Promise.all([queryClient.invalidateQueries({ queryKey: pendingReceiptsKey }), queryClient.invalidateQueries({ queryKey: financeKeys.all })]);
   };
@@ -136,6 +138,7 @@ export function PendingReceiptsTable({ filter }: { filter?: (r: PendingReceipt) 
           )
         }
       />
+      {elsewhere.dialog}
     </>
   );
 }

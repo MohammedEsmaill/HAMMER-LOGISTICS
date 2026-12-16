@@ -148,6 +148,8 @@ export interface ClaimInput {
   items?: { itemId?: number; name?: string; quantity: number; unitPrice: number; receiptNo?: string; receiptHeld?: boolean }[];
   /** the invoice's total: the parts must add up to it */
   total?: number;
+  /** a number already on another shipment: the user confirmed it is another receipt */
+  confirmReceiptElsewhere?: boolean;
 }
 
 export interface TransportPaymentInput {

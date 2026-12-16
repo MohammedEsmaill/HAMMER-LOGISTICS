@@ -28,6 +28,8 @@ export interface CardPaymentInput {
   receiptHeld?: boolean;
   paymentDate?: string;
   notes?: string;
+  /** a number already on another shipment: the user confirmed it is another receipt */
+  confirmReceiptElsewhere?: boolean;
 }
 
 export const cardKeys = { items: ['finance', 'card-items'] as const };
@@ -43,7 +45,7 @@ export const useCardItems = (enabled = true) =>
 
 export const cardApi = {
   create: (input: CardPaymentInput) => api.post<CardPayment>('/finance/card-payments', input),
-  update: (id: number, input: Partial<Omit<CardPaymentInput, 'accountId' | 'shipmentId' | 'notes'>> & { version: number; notes?: string | null }) =>
+  update: (id: number, input: Partial<Omit<CardPaymentInput, 'notes'>> & { version: number; notes?: string | null }) =>
     api.patch<CardPayment>(`/finance/card-payments/${id}`, input),
   addItem: (name: string) => api.post<{ id: number; name: string }>('/finance/card-payments/items', { name }),
 };

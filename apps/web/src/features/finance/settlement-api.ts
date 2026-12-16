@@ -145,6 +145,8 @@ export interface ClearerCheck {
 
 export const settlementApi = {
   save: (body: {
+    /** a number already on another shipment: the user confirmed it is another receipt */
+    confirmReceiptElsewhere?: boolean;
     shipmentId: number;
     version?: number;
     settlementDate?: string;

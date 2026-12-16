@@ -79,6 +79,11 @@ export class ClaimItemDto {
 
 /** The transport supplier's invoice for a shipment. */
 export class CreateClaimDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(1)
   shipmentId!: number;
@@ -147,6 +152,11 @@ export class CreateClaimDto {
 }
 
 export class UpdateClaimDto {
+  /** a receipt number already used on another shipment: the user confirmed it is another receipt */
+  @IsOptional()
+  @IsBoolean()
+  confirmReceiptElsewhere?: boolean;
+
   @IsInt()
   @Min(0)
   version!: number;
