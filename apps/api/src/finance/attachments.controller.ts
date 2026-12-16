@@ -80,7 +80,12 @@ export class AttachmentsController {
   }
 
   @Delete(':attachmentId')
-  @RequireAnyPermission(...RECORD, 'finance.approve', 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approve',
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @CurrentUser() actor: AuthUser,

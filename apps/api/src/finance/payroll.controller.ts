@@ -36,7 +36,7 @@ const READ = [
   // the accountant pays salaries and advances from the bank
   'finance.bank.record',
 ] as const;
-const EDIT = ['finance.payroll.manage', 'finance.bank.record', 'finance.approved.edit'] as const;
+const EDIT = ['finance.payroll.manage', 'finance.bank.record', 'finance.approved.edit', 'finance.edit.approved'] as const;
 const RECORD = ['finance.payroll.manage', 'finance.bank.record'] as const;
 
 @Controller('finance')

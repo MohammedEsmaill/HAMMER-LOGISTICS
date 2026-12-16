@@ -527,7 +527,7 @@ export function AssetTxDrawer({ tx, open, onClose }: { tx: AssetTx | null; open:
   // its author before approval, the CEO after (as for any financial document)
   const mayEdit =
     !!tx &&
-    (tx.approvalStatus === 'APPROVED' ? can('finance.approved.edit') : tx.createdBy?.id === user?.id || can('finance.approved.edit'));
+    (tx.approvalStatus === 'APPROVED' ? (can('finance.approved.edit') || can('finance.edit.approved')) : tx.createdBy?.id === user?.id || (can('finance.approved.edit') || can('finance.edit.approved')));
   const save = useAction(
     () =>
       assetsApi.updateTx(tx!.id, {

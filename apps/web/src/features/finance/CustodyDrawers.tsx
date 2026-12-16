@@ -354,7 +354,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
   const canEditTransfer = useEditable(closedTransfer ? custody : null, 'finance.custody.manage') && closedTransfer;
   const [editingTransfer, setEditingTransfer] = useState(false);
   // the first settlement: any accountant; after that, whoever settled it until approval
-  const isSettler = !settled || custody?.settledBy?.id === user?.id || can('finance.approved.edit');
+  const isSettler = !settled || custody?.settledBy?.id === user?.id || (can('finance.approved.edit') || can('finance.edit.approved'));
   const canSettle =
     !!custody &&
     !custody.cancelledAt &&
@@ -362,8 +362,8 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
     !isClearer &&
     !closedTransfer &&
     // the treasury manager settles the bank transfers only
-    (can('finance.custody.settle') || can('finance.approved.edit') || (can('finance.custody.manage') && custody.holderType === 'BANK_TRANSFER')) &&
-    (custody.approvalStatus === 'APPROVED' ? can('finance.approved.edit') : isSettler);
+    (can('finance.custody.settle') || (can('finance.approved.edit') || can('finance.edit.approved')) || (can('finance.custody.manage') && custody.holderType === 'BANK_TRANSFER')) &&
+    (custody.approvalStatus === 'APPROVED' ? (can('finance.approved.edit') || can('finance.edit.approved')) : isSettler);
 
   const save = useAction(
     () =>
@@ -750,7 +750,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               {custody.prior ? 'عهدة سابقة (من قبل النظام) · ' : ''}
               {settled ? 'تمت تصفية العهدة.' : 'تُغلق جميع عهد المستخلص مع تصفية العهدة.'}
             </span>
-            {(can('finance.custody.settle') || can('finance.approved.edit')) && (
+            {(can('finance.custody.settle') || (can('finance.approved.edit') || can('finance.edit.approved'))) && (
               <Button variant="ghost" className="h-9 px-3 text-sm" onClick={() => setSettling(custody.shipment.id)}>
                 {settled ? 'افتح تصفية العهدة' : 'تصفية العهدة'}
               </Button>

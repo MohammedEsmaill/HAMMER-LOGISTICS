@@ -81,7 +81,7 @@ export class ExpensesController {
 
   /** Moves a type under another main item, or renames it (the fixed lists). */
   @Patch('types/:id')
-  @RequireAnyPermission('finance.expenses.manage', 'finance.approved.edit', 'lookups.manage')
+  @RequireAnyPermission('finance.expenses.manage', 'finance.approved.edit', 'finance.edit.approved', 'lookups.manage')
   setCategory(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -119,7 +119,7 @@ export class ExpensesController {
   @RequireAnyPermission(
     'finance.expenses.manage',
     'finance.bank.record',
-    'finance.approved.edit',
+    'finance.approved.edit', 'finance.edit.approved',
   )
   update(
     @CurrentUser() actor: AuthUser,

@@ -53,7 +53,11 @@ export class PermitCopiesController {
   }
 
   @Patch(':id')
-  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -63,7 +67,11 @@ export class PermitCopiesController {
   }
 
   @Delete(':id')
-  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   remove(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

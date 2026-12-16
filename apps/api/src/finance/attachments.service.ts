@@ -126,6 +126,7 @@ export class AttachmentsService {
     const mayDelete = isOwnOnly(actor)
       ? a.uploadedById === actor.id && doc.approval_status !== 'APPROVED'
       : can(actor, 'finance.approved.edit') ||
+        can(actor, 'finance.edit.approved') ||
         can(actor, 'finance.approve') ||
         (a.uploadedById === actor.id && doc.approval_status !== 'APPROVED');
     if (!mayDelete)

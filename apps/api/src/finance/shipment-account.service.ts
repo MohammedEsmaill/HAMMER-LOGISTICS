@@ -1,3 +1,4 @@
+import { shownInvoiceNo } from './invoice-number';
 import { shipmentSearch } from '../shipments/shipment-search';
 import {
   phaseWhere,
@@ -2029,9 +2030,10 @@ export class ShipmentAccountService {
       if (account.status !== 'FINISHED')
         throw new BadRequestException('حساب الشحنة مفتوح بالفعل');
       const allowed =
-        account.paymentStatus === 'UNPAID'
+        can(actor, 'finance.invoices.edit') ||
+        (account.paymentStatus === 'UNPAID'
           ? can(actor, 'finance.statement.manage')
-          : can(actor, 'finance.collections.manage');
+          : can(actor, 'finance.collections.manage'));
       if (!allowed) {
         throw new ForbiddenException(
           account.paymentStatus === 'UNPAID'
@@ -2039,6 +2041,20 @@ export class ShipmentAccountService {
             : 'على الشحنة تحصيل، وإعادة فتحها لمدير العلاقات المالية فقط',
         );
       }
+      // an invoice on the tax portal is cancelled there first (or corrected by a note):
+      // voided here only, it would stay valid on the portal
+      const sent = await tx.invoice.findMany({
+        where: {
+          shipmentId,
+          voidedAt: null,
+          etaStatus: { in: ['SUBMITTED', 'VALID'] },
+        },
+        select: { invoiceNo: true, taxSerial: true, etaUuid: true },
+      });
+      if (sent.length)
+        throw new BadRequestException(
+          `الفاتورة ${sent.map((i) => shownInvoiceNo(i)).join('، ')} مرسلة لمنظومة الفاتورة الإلكترونية: ألغها من المنظومة أولاً، أو صحّح بنودها بتعديل الفاتورة (إشعار دائن/مدين)`,
+        );
       await tx.invoice.updateMany({
         where: { shipmentId, voidedAt: null },
         data: {

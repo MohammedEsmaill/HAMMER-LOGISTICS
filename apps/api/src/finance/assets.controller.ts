@@ -70,7 +70,7 @@ export class AssetTransactionsController {
   }
 
   @Patch(':id')
-  @RequireAnyPermission('assets.transact', 'finance.approved.edit')
+  @RequireAnyPermission('assets.transact', 'finance.approved.edit', 'finance.edit.approved')
   update(@CurrentUser() actor: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateAssetTxDto) {
     return this.assets.updateTx(actor, id, dto);
   }

@@ -251,7 +251,7 @@ describe('Invoice adjustments: a line re-priced after approval (e2e)', () => {
     });
     const statement = await invoice('STATEMENT');
     const refused = await adjust(relations, statement, 200).expect(403);
-    expect(refused.body.message).toContain('للمدير التنفيذي');
+    expect(refused.body.message).toContain('تعديل فواتير الشحنة بعد اعتمادها');
     await adjust(ctx.ceoToken, statement, 200).expect(201);
     expect((await invoice('STATEMENT')).total).toBe('200');
     // the books still balance

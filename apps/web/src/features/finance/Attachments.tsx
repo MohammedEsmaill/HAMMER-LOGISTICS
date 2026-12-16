@@ -145,7 +145,7 @@ export function Attachments({ type, id, editable = true }: { type: DocType; id: 
           >
             <ExternalLink className="size-4" />
           </a>
-          {(a.uploadedBy.id === user?.id || (!ownOnly && (can('finance.approve') || can('finance.approved.edit')))) && (
+          {(a.uploadedBy.id === user?.id || (!ownOnly && (can('finance.approve') || (can('finance.approved.edit') || can('finance.edit.approved'))))) && (
             <IconButton label={`حذف ${a.name}`} tone="danger" onClick={() => remove(a)}>
               <Trash2 className="size-4" />
             </IconButton>

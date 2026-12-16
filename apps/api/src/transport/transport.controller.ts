@@ -209,7 +209,11 @@ export class TransportFinanceController {
   }
 
   @Patch('transport-claims/:id')
-  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   updateClaim(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -240,7 +244,11 @@ export class TransportFinanceController {
   }
 
   @Patch('transport-payments/:id')
-  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   updatePayment(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
@@ -256,7 +264,11 @@ export class TransportFinanceController {
   }
 
   @Put('transport-suppliers/:id/opening')
-  @RequireAnyPermission(...RECORD, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...RECORD,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   setOpening(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

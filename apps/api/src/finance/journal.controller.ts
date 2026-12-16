@@ -8,7 +8,10 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import {
   DayParam,
   JournalDaysQueryDto,
@@ -46,9 +49,9 @@ export class JournalController {
     return this.journalDays.get(p.date);
   }
 
-  /** The CEO reopens a closed day until the end of today. */
+  /** The CEO, or whoever may edit closed days, reopens a closed day until the end of today. */
   @Post('days/:date/reopen')
-  @RequirePermissions('finance.approved.edit')
+  @RequireAnyPermission('finance.approved.edit', 'finance.edit.closed-day')
   reopen(@CurrentUser() actor: AuthUser, @Param() p: DayParam) {
     return this.journalDays.reopen(actor, p.date);
   }

@@ -49,7 +49,7 @@ function DayDrawer({ date, search, onClose, onOpen }: { date: string | null; sea
             <Button variant="ghost" icon={<FileBarChart className="size-4" />} onClick={() => openJournalReport(date, date)}>
               تقرير اليوم
             </Button>
-            {day.status === 'CLOSED' && can('finance.approved.edit') && (
+            {day.status === 'CLOSED' && (can('finance.approved.edit') || can('finance.edit.closed-day')) && (
               <Button variant="ghost" icon={<LockOpen className="size-4" />} loading={reopen.isPending} onClick={() => reopen.mutateAsync(undefined).catch(toastError)}>
                 فتح اليومية
               </Button>

@@ -50,21 +50,21 @@ describe('General ledger (e2e)', () => {
         lines: Line[];
       };
     const from = new Date().toISOString().slice(0, 10);
-    // the other test files write in parallel: read until nothing moved between the reads
-    let all = await whole();
-    let part = { lines: [] as Line[] };
-    for (let i = 0; i < 5; i++) {
-      part = (await ctx.api(ctx.ceoToken).get(`/api/finance/gl/trial-balance?currency=EGP&from=${from}`).expect(200)).body as {
+    // the other test files write in parallel: compare again until two reads agree
+    const part = async () =>
+      (await ctx.api(ctx.ceoToken).get(`/api/finance/gl/trial-balance?currency=EGP&from=${from}`).expect(200)).body as {
         lines: Line[];
       };
-      const again = await whole();
-      if (JSON.stringify(again) === JSON.stringify(all)) break;
-      all = again;
+    const mismatch = (all: { lines: Line[] }, p: { lines: Line[] }) =>
+      p.lines.filter((l) => Math.abs(Number(l.closing) - Number(all.lines.find((x) => x.key === l.key)?.closing ?? 0)) > 0.005);
+    let left: Line[] = [];
+    for (let i = 0; i < 10; i++) {
+      const all = await whole();
+      left = mismatch(all, await part());
+      if (!left.length) break;
+      await new Promise((r) => setTimeout(r, 300));
     }
-    for (const l of part.lines) {
-      const whole = all.lines.find((x) => x.key === l.key);
-      expect(Number(l.closing)).toBeCloseTo(Number(whole?.closing ?? 0), 2);
-    }
+    expect(left).toEqual([]);
   });
 
   it("shows an account's lines with a running balance ending at its closing", async () => {

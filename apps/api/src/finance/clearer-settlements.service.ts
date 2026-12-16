@@ -525,6 +525,7 @@ export class ClearerSettlementsService {
     if (
       !can(actor, 'finance.custody.settle') &&
       !can(actor, 'finance.approved.edit') &&
+      !can(actor, 'finance.edit.approved') &&
       !can(actor, 'finance.journal.view') &&
       // the client accountant reads it (their own clients: checked by the caller)
       !can(actor, 'finance.statement.manage')

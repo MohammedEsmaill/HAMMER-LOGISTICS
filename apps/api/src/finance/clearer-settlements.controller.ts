@@ -15,6 +15,7 @@ import { SaveSettlementDto } from './dto/settlement.dto';
 const READ = [
   'finance.custody.settle',
   'finance.approved.edit',
+  'finance.edit.approved',
   'finance.journal.view',
   'finance.review',
   'finance.approve',
@@ -45,7 +46,11 @@ export class ClearerSettlementsController {
 
   /** The accountant saves it: the custodies close, the difference goes to the clearer's balance. */
   @Post()
-  @RequireAnyPermission('finance.custody.settle', 'finance.approved.edit')
+  @RequireAnyPermission(
+    'finance.custody.settle',
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   save(@CurrentUser() actor: AuthUser, @Body() dto: SaveSettlementDto) {
     return this.settlements.save(actor, dto);
   }

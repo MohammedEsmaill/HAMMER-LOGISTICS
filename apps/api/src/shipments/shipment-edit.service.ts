@@ -1,4 +1,8 @@
 import {
+  assertClientChangeSafe,
+  assertShipmentDataEditable,
+} from './invoiced-lock';
+import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -41,9 +45,11 @@ export class ShipmentEditService {
 
     await this.prisma.$transaction(async (tx) => {
       await claimVersion(tx, id, patch.version);
+      await assertShipmentDataEditable(tx, actor, id);
       await this.validator.assertReferences(tx, rules, merged);
       await this.validator.assertNoDuplicates(tx, merged, id);
       const clientChanged = merged.clientId !== before.clientId;
+      if (clientChanged) await assertClientChangeSafe(tx, id);
 
       await tx.shipment.update({
         where: { id },

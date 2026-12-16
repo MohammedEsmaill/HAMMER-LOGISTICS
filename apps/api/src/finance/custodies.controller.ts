@@ -62,6 +62,7 @@ const ISSUE = ['finance.custody.manage', 'finance.bank.record'] as const;
 const SETTLE = [
   'finance.custody.settle',
   'finance.approved.edit',
+  'finance.edit.approved',
   'finance.custody.manage',
 ] as const;
 /** Paying clearers' fees: the treasury manager and the accounts manager. */
@@ -69,6 +70,7 @@ const PAY_FEES = [
   'finance.fees.pay',
   'finance.bank.record',
   'finance.approved.edit',
+  'finance.edit.approved',
 ] as const;
 
 @Controller('finance/custodies')
@@ -124,7 +126,11 @@ export class CustodiesController {
 
   /** Changing an open custody's data: the treasury manager; who recorded it by bank the same day (the service checks). */
   @Patch(':id')
-  @RequireAnyPermission(...ISSUE, 'finance.approved.edit')
+  @RequireAnyPermission(
+    ...ISSUE,
+    'finance.approved.edit',
+    'finance.edit.approved',
+  )
   updateIssue(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

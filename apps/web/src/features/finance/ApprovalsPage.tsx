@@ -148,7 +148,7 @@ function RejectDrawer({ op, onClose, onDone }: { op: Operation | null; onClose: 
 
 export default function ApprovalsPage() {
   const { canAny } = useAuth();
-  const approver = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit');
+  const approver = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.edit.approved');
   const salaryData = canAny('finance.payroll.manage', 'finance.approve');
   const queryClient = useQueryClient();
   // the page, tab and filters live in the address; the bell links here with ?type=…

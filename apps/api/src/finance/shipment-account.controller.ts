@@ -200,6 +200,7 @@ export class ShipmentAccountsController {
   @RequireAnyPermission(
     'finance.statement.manage',
     'finance.collections.manage',
+    'finance.invoices.edit',
   )
   async reopen(
     @CurrentUser() actor: AuthUser,
@@ -227,6 +228,7 @@ export class InvoicesController {
   @RequireAnyPermission(
     'finance.collections.manage',
     'finance.statement.manage',
+    'finance.invoices.edit',
   )
   async adjust(
     @CurrentUser() actor: AuthUser,
@@ -394,6 +396,7 @@ export class CollectionsController {
     'finance.collections.manage',
     'finance.bank.record',
     'finance.approved.edit',
+    'finance.edit.approved',
   )
   update(
     @CurrentUser() actor: AuthUser,

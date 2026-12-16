@@ -58,7 +58,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const mayIssue = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
   // visa receipts are recorded here only, before or after the settlement closes
   const mayCard = !finished && canAny('finance.custody.manage', 'finance.bank.record');
-  const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit');
+  const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit', 'finance.edit.approved');
 
   const state = saved ? (
     <span className="flex items-center gap-2">

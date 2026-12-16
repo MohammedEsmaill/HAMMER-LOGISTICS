@@ -44,7 +44,17 @@ export const PERMISSIONS = {
   'finance.manager_approve':
     'موافقة مدير الحسابات (الدورة القديمة، غير مستخدمة)',
   'finance.approve': 'الاعتماد النهائي للحركات المالية (مدير الحسابات)',
-  'finance.approved.edit': 'تعديل حركة مالية بعد اعتمادها',
+  'finance.approved.edit':
+    'المدير التنفيذي: تعديل كل شيء في أي وقت (يبقى المعتمد معتمداً)',
+  'finance.edit.approved':
+    'تعديل الحركات المالية بعد اعتمادها (العهد والتصفيات وإيصالات الفيزا والمصروفات والتحويلات…) — ترجع للمراجعة بعد التعديل',
+  'finance.edit.closed-day':
+    'تعديل معاملات اليوميات المغلقة (الأيام السابقة) وإعادة فتح يومية',
+  'finance.edit.closed-month': 'تعديل معاملات الشهور المالية المقفولة',
+  'finance.invoices.edit':
+    'تعديل فواتير الشحنة بعد اعتمادها وإعادة فتح حسابها، حتى بعد التحصيل',
+  'shipments.edit.invoiced':
+    'تعديل بيانات الشحنة بعد إصدار فواتيرها (الحاويات، البوالص، رقم 46، المصنع…)',
   'finance.cancel': 'إلغاء حركة مالية مباشرة، والبت في طلبات الإلغاء',
   'finance.cancel.request':
     'طلب إلغاء حركة مالية (يعتمده مدير العلاقات المالية)',
@@ -137,6 +147,11 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'backups.manage',
   'finance.months.close',
   'finance.approved.edit',
+  'finance.edit.approved',
+  'finance.edit.closed-day',
+  'finance.edit.closed-month',
+  'finance.invoices.edit',
+  'shipments.edit.invoiced',
   'finance.cancel',
   'finance.fees.adjust',
   'clients.manage',
@@ -171,6 +186,12 @@ export const CEO_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set([
   'notifications.manage',
   'backups.manage',
 ]);
+
+/** Who may edit a financial document after its approval (the CEO, or the grantable right). */
+export const EDIT_APPROVED: Permission[] = [
+  'finance.approved.edit',
+  'finance.edit.approved',
+];
 
 export function isPermission(value: string): value is Permission {
   return value in PERMISSIONS;

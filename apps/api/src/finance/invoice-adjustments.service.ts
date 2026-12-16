@@ -179,10 +179,11 @@ export class InvoiceAdjustmentsService {
       );
     if (
       invoice.shipment.account?.paymentStatus === 'PAID' &&
-      !actor.role.isSystem
+      !actor.role.isSystem &&
+      !can(actor, 'finance.invoices.edit')
     )
       throw new ForbiddenException(
-        'الشحنة مسددة بالكامل: تعديل فواتيرها للمدير التنفيذي فقط',
+        'الشحنة مسددة بالكامل: تعديل فواتيرها لمن له صلاحية «تعديل فواتير الشحنة بعد اعتمادها»',
       );
     return invoice;
   }

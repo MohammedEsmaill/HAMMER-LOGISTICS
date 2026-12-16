@@ -31,9 +31,19 @@ export async function isMonthClosed(tx: Tx, day: Date): Promise<boolean> {
 
 const monthText = (d: Date) => d.toISOString().slice(0, 7);
 
-/** The CEO edits operations of a closed day; nobody else does. */
-const mayEditClosed = (actor?: AuthUser) =>
-  !!actor && can(actor, 'finance.approved.edit');
+/**
+ * Who edits operations of a closed month: the CEO, or whoever was given the right.
+ * A closed month's days are closed days too.
+ */
+const mayEditClosedMonth = (actor?: AuthUser) =>
+  !!actor &&
+  (can(actor, 'finance.approved.edit') ||
+    can(actor, 'finance.edit.closed-month'));
+
+/** Who edits operations of a closed (past) day: the CEO, or whoever was given the right. */
+export const mayEditClosedDay = (actor?: AuthUser) =>
+  !!actor &&
+  (mayEditClosedMonth(actor) || can(actor, 'finance.edit.closed-day'));
 
 /**
  * A business date for a new operation, or a changed date on an edit: never in the
@@ -46,12 +56,12 @@ export async function openDate(
   editor?: AuthUser,
 ): Promise<Date> {
   const day = businessDate(value, label);
-  if (!mayEditClosed(editor) && (await isMonthClosed(tx, day))) {
+  if (!mayEditClosedMonth(editor) && (await isMonthClosed(tx, day))) {
     throw new BadRequestException(
       `شهر ${monthText(day)} مغلق، ولا يمكن تسجيل معاملات عليه إلا من المدير التنفيذي. سجّلها بتاريخ في شهر مفتوح`,
     );
   }
-  if (!(await isDayOpen(tx, day)) && !mayEditClosed(editor)) {
+  if (!(await isDayOpen(tx, day)) && !mayEditClosedDay(editor)) {
     throw new BadRequestException(
       `يومية ${dayText(day)} مغلقة، ولا يمكن تسجيل معاملات عليها. سجّلها بتاريخ اليوم، أو اطلب من المدير التنفيذي فتح اليوم`,
     );
@@ -59,22 +69,25 @@ export async function openDate(
   return day;
 }
 
-/** Editing an operation of a closed day: the CEO only. */
+/**
+ * Editing an operation of a closed day or month: the CEO, or whoever was given the
+ * right (a closed day, a closed month).
+ */
 export async function assertDayEditable(
   tx: Tx,
   actor: AuthUser,
   ...days: (Date | null | undefined)[]
 ) {
-  if (mayEditClosed(actor)) return;
+  if (mayEditClosedMonth(actor)) return;
   for (const day of days) {
     if (day && (await isMonthClosed(tx, day))) {
       throw new BadRequestException(
-        `هذه المعاملة في شهر ${monthText(day)} المغلق، وتعديلها للمدير التنفيذي فقط`,
+        `هذه المعاملة في شهر ${monthText(day)} المغلق، وتعديلها لمن له صلاحية «تعديل معاملات الشهور المقفولة»`,
       );
     }
-    if (day && !(await isDayOpen(tx, day))) {
+    if (day && !mayEditClosedDay(actor) && !(await isDayOpen(tx, day))) {
       throw new BadRequestException(
-        `هذه المعاملة على يومية ${dayText(day)} المغلقة، وتعديلها للمدير التنفيذي فقط`,
+        `هذه المعاملة على يومية ${dayText(day)} المغلقة، وتعديلها لمن له صلاحية «تعديل معاملات اليوميات المغلقة»`,
       );
     }
   }

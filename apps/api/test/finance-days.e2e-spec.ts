@@ -101,7 +101,7 @@ describe('Finance: daily journals that close at midnight (e2e)', () => {
         reason: 'تعديل',
       })
       .expect(400);
-    expect(refused.body.message).toContain('للمدير التنفيذي');
+    expect(refused.body.message).toContain('تعديل معاملات اليوميات المغلقة');
     await ctx
       .api(ctx.ceoToken)
       .patch(`/api/finance/other-movements/${movementId}`, {

@@ -36,6 +36,7 @@ const EDIT = [
   'finance.movements.create',
   'finance.bank.record',
   'finance.approved.edit',
+  'finance.edit.approved',
 ] as const;
 
 @Controller('finance/transfers')

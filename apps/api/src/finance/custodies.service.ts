@@ -651,6 +651,7 @@ export class CustodiesService {
       if (
         !can(actor, 'finance.custody.settle') &&
         !can(actor, 'finance.approved.edit') &&
+        !can(actor, 'finance.edit.approved') &&
         before.holderType !== 'BANK_TRANSFER'
       ) {
         throw new ForbiddenException(

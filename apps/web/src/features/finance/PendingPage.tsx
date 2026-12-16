@@ -20,7 +20,7 @@ const RECEIPT_READ = [
   'finance.review',
   'finance.manager_approve',
   'finance.approve',
-  'finance.approved.edit',
+  'finance.approved.edit', 'finance.edit.approved',
   'finance.movements.create',
   'finance.bank.record',
   'finance.custody.manage',

@@ -40,7 +40,11 @@ const READ = [
 ] as const;
 
 /** Editing a movement: the service lets the author edit until approval, then only the CEO. */
-const EDIT = ['finance.parties.record', 'finance.approved.edit'] as const;
+const EDIT = [
+  'finance.parties.record',
+  'finance.approved.edit',
+  'finance.edit.approved',
+] as const;
 
 /** The internal accounts: sister companies and owners, and their movements. */
 @Controller('finance/parties')

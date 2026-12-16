@@ -11,7 +11,7 @@ import { money, type Approval, type MoneyAccount } from './api';
 export function useEditable(doc: (Approval & { createdAt?: string }) | null, recordPermission: Permission = 'finance.movements.create') {
   const { can, user } = useAuth();
   if (!doc) return can(recordPermission) || can('finance.bank.record');
-  if (can('finance.approved.edit')) return true;
+  if ((can('finance.approved.edit') || can('finance.edit.approved'))) return true;
   if (doc.approvalStatus === 'APPROVED' || doc.createdBy.id !== user?.id) return false;
   // the recorder edits until the next step acts on it (any day); a rejected one comes back to him
   return doc.approvalStatus === 'PENDING' || doc.approvalStatus === 'REJECTED';

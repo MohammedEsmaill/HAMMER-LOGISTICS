@@ -206,7 +206,7 @@ export default function JournalPage() {
   const [params] = useSearchParams();
   const [view, setView] = useState<'today' | 'archive'>(params.get('tab') === 'archive' ? 'archive' : 'today');
   // the original receipts not received yet: whoever records operations, and the managers
-  const recorder = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.movements.create', 'finance.bank.record', 'finance.custody.manage', 'finance.custody.settle', 'finance.expenses.manage');
+  const recorder = canAny('finance.review', 'finance.manager_approve', 'finance.approve', 'finance.approved.edit', 'finance.edit.approved', 'finance.movements.create', 'finance.bank.record', 'finance.custody.manage', 'finance.custody.settle', 'finance.expenses.manage');
   const { data: pendingReceipts } = usePendingReceipts(recorder);
   const { data: deposits = [] } = useAwaitingDeposits(canAny(...AWAITING_READ));
   const [pageSize, setPageSize] = usePageSize();

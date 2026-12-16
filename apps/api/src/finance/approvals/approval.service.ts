@@ -495,7 +495,8 @@ export class ApprovalService {
     // someone who only records documents sees their own
     if (
       !APPROVAL_PERMISSIONS.some((p) => can(actor, p)) &&
-      !can(actor, 'finance.approved.edit')
+      !can(actor, 'finance.approved.edit') &&
+      !can(actor, 'finance.edit.approved')
     ) {
       where.push(Prisma.sql`"created_by" = ${actor.id}`);
     }
@@ -848,7 +849,8 @@ export const STATUS_LABELS: Record<ApprovalStatus, string> = {
  * Who may edit a document and what an edit does to its approval. The one who recorded
  * it fixes it any day while the next step has not acted on it (or once it was rejected,
  * or given back by «فك الاعتماد»); the edit sends it back to review.
- * finance.approved.edit edits any time; an approved document stays approved.
+ * finance.approved.edit (the CEO) edits any time, an approved document staying approved;
+ * finance.edit.approved edits any time too, and the edit sends it back to review.
  */
 export function assertCanEdit(
   actor: AuthUser,
@@ -862,14 +864,18 @@ export function assertCanEdit(
   if (doc.approvalStatus === 'CANCELLED')
     throw new BadRequestException('الحركة ملغاة، ولا تُعدَّل');
   if (doc.approvalStatus === 'APPROVED') {
-    if (!can(actor, 'finance.approved.edit')) {
-      throw new ForbiddenException(
-        'تم اعتماد الحركة، والتعديل بعد الاعتماد للمدير التنفيذي فقط',
-      );
-    }
-    return { resetApproval: false };
+    // the CEO's edit keeps it approved; the granted right sends it back to review
+    if (can(actor, 'finance.approved.edit')) return { resetApproval: false };
+    if (can(actor, 'finance.edit.approved')) return { resetApproval: true };
+    throw new ForbiddenException(
+      'تم اعتماد الحركة، والتعديل بعد الاعتماد لمن له صلاحية «تعديل الحركات المالية بعد اعتمادها»',
+    );
   }
-  if (can(actor, 'finance.approved.edit')) return { resetApproval: true };
+  if (
+    can(actor, 'finance.approved.edit') ||
+    can(actor, 'finance.edit.approved')
+  )
+    return { resetApproval: true };
   if (doc.createdById !== actor.id) {
     throw new ForbiddenException('التعديل لصاحب الحركة فقط');
   }

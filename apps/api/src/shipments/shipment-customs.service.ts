@@ -1,3 +1,4 @@
+import { assertShipmentDataEditable } from './invoiced-lock';
 import {
   BadRequestException,
   ConflictException,
@@ -71,6 +72,7 @@ export class ShipmentCustomsService {
 
     await this.prisma.$transaction(async (tx) => {
       await claimVersion(tx, id, dto.version);
+      await assertShipmentDataEditable(tx, actor, id);
       if (dto.storageYardId)
         await this.assertYard(tx, before, dto.storageYardId);
       if (

@@ -94,7 +94,7 @@ export const NAV: NavItem[] = [
       'finance.review',
       'finance.manager_approve',
       'finance.approve',
-      'finance.approved.edit',
+      'finance.approved.edit', 'finance.edit.approved',
       'finance.movements.create',
       'finance.bank.record',
       'finance.custody.manage',
@@ -133,7 +133,7 @@ export const NAV: NavItem[] = [
       'finance.review',
       'finance.manager_approve',
       'finance.approve',
-      'finance.approved.edit',
+      'finance.approved.edit', 'finance.edit.approved',
       'finance.movements.create',
       // the cancellation requests are decided there
       'finance.cancel',

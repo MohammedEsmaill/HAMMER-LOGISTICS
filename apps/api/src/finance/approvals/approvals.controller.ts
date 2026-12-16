@@ -41,6 +41,7 @@ export class ApprovalsController {
     'finance.manager_approve',
     'finance.approve',
     'finance.approved.edit',
+    'finance.edit.approved',
     'finance.movements.create',
     'finance.cancel',
     'finance.cancel.request',
