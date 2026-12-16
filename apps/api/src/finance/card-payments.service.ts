@@ -284,7 +284,8 @@ export class CardPaymentsService {
             !!(dto.reference === undefined ? before.reference : dto.reference),
           ),
           notes: dto.notes === undefined ? undefined : dto.notes,
-          ...(resetApproval ? APPROVAL_RESET : {}),
+          // moved to another shipment or card: reviewed again there, even an approved one
+          ...(resetApproval || moved || cardChanged ? APPROVAL_RESET : {}),
         },
       });
       if (moneyChanged) await this.post(tx, after, actor.id);

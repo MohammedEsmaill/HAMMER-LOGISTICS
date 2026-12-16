@@ -54,6 +54,16 @@ describe('A rejected fee adjustment is corrected and goes back to review (e2e)',
         })
         .expect(201)
     ).body as { id: number };
+    // settled, all spent: the fee is dated by the settlement (as the custody flow leaves it)
+    await ctx.prisma.custody.update({
+      where: { id: custody.id },
+      data: {
+        status: 'SETTLED',
+        spentAmount: 1000,
+        settlementDate: new Date(new Date().toISOString().slice(0, 10)),
+        settledById: ceo.id,
+      },
+    });
     feeId = (
       await ctx.prisma.clearerFee.create({
         data: {

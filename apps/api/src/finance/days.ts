@@ -70,6 +70,23 @@ export async function openDate(
 }
 
 /**
+ * A date that may lie in the past (a supplier's invoice date) but not in a closed
+ * month, unless the editor may edit closed months.
+ */
+export async function assertMonthOpen(
+  tx: Tx,
+  actor: AuthUser,
+  ...days: (Date | null | undefined)[]
+) {
+  if (mayEditClosedMonth(actor)) return;
+  for (const day of days)
+    if (day && (await isMonthClosed(tx, day)))
+      throw new BadRequestException(
+        `شهر ${monthText(day)} مغلق: لا تُسجَّل عليه معاملات ولا تُعدَّل إلا لمن له صلاحية «تعديل معاملات الشهور المقفولة»`,
+      );
+}
+
+/**
  * Editing an operation of a closed day or month: the CEO, or whoever was given the
  * right (a closed day, a closed month).
  */

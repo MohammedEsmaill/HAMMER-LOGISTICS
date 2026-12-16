@@ -167,6 +167,8 @@ export class PermitCopiesService {
       if (before.approvalStatus === 'APPROVED')
         throw new ForbiddenException('تم اعتماد النسخة: لا يمكن حذفها');
       assertCanEdit(actor, before);
+      // a copy of a closed day is deleted as it is edited: by who may edit closed days
+      await assertDayEditable(tx, actor, before.copyDate);
       await this.openTemporary(tx, before.shipmentId);
       await tx.permitCopy.delete({ where: { id } });
       await this.audit.log(

@@ -18,7 +18,7 @@ import {
   bankPayment,
   postBankCharges,
 } from '../finance/bank-payment';
-import { assertDayEditable, openDate } from '../finance/days';
+import { assertDayEditable, assertMonthOpen, openDate } from '../finance/days';
 import { claimDocument } from '../finance/document-version';
 import { LedgerService } from '../finance/ledger.service';
 import { businessDate, decimal } from '../finance/money';
@@ -354,6 +354,12 @@ export class TransportService {
           dto.supplierId ?? (await transportSupplierOf(tx, shipment))?.id;
         if (!supplierId) throw new BadRequestException('اختر مورد النقل');
         await this.assertSupplier(tx, supplierId);
+        // the supplier's own date, often past: not in a closed month
+        await assertMonthOpen(
+          tx,
+          actor,
+          businessDate(dto.invoiceDate, 'تاريخ الفاتورة'),
+        );
         const claim = await tx.transportClaim.create({
           data: {
             shipmentId: shipment.id,
@@ -392,6 +398,14 @@ export class TransportService {
         });
         const { resetApproval } = assertCanEdit(actor, before);
         await assertNotBilled(tx, before.shipmentId);
+        await assertMonthOpen(
+          tx,
+          actor,
+          before.invoiceDate,
+          dto.invoiceDate !== undefined
+            ? businessDate(dto.invoiceDate, 'تاريخ الفاتورة')
+            : null,
+        );
         if (dto.supplierId) await this.assertSupplier(tx, dto.supplierId);
         const after = await tx.transportClaim.update({
           where: { id },
