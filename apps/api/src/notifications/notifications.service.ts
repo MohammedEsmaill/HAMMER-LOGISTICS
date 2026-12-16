@@ -1,4 +1,8 @@
 import { monthlyClearerSummaries } from '../finance/clearer-messages';
+import {
+  APPROVABLE,
+  type ApprovableType,
+} from '../finance/approvals/approvable';
 import { whatsappNumber } from './whatsapp-number';
 import { openContact } from '../common/crypto/personal-data';
 import {
@@ -270,6 +274,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.documentsMissing(now);
       await this.einvoicePending(now);
       await this.receiptsPending(now);
+      await this.rejectedOpen(now);
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
@@ -747,6 +752,46 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
         link: '/einvoice',
       });
     return invoices.length;
+  }
+
+  /**
+   * Each morning, to whoever recorded them: their rejected operations, still waiting to be
+   * corrected or cancelled (their money stays out until then).
+   */
+  async rejectedOpen(now = new Date()): Promise<number> {
+    const rows = await this.prisma.$queryRaw<
+      {
+        type: string;
+        id: number;
+        created_by: number;
+        rejection_reason: string | null;
+      }[]
+    >`
+      SELECT "type", "id", "created_by", "rejection_reason" FROM "financial_operations_v"
+       WHERE "approval_status" = 'REJECTED' ORDER BY "id"`;
+    const byUser = new Map<number, typeof rows>();
+    for (const r of rows)
+      byUser.set(r.created_by, [...(byUser.get(r.created_by) ?? []), r]);
+    const day = todayCairo(now).toISOString().slice(0, 10);
+    for (const [userId, mine] of byUser) {
+      const shown = mine
+        .slice(0, 5)
+        .map(
+          (r) =>
+            `${APPROVABLE[r.type as ApprovableType]?.label ?? r.type} #${r.id}`,
+        );
+      await this.inbox.forUsers(this.prisma, [userId], {
+        kind: 'REJECTED_OPEN',
+        key: `REJECTED_OPEN:${day}`,
+        title:
+          mine.length === 1
+            ? 'معاملة مرفوضة تحتاج تصحيحاً أو إلغاءً'
+            : `${mine.length} معاملات مرفوضة تحتاج تصحيحاً أو إلغاءً`,
+        body: `${shown.join(' · ')}${mine.length > shown.length ? ' …' : ''}`,
+        link: '/approvals?status=REJECTED',
+      });
+    }
+    return rows.length;
   }
 
   /**

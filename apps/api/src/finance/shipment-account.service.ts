@@ -1074,12 +1074,19 @@ export class ShipmentAccountService {
         orderBy: { id: 'asc' },
       }),
       db.cardPayment.findMany({
-        where: { shipmentId, voidedAt: null, approvalStatus: { not: 'CANCELLED' } },
+        where: {
+          shipmentId,
+          voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
+        },
         include: { expenseType: { select: { name: true } } },
         orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
       }),
       db.permitCopy.findMany({
-        where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
+        where: {
+          shipmentId,
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
         orderBy: [{ copyDate: 'asc' }, { id: 'asc' }],
       }),
       // not on the statement, but spent all the same
@@ -1095,7 +1102,10 @@ export class ShipmentAccountService {
       }),
       // the transport suppliers' بياتات and receipts
       db.transportClaim.findMany({
-        where: { shipmentId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
+        where: {
+          shipmentId,
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
         include: {
           items: {
             orderBy: { lineNo: 'asc' },
@@ -1956,6 +1966,12 @@ export class ShipmentAccountService {
             'لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية» إذا لم تكن عليها مصاريف مستخلص',
           );
       }
+      // a rejected operation on the shipment is corrected or cancelled before it is billed
+      const rejected = await rejectedOnShipment(tx, shipmentId);
+      if (rejected.length)
+        throw new BadRequestException(
+          `معاملات مرفوضة على الشحنة تحتاج تصحيحاً أو إلغاءً قبل إصدار الفواتير: ${rejected.join('، ')}`,
+        );
       // the required papers are on the shipment before it is billed
       const missing = await missingDocuments(tx, shipmentId);
       if (missing.length) {
@@ -2455,4 +2471,24 @@ export class ShipmentAccountService {
       );
     }
   }
+}
+
+/** The rejected operations still on a shipment (they wait for a correction or a cancellation). */
+async function rejectedOnShipment(tx: Tx, shipmentId: number) {
+  const rows = await tx.$queryRaw<{ ref: string }[]>`
+    SELECT 'إيصال فيزا ' || coalesce("reference", '#' || "id") AS ref FROM "card_payments"
+     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "voided_at" IS NULL
+    UNION ALL
+    SELECT 'عهدة ' || "custody_no" FROM "custodies"
+     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "cancelled_at" IS NULL
+    UNION ALL
+    SELECT 'تصفية ' || "settlement_no" FROM "clearer_settlements"
+     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'
+    UNION ALL
+    SELECT 'نسخة سماح ' || coalesce("reference", '#' || "id") FROM "permit_copies"
+     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'
+    UNION ALL
+    SELECT 'فاتورة مورد نقل ' || "invoice_no" FROM "transport_claims"
+     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'`;
+  return rows.map((r) => r.ref);
 }

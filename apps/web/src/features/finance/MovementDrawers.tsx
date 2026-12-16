@@ -102,6 +102,7 @@ export function ApprovalTrail({ doc, history, cancelType }: { doc: Approval & { 
               رفضها {who(doc.rejectedBy)} · {dateTime(doc.rejectedAt)}
             </b>
             <div>{doc.rejectionReason}</div>
+            <div className="mt-1 text-xs">فلوسها ما زالت محسوبة على الحساب: صحّحها بالتعديل أو ألغِها. لا تصدر فواتير الشحنة ولا يُقفل الشهر وهي مرفوضة.</div>
           </div>
         </div>
       )}

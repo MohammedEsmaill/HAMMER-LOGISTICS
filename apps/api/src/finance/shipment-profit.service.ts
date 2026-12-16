@@ -52,7 +52,7 @@ export class ShipmentProfitService {
           where: {
             shipmentId,
             voidedAt: null,
-            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+            approvalStatus: { not: 'CANCELLED' },
           },
           select: { amount: true, commission: true },
         }),

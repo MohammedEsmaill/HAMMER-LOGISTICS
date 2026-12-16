@@ -788,7 +788,7 @@ export class TransportService {
       }),
       this.prisma.transportPayment.groupBy({
         by: ['supplierId'],
-        where: { approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
+        where: { approvalStatus: { not: 'CANCELLED' } },
         _sum: { amount: true },
         _max: { paymentDate: true },
       }),
@@ -838,7 +838,7 @@ export class TransportService {
         },
       }),
       this.prisma.transportPayment.findMany({
-        where: { supplierId, approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
+        where: { supplierId, approvalStatus: { not: 'CANCELLED' } },
       }),
     ]);
     const op = supplier.openingBalance;

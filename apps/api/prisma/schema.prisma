@@ -2353,6 +2353,8 @@ enum InboxKind {
   CUSTODY_REQUEST
   /// a money document cancelled or asked to be: to the financial relations manager and the CEO
   CANCELLATION
+  /// each morning, to who recorded them: rejected operations waiting for a correction
+  REJECTED_OPEN
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

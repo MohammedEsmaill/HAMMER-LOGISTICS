@@ -127,7 +127,7 @@ export class HolderLedgerService {
           where: {
             clearerId,
             voidedAt: null,
-            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+            approvalStatus: { not: 'CANCELLED' },
           },
           _sum: { amount: true, commission: true },
         }),
@@ -675,7 +675,7 @@ export class HolderLedgerService {
         cardPayments: {
           where: {
             voidedAt: null,
-            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+            approvalStatus: { not: 'CANCELLED' },
           },
           select: { amount: true, commission: true },
         },
@@ -769,7 +769,7 @@ export class HolderLedgerService {
           shipmentId,
           clearerId,
           voidedAt: null,
-          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+          approvalStatus: { not: 'CANCELLED' },
         },
         include: { expenseType: { select: { name: true } } },
         orderBy: { paymentDate: 'asc' },

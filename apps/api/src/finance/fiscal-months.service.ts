@@ -202,36 +202,39 @@ export class FiscalMonthsService {
       }
     }
 
-    // nothing dated in it waits for approval
+    // nothing dated in it waits for approval, or for a correction (a rejected one)
     const pending = await this.prisma.$queryRaw<
-      { ref: string; d: Date; kind: string }[]
+      { ref: string; d: Date; kind: string; st: string }[]
     >`
       SELECT * FROM (
-        SELECT 'TR-' || "id" AS ref, "transfer_date" AS d, 'تحويل' AS kind FROM "transfers" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'OM-' || "id", "movement_date", 'حركة خزنة' FROM "other_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'SL-' || "id", "payment_date", 'مرتب' FROM "salary_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'AD-' || "id", "advance_date", 'سلفة' FROM "employee_advances" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'EX-' || "id", "expense_date", 'مصروف' FROM "general_expenses" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT "custody_no", "issue_date", 'عهدة' FROM "custodies" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'FA-' || "id", "adjustment_date", 'تسوية أتعاب' FROM "clearer_fee_adjustments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'FP-' || "id", "payment_date", 'صرف أتعاب' FROM "clearer_fee_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'CL-' || "id", "collection_date", 'تحصيل' FROM "collections" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي' FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة' FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'VC-' || "id", "payment_date", 'إيصال فيزا' FROM "card_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'TP-' || "id", "payment_date", 'صرف لمورد النقل' FROM "transport_payments" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة مورد نقل' FROM "transport_claims" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
-        UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت' FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'REJECTED', 'CANCELLED')
+        SELECT 'TR-' || "id" AS ref, "transfer_date" AS d, 'تحويل' AS kind, "approval_status"::text AS st FROM "transfers" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'OM-' || "id", "movement_date", 'حركة خزنة', "approval_status"::text FROM "other_movements" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'SL-' || "id", "payment_date", 'مرتب', "approval_status"::text FROM "salary_payments" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'AD-' || "id", "advance_date", 'سلفة', "approval_status"::text FROM "employee_advances" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'EX-' || "id", "expense_date", 'مصروف', "approval_status"::text FROM "general_expenses" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT "custody_no", "issue_date", 'عهدة', "approval_status"::text FROM "custodies" WHERE "cancelled_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'FA-' || "id", "adjustment_date", 'تسوية أتعاب', "approval_status"::text FROM "clearer_fee_adjustments" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'FP-' || "id", "payment_date", 'صرف أتعاب', "approval_status"::text FROM "clearer_fee_payments" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'CL-' || "id", "collection_date", 'تحصيل', "approval_status"::text FROM "collections" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'PM-' || "id", "movement_date", 'حساب داخلي', "approval_status"::text FROM "party_movements" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة', "approval_status"::text FROM "invoices" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'VC-' || "id", "payment_date", 'إيصال فيزا', "approval_status"::text FROM "card_payments" WHERE "voided_at" IS NULL AND "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'TP-' || "id", "payment_date", 'صرف لمورد النقل', "approval_status"::text FROM "transport_payments" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT "invoice_no", "invoice_date", 'فاتورة مورد نقل', "approval_status"::text FROM "transport_claims" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
+        UNION ALL SELECT 'AT-' || "id", "tx_date", 'أصل ثابت', "approval_status"::text FROM "asset_transactions" WHERE "approval_status" NOT IN ('APPROVED', 'CANCELLED')
       ) p
       WHERE p.d BETWEEN ${start}::date AND ${end}::date
-      ORDER BY p.d`;
+      ORDER BY (p.st = 'REJECTED') DESC, p.d`;
     if (pending.length)
       blockers.push({
         kind: 'PENDING',
-        title: `${pending.length} معاملة في الشهر ما زالت بانتظار الاعتماد`,
+        title: `${pending.length} معاملة في الشهر ما زالت بانتظار الاعتماد أو التصحيح (المرفوضة تُصحَّح أو تُلغى)`,
         detail: pending
           .slice(0, 15)
-          .map((p) => `${p.kind} ${p.ref} (${day(p.d)})`)
+          .map(
+            (p) =>
+              `${p.kind} ${p.ref} (${day(p.d)})${p.st === 'REJECTED' ? ' مرفوضة' : ''}`,
+          )
           .join(' · '),
         link: '/approvals',
       });
