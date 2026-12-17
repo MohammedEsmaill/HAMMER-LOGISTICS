@@ -1,7 +1,7 @@
 import { useLookup } from '../lookups/api';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMayEdit } from './may-work-on';
-import { Pencil, UserCog } from 'lucide-react';
+import { ArrowLeftRight, Pencil, UserCog } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { useAuth } from '@/auth/auth-context';
@@ -12,7 +12,8 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate, formatMoney } from '@/lib/format';
 import { useEmployeeOptions } from '../employees/api';
-import { shipmentsApi, type Shipment } from './api';
+import { ComboField } from '@/components/ui/ComboField';
+import { shipmentsApi, useClientOptions, useFactories, type Shipment } from './api';
 import { FormTabs } from './FormTabs';
 import { CONTAINER_TYPES, partyLabels, REGIMES, SHIPMENT_TYPES } from './rules';
 import { errorsByTab, focusFirstInvalid, shipmentSchema, toFormValues, toShipmentInput, type ShipmentFormIn, type ShipmentFormOut } from './shipment-form';
@@ -254,6 +255,70 @@ function TransportSupplierField({ shipment, editable }: { shipment: Shipment; ed
   );
 }
 
+/**
+ * «نقل لعميل آخر»: for financial relations (who may not edit the shipment's data): the
+ * client and the factory only; its collections go with it, both accounts worked out again.
+ */
+function MoveClientDrawer({ shipment, open, onClose }: { shipment: Shipment; open: boolean; onClose: () => void }) {
+  const [clientId, setClientId] = useState<number | ''>('');
+  const [factoryId, setFactoryId] = useState<number | ''>('');
+  const { data: clients = [] } = useClientOptions(shipment.direction, open);
+  const { data: factories = [] } = useFactories(clientId || undefined);
+  const save = useShipmentAction(
+    shipment.id,
+    () => shipmentsApi.updateBasic(shipment.id, { version: shipment.version, clientId: Number(clientId), factoryId: Number(factoryId) }),
+    'نُقلت الشحنة إلى العميل الجديد',
+  );
+  useEffect(() => {
+    if (!open) return;
+    setClientId('');
+    setFactoryId('');
+    save.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open]);
+  useEffect(() => {
+    if (factories.length === 1) setFactoryId(factories[0].id);
+  }, [factories]);
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title="نقل الشحنة لعميل آخر"
+      subtitle={`${shipment.fileNo} · ${shipment.client.name}`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button disabled={!clientId || !factoryId} loading={save.isPending} onClick={() => save.mutateAsync(undefined).then(onClose, () => undefined)}>
+            نقل الشحنة
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {save.error ? <ErrorBox error={save.error} /> : null}
+        <ComboField
+          label="العميل الجديد"
+          options={clients.filter((c) => c.id !== shipment.client.id).map((c) => ({ value: c.id, label: c.name }))}
+          value={clientId}
+          onChange={(v) => (setClientId(v === '' ? '' : Number(v)), setFactoryId(''))}
+        />
+        <SelectField
+          label="المصنع"
+          options={factories.map((f) => ({ value: f.id, label: f.name }))}
+          value={factoryId}
+          disabled={!clientId}
+          onChange={(e) => setFactoryId(e.target.value ? Number(e.target.value) : '')}
+        />
+        <p className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm text-warning">
+          تنتقل مع الشحنة تحصيلاتها المسجلة عليها، ويُعاد حساب حساب العميلين. وما حُصّل عليها من تحصيلات تشمل شحنات أخرى يبقى على حساب العميل القديم. وإذا كانت عليها فواتير سارية فأعد فتح حسابها أولاً.
+        </p>
+      </div>
+    </Drawer>
+  );
+}
+
 /** readOnly: for the accounts (حسابات الشحنات), the data to read with no editing. */
 export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOnly?: boolean }) {
   const { can: canDo } = useAuth();
@@ -261,6 +326,9 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
   // SCAN alone edits the shipments it registered only
   const can = (p: Parameters<typeof canDo>[0]) => !readOnly && canDo(p) && (p !== 'shipments.basic.update' || mine);
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  // financial relations: another client, with the collections (who edits the data does it there)
+  const mayMove = !readOnly && canDo('shipments.client.move') && !canDo('shipments.basic.update');
   const rules = SHIPMENT_TYPES[shipment.kind];
   const labels = partyLabels(shipment.direction);
   const air = shipment.mode === 'AIR';
@@ -273,6 +341,11 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
           {can('shipments.basic.update') && (
             <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
               تعديل
+            </Button>
+          )}
+          {mayMove && (
+            <Button variant="ghost" className="h-9 px-3 text-sm" icon={<ArrowLeftRight className="size-4" />} onClick={() => setMoving(true)}>
+              نقل لعميل آخر
             </Button>
           )}
         </div>
@@ -353,6 +426,7 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
       <OperationCard shipment={shipment} readOnly={readOnly} />
       <NotesCard shipment={shipment} readOnly={readOnly} />
       {can('shipments.basic.update') && <EditBasicDrawer shipment={shipment} open={editing} onClose={() => setEditing(false)} />}
+      {mayMove && <MoveClientDrawer shipment={shipment} open={moving} onClose={() => setMoving(false)} />}
     </div>
   );
 }

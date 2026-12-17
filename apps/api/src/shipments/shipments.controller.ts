@@ -86,7 +86,8 @@ export class ShipmentsController {
   /** Every edit below carries the shipment version it was made on (optimistic locking). */
 
   @Patch(':id/basic')
-  @RequirePermissions('shipments.basic.update')
+  // «نقل لعميل آخر» (financial relations): the client and factory only, checked below
+  @RequireAnyPermission('shipments.basic.update', 'shipments.client.move')
   updateBasic(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,

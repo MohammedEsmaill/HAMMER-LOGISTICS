@@ -385,7 +385,17 @@ describe('Corrections (e2e)', () => {
         .expect(status);
     const refused = await change(fx.tokens.scan, 400);
     expect(refused.body.message).toContain('تحصيل');
-    await change(mover, 200);
+    // financial relations: the client and the factory only, nothing else of the shipment
+    await ctx
+      .api(relations)
+      .patch(`/api/shipments/${id}/basic`, {
+        version: (
+          await ctx.prisma.shipment.findUniqueOrThrow({ where: { id } })
+        ).version,
+        commodity: 'OTHER',
+      })
+      .expect(403);
+    await change(relations, 200);
     expect((await collection(collected)).clientId).toBe(fx.ids.clientB);
     expect(
       (await ctx.prisma.shipment.findUniqueOrThrow({ where: { id } })).clientId,

@@ -5,12 +5,13 @@ import {
 } from './invoiced-lock';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Shipment, ShipmentContainer } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, can } from '../auth/auth-user';
 import { ClearerFeesService } from '../finance/clearer-fees.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayEdit, shipmentScope } from './access-scope';
@@ -39,6 +40,16 @@ export class ShipmentEditService {
 
   /** SCAN: basic data, shipping data and containers, checked by the registration rules. */
   async updateBasic(actor: AuthUser, id: number, patch: UpdateBasicDto) {
+    // who may only move a shipment to another client changes nothing else
+    if (!can(actor, 'shipments.basic.update')) {
+      const other = Object.keys(patch).filter(
+        (k) => !['version', 'clientId', 'factoryId'].includes(k),
+      );
+      if (other.length || patch.clientId === undefined)
+        throw new ForbiddenException(
+          'لك نقل الشحنة إلى عميل آخر فقط، دون تعديل بياناتها',
+        );
+    }
     const before = await this.load(actor, id);
     const rules = this.validator.rulesFor(before.direction, before.mode);
     const merged = this.merge(before, patch);
