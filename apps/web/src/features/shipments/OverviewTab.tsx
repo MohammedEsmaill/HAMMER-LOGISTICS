@@ -256,8 +256,7 @@ function TransportSupplierField({ shipment, editable }: { shipment: Shipment; ed
 }
 
 /**
- * «نقل لعميل آخر»: for financial relations (who may not edit the shipment's data): the
- * client and the factory only; its collections go with it, both accounts worked out again.
+ * «نقل لعميل آخر» (financial relations, the CEO): the client and the factory only; its collections go with it, both accounts worked out again.
  */
 function MoveClientDrawer({ shipment, open, onClose }: { shipment: Shipment; open: boolean; onClose: () => void }) {
   const [clientId, setClientId] = useState<number | ''>('');
@@ -327,8 +326,8 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
   const can = (p: Parameters<typeof canDo>[0]) => !readOnly && canDo(p) && (p !== 'shipments.basic.update' || mine);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
-  // financial relations: another client, with the collections (who edits the data does it there)
-  const mayMove = !readOnly && canDo('shipments.client.move') && !canDo('shipments.basic.update');
+  // another client, with the collections: financial relations and the CEO
+  const mayMove = !readOnly && canDo('shipments.client.move');
   const rules = SHIPMENT_TYPES[shipment.kind];
   const labels = partyLabels(shipment.direction);
   const air = shipment.mode === 'AIR';
@@ -338,16 +337,18 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-gold">البيانات الأساسية</h3>
-          {can('shipments.basic.update') && (
-            <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
-              تعديل
-            </Button>
-          )}
-          {mayMove && (
-            <Button variant="ghost" className="h-9 px-3 text-sm" icon={<ArrowLeftRight className="size-4" />} onClick={() => setMoving(true)}>
-              نقل لعميل آخر
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {can('shipments.basic.update') && (
+              <Button variant="ghost" className="h-9 px-3 text-sm" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
+                تعديل
+              </Button>
+            )}
+            {mayMove && (
+              <Button variant="ghost" className="h-9 px-3 text-sm" icon={<ArrowLeftRight className="size-4" />} onClick={() => setMoving(true)}>
+                نقل لعميل آخر
+              </Button>
+            )}
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Info label="العميل">{shipment.client.name}</Info>
