@@ -147,6 +147,14 @@ export class BeneficiariesQueryDto extends ListQueryDto {
   @Min(1)
   employeeId?: number;
 
+  /** with how many payments went to each (the treasury's list of payees) */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  withUse?: boolean;
+
   /** false lists the stopped ones too. */
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>

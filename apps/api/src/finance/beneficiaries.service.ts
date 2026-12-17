@@ -59,7 +59,20 @@ export class BeneficiariesService {
     };
     return this.prisma.beneficiary.findMany({
       where,
-      select: SELECT,
+      select: q.withUse
+        ? {
+            ...SELECT,
+            // what was paid into it: custodies, a representative's transfers, fees, others
+            _count: {
+              select: {
+                custodies: { where: { cancelledAt: null } },
+                repCustodies: { where: { cancelledAt: null } },
+                feePayments: true,
+                otherMovements: true,
+              },
+            },
+          }
+        : SELECT,
       orderBy: [{ kind: 'asc' }, { name: 'asc' }],
       take: q.pageSize,
     });

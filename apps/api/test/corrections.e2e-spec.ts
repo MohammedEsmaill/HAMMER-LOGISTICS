@@ -409,11 +409,7 @@ describe('Corrections (e2e)', () => {
       reference: 'FT52',
       receiptNo: 'R5201',
     };
-    await ctx
-      .api(ctx.ceoToken)
-      .post('/api/finance/expenses', body)
-      .expect((r) => r.status !== 201 && console.log('EXP', r.body))
-      .expect(201);
+    await ctx.api(ctx.ceoToken).post('/api/finance/expenses', body).expect(201);
     const asked = await ctx
       .api(ctx.ceoToken)
       .post('/api/finance/expenses', {
@@ -431,5 +427,43 @@ describe('Corrections (e2e)', () => {
         confirmDuplicate: true,
       })
       .expect(201);
+  });
+
+  it("the treasury's payees: each account with how many payments went to it", async () => {
+    const account = (
+      await ctx
+        .api(ctx.ceoToken)
+        .post('/api/finance/beneficiaries', {
+          name: 'مستخلص 52',
+          kind: 'CLEARER',
+          clearerId: fx.ids.clearer,
+          bankName: 'CIB',
+          accountNumber: '5252525252',
+          debitCard: true,
+        })
+        .expect(201)
+    ).body as { id: number };
+    const id = await register();
+    await ctx
+      .api(treasury)
+      .post('/api/finance/custodies', {
+        shipmentId: id,
+        holderType: 'CLEARER',
+        amount: 300,
+        bankAccountId: bank,
+        paymentMethod: 'TRANSFER',
+        beneficiaryId: account.id,
+        transferRef: 'FT5252',
+      })
+      .expect(201);
+    const list = await ctx
+      .api(ctx.ceoToken)
+      .get(
+        '/api/finance/beneficiaries?kind=CLEARER&withUse=true&activeOnly=false',
+      )
+      .expect(200);
+    const row = list.body.find((b: { id: number }) => b.id === account.id);
+    expect(row).toMatchObject({ debitCard: true, _count: { feePayments: 0 } });
+    expect(row._count.custodies).toBe(1);
   });
 });

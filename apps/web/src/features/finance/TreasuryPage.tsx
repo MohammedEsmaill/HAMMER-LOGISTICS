@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { AccountDrawer } from './AccountDrawers';
+import { PayeesSection } from './PayeesSection';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CURRENCIES, financeApi, financeKeys, money, useAccounts, type Currency, type MoneyAccount } from './api';
 
@@ -210,6 +211,7 @@ export default function TreasuryPage() {
             </div>
           </section>
         )}
+        {!isLoading && <PayeesSection />}
       </div>
 
       <AccountDrawer account={editing} open={accountOpen} onClose={() => setAccountOpen(false)} />
