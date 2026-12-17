@@ -172,7 +172,9 @@ function ClientFormDrawer({
         openingUsd: openingUsdSide === 'AHEAD' ? -openingUsd : openingUsd,
         ...(openingDate ? { openingDate } : {}),
       };
-      const body = { ...form, ...(openingEditable ? opening : {}) } as Omit<ClientInput, 'factories'>;
+      // حالة خاصة is set when the client is added; an edit leaves it as it is
+      const { specialCase, ...rest } = form;
+      const body = { ...rest, ...(client ? {} : { specialCase }), ...(openingEditable ? opening : {}) } as Omit<ClientInput, 'factories'>;
       // factories are edited one by one on an existing client
       return client ? clientsApi.update(client.id, body) : clientsApi.create({ ...body, factories: newFactories });
     },
@@ -262,7 +264,8 @@ function ClientFormDrawer({
             <input type="checkbox" className="size-4 accent-[var(--gold-2)]" {...register('scanRegisters')} />
             يسجّل الـ SCAN شحناته
           </label>
-          {isCeo && (
+          {/* حالة خاصة: chosen when the client is added (the CEO), not on every client's edit */}
+          {isCeo && !client && (
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm sm:col-span-2">
               <input type="checkbox" className="mt-0.5 size-4 accent-[var(--gold-2)]" {...register('specialCase')} />
               <span>
