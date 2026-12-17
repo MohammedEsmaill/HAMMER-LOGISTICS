@@ -23,6 +23,11 @@ import { PositiveMoney } from '../money';
  * item given with it. Paid from the EGP cash box unless an EGP bank account is chosen.
  */
 export class CreateExpenseDto extends BankPaymentDto {
+  /** an entry like one already recorded that day: the user confirmed it is another */
+  @IsOptional()
+  @IsBoolean()
+  confirmDuplicate?: boolean;
+
   @Trim()
   @IsString()
   @MinLength(2, { message: 'اكتب نوع المصروف' })

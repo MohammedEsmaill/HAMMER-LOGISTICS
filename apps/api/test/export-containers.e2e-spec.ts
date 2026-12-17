@@ -88,6 +88,8 @@ describe('A sea export registered before its containers (e2e)', () => {
       .api(fx.tokens.scan)
       .patch(`/api/shipments/${id}/basic`, {
         version: (await shipment()).version,
+        // the same test containers on many shipments within 60 days
+        confirmContainers: true,
         containers: [
           { containerNo: 'MKLU4022447', type: 'HQ40', weight: 9000 },
           { containerNo: 'TCLU5965621', type: 'HQ40', weight: 8000 },

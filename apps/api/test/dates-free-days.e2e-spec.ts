@@ -158,6 +158,12 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
       releaseDate: cairoDay(0),
     });
     expect((await shipment(other)).currentStage).toBe('CLEARED');
+    // no stage before the release may carry a later date
+    const early = await customs(other, { releaseDate: cairoDay(-2) }, 400);
+    expect(early.body.message).toContain('لا تسبق');
+    expect(early.body.message).toContain('تاريخ السداد');
+    // the same day as the last of them is fine
+    await customs(other, { releaseDate: cairoDay(-1) });
   });
 
   it('the notes: the operation team and Nafeza write them, SCAN does not', async () => {

@@ -9,6 +9,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDate,
   IsEnum,
   IsInt,
@@ -64,6 +65,11 @@ export class ContainerDto {
 }
 
 export class CreateShipmentDto {
+  /** a container on another shipment of the last weeks: the user confirmed it is right */
+  @IsOptional()
+  @IsBoolean()
+  confirmContainers?: boolean;
+
   @IsEnum(Direction)
   direction!: Direction;
 

@@ -1,3 +1,4 @@
+import { assertShipmentDataEditable } from './invoiced-lock';
 import {
   BadRequestException,
   ForbiddenException,
@@ -245,6 +246,24 @@ export class ShipmentDocumentsService {
     if (isOwnOnly(actor) && document.uploadedBy.id !== actor.id)
       throw new ForbiddenException('لم تقم برفع هذا المستند: لا يمكنك حذفه');
     await this.prisma.$transaction(async (tx) => {
+      // a required paper of a shipment whose invoices were issued stays (it was checked
+      // when they were issued), unless whoever may edit invoiced shipments removes it
+      if (document.typeId) {
+        const type = await tx.shipmentDocumentType.findUnique({
+          where: { id: document.typeId },
+          select: { requiredImport: true, requiredExport: true },
+        });
+        const shipment = await tx.shipment.findUniqueOrThrow({
+          where: { id: shipmentId },
+          select: { direction: true, account: { select: { status: true } } },
+        });
+        const required =
+          shipment.direction === 'IMPORT'
+            ? type?.requiredImport
+            : type?.requiredExport;
+        if (required && shipment.account && shipment.account.status !== 'OPEN')
+          await assertShipmentDataEditable(tx, actor, shipmentId);
+      }
       await tx.shipmentDocument.update({
         where: { id: documentId },
         data: { deletedAt: new Date(), deletedById: actor.id },

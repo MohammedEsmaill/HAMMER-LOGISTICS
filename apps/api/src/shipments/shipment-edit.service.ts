@@ -1,6 +1,7 @@
 import {
   assertClientChangeSafe,
   assertShipmentDataEditable,
+  moveClientCollections,
 } from './invoiced-lock';
 import {
   BadRequestException,
@@ -47,9 +48,16 @@ export class ShipmentEditService {
       await claimVersion(tx, id, patch.version);
       await assertShipmentDataEditable(tx, actor, id);
       await this.validator.assertReferences(tx, rules, merged);
-      await this.validator.assertNoDuplicates(tx, merged, id);
+      await this.validator.assertNoDuplicates(
+        tx,
+        merged,
+        id,
+        patch.containers !== undefined,
+      );
       const clientChanged = merged.clientId !== before.clientId;
-      if (clientChanged) await assertClientChangeSafe(tx, id);
+      const collections = clientChanged
+        ? await assertClientChangeSafe(tx, actor, id)
+        : [];
 
       await tx.shipment.update({
         where: { id },
@@ -71,6 +79,25 @@ export class ShipmentEditService {
         await this.replaceContainers(tx, id, merged);
       }
       await this.syncBillNumbers(tx, id, merged);
+      const moved = await moveClientCollections(
+        tx,
+        id,
+        before.clientId,
+        merged.clientId,
+        collections,
+      );
+      if (moved.length)
+        await this.audit.log(
+          {
+            userId: actor.id,
+            action: 'MOVE_CLIENT',
+            entity: 'shipment',
+            entityId: id,
+            before: { clientId: before.clientId },
+            after: { clientId: merged.clientId, collections: moved },
+          },
+          tx,
+        );
       // the clearer's fee follows the containers count, and fixes the clearer
       const after = await tx.shipment.findUniqueOrThrow({ where: { id } });
       await this.fees.onShipmentEdited(tx, actor, before, after);
@@ -177,6 +204,7 @@ export class ShipmentEditService {
       voyageNo: value('voyageNo', stored.voyageNo),
       bookingNo: value('bookingNo', stored.bookingNo),
       loadType: value('loadType', stored.loadType),
+      confirmContainers: patch.confirmContainers,
       containers:
         patch.containers ??
         stored.containers.map((c) => ({

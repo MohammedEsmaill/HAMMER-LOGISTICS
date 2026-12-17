@@ -8,6 +8,7 @@ import {
   IsDate,
   IsEnum,
   IsInt,
+  IsBoolean,
   IsOptional,
   IsString,
   ValidateIf,
@@ -22,6 +23,11 @@ import { BankPaymentDto } from '../bank-payment';
 import { PositiveMoney } from '../money';
 
 export class CreateTransferDto extends BankPaymentDto {
+  /** an entry like one already recorded that day: the user confirmed it is another */
+  @IsOptional()
+  @IsBoolean()
+  confirmDuplicate?: boolean;
+
   @IsInt()
   @Min(1)
   fromAccountId!: number;

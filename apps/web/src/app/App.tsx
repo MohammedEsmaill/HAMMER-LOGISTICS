@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { BootLoader } from '@/components/BootLoader';
+import { QuestionDialog } from '@/components/QuestionDialog';
 import { persistOptions, queryClient } from '@/lib/query-client';
 import { ThemeProvider } from '@/lib/theme';
 import { useTheme } from '@/lib/use-theme';
@@ -29,6 +30,7 @@ function Boot() {
     <>
       {status !== 'booting' && <RouterProvider router={portal ? portalRouter : router} />}
       <AnimatePresence>{status === 'booting' && <BootLoader key="boot" />}</AnimatePresence>
+      <QuestionDialog />
       <Toaster
         dir="rtl"
         position="top-center"

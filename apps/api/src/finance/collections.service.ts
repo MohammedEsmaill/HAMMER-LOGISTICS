@@ -19,7 +19,7 @@ import {
   UpdateCollectionDto,
 } from './dto/shipment-account.dto';
 import { LedgerService } from './ledger.service';
-import { decimal, formatAmount } from './money';
+import { decimal, formatAmount, todayCairo } from './money';
 import { clientAccount, recomputeClientPayments } from './client-allocation';
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
@@ -107,6 +107,16 @@ export class CollectionsService {
       include: {
         client: { select: { id: true, name: true } },
         shipment: { select: { id: true, fileNo: true } },
+        // the invoices chosen for it: an edit may move them to others of the client's
+        targets: {
+          orderBy: { id: 'asc' },
+          select: {
+            invoiceId: true,
+            amount: true,
+            invoice: { select: { invoiceNo: true, taxSerial: true } },
+            shipment: { select: { id: true, fileNo: true } },
+          },
+        },
         account: {
           select: { id: true, name: true, type: true, currency: true },
         },
@@ -377,16 +387,36 @@ export class CollectionsService {
     return this.get(id);
   }
 
-  /** «ارتد / لم يُودَع»: the cheque bounced; the client still owes it. */
+  /**
+   * «ارتد / لم يُودَع»: the cheque bounced; the client still owes it. Once its deposit
+   * was confirmed, by the accounts manager or financial relations only: its money leaves
+   * the account on today's date (the confirmed day stays as it closed).
+   */
   async bounce(actor: AuthUser, id: number, dto: BounceCollectionDto) {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'COLLECTION', id, dto.version);
       const before = await tx.collection.findUniqueOrThrow({ where: { id } });
-      assertMayConfirm(actor, before);
-      if (before.depositStatus !== 'AWAITING')
-        throw new BadRequestException(
-          'يُسجَّل الارتداد على تحصيل بانتظار الإيداع فقط',
+      const deposited = before.depositStatus === 'DEPOSITED';
+      if (deposited) {
+        if (!can(actor, 'finance.collections.bounce'))
+          throw new ForbiddenException(
+            'تأكد إيداع هذا الشيك: تسجيل ارتداده لمدير الحسابات أو مدير العلاقات المالية',
+          );
+        await this.lockClient(tx, before.clientId);
+        await this.ledger.reverseDocument(
+          tx,
+          'COLLECTION',
+          id,
+          actor.id,
+          todayCairo(),
         );
+      } else {
+        assertMayConfirm(actor, before);
+        if (before.depositStatus !== 'AWAITING')
+          throw new BadRequestException(
+            'يُسجَّل الارتداد على تحصيل بانتظار الإيداع أو مُودَع',
+          );
+      }
       const after = await tx.collection.update({
         where: { id },
         data: {
@@ -394,12 +424,51 @@ export class CollectionsService {
           bounceReason: dto.reason,
           bouncedById: actor.id,
           bouncedAt: new Date(),
+          ...(deposited
+            ? { depositDate: null, depositedById: null, depositedAt: null }
+            : {}),
         },
       });
+      if (deposited) await recomputeClientPayments(tx, before.clientId);
       await this.audit.log(
         {
           userId: actor.id,
           action: 'BOUNCE',
+          entity: 'collection',
+          entityId: id,
+          before,
+          after,
+        },
+        tx,
+      );
+    });
+    return this.get(id);
+  }
+
+  /**
+   * A bounce recorded by mistake: the cheque waits for its deposit again (confirming it
+   * posts its money anew). The accounts manager or financial relations only.
+   */
+  async unbounce(actor: AuthUser, id: number, version: number) {
+    await this.prisma.$transaction(async (tx) => {
+      await claimDocument(tx, 'COLLECTION', id, version);
+      const before = await tx.collection.findUniqueOrThrow({ where: { id } });
+      if (before.depositStatus !== 'BOUNCED')
+        throw new BadRequestException('هذا التحصيل غير مسجّل كشيك مرتد');
+      const after = await tx.collection.update({
+        where: { id },
+        data: {
+          depositStatus: 'AWAITING',
+          bounceReason: null,
+          bouncedById: null,
+          bouncedAt: null,
+        },
+      });
+      await recomputeClientPayments(tx, before.clientId);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UNBOUNCE',
           entity: 'collection',
           entityId: id,
           before,

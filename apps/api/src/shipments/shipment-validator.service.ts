@@ -15,6 +15,10 @@ import {
   ShipmentTypeRules,
 } from './types/shipment-type';
 
+/** A container seen again within these days is asked about (it returns with another shipment later). */
+export const CONTAINER_REUSE_DAYS = 60;
+export const CONTAINER_ELSEWHERE = 'CONTAINER_ELSEWHERE';
+
 /** The shipment fields a registration or a basic-data edit writes. */
 export type BasicShipmentData = Pick<
   Prisma.ShipmentUncheckedCreateInput,
@@ -181,6 +185,7 @@ export class ShipmentValidator {
     tx: Tx,
     dto: CreateShipmentDto,
     exceptShipmentId?: number,
+    checkContainers = true,
   ): Promise<void> {
     const others = exceptShipmentId
       ? { NOT: { id: exceptShipmentId } }
@@ -212,6 +217,29 @@ export class ShipmentValidator {
           `رقم البوليصة ${existing.number} مسجّل على الملف ${existing.shipment.fileNo}`,
         );
       }
+    }
+    // a container comes back in time with another shipment: the same one within
+    // CONTAINER_REUSE_DAYS is likely a duplicate, asked before saving
+    const numbers = (dto.containers ?? [])
+      .map((c) => c.containerNo)
+      .filter((n): n is string => !!n);
+    if (checkContainers && numbers.length && !dto.confirmContainers) {
+      const since = new Date(Date.now() - CONTAINER_REUSE_DAYS * 86400000);
+      const twin = await tx.shipmentContainer.findFirst({
+        where: {
+          containerNo: { in: numbers },
+          shipment: {
+            createdAt: { gte: since },
+            ...(exceptShipmentId ? { NOT: { id: exceptShipmentId } } : {}),
+          },
+        },
+        select: { containerNo: true, shipment: { select: { fileNo: true } } },
+      });
+      if (twin)
+        throw new ConflictException({
+          code: CONTAINER_ELSEWHERE,
+          message: `الحاوية ${twin.containerNo} مسجّلة على الملف ${twin.shipment.fileNo} خلال آخر ${CONTAINER_REUSE_DAYS} يوماً. تأكد أنها شحنة أخرى ثم أكّد التسجيل`,
+        });
     }
   }
 

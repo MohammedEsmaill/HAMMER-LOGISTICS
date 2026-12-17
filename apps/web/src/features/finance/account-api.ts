@@ -225,7 +225,10 @@ export interface Collection extends Approval {
   bounceReason: string | null;
   account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD' };
   client?: { id: number; name: string };
+  clientId?: number;
   shipment?: { id: number; fileNo: string } | null;
+  /** the invoices chosen for it (paid first) */
+  targets?: { invoiceId: number; amount: string; invoice: { invoiceNo: string; taxSerial: string | null }; shipment: { id: number; fileNo: string } }[];
 }
 
 /** OPEN: being prepared · ISSUED: invoices wait for the auditor, then the accounts manager · FINISHED */
@@ -551,9 +554,10 @@ export const accountApi = {
   deposit: (id: number, version: number, depositDate: string) => api.post<Collection>(`/finance/collections/${id}/deposit`, { version, depositDate }),
   undeposit: (id: number, version: number) => api.post<Collection>(`/finance/collections/${id}/undeposit`, { version }),
   bounce: (id: number, version: number, reason: string) => api.post<Collection>(`/finance/collections/${id}/bounce`, { version, reason }),
+  unbounce: (id: number, version: number) => api.post<Collection>(`/finance/collections/${id}/unbounce`, { version }),
   updateCollection: (
     id: number,
-    input: { version: number; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null; chequeNo?: string | null; chequeDueDate?: string | null },
+    input: { version: number; targets?: { invoiceId: number; amount: number }[]; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null; chequeNo?: string | null; chequeDueDate?: string | null },
   ) =>
     api.patch<Collection>(`/finance/collections/${id}`, input),
   updateCompany: (input: Partial<CompanySettings>) => api.patch<CompanySettings>('/settings/company', input),

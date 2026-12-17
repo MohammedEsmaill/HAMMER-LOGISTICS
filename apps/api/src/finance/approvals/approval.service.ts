@@ -16,6 +16,7 @@ import { AuthUser, can } from '../../auth/auth-user';
 import { Permission } from '../../auth/permissions';
 import { PrismaService, Tx } from '../../prisma/prisma.service';
 import { ApprovalQueryDto } from './approval.dto';
+import { revertSettlement } from '../clearer-settlements.service';
 import {
   APPROVABLE,
   ApprovableType,
@@ -348,6 +349,10 @@ export class ApprovalService {
           set,
           reason,
         );
+      // a rejected settlement goes back to its accountant: until he saves it again,
+      // everything is as before it (the custodies open, the clearer's balance untouched)
+      if (to === 'REJECTED' && type === 'SETTLEMENT')
+        await revertSettlement(tx, id, false);
       // the clearer hears of his settlement or permit copy once it is approved, not before
       if (
         to === 'APPROVED' &&

@@ -92,4 +92,18 @@ export const docsApi = {
       ? uploadWithProgress<PartyDoc>(`/party-documents/${id}`, form, onProgress, 'PATCH')
       : uploadWithProgress<PartyDoc>('/party-documents', form, onProgress),
   remove: (id: number) => api.delete(`/party-documents/${id}`),
+  restore: (id: number) => api.post(`/party-documents/${id}/restore`),
 };
+
+/** An archived paper: removed from its card, or the copy a renewal replaced. */
+export interface ArchivedDoc extends Omit<PartyDoc, 'status' | 'daysLeft'> {
+  deletedAt: string;
+  archivedReason: 'DELETED' | 'RENEWED' | null;
+}
+
+export const useArchivedDocs = (clientId: number | null, factoryId: number | null, enabled: boolean) =>
+  useQuery({
+    queryKey: [...docKeys.list(clientId ?? 0, factoryId), 'archive'],
+    queryFn: () => api.get<ArchivedDoc[]>('/party-documents/archive', { clientId, factoryId }),
+    enabled: !!clientId && enabled,
+  });

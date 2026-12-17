@@ -150,6 +150,8 @@ describe('Issuing companies and export invoices without tax (e2e)', () => {
           voyageNo: 'V9',
           bookingNo: 'BK9',
           loadType: 'FCL',
+          // the same test containers on many shipments within 60 days
+          confirmContainers: true,
           containers: [
             { containerNo: 'CSQU3054383', type: 'HQ40', weight: 12000 },
           ],

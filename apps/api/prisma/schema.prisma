@@ -2355,6 +2355,8 @@ enum InboxKind {
   CANCELLATION
   /// each morning, to who recorded them: rejected operations waiting for a correction
   REJECTED_OPEN
+  /// an approved document edited and kept approved (the treasury manager's custody)
+  APPROVED_EDITED
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.
@@ -2412,6 +2414,11 @@ model PartyDocument {
   updatedById Int?     @map("updated_by")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+  /// archived (removed, or the former copy of a renewed paper); restored by clearing it
+  deletedAt      DateTime? @map("deleted_at")
+  deletedById    Int?      @map("deleted_by")
+  /// DELETED: removed from the card; RENEWED: the copy a renewal replaced
+  archivedReason String?   @map("archived_reason")
 
   client    Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
   factory   Factory?          @relation(fields: [factoryId, clientId], references: [id, clientId], onDelete: Restrict)
@@ -2421,6 +2428,7 @@ model PartyDocument {
 
   @@index([clientId])
   @@index([expiryDate])
+  @@index([deletedAt])
   @@map("party_documents")
 }
 

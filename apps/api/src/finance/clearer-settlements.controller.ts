@@ -8,9 +8,13 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { RequireAnyPermission } from '../auth/decorators/permissions.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../auth/decorators/permissions.decorator';
 import { ClearerSettlementsService } from './clearer-settlements.service';
 import { SaveSettlementDto } from './dto/settlement.dto';
+import { CollectionVersionDto as VersionDto } from './dto/shipment-account.dto';
 
 const READ = [
   'finance.custody.settle',
@@ -53,5 +57,16 @@ export class ClearerSettlementsController {
   )
   save(@CurrentUser() actor: AuthUser, @Body() dto: SaveSettlementDto) {
     return this.settlements.save(actor, dto);
+  }
+
+  /** فك التصفية: back to the accountant, the custodies open again. */
+  @Post(':id/unsettle')
+  @RequirePermissions('finance.settlement.unsettle')
+  unsettle(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: VersionDto,
+  ) {
+    return this.settlements.unsettle(actor, id, dto.version);
   }
 }

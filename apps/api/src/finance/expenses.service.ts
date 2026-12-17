@@ -1,3 +1,4 @@
+import { askIfDuplicate } from './duplicates';
 import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
@@ -435,6 +436,20 @@ export class ExpensesService {
         dto.category,
         can(actor, 'finance.expenses.manage'),
       );
+      const expenseDate = await openDate(tx, dto.expenseDate, 'تاريخ المصروف');
+      // the same amount to the same payee on the same day: asked, not refused
+      const [twin] = await tx.$queryRaw<{ id: number }[]>`
+        SELECT "id" FROM "general_expenses"
+         WHERE "expense_date" = ${expenseDate}::date AND "amount" = ${decimal(dto.amount)}
+           AND replace(hl_norm("payee"), ' ', '') = replace(hl_norm(${dto.payee ?? ''}), ' ', '')
+           AND "approval_status" <> 'CANCELLED'
+         LIMIT 1`;
+      askIfDuplicate(
+        twin
+          ? `مصروف #${twin.id} بنفس المبلغ لنفس الجهة مسجّل في نفس اليوم`
+          : null,
+        dto.confirmDuplicate,
+      );
       const expense = await tx.generalExpense.create({
         data: {
           expenseTypeId: type.id,
@@ -442,7 +457,7 @@ export class ExpensesService {
           amount: decimal(dto.amount),
           receiptNo: dto.receiptNo?.toUpperCase() ?? null,
           ...receiptHeld(dto.receiptHeld, null, actor.id),
-          expenseDate: await openDate(tx, dto.expenseDate, 'تاريخ المصروف'),
+          expenseDate,
           accountId: account.id,
           notes: dto.notes,
           ...bank,

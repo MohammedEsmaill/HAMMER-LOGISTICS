@@ -109,8 +109,34 @@ async function request<T>(
   if (res.status === 204) return undefined as T;
   if (options.blob && res.ok) return (await res.blob()) as T;
   const body: unknown = await res.json().catch(() => undefined);
-  if (!res.ok) throw ApiError.fromBody(res.status, body);
+  if (!res.ok) {
+    const error = ApiError.fromBody(res.status, body);
+    // a question before saving (an entry like one recorded the same day, a container on
+    // a recent shipment): asked once here for every form; «نعم» sends it again, confirmed
+    const code = res.status === 409 && body && typeof body === 'object' ? (body as { code?: unknown }).code : undefined;
+    const field = typeof code === 'string' ? QUESTIONS[code] : undefined;
+    if (field && asker && options.body && typeof options.body === 'object') {
+      if (await asker(code as string, error.messages[0])) {
+        return request<T>(method, path, { ...options, body: { ...(options.body as object), [field]: true } }, retried);
+      }
+      throw new ApiError(400, ['لم يُحفظ شيء']);
+    }
+    throw error;
+  }
   return body as T;
+}
+
+/** The API's questions answered for every form, and the field that confirms each. */
+const QUESTIONS: Record<string, string> = {
+  POSSIBLE_DUPLICATE: 'confirmDuplicate',
+  CONTAINER_ELSEWHERE: 'confirmContainers',
+};
+
+let asker: ((code: string, message: string) => Promise<boolean>) | null = null;
+
+/** The dialog that answers the API's questions (one, mounted with the app). */
+export function setQuestionAsker(ask: typeof asker) {
+  asker = ask;
 }
 
 /**

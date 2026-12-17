@@ -176,4 +176,20 @@ export class PartyDocumentsController {
   ) {
     await this.docs.remove(actor, id);
   }
+
+  /** The card's archive: removed papers and renewed ones' former copies. */
+  @Get('archive')
+  @RequireAnyPermission(...VIEW)
+  archive(@CurrentUser() actor: AuthUser, @Query() q: PartyQueryDto) {
+    return this.docs.archive(actor, q.clientId, q.factoryId);
+  }
+
+  @Post(':id/restore')
+  @RequirePermissions('documents.manage')
+  async restore(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await this.docs.restore(actor, id);
+  }
 }

@@ -30,6 +30,8 @@ describe('A clearer’s visa and an employee’s: where each is spent, and the w
       amount: 150,
       receiptNo,
       accountId,
+      // the same expense on several cards the same day
+      confirmDuplicate: true,
     });
   const warningOf = async (id: number) => {
     const res = await ctx

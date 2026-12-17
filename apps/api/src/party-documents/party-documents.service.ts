@@ -167,7 +167,10 @@ export class PartyDocumentsService {
           },
           orderBy: { name: 'asc' },
         },
-        documents: { select: { factoryId: true, expiryDate: true } },
+        documents: {
+          where: { deletedAt: null },
+          select: { factoryId: true, expiryDate: true },
+        },
       },
       orderBy: { name: 'asc' },
     });
@@ -204,7 +207,7 @@ export class PartyDocumentsService {
     await this.findClient(actor, clientId);
     const today = todayCairo();
     const rows = await this.prisma.partyDocument.findMany({
-      where: { clientId, ...(factoryId ? { factoryId } : {}) },
+      where: { clientId, deletedAt: null, ...(factoryId ? { factoryId } : {}) },
       select: SELECT,
       orderBy: { expiryDate: 'asc' },
     });
@@ -221,6 +224,7 @@ export class PartyDocumentsService {
     const rows = await this.prisma.partyDocument.findMany({
       where: {
         clientId,
+        deletedAt: null,
         expiryDate: { lte: new Date(today.getTime() + EXPIRING_DAYS * DAY_MS) },
         ...(factoryId ? { OR: [{ factoryId }, { factoryId: null }] } : {}),
       },
@@ -395,6 +399,30 @@ export class PartyDocumentsService {
       : null;
     try {
       const doc = await this.prisma.$transaction(async (tx) => {
+        // renewed: the former copy goes to the archive (its file kept)
+        if (replaced)
+          await tx.partyDocument.create({
+            data: {
+              clientId: before.clientId,
+              factoryId: before.factoryId,
+              typeId: before.typeId,
+              title: before.title,
+              number: before.number,
+              issueDate: before.issueDate,
+              expiryDate: before.expiryDate,
+              notes: before.notes,
+              fileName: before.fileName,
+              url: before.url,
+              publicId: before.publicId,
+              localKey: before.localKey,
+              mimeType: before.mimeType,
+              size: before.size,
+              createdById: before.createdById,
+              deletedAt: new Date(),
+              deletedById: actor.id,
+              archivedReason: 'RENEWED',
+            },
+          });
         const after = await tx.partyDocument.update({
           where: { id },
           data: {
@@ -423,7 +451,6 @@ export class PartyDocumentsService {
         );
         return after;
       });
-      if (replaced) await this.discard(before);
       return doc;
     } catch (error) {
       if (replaced) await this.discard(replaced.stored);
@@ -437,8 +464,18 @@ export class PartyDocumentsService {
     });
     if (!before) throw new NotFoundException('المستند غير موجود');
     await this.findClient(actor, before.clientId);
+    if (before.deletedAt)
+      throw new NotFoundException('المستند في الأرشيف بالفعل');
+    // to the archive, its file kept: restored if removed by mistake
     await this.prisma.$transaction(async (tx) => {
-      await tx.partyDocument.delete({ where: { id } });
+      await tx.partyDocument.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          deletedById: actor.id,
+          archivedReason: 'DELETED',
+        },
+      });
       await this.audit.log(
         {
           userId: actor.id,
@@ -450,6 +487,49 @@ export class PartyDocumentsService {
         tx,
       );
     });
-    await this.discard(before);
+  }
+
+  /** The card's archive: removed papers and the former copies of renewed ones. */
+  async archive(actor: AuthUser, clientId: number, factoryId?: number) {
+    await this.findClient(actor, clientId);
+    return this.prisma.partyDocument.findMany({
+      where: {
+        clientId,
+        deletedAt: { not: null },
+        ...(factoryId ? { factoryId } : {}),
+      },
+      select: { ...SELECT, deletedAt: true, archivedReason: true },
+      orderBy: { deletedAt: 'desc' },
+    });
+  }
+
+  /** A removed paper back on its card. */
+  async restore(actor: AuthUser, id: number) {
+    const before = await this.prisma.partyDocument.findUnique({
+      where: { id },
+    });
+    if (!before?.deletedAt)
+      throw new NotFoundException('المستند ليس في الأرشيف');
+    await this.findClient(actor, before.clientId);
+    if (before.archivedReason === 'RENEWED')
+      throw new BadRequestException(
+        'هذه نسخة قديمة استُبدلت بالتجديد: تبقى في الأرشيف للرجوع إليها',
+      );
+    await this.prisma.$transaction(async (tx) => {
+      await tx.partyDocument.update({
+        where: { id },
+        data: { deletedAt: null, deletedById: null, archivedReason: null },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'RESTORE',
+          entity: 'party_document',
+          entityId: id,
+          before,
+        },
+        tx,
+      );
+    });
   }
 }

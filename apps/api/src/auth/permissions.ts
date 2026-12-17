@@ -53,6 +53,8 @@ export const PERMISSIONS = {
   'finance.edit.closed-month': 'تعديل معاملات الشهور المالية المقفولة',
   'finance.invoices.edit':
     'تعديل فواتير الشحنة بعد اعتمادها وإعادة فتح حسابها، حتى بعد التحصيل',
+  'shipments.client.move':
+    'نقل شحنة عليها تحصيلات إلى عميل آخر (تنتقل معها تحصيلاتها)',
   'shipments.edit.invoiced':
     'تعديل بيانات الشحنة بعد إصدار فواتيرها (الحاويات، البوالص، رقم 46، المصنع…)',
   'finance.cancel': 'إلغاء حركة مالية مباشرة، والبت في طلبات الإلغاء',
@@ -73,6 +75,10 @@ export const PERMISSIONS = {
     'كشف حساب الشحنة: إنهاؤه وإصدار فواتير العميل وطباعتها',
   'finance.collections.manage': 'تسجيل التحصيل من العملاء',
   'finance.collections.deposit': 'تأكيد إيداع التحويلات والشيكات في الحساب',
+  'finance.collections.bounce':
+    'تسجيل ارتداد شيك بعد تأكيد إيداعه، والتراجع عن ارتداد سُجّل بالخطأ',
+  'finance.settlement.unsettle':
+    'فك تصفية شحنة (ترجع عهدها مفتوحة لتصحيح مبلغ عهدة أو بنود التصفية)',
   'finance.einvoice.submit':
     'إرسال الفواتير إلى منظومة الفاتورة الإلكترونية ومتابعة حالتها',
   'finance.client-ledger.view': 'كشوف حساب العملاء',
@@ -148,6 +154,9 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'finance.months.close',
   'finance.approved.edit',
   'finance.edit.approved',
+  'finance.collections.bounce',
+  'finance.settlement.unsettle',
+  'shipments.client.move',
   'finance.edit.closed-day',
   'finance.edit.closed-month',
   'finance.invoices.edit',

@@ -50,6 +50,51 @@ async function nextSettlementNo(tx: Tx, now = new Date()): Promise<string> {
   return `ST${yy}-${String(value).padStart(4, '0')}`;
 }
 
+/**
+ * فك التصفية: the settlement stops counting (DRAFT moves nothing: the clearer's balance,
+ * the shipment's account and the GL read SAVED only) and its custodies open again. Its
+ * lines stay, for the accountant to correct and save again. Used when it is rejected
+ * and by «فك التصفية». An issued account keeps it as it is (false).
+ */
+export async function revertSettlement(
+  tx: Tx,
+  settlementId: number,
+  resetApproval: boolean,
+): Promise<boolean> {
+  const t = await tx.clearerSettlement.findUnique({
+    where: { id: settlementId },
+    select: { status: true, shipmentId: true },
+  });
+  if (t?.status !== 'SAVED') return false;
+  const account = await tx.shipmentAccount.findUnique({
+    where: { shipmentId: t.shipmentId },
+    select: { status: true },
+  });
+  if (account && account.status !== 'OPEN') return false;
+  await tx.custody.updateMany({
+    where: { settlementId, cancelledAt: null },
+    data: {
+      status: 'OPEN',
+      settlementId: null,
+      settlementDate: null,
+      settledById: null,
+      spentAmount: 0,
+      returnedAmount: 0,
+      extraAmount: 0,
+      keptAmount: 0,
+    },
+  });
+  await tx.clearerSettlement.update({
+    where: { id: settlementId },
+    data: {
+      status: 'DRAFT',
+      draft: Prisma.DbNull,
+      ...(resetApproval ? APPROVAL_RESET : {}),
+    },
+  });
+  return true;
+}
+
 /** The shipment's account still open: once issued, its statement is frozen. */
 async function assertAccountOpen(tx: Tx, shipmentId: number) {
   const account = await tx.shipmentAccount.findUnique({
@@ -269,7 +314,9 @@ export class ClearerSettlementsService {
         const existing = await tx.clearerSettlement.findUnique({
           where: { shipmentId: shipment.id },
         });
-        const editing = existing?.status === 'SAVED';
+        // a settlement given back (rejected, «فك التصفية») is edited like a saved one
+        const editing =
+          !!existing && (existing.status === 'SAVED' || !existing.draft);
         let resetApproval = true;
         if (existing) {
           if (dto.version === undefined)
@@ -460,6 +507,39 @@ export class ClearerSettlementsService {
       },
       { timeout: 30000 },
     );
+    return this.get(id);
+  }
+
+  /**
+   * فك التصفية (the accounts manager, the FRM): the settlement goes back to the
+   * accountant, the custodies open again and nothing of it counts until saved again.
+   */
+  async unsettle(actor: AuthUser, id: number, version: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.clearerSettlement.findUnique({ where: { id } });
+      if (!before) throw new NotFoundException('التصفية غير موجودة');
+      if (before.status !== 'SAVED')
+        throw new BadRequestException('التصفية مفكوكة بالفعل وبانتظار المحاسب');
+      if (before.approvalStatus === 'CANCELLED')
+        throw new BadRequestException('التصفية ملغاة');
+      await claimDocument(tx, 'SETTLEMENT', id, version);
+      await assertAccountOpen(tx, before.shipmentId);
+      await assertDayEditable(tx, actor, before.settlementDate);
+      await revertSettlement(tx, id, true);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UNSETTLE',
+          entity: 'clearer_settlement',
+          entityId: id,
+          before,
+          after: await tx.clearerSettlement.findUniqueOrThrow({
+            where: { id },
+          }),
+        },
+        tx,
+      );
+    });
     return this.get(id);
   }
 

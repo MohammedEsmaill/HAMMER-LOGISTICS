@@ -48,6 +48,8 @@ describe('Shipment registration (e2e)', () => {
     voyageNo: 'V12',
     bookingNo: 'BK1',
     loadType: 'FCL',
+    // the same test containers on many shipments within 60 days
+    confirmContainers: true,
     containers: [
       { containerNo: 'MKLU4022447', type: 'HQ40', weight: 15350.5 },
       { containerNo: 'TCLU5965621', type: 'HQ20', weight: 9000 },
@@ -382,6 +384,8 @@ describe('Shipment registration (e2e)', () => {
           voyageNo: 'V9',
           bookingNo: 'BK9',
           loadType: 'FCL',
+          // the same test containers on many shipments within 60 days
+          confirmContainers: true,
           containers: [
             { containerNo: 'CSQU3054383', type: 'HQ40', weight: 12000 },
           ],
@@ -415,6 +419,8 @@ describe('Shipment registration (e2e)', () => {
               clientId: ids.clientB,
               factoryId: ids.factoryB,
               clearerId: ids.otherClearer,
+              // the same test containers on many shipments within 60 days
+              confirmContainers: true,
               containers: [
                 { containerNo: 'CSQU3054383', type: 'HQ40', weight: 1 },
               ],

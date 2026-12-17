@@ -50,6 +50,18 @@ export const DATE_STAGES: Partial<Record<CustomsField, ShipmentStage>> = {
   shippedDate: 'SHIPPED',
 };
 
+/** The dates of the stages before the release (an import's, an export's): none after it. */
+const BEFORE_RELEASE: CustomsField[] = [
+  'arrivalDate',
+  'deliveryOrderDate',
+  'examinationDate',
+  'inspectionDate',
+  'approvalDate',
+  'paymentDate',
+  'deliveredToPortDate',
+  'certificateDate',
+];
+
 /** The customs (Nafeza) tab and the regulatory inspections list. */
 @Injectable()
 export class ShipmentCustomsService {
@@ -101,6 +113,27 @@ export class ShipmentCustomsService {
           pick('certificateDate') ?? pick('form46Date'),
           before.createdAt,
         );
+      // the release closes the customs: no earlier stage's date comes after it
+      const merged = (f: CustomsField) =>
+        (dto[f] !== undefined ? dto[f] : before[f]) as Date | null | undefined;
+      const release = rules.customsFields.includes('releaseDate')
+        ? 'releaseDate'
+        : rules.customsFields.includes('releaseReceivedDate')
+          ? 'releaseReceivedDate'
+          : null;
+      const releasedOn = release ? merged(release) : null;
+      if (release && releasedOn) {
+        const late = BEFORE_RELEASE.filter(
+          (f) => rules.customsFields.includes(f) && f !== release,
+        ).find((f) => {
+          const d = merged(f);
+          return d instanceof Date && d.getTime() > releasedOn.getTime();
+        });
+        if (late)
+          throw new BadRequestException(
+            `${FIELD_LABELS[late]} (${merged(late)!.toISOString().slice(0, 10)}) بعد ${FIELD_LABELS[release]} (${releasedOn.toISOString().slice(0, 10)}): لا تسبق مرحلةَ الإفراج مرحلةٌ بتاريخ بعده`,
+          );
+      }
       const data = {
         ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
         ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),

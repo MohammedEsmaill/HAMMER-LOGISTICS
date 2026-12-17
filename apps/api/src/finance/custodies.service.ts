@@ -1,3 +1,4 @@
+import { alertUsers, usersWithPermission } from '../inbox/alert-users';
 import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
@@ -632,6 +633,39 @@ export class CustodiesService {
         },
         tx,
       );
+      // an approved custody edited by the treasury stays approved: the financial
+      // relations manager and the CEO are told what changed
+      if (before.approvalStatus === 'APPROVED') {
+        const ceo = await tx.user.findMany({
+          where: { deletedAt: null, isActive: true, role: { isSystem: true } },
+          select: { id: true },
+        });
+        const changes = [
+          !before.amount.equals(after.amount)
+            ? `المبلغ ${before.amount.toFixed(2)} ← ${after.amount.toFixed(2)}`
+            : null,
+          before.shipmentId !== after.shipmentId ? 'الشحنة' : null,
+          before.issueDate.getTime() !== after.issueDate.getTime()
+            ? 'التاريخ'
+            : null,
+        ].filter(Boolean);
+        await alertUsers(
+          tx,
+          [
+            ...(await usersWithPermission(tx, 'finance.cancel')),
+            ...ceo.map((u) => u.id),
+          ],
+          {
+            kind: 'APPROVED_EDITED',
+            key: `CUSTODY_EDITED:${id}:${after.version}`,
+            title: `تعديل عهدة معتمدة ${before.custodyNo}`,
+            body: `${changes.length ? changes.join(' · ') : 'بياناتها'} · ${actor.email}`,
+            link: `/custodies?search=${encodeURIComponent(before.custodyNo)}`,
+            shipmentId: after.shipmentId ?? undefined,
+            exceptUserId: actor.id,
+          },
+        );
+      }
     });
     return this.get(id);
   }

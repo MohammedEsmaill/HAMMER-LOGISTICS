@@ -878,6 +878,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const today = todayCairo(now);
     const docs = await this.prisma.partyDocument.findMany({
       where: {
+        deletedAt: null,
         expiryDate: {
           lte: new Date(today.getTime() + 30 * DAY_MS),
           gte: today,

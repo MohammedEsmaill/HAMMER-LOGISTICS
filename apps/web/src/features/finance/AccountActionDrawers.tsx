@@ -16,7 +16,7 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, useIssuingCompanies, type ClientAccount, type Collection, type CollectionMethod, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, useIssuingCompanies, type ClientAccount, type Collection, type OpenInvoice, type CollectionMethod, type ShipmentAccountView } from './account-api';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
@@ -373,15 +373,32 @@ export function CollectionDrawer({
   // on chosen invoices (of one shipment or several): paid first, the rest on the account
   const [chosen, setChosen] = useState(false);
   const [picks, setPicks] = useState<Record<number, string>>({});
-  const payerId = client?.id ?? (clientId || null);
+  const payerId = client?.id ?? collection?.client?.id ?? collection?.clientId ?? (clientId || null);
   const { data: openInvoices = [] } = useQuery({
     queryKey: [...financeKeys.all, 'open-invoices', payerId],
     queryFn: () => accountApi.openInvoices(payerId!),
-    enabled: open && !collection && chosen && !!payerId,
+    enabled: open && chosen && !!payerId && (!collection || editable),
   });
-  const owed = openInvoices.filter((i) => i.currency === currency);
+  // an edit keeps what it had chosen, even once paid in full
+  const kept: OpenInvoice[] = (collection?.targets ?? [])
+    .filter((t) => !openInvoices.some((i) => i.id === t.invoiceId))
+    .map((t) => ({
+      id: t.invoiceId,
+      type: '' as OpenInvoice['type'],
+      invoiceNo: t.invoice.taxSerial ?? t.invoice.invoiceNo,
+      currency: collection!.currency,
+      invoiceDate: '',
+      total: t.amount,
+      remaining: t.amount,
+      shipment: t.shipment,
+    }));
+  const owed = [...kept, ...openInvoices].filter((i) => i.currency === currency);
   const shipments = [...new Map(owed.map((i) => [i.shipment.id, i.shipment])).values()];
   const picked = Object.entries(picks).filter(([id]) => owed.some((i) => i.id === Number(id)));
+  // an edit that moves it to other invoices (of the same client): the money is not refunded
+  const before = (collection?.targets ?? []).map((t) => `${t.invoiceId}:${Number(t.amount)}`).sort().join();
+  const retargeted =
+    !!collection && (chosen ? picked.map(([id, v]) => `${id}:${Number(v)}`).sort().join() : '') !== before;
   const pickedTotal = picked.reduce((t, [, v]) => t + (Number(v) || 0), 0);
   const toggle = (ids: number[], on: boolean) =>
     setPicks((p) => {
@@ -413,6 +430,7 @@ export function CollectionDrawer({
             collectionDate: date,
             reference: reference.trim() || null,
             notes: notes.trim() || null,
+            ...(retargeted ? { targets: chosen ? picked.map(([id, v]) => ({ invoiceId: Number(id), amount: Number(v) })) : [] } : {}),
             ...(collection.method === 'CHEQUE' ? { chequeNo: chequeNo.trim() || null, chequeDueDate: chequeDue || null } : {}),
           })
         : accountApi.collect({
@@ -447,7 +465,8 @@ export function CollectionDrawer({
     setChequeNo(collection?.chequeNo ?? '');
     setChequeDue(collection?.chequeDueDate?.slice(0, 10) ?? '');
     setChosen(!!preselectShipmentId);
-    setPicks({});
+    setPicks(Object.fromEntries((collection?.targets ?? []).map((t) => [t.invoiceId, String(Number(t.amount))])));
+    if (collection) setChosen(!!collection.targets?.length);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open, collection]);
 
@@ -458,7 +477,7 @@ export function CollectionDrawer({
     if (!(n > 0) || !ok(amount)) return setProblem('أدخل مبلغاً صحيحاً');
     if (!collection && method !== 'CASH' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
     if (method === 'CHEQUE' && !chequeNo.trim() && !collection) return setProblem('اكتب رقم الشيك');
-    if (chosen && !collection) {
+    if (chosen && (!collection || retargeted)) {
       if (!picked.length) return setProblem('اختر الفواتير التي يُحصَّل عليها');
       if (picked.some(([, v]) => !(Number(v) > 0) || !ok(v))) return setProblem('أدخل مبلغ كل فاتورة مختارة');
       if (pickedTotal > n + 1e-6) return setProblem('الموزَّع على الفواتير أكبر من مبلغ التحصيل');
@@ -501,14 +520,12 @@ export function CollectionDrawer({
             <Badge tone="success">✓ أُودِع{collection.depositDate ? ` ${formatDate(collection.depositDate)}` : ''}</Badge>
           )}
           <span className="flex-1" />
-          {collection.depositStatus !== 'BOUNCED' && (
-            <DepositButtons
-              compact
-              doc={{ id: collection.id, version: collection.version, text: `${collection.client?.name ?? ''} · ${money(collection.amount, collection.currency)}` }}
-              status={collection.depositStatus}
-              byId={collection.depositedById}
-            />
-          )}
+          <DepositButtons
+            compact
+            doc={{ id: collection.id, version: collection.version, text: `${collection.client?.name ?? ''} · ${money(collection.amount, collection.currency)}` }}
+            status={collection.depositStatus}
+            byId={collection.depositedById}
+          />
         </div>
       )}
       <form id="collection-form" noValidate onSubmit={submit} className="space-y-4">
@@ -553,8 +570,13 @@ export function CollectionDrawer({
             </>
           )}
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          {retargeted && (
+            <p className="rounded-xl border border-warning/30 bg-warning/5 p-2 text-xs text-warning">
+              يُرفع التحصيل من فواتيره السابقة ويُخصم من المختارة لنفس العميل، ولا يُرد المبلغ. يعود التحصيل للمراجعة.
+            </p>
+          )}
           {ahead && <p className="-mt-2 text-xs text-muted">الزيادة عن المستحق ({money(Number(amount) - dueOf(currency), currency)}) ستبقى دفعة مقدمة على حساب العميل</p>}
-          {!collection && (
+          {(!collection || (editable && collection.depositStatus !== 'BOUNCED')) && (
             <div className="space-y-2">
               <span className="block text-sm text-muted">يُحصَّل على</span>
               <div className="inline-flex gap-1 rounded-xl border border-line bg-surface-2 p-1 text-sm">

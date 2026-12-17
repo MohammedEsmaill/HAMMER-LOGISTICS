@@ -1,3 +1,4 @@
+import { askIfDuplicate } from './duplicates';
 import { assertDayEditable, openDate } from './days';
 import {
   assertMayRecordOn,
@@ -116,6 +117,23 @@ export class TransfersService {
         transferDate: await openDate(tx, dto.transferDate, 'تاريخ التحويل'),
       };
       const { currency, fields } = await this.check(tx, draft, dto, actor);
+      // the same amount between the same two accounts on the same day: asked
+      const twin = await tx.transfer.findFirst({
+        where: {
+          fromAccountId: draft.fromAccountId,
+          toAccountId: draft.toAccountId,
+          amount: draft.amount,
+          transferDate: draft.transferDate,
+          approvalStatus: { not: 'CANCELLED' },
+        },
+        select: { id: true },
+      });
+      askIfDuplicate(
+        twin
+          ? `تحويل #${twin.id} بنفس المبلغ بين نفس الحسابين مسجّل في نفس اليوم`
+          : null,
+        dto.confirmDuplicate,
+      );
       const transfer = await tx.transfer.create({
         data: { ...fields, currency, notes: dto.notes, createdById: actor.id },
       });

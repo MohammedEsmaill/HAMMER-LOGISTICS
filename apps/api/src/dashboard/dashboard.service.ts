@@ -257,6 +257,7 @@ export class DashboardService {
       const until = new Date(today.getTime() + EXPIRY_DAYS * DAY);
       const docs = await this.prisma.partyDocument.findMany({
         where: {
+          deletedAt: null,
           expiryDate: { lte: until },
           client: this.documents.clientScope(actor),
         },

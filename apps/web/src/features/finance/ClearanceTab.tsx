@@ -1,12 +1,16 @@
 import { Plus } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
 import { formatDate } from '@/lib/format';
 import type { ShipmentAccountView } from './account-api';
-import { money, STATUS } from './api';
+import { api } from '@/lib/api-client';
+import { financeKeys, money, STATUS } from './api';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CustodyDrawer, IssueCustodyDrawer, type PickedShipment } from './CustodyDrawers';
 import { DocumentDrawers } from './DocumentDrawers';
@@ -23,7 +27,9 @@ const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BAN
  * time before), the cash receipts and the fee; beside it the shipment's other costs.
  */
 export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
-  const { canAny } = useAuth();
+  const { can, canAny } = useAuth();
+  const qc = useQueryClient();
+  const [unsettling, setUnsettling] = useState(false);
   const id = view.shipment.id;
   const { data: form, error } = useSettlementForm(id);
   const [issuing, setIssuing] = useState(false);
@@ -39,13 +45,17 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   if (!form) return <div className="h-48 rounded-2xl shimmer" />;
 
   const saved = form.settlement?.status === 'SAVED' ? form.settlement : null;
+  // given back (rejected, or «فك التصفية»): nothing of it counts until saved again
+  const returned = form.settlement?.status === 'DRAFT' && !form.settlement.draft ? form.settlement : null;
   const finished = view.account.status !== 'OPEN';
   const clearer = view.opening.clearer;
   const picked: PickedShipment = { id, fileNo: view.shipment.fileNo, client: { name: view.shipment.client.name }, clearer };
   const custodies = form.custodies;
   const cards = form.cardPayments;
-  const cash = saved?.items ?? [];
-  const fee = saved ? Number(saved.fee) : Number(form.defaultFee.amount);
+  // a settlement given back shows its lines as they were, until saved again
+  const lines = saved ?? returned;
+  const cash = lines?.items ?? [];
+  const fee = lines ? Number(lines.fee) : Number(form.defaultFee.amount);
   const custodyTotal = custodies.filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id)).reduce((t, c) => t + Number(c.amount), 0);
   const cashTotal = cash.reduce((t, i) => t + Number(i.amount), 0);
   const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
@@ -60,7 +70,13 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const mayCard = !finished && canAny('finance.custody.manage', 'finance.bank.record');
   const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit', 'finance.edit.approved');
 
-  const state = saved ? (
+  const mayUnsettle = !!saved && !finished && saved.approvalStatus !== 'CANCELLED' && can('finance.settlement.unsettle');
+
+  const state = returned ? (
+    <span className="flex items-center gap-2">
+      <Badge tone="danger">{returned.approvalStatus === 'REJECTED' ? 'مرفوضة: أُعيدت للمحاسب' : 'مفكوكة: بانتظار المحاسب'}</Badge>
+    </span>
+  ) : saved ? (
     <span className="flex items-center gap-2">
       <Badge tone="success">مغلقة {formatDate(saved.settlementDate)}</Badge>
       <Badge tone={STATUS[saved.approvalStatus].tone}>{STATUS[saved.approvalStatus].label}</Badge>
@@ -183,12 +199,46 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
             <Fig label="المستحقات" value={money(form.position.balance, 'EGP')} side={sideOf(form.position.balance)} tone={dueTone(form.position.balance)} />
           )}
         </div>
-        {maySettle && (
-          <div className="flex justify-end">
-            <Button variant={saved ? 'ghost' : 'primary'} onClick={() => setSettling(true)}>
-              {saved ? 'افتح التصفية' : 'تصفية العهدة'}
-            </Button>
+        {returned && (
+          <p className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm">
+            {returned.approvalStatus === 'REJECTED' && returned.rejectionReason ? <>سبب الرفض: {returned.rejectionReason}. </> : null}
+            لا تُحتسب التصفية ولا تُغلق عهدها حتى يعدّلها المحاسب ويحفظها من جديد.
+          </p>
+        )}
+        {(maySettle || mayUnsettle) && (
+          <div className="flex justify-end gap-2">
+            {mayUnsettle && (
+              <Button variant="ghost" onClick={() => setUnsettling(true)}>
+                فك التصفية
+              </Button>
+            )}
+            {maySettle && (
+              <Button variant={saved ? 'ghost' : 'primary'} onClick={() => setSettling(true)}>
+                {saved ? 'افتح التصفية' : returned ? 'تعديل التصفية' : 'تصفية العهدة'}
+              </Button>
+            )}
           </div>
+        )}
+        {saved && (
+          <ConfirmDialog
+            open={unsettling}
+            title="فك التصفية"
+            confirmLabel="فك التصفية"
+            message={
+              <>
+                <div>
+                  تصفية <span dir="ltr">{saved.settlementNo}</span>
+                </div>
+                <p className="mt-2">تعود العهد مفتوحة ويُلغى أثر التصفية على رصيد المستخلص، وتعود إلى المحاسب ليعدّلها ويحفظها من جديد ثم تُراجع.</p>
+              </>
+            }
+            onConfirm={async () => {
+              await api.post(`/finance/settlements/${saved.id}/unsettle`, { version: saved.version });
+              await qc.invalidateQueries({ queryKey: financeKeys.all });
+              toast.success('فُكّت التصفية');
+            }}
+            onClose={() => setUnsettling(false)}
+          />
         )}
       </section>
 

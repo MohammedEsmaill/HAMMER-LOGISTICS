@@ -362,6 +362,7 @@ export class CollectionsController {
   @RequireAnyPermission(
     'finance.collections.deposit',
     'finance.collections.manage',
+    'finance.collections.bounce',
   )
   bounce(
     @CurrentUser() actor: AuthUser,
@@ -369,6 +370,17 @@ export class CollectionsController {
     @Body() dto: BounceCollectionDto,
   ) {
     return this.collections.bounce(actor, id, dto);
+  }
+
+  /** A bounce recorded by mistake undone: the accounts manager or financial relations. */
+  @Post(':id/unbounce')
+  @RequirePermissions('finance.collections.bounce')
+  unbounce(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CollectionVersionDto,
+  ) {
+    return this.collections.unbounce(actor, id, dto.version);
   }
 
   @Get(':id')

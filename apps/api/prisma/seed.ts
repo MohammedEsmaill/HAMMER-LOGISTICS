@@ -557,6 +557,23 @@ const GRANTS: {
       ACCOUNTS_MANAGER: ['finance.cancel.request'],
     },
   },
+  {
+    // Dec 2026: a cheque bounced after its deposit (and a bounce undone), unsettling a
+    // shipment's settlement, and moving a shipment with collections to another client:
+    // the accounts manager and financial relations (the move: financial relations)
+    id: 'corrections-2026-12',
+    roles: {
+      ACCOUNTS_MANAGER: [
+        'finance.collections.bounce',
+        'finance.settlement.unsettle',
+      ],
+      FINANCIAL_RELATIONS: [
+        'finance.collections.bounce',
+        'finance.settlement.unsettle',
+        'shipments.client.move',
+      ],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

@@ -61,11 +61,13 @@ export function DepositButtons({
 }) {
   const { can, user } = useAuth();
   const qc = useQueryClient();
-  const [dialog, setDialog] = useState<'deposit' | 'bounce' | 'undo' | null>(null);
+  const [dialog, setDialog] = useState<'deposit' | 'bounce' | 'undo' | 'unbounce' | null>(null);
   const [date, setDate] = useState(today());
   const [reason, setReason] = useState('');
   const confirmer = can('finance.collections.deposit');
-  if (!confirmer && !(canConfirm && status === 'AWAITING')) return null;
+  // a cheque bounced after its deposit, and a bounce undone: the accounts manager and financial relations
+  const bouncer = can('finance.collections.bounce');
+  if (!confirmer && !bouncer && !(canConfirm && status === 'AWAITING')) return null;
   const done = async (message: string) => {
     await qc.invalidateQueries({ queryKey: financeKeys.all });
     await qc.invalidateQueries({ queryKey: ['inbox'] });
@@ -105,6 +107,23 @@ export function DepositButtons({
           إلغاء التأكيد
         </Button>
       )}
+      {status === 'DEPOSITED' && bouncer && (
+        <Button
+          variant="ghost"
+          className={size}
+          onClick={() => {
+            setReason('');
+            setDialog('bounce');
+          }}
+        >
+          ارتد بعد الإيداع
+        </Button>
+      )}
+      {status === 'BOUNCED' && bouncer && (
+        <Button variant="ghost" className={size} onClick={() => setDialog('unbounce')}>
+          تراجع عن الارتداد
+        </Button>
+      )}
       <ConfirmDialog
         open={dialog === 'deposit'}
         danger={false}
@@ -124,17 +143,35 @@ export function DepositButtons({
       />
       <ConfirmDialog
         open={dialog === 'bounce'}
-        title="ارتد / لم يُودَع"
+        title={status === 'DEPOSITED' ? 'شيك ارتد بعد الإيداع' : 'ارتد / لم يُودَع'}
         confirmLabel="تسجيل"
         message={
           <div className="space-y-3">
             <div>{doc.text}</div>
+            {status === 'DEPOSITED' && <p className="text-sm text-danger">يُخصم مبلغه من الحساب بتاريخ اليوم، ويعود دَيناً على العميل.</p>}
             <TextField label="السبب" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
           </div>
         }
         onConfirm={async () => {
           await accountApi.bounce(doc.id, doc.version, reason.trim());
           await done('سُجِّل الارتداد');
+        }}
+        onClose={() => setDialog(null)}
+      />
+      <ConfirmDialog
+        open={dialog === 'unbounce'}
+        danger={false}
+        title="تراجع عن الارتداد"
+        confirmLabel="تراجع"
+        message={
+          <>
+            <div>{doc.text}</div>
+            <p className="mt-2">يعود الشيك بانتظار الإيداع، ويُؤكَّد إيداعه من جديد.</p>
+          </>
+        }
+        onConfirm={async () => {
+          await accountApi.unbounce(doc.id, doc.version);
+          await done('عاد الشيك بانتظار الإيداع');
         }}
         onClose={() => setDialog(null)}
       />

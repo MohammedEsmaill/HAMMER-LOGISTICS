@@ -33,7 +33,8 @@ const digits = (v: string) => v.replace(/[^\d.]/g, '');
 
 function initial(form: SettlementForm) {
   const s = form.settlement;
-  if (s?.status === 'SAVED')
+  // a saved settlement, or one given back to correct (rejected, «فك التصفية»)
+  if (s && (s.status === 'SAVED' || !s.draft))
     return {
       fee: s.fee,
       cash: s.items.map((i) => ({
@@ -77,7 +78,7 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     const i = initial(form);
     setFee(i.fee);
     // a closed settlement opens balanced; a new one waits for the sheet's total
-    setTotal(form.settlement?.status === 'SAVED' ? String(Math.round((Number(i.fee) + i.cash.reduce((t, c) => t + Number(c.amount || 0), 0)) * 100) / 100) : '');
+    setTotal(form.settlement && (form.settlement.status === 'SAVED' || !form.settlement.draft) ? String(Math.round((Number(i.fee) + i.cash.reduce((t, c) => t + Number(c.amount || 0), 0)) * 100) / 100) : '');
     setCash(i.cash);
     setProblem('');
   }, [form]);

@@ -1,4 +1,5 @@
 import { TestContext } from './helpers';
+import { isValidContainerNumber } from '../src/shipments/container-number';
 
 const QUOTE = {
   quoteFinalBase: 7000,
@@ -37,6 +38,19 @@ export interface ShipmentFixtures {
   >;
   /** A valid sea import for client A with a fresh ACID and MB/L; override any field. */
   seaImport: (extra?: object) => Record<string, unknown>;
+}
+
+/** A valid container number (ISO 6346) of its own for each fixture shipment. */
+function containerFor(prefix: string, serial: number): string {
+  const digits =
+    `${parseInt(prefix, 36) % 1000}`.padStart(3, '0') +
+    `${serial % 1000}`.padStart(3, '0');
+  for (let check = 0; check < 10; check++) {
+    const no = `MKLU${digits}${check}`;
+    if (isValidContainerNumber(no)) return no;
+  }
+  // a check digit of 10 (written 0) has no other spelling
+  return `MKLU${digits}0`;
 }
 
 /**
@@ -148,7 +162,14 @@ export async function shipmentFixtures(
       voyageNo: 'V1',
       bookingNo: 'B1',
       loadType: 'FCL',
-      containers: [{ containerNo: 'MKLU4022447', type: 'HQ40', weight: 1000 }],
+      // a container of its own: the same one within 60 days is asked about
+      containers: [
+        {
+          containerNo: containerFor(prefix, serial),
+          type: 'HQ40',
+          weight: 1000,
+        },
+      ],
       ...extra,
     };
   };

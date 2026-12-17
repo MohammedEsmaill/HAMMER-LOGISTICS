@@ -37,8 +37,10 @@ describe('Shipment lifecycle (e2e)', () => {
         .patch(`/api/shipments/${s.id}/basic`, {
           version: s.version,
           commodity: 'YARN',
+          // the same test containers on many shipments within 60 days
+          confirmContainers: true,
           containers: [
-            { containerNo: 'MKLU4022447', type: 'HQ40', weight: 1000 },
+            { containerNo: 'TGHU7371016', type: 'HQ40', weight: 1000 },
             { containerNo: 'TCLU5965621', type: 'HQ20', weight: 500 },
             { containerNo: 'CSQU3054383', type: 'HQ40', weight: 250.25 },
           ],
@@ -628,7 +630,8 @@ describe('Shipment lifecycle (e2e)', () => {
         .expect(200);
       for (const q of [
         full.fileNo,
-        'mklu 4022447',
+        // typed loosely: small letters and a space
+        `${full.containers[0].containerNo.slice(0, 4).toLowerCase()} ${full.containers[0].containerNo.slice(4)}`,
         full.mblNumber,
         '4677821',
       ]) {

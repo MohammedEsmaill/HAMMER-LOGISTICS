@@ -16,7 +16,8 @@ import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { openFile } from '@/lib/open-file';
 import { shrinkPhoto } from '@/lib/shrink-photo';
-import { docKeys, docsApi, OTHER_TYPE, STATUS, useCards, useDocTypes, usePartyDocs, type PartyCard, type PartyDoc } from './api';
+import { docKeys, docsApi, OTHER_TYPE, STATUS, useArchivedDocs, useCards, useDocTypes, usePartyDocs, type PartyCard, type PartyDoc } from './api';
+import { toastError } from '@/lib/mutations';
 
 const day = (v: string) => v.slice(0, 10);
 const daysText = (d: PartyDoc) =>
@@ -132,6 +133,8 @@ function CardDrawer({ card, onClose }: { card: PartyCard | null; onClose: () => 
   const { data: docs, isLoading, error } = usePartyDocs(card?.client.id ?? null, card?.factory?.id ?? null);
   const [editing, setEditing] = useState<PartyDoc | 'new' | null>(null);
   const [removing, setRemoving] = useState<PartyDoc | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
+  const { data: archived } = useArchivedDocs(card?.client.id ?? null, card?.factory?.id ?? null, !!card && showArchive);
   const info = card?.details;
 
   return (
@@ -229,6 +232,41 @@ function CardDrawer({ card, onClose }: { card: PartyCard | null; onClose: () => 
                 </div>
               ))}
             </div>
+            <div className="border-t border-line pt-3">
+              <button type="button" className="text-sm text-gold hover:underline" onClick={() => setShowArchive((v) => !v)}>
+                {showArchive ? 'إخفاء الأرشيف' : 'الأرشيف (المستندات المحذوفة والنسخ القديمة بعد التجديد)'}
+              </button>
+              {showArchive && (
+                <div className="mt-3 space-y-2">
+                  {archived?.length === 0 && <p className="text-sm text-muted">لا شيء في الأرشيف.</p>}
+                  {archived?.map((d) => (
+                    <div key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line px-3 py-2 text-sm">
+                      <button type="button" className="text-gold hover:underline" onClick={() => void openFile(d.url)}>
+                        {d.title || d.type.name}
+                      </button>
+                      <span className="text-muted">
+                        {d.archivedReason === 'RENEWED' ? 'نسخة قديمة قبل التجديد' : 'محذوف'} · {formatDate(d.deletedAt)} · انتهاء {formatDate(d.expiryDate)}
+                      </span>
+                      {manage && d.archivedReason !== 'RENEWED' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="ms-auto h-8 px-3 text-sm"
+                          onClick={() =>
+                            docsApi
+                              .restore(d.id)
+                              .then(() => queryClient.invalidateQueries({ queryKey: docKeys.all }))
+                              .catch(toastError)
+                          }
+                        >
+                          استرجاع
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </Drawer>
@@ -236,7 +274,7 @@ function CardDrawer({ card, onClose }: { card: PartyCard | null; onClose: () => 
       <ConfirmDialog
         open={!!removing}
         title="حذف المستند"
-        message={`سيُحذف ${removing?.title || removing?.type.name} وملفه نهائياً.`}
+        message={`سيُنقل ${removing?.title || removing?.type.name} إلى أرشيف المستندات، ويمكن استرجاعه منه.`}
         confirmLabel="حذف"
         onConfirm={() => docsApi.remove(removing!.id).then(() => queryClient.invalidateQueries({ queryKey: docKeys.all }))}
         onClose={() => setRemoving(null)}
