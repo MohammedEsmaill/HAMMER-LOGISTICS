@@ -66,7 +66,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   // TESTER: moves and deletes the files it uploaded only
   const ownOnly = useOwnOnly();
   const mineDoc = (d: ShipmentDocument) => !ownOnly || d.uploadedBy.id === user?.id;
-  const [section, setSection] = useState<DocumentSection>('SHIPPING_AGENCY');
+  const [section, setSection] = useState<DocumentSection>(shipment.client.specialCase ? 'TRANSPORT' : 'SHIPPING_AGENCY');
   const [uploading, setUploading] = useState(false);
   const [uploadType, setUploadType] = useState<number | undefined>(undefined);
   const { data: checklist = [] } = useDocumentChecklist(shipment.id);
@@ -81,7 +81,9 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   );
   const move = useShipmentAction(shipment.id, (to: DocumentSection) => shipmentsApi.moveDocument(shipment.id, moving!.id, to), 'تم نقل الملف');
   // the parts this shipment's papers must have (transport: a sea import only); one file each
-  const applicable = SECTIONS.map((x) => x.key).filter((k) => k !== 'TRANSPORT' || (shipment.direction === 'IMPORT' && shipment.mode === 'SEA'));
+  // a special-case client's (حالة خاصة): its transport papers only
+  const special = !!shipment.client.specialCase;
+  const applicable = SECTIONS.map((x) => x.key).filter((k) => (special ? k === 'TRANSPORT' : k !== 'TRANSPORT' || (shipment.direction === 'IMPORT' && shipment.mode === 'SEA')));
   const lacking = applicable.filter((k) => !shipment.documents.some((d) => d.section === k));
 
   return (
@@ -138,7 +140,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
 
       {/* the four parts: each file in its own; a part of the shipment's with no file is missing */}
       <div className="grid gap-3 lg:grid-cols-2">
-        {SECTIONS.map(({ key, icon: Icon }) => {
+        {SECTIONS.filter(({ key }) => !special || key === 'TRANSPORT').map(({ key, icon: Icon }) => {
           const files = shipment.documents.filter((d) => d.section === key);
           const applies = applicable.includes(key);
           const missingHere = applies && files.length === 0;

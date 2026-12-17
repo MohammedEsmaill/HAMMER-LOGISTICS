@@ -1,3 +1,4 @@
+import { seesSpecial } from '../../shipments/special-case';
 import { bankChargesOf } from '../bank-charges';
 import { misplacedCards } from '../card-misuse';
 import { approvedForClearer } from '../clearer-messages';
@@ -122,6 +123,23 @@ const TURNS: Record<
 
 const turnOf = (type: ApprovableType, status: ApprovalStatus) =>
   TURNS[APPROVABLE[type].flow][status];
+
+/**
+ * A special-case client's (حالة خاصة) invoices: one step, by who keeps its accounts
+ * (issued by one of them, they are approved at once).
+ */
+const SPECIAL_STEP: Step = {
+  from: 'PENDING',
+  to: 'APPROVED',
+  permission: 'finance.special.approve',
+  by: 'approved',
+};
+const specialTurn = (status: ApprovalStatus): Permission | undefined =>
+  status === 'PENDING' ? 'finance.special.approve' : undefined;
+/** In financial_operations_v: the invoices of special-case clients. */
+const SPECIAL_INVOICE = Prisma.sql`(v."type" = 'INVOICE' AND v."id" IN (
+  SELECT i."id" FROM "invoices" i JOIN "shipments" s ON s."id" = i."shipment_id"
+    JOIN "clients" c ON c."id" = s."client_id" WHERE c."special_case"))`;
 
 /**
  * Nobody reviews their own document; the final approval (the accounts manager's) may
@@ -279,11 +297,19 @@ export class ApprovalService {
         );
         return { type, id, approvalStatus: back, version: doc.version + 1 };
       }
-      const turn = turnOf(type, doc.approval_status);
+      const special =
+        type === 'INVOICE' && (await this.specialInvoices(tx, [id])).has(id);
+      if (special && !seesSpecial(actor))
+        throw new NotFoundException('الحركة غير موجودة');
+      const turn = special
+        ? specialTurn(doc.approval_status)
+        : turnOf(type, doc.approval_status);
       const needed =
         action === 'reject'
           ? turn
-          : STEPS[APPROVABLE[type].flow][action]?.permission;
+          : special
+            ? SPECIAL_STEP.permission
+            : STEPS[APPROVABLE[type].flow][action]?.permission;
       if (doc.created_by === actor.id && !ownAllowed(needed)) {
         throw new ForbiddenException('لا يمكنك مراجعة حركة سجّلتها بنفسك');
       }
@@ -306,7 +332,12 @@ export class ApprovalService {
         to = 'REJECTED';
         set = Prisma.sql`"rejected_by" = ${actor.id}, "rejected_at" = now(), "rejection_reason" = ${reason.trim()}`;
       } else {
-        const step = STEPS[APPROVABLE[type].flow][action];
+        // review or approve: the one step
+        const step = special
+          ? action === 'review' || action === 'approve'
+            ? SPECIAL_STEP
+            : undefined
+          : STEPS[APPROVABLE[type].flow][action];
         if (!step) {
           throw new BadRequestException(
             `هذه الخطوة ليست ضمن دورة اعتماد ${APPROVABLE[type].label}`,
@@ -497,6 +528,7 @@ export class ApprovalService {
     if (!canSeeRestricted(actor)) {
       where.push(Prisma.sql`"type" NOT IN (${Prisma.join(RESTRICTED_TYPES)})`);
     }
+    if (!seesSpecial(actor)) where.push(Prisma.sql`NOT ${SPECIAL_INVOICE}`);
     // someone who only records documents sees their own
     if (
       !APPROVAL_PERMISSIONS.some((p) => can(actor, p)) &&
@@ -570,6 +602,12 @@ export class ApprovalService {
     );
     const charges = await bankChargesOf(this.prisma, rows);
     const misplaced = await misplacedCards(this.prisma, rows);
+    const special = await this.specialInvoices(
+      this.prisma,
+      rows.filter((r) => r.type === 'INVOICE').map((r) => r.id),
+    );
+    const isSpecial = (r: { type: ApprovableType; id: number }) =>
+      r.type === 'INVOICE' && special.has(r.id);
     return {
       items: rows.map((r) => ({
         type: r.type,
@@ -601,7 +639,7 @@ export class ApprovalService {
         version: r.version,
         rejectionReason: r.rejection_reason,
         // what this user may do with it now
-        flow: APPROVABLE[r.type].flow,
+        flow: isSpecial(r) ? 'FINAL_ONLY' : APPROVABLE[r.type].flow,
         // فك الاعتماد: who holds the step just taken (short of the final approval)
         canUnapprove:
           r.type !== 'INVOICE' &&
@@ -611,11 +649,14 @@ export class ApprovalService {
               s.to !== 'APPROVED' &&
               can(actor, s.permission),
           ),
-        canAct:
-          (r.created_by !== actor.id ||
-            ownAllowed(turnOf(r.type, r.approval_status))) &&
-          !!turnOf(r.type, r.approval_status) &&
-          can(actor, turnOf(r.type, r.approval_status)!),
+        canAct: isSpecial(r)
+          ? r.created_by !== actor.id &&
+            r.approval_status === 'PENDING' &&
+            can(actor, 'finance.special.approve')
+          : (r.created_by !== actor.id ||
+              ownAllowed(turnOf(r.type, r.approval_status))) &&
+            !!turnOf(r.type, r.approval_status) &&
+            can(actor, turnOf(r.type, r.approval_status)!),
       })),
       total: Number(total),
       page: q.page,
@@ -673,6 +714,19 @@ export class ApprovalService {
     return Prisma.sql`(${Prisma.join(or, ' OR ')})`;
   }
 
+  /** Which of these invoices are of special-case clients. */
+  private async specialInvoices(
+    db: Tx | PrismaService,
+    ids: number[],
+  ): Promise<Set<number>> {
+    if (!ids.length) return new Set();
+    const rows = await db.invoice.findMany({
+      where: { id: { in: ids }, shipment: { client: { specialCase: true } } },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
+  }
+
   /** The step that moves a document on from a status, in its type's flow. */
   nextAction(
     type: ApprovableType,
@@ -712,7 +766,7 @@ export class ApprovalService {
         SELECT count(*) AS "total",
                count(*) FILTER (WHERE ("created_at" AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Cairo')::date
                                  = (now() AT TIME ZONE 'Africa/Cairo')::date) AS "today"
-          FROM "financial_operations_v" WHERE ${filter}`,
+          FROM "financial_operations_v" v WHERE ${filter}`,
     ]);
     return {
       total: Number(counts.total),
@@ -802,14 +856,22 @@ export class ApprovalService {
         TURNS[APPROVABLE[type].flow],
       )) {
         if (can(actor, permission)) {
+          const own = ownAllowed(permission)
+            ? Prisma.sql`("type" = ${type} AND "approval_status" = ${status})`
+            : Prisma.sql`("type" = ${type} AND "approval_status" = ${status} AND "created_by" <> ${actor.id})`;
+          // a special-case client's invoices are not in the usual flow
           turns.push(
-            ownAllowed(permission)
-              ? Prisma.sql`("type" = ${type} AND "approval_status" = ${status})`
-              : Prisma.sql`("type" = ${type} AND "approval_status" = ${status} AND "created_by" <> ${actor.id})`,
+            type === 'INVOICE'
+              ? Prisma.sql`(${own} AND NOT ${SPECIAL_INVOICE})`
+              : own,
           );
         }
       }
     }
+    if (can(actor, 'finance.special.approve'))
+      turns.push(
+        Prisma.sql`("approval_status" = 'PENDING' AND "created_by" <> ${actor.id} AND ${SPECIAL_INVOICE})`,
+      );
     return turns;
   }
 
@@ -821,7 +883,7 @@ export class ApprovalService {
       { type: ApprovableType; status: ApprovalStatus; n: bigint }[]
     >`
       SELECT "type", "approval_status" AS status, count(*) AS n
-        FROM "financial_operations_v"
+        FROM "financial_operations_v" v
        WHERE (${Prisma.join(turns, ' OR ')})
        GROUP BY "type", "approval_status"`;
     return rows.map((r) => ({

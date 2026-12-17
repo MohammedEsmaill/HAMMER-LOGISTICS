@@ -43,10 +43,19 @@ export function missingDocumentsWhere(
   const transport: Prisma.ShipmentWhereInput = {
     AND: [{ direction: 'IMPORT' }, { mode: 'SEA' }, lacks('TRANSPORT')],
   };
+  // a special-case client's (حالة خاصة) shipments keep their transport papers only
+  const others = (s: DocumentSection): Prisma.ShipmentWhereInput => ({
+    AND: [lacks(s), { client: { specialCase: false } }],
+  });
   if (section === 'TRANSPORT') return transport;
-  if (section) return lacks(section);
+  if (section) return others(section);
   return {
-    OR: [lacks('SHIPPING_AGENCY'), lacks('CUSTOMS'), lacks('SCANS'), transport],
+    OR: [
+      others('SHIPPING_AGENCY'),
+      others('CUSTOMS'),
+      others('SCANS'),
+      transport,
+    ],
   };
 }
 

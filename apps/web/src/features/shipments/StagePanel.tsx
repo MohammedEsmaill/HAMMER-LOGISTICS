@@ -128,6 +128,33 @@ export function StageSelect({ shipment }: { shipment: Shipment }) {
   const finished = !next;
   const allowed = (s: StageStep, i: number) => mine && i !== current && i <= current + 1 && can(GROUP_PERMISSION[s.group]);
   const movable = shipment.stages.some(allowed);
+  // a special-case client's (حالة خاصة): no stages, «تم الصرف» by hand (or by its transport), or back
+  const special = !!shipment.client.specialCase;
+  const released = shipment.stages.find((s) => s.stage === (shipment.direction === 'EXPORT' ? 'SHIPPED' : 'CLEARED'));
+  const registered = shipment.stages[0];
+  const isReleased = released?.stage === shipment.currentStage;
+  const specialTarget = isReleased ? registered : released;
+
+  if (special)
+    return (
+      <section className="space-y-3 rounded-2xl border border-gold/30 bg-gold/5 p-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="text-sm text-muted">الحالة · عميل حالة خاصة (بدون مراحل تشغيل)</div>
+            <div className="mt-1 flex items-center gap-2 text-xl font-bold text-gold">
+              {isReleased && <Check className="size-5 text-success" />}
+              {shipment.stageLabel}
+            </div>
+          </div>
+          {mine && specialTarget && can(GROUP_PERMISSION[specialTarget.group]) && (
+            <Button variant={isReleased ? 'ghost' : 'primary'} onClick={() => setTarget(specialTarget)}>
+              {isReleased ? `رجوع إلى «${registered.label}»` : specialTarget.label}
+            </Button>
+          )}
+        </div>
+        <MoveDrawer shipment={shipment} target={target} onClose={() => setTarget(null)} />
+      </section>
+    );
 
   return (
     <section className="space-y-3 rounded-2xl border border-gold/30 bg-gold/5 p-4">

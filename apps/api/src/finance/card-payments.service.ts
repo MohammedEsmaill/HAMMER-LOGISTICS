@@ -1,3 +1,4 @@
+import { assertNotSpecial } from '../shipments/special-case';
 import {
   BadRequestException,
   Injectable,
@@ -308,6 +309,7 @@ export class CardPaymentsService {
 
   /** The shipment, while its account is open: once issued, its statement is frozen. */
   private async openShipment(tx: Tx, shipmentId: number) {
+    await assertNotSpecial(tx, shipmentId, 'إيصالات فيزا');
     const shipment = await tx.shipment.findUnique({
       where: { id: shipmentId },
       select: {

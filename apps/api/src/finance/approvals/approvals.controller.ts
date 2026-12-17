@@ -37,6 +37,7 @@ export class ApprovalsController {
   /** Approvers see every document; whoever records documents sees their own. */
   @Get()
   @RequireAnyPermission(
+    'finance.special.approve',
     'finance.review',
     'finance.manager_approve',
     'finance.approve',
@@ -53,6 +54,7 @@ export class ApprovalsController {
   /** Several documents, each moved by its own next step (the dashboard's queue). */
   @Post('bulk')
   @RequireAnyPermission(
+    'finance.special.approve',
     'finance.review',
     'finance.manager_approve',
     'finance.approve',
@@ -64,6 +66,7 @@ export class ApprovalsController {
   /** The service checks the step's own permission and whose turn it is. */
   @Post(':type/:id/:action')
   @RequireAnyPermission(
+    'finance.special.approve',
     'finance.review',
     'finance.manager_approve',
     'finance.approve',

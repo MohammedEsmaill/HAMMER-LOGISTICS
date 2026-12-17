@@ -1,3 +1,4 @@
+import { assertNotSpecial } from '../shipments/special-case';
 import {
   BadRequestException,
   ConflictException,
@@ -181,6 +182,7 @@ export class CustodyRequestsService {
   async create(actor: AuthUser, dto: CreateCustodyRequestDto) {
     const id = await this.prisma.$transaction(async (tx) => {
       const shipment = await this.visibleShipment(actor, dto.shipmentId, tx);
+      await assertNotSpecial(tx, shipment.id, 'طلب عهدة');
       if (!shipment.clearerId)
         throw new BadRequestException('لا يوجد مستخلص على الشحنة');
       const account = await tx.shipmentAccount.findUnique({

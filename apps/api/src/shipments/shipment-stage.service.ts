@@ -17,6 +17,7 @@ import { claimVersion } from './shipment-version';
 import { ShipmentsService } from './shipments.service';
 import { STAGE_FLOWS, StageGroup, shipmentKind, stageLabel } from './stages';
 import { containersMissing, needsContainers } from './export-containers';
+import { isSpecialShipment } from './special-case';
 
 /** The permission that moves a shipment into a stage of each group. */
 export const GROUP_PERMISSION: Record<StageGroup, Permission> = {
@@ -58,7 +59,17 @@ export class ShipmentStageService {
     if (target === current) {
       throw new BadRequestException('الشحنة في هذه المرحلة بالفعل');
     }
-    if (target > current + 1) {
+    // a special-case client's (حالة خاصة): no stages, «تم الصرف» by hand or back
+    const special = await isSpecialShipment(this.prisma, id);
+    if (
+      special &&
+      dto.to !== LAST_STAGE[shipment.direction].stage &&
+      dto.to !== 'REGISTERED'
+    )
+      throw new BadRequestException(
+        `شحنة عميل حالة خاصة: لا مراحل تشغيل عليها، فقط «${stageLabel(kind, LAST_STAGE[shipment.direction].stage)}» أو الرجوع إلى «${stageLabel(kind, 'REGISTERED')}»`,
+      );
+    if (target > current + 1 && !special) {
       throw new BadRequestException(
         `لا يمكن تخطي المراحل: المرحلة التالية هي "${stageLabel(kind, flow[current + 1].stage)}"`,
       );
@@ -70,7 +81,11 @@ export class ShipmentStageService {
     }
     // the last stage the team records: every Nafeza field written first (the CEO may
     // move it all the same, with a reason)
-    if (target > current && dto.to === LAST_STAGE[shipment.direction].stage) {
+    if (
+      !special &&
+      target > current &&
+      dto.to === LAST_STAGE[shipment.direction].stage
+    ) {
       const missing = missingNafeza(shipment);
       if (missing.length) {
         if (!dto.override || !isTopManager(actor))
@@ -84,7 +99,8 @@ export class ShipmentStageService {
     // a sea export: its containers complete before they are delivered to the port
     if (
       target > current &&
-      needsContainers(shipment.direction, shipment.mode, dto.to)
+      needsContainers(shipment.direction, shipment.mode, dto.to) &&
+      !special
     ) {
       const missing = await containersMissing(this.prisma, shipment);
       if (missing.length)

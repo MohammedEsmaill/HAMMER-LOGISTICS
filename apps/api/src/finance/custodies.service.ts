@@ -1,3 +1,4 @@
+import { assertNotSpecial } from '../shipments/special-case';
 import { alertUsers, usersWithPermission } from '../inbox/alert-users';
 import { idsLike } from '../common/arabic-search';
 import {
@@ -334,6 +335,7 @@ export class CustodiesService {
       where: { id: dto.shipmentId },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+    await assertNotSpecial(tx, shipment.id, 'عهد ولا تحويلات');
     // billed already: only a transfer to a shipping line, on a supplementary STATEMENT
     const billed = await billedAccount(tx, shipment.id);
     if (billed && dto.holderType !== 'BANK_TRANSFER')
@@ -954,6 +956,7 @@ export class CustodiesService {
   ): Promise<number> {
     if (shipmentId === undefined || shipmentId === before.shipmentId)
       return before.shipmentId;
+    await assertNotSpecial(tx, shipmentId, 'عهد ولا تحويلات');
     const shipment = await tx.shipment.findUnique({
       where: { id: shipmentId },
       select: {

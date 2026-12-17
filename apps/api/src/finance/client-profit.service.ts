@@ -51,7 +51,8 @@ export class ClientProfitService {
     private readonly statements: FinancialStatementsService,
   ) {}
 
-  async report(from: Date, to: Date, clientId?: number) {
+  /** hideSpecial: the special-case clients' (حالة خاصة) shipments left out. */
+  async report(from: Date, to: Date, clientId?: number, hideSpecial = false) {
     const day = (d: Date) => d.toISOString().slice(0, 10);
     // the accounts finished in the period, by the day in Cairo
     const finished = await this.prisma.$queryRaw<
@@ -63,6 +64,7 @@ export class ClientProfitService {
         AND (a.finished_at AT TIME ZONE 'UTC' AT TIME ZONE 'Africa/Cairo')::date
             BETWEEN ${day(from)}::date AND ${day(to)}::date
         ${clientId ? Prisma.sql`AND s.client_id = ${clientId}` : Prisma.empty}
+        ${hideSpecial ? Prisma.sql`AND s.client_id NOT IN (SELECT id FROM clients WHERE special_case)` : Prisma.empty}
       ORDER BY a.finished_at`);
 
     const shipments = await this.prisma.shipment.findMany({

@@ -45,7 +45,8 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   const awaited = view.pendingReceipts ?? [];
   const [confirmReceipts, setConfirmReceipts] = useState(false);
   // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
-  const needsSettlement = !view.settlement && !view.account.noSettlement;
+  // a special-case client's (حالة خاصة) has none: «بدون تصفية» on its own
+  const needsSettlement = !view.settlement && !view.account.noSettlement && !view.shipment.client.specialCase;
   const draftOnly = view.settlement?.status === 'DRAFT';
   const [noSettlement, setNoSettlement] = useState(false);
   const early = !view.release.released;

@@ -1,3 +1,4 @@
+import { seesSpecial } from '../shipments/special-case';
 import {
   Body,
   Controller,
@@ -133,8 +134,8 @@ export class EinvoiceController {
   constructor(private readonly einvoice: EinvoiceService) {}
 
   @Get()
-  overview() {
-    return this.einvoice.overview();
+  overview(@CurrentUser() actor: AuthUser) {
+    return this.einvoice.overview(!seesSpecial(actor));
   }
 
   /** The documents to sign, for the signing program on the user's computer. */

@@ -55,6 +55,10 @@ export const PERMISSIONS = {
     'تعديل فواتير الشحنة بعد اعتمادها وإعادة فتح حسابها، حتى بعد التحصيل',
   'shipments.client.move':
     'نقل شحنة عليها تحصيلات إلى عميل آخر (تنتقل معها تحصيلاتها)',
+  'finance.special.clients':
+    'حسابات عملاء الحالة الخاصة: رؤية فواتيرهم وكشفهم وإصدار فواتيرهم',
+  'finance.special.approve':
+    'اعتماد فواتير عملاء الحالة الخاصة (وما يصدره بنفسه يُعتمد فوراً)',
   'shipments.edit.invoiced':
     'تعديل بيانات الشحنة بعد إصدار فواتيرها (الحاويات، البوالص، رقم 46، المصنع…)',
   'finance.cancel': 'إلغاء حركة مالية مباشرة، والبت في طلبات الإلغاء',
@@ -157,6 +161,8 @@ export const NOT_TESTER: ReadonlySet<Permission> = new Set([
   'finance.collections.bounce',
   'finance.settlement.unsettle',
   'shipments.client.move',
+  'finance.special.clients',
+  'finance.special.approve',
   'finance.edit.closed-day',
   'finance.edit.closed-month',
   'finance.invoices.edit',

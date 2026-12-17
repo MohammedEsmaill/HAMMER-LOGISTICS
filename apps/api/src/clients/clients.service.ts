@@ -76,6 +76,10 @@ const OPENING_SELECT = {
 
 const OPERATION_EMPLOYEE = { select: { id: true, fullName: true } } as const;
 
+/** حالة خاصة: the CEO alone marks a client (left out for anyone else: as it was). */
+const specialCaseOf = (actor: AuthUser, wanted: boolean | undefined) =>
+  actor.role.isSystem ? wanted : undefined;
+
 @Injectable()
 export class ClientsService {
   constructor(
@@ -256,6 +260,7 @@ export class ClientsService {
           mobile: dto.mobile,
           email: dto.email,
           scanRegisters: dto.scanRegisters ?? false,
+          specialCase: specialCaseOf(actor, dto.specialCase) ?? false,
           ...this.openingData(dto),
           demurrageRate: toDecimal(dto.demurrageRate ?? 0),
           ...team,
@@ -336,6 +341,7 @@ export class ClientsService {
           mobile: dto.mobile,
           email: dto.email,
           scanRegisters: dto.scanRegisters,
+          specialCase: specialCaseOf(actor, dto.specialCase),
           ...opening,
           demurrageRate: toDecimal(dto.demurrageRate),
           ...team,
@@ -529,6 +535,7 @@ export class ClientsService {
       mobile: true,
       email: true,
       scanRegisters: true,
+      specialCase: true,
       ...(can(actor, 'clients.manage') ? OPENING_SELECT : {}),
       importOperationEmployee: OPERATION_EMPLOYEE,
       exportOperationEmployee: OPERATION_EMPLOYEE,

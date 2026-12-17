@@ -795,7 +795,7 @@ function Figure({ label, value, tone, onClick }: { label: string; value: string;
 
 export default function ShipmentAccountPage() {
   const id = Number(useParams().id);
-  const { can } = useAuth();
+  const { can, canAny } = useAuth();
   const { data: view, error, isLoading } = useShipmentAccount(id);
   const { data: shipment } = useShipment(id);
   const seesMoney = can('finance.profit.view');
@@ -817,7 +817,8 @@ export default function ShipmentAccountPage() {
   const open = view.account.status === 'OPEN';
   const issued = view.account.status === 'ISSUED';
   const finished = view.account.status === 'FINISHED';
-  const editable = open && can('finance.statement.manage');
+  const keepsSpecial = !!view.shipment.client.specialCase && canAny('finance.special.clients', 'finance.special.approve');
+  const editable = open && (can('finance.statement.manage') || keepsSpecial);
   const pay = PAYMENT_STATUS[view.account.paymentStatus];
   const status = ACCOUNT_STATUS[view.account.status];
   const canReopen = finished && (view.account.paymentStatus === 'UNPAID' ? can('finance.statement.manage') : can('finance.collections.manage'));
@@ -839,7 +840,13 @@ export default function ShipmentAccountPage() {
     // the CEO, the accounts manager and financial relations
     ...(seesMoney ? [{ key: 'profit' as const, label: 'الربحية' }] : []),
   ];
-  const tabs = billing ? allTabs : allTabs.filter((t) => t.key !== 'statement' && t.key !== 'invoices');
+  // a special-case client's (حالة خاصة): no clearer's money on it
+  const special = !!view.shipment.client.specialCase;
+  const tabs = (billing ? allTabs : allTabs.filter((t) => t.key !== 'statement' && t.key !== 'invoices')).filter(
+    (t) => !special || t.key !== 'clearance',
+  );
+  // opens on «مصاريف التخليص», which a special-case client's has not
+  const shown: Tab = special && tab === 'clearance' ? 'statement' : tab;
 
   return (
     <div className="space-y-5">
@@ -854,6 +861,7 @@ export default function ShipmentAccountPage() {
             </h1>
             {kind && <Badge tone={view.shipment.direction === 'IMPORT' ? 'info' : 'muted'}>{kind}</Badge>}
             <Badge tone={view.release.released ? 'success' : 'gold'}>{view.release.stage}</Badge>
+            {special && <Badge tone="gold">حالة خاصة</Badge>}
           </div>
         </div>
         <Badge tone={status.tone}>{finished ? `${status.label} ${formatDate(view.account.finishedAt)}` : status.label}</Badge>
@@ -862,7 +870,7 @@ export default function ShipmentAccountPage() {
           ملف الشحنة
         </Link>
         <HistoryButton kind="SHIPMENT_ACCOUNT" id={view.shipment.id} title={`حساب الشحنة ${view.shipment.fileNo}`} />
-        {open && can('finance.statement.manage') && (
+        {open && (can('finance.statement.manage') || (special && canAny('finance.special.clients', 'finance.special.approve'))) && (
           <Button icon={<Lock className="size-4" />} onClick={() => setFinishing(true)}>
             إصدار الفواتير
           </Button>
@@ -909,9 +917,9 @@ export default function ShipmentAccountPage() {
         )}
       </div>
 
-      <FormTabs tabs={tabs} active={tab} onChange={setTab} layoutId="account-tab" />
+      <FormTabs tabs={tabs} active={shown} onChange={setTab} layoutId="account-tab" />
       <div className="card p-5">
-        {tab === 'data' &&
+        {shown === 'data' &&
           (shipment ? (
             <div className="space-y-6">
               <OverviewTab shipment={shipment} readOnly />
@@ -923,10 +931,10 @@ export default function ShipmentAccountPage() {
           ) : (
             <Spinner className="size-6" />
           ))}
-        {tab === 'clearance' && <ClearanceTab view={view} />}
-        {tab === 'statement' && <StatementTab view={view} editable={editable} />}
-        {tab === 'transport' && (shipment ? <TransportAccountTab view={view} shipment={shipment} billing={billing} /> : <Spinner className="size-6" />)}
-        {tab === 'invoices' && (
+        {shown === 'clearance' && <ClearanceTab view={view} />}
+        {shown === 'statement' && <StatementTab view={view} editable={editable} />}
+        {shown === 'transport' && (shipment ? <TransportAccountTab view={view} shipment={shipment} billing={billing} /> : <Spinner className="size-6" />)}
+        {shown === 'invoices' && (
           <div className="space-y-6">
             <InvoicesTab view={view} />
             {seesMoney && (
@@ -937,8 +945,8 @@ export default function ShipmentAccountPage() {
             )}
           </div>
         )}
-        {tab === 'profit' && seesMoney && <ShipmentProfitTab shipmentId={id} />}
-        {tab === 'documents' && (shipment ? <DocumentsTab shipment={shipment} /> : <Spinner className="size-6" />)}
+        {shown === 'profit' && seesMoney && <ShipmentProfitTab shipmentId={id} />}
+        {shown === 'documents' && (shipment ? <DocumentsTab shipment={shipment} /> : <Spinner className="size-6" />)}
       </div>
 
       <FinishDrawer view={view} open={finishing} onClose={() => setFinishing(false)} />

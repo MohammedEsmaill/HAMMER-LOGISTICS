@@ -575,11 +575,17 @@ export class ClientLedgerService {
   }
 
   /** Every client with an account: per currency balance, pending, last collection, age. */
-  async balances() {
-    const [items, clients] = await Promise.all([
+  /** hideSpecial: the special-case clients (حالة خاصة) left out. */
+  async balances(hideSpecial = false) {
+    const [all, clients] = await Promise.all([
       this.items(),
-      this.prisma.client.findMany({ select: { id: true, name: true } }),
+      this.prisma.client.findMany({
+        where: hideSpecial ? { specialCase: false } : {},
+        select: { id: true, name: true },
+      }),
     ]);
+    const shown = new Set(clients.map((c) => c.id));
+    const items = all.filter((i) => shown.has(i.clientId));
     const today = todayCairo();
     const names = new Map(clients.map((c) => [c.id, c.name]));
     const byClient = new Map<number, Item[]>();

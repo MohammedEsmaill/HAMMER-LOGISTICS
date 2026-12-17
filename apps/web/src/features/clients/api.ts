@@ -47,8 +47,10 @@ export interface Factory extends Partial<Record<QuoteKey, string>> {
 }
 
 export interface Client {
-  /** SCAN registers its shipments (WAY OUT) */
+  /** SCAN registers its shipments */
   scanRegisters?: boolean;
+  /** حالة خاصة: pays its own shipments' costs; we clear only (the CEO sets it) */
+  specialCase?: boolean;
   id: number;
   name: string;
   mobile: string;
@@ -80,6 +82,8 @@ export interface ClientInput {
   importReviewerEmployeeId: number | null;
   exportReviewerEmployeeId: number | null;
   accountantEmployeeId: number | null;
+  scanRegisters?: boolean;
+  specialCase?: boolean;
   openingEgp?: number;
   openingUsd?: number;
   openingDate?: string;

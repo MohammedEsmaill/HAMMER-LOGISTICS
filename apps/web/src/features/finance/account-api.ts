@@ -124,7 +124,8 @@ export interface PrintHeader {
   id: number;
   fileNo: string;
   direction: 'IMPORT' | 'EXPORT';
-  client: { id: number; name: string };
+  /** specialCase: حالة خاصة (pays its own costs; the CLEARANCE invoice alone) */
+  client: { id: number; name: string; specialCase?: boolean };
   /** The invoice is issued in the factory's name; the account is the client's. */
   factory: { id: number; name: string; taxNumber: string; address: string };
   hblNumber: string | null;

@@ -165,6 +165,75 @@ function TripRow({ shipmentId, trip, editable }: { shipmentId: number; trip: Tri
   );
 }
 
+/**
+ * A special-case client's (حالة خاصة) transport: the client's own trucks and money, so
+ * each container is only marked transported (no times, no supplier's invoice); the first
+ * one marks the shipment released («تم الصرف»).
+ */
+function SpecialTransport({ shipment, trips, editable }: { shipment: Shipment; trips: Trip[]; editable: boolean }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<number | null>(null);
+  const mark = async (t: Trip) => {
+    setBusy(t.seq);
+    try {
+      const res = await transportApi.setTrip(shipment.id, t.seq, { notes: 'تم النقل' });
+      qc.setQueryData(transportKeys.shipment(shipment.id), res);
+      await qc.invalidateQueries({ queryKey: ['shipments'] });
+      toast.success('تم تسجيل النقل');
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="space-y-3 rounded-2xl border border-line p-4">
+      <div>
+        <h3 className="text-lg font-bold text-gold">النقل</h3>
+        <p className="text-xs text-muted">عميل حالة خاصة: النقل على العميل. سجّل نقل كل حاوية فقط، بدون مواعيد ولا فاتورة مورد، وأول تسجيل يجعل الشحنة «{shipment.stages.at(-1)?.label ?? 'تم الصرف'}».</p>
+      </div>
+      {trips.length ? (
+        <div className="overflow-x-auto rounded-xl border border-line">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs text-muted">
+                {['الحاوية', 'النوع', ''].map((h, i) => (
+                  <th key={i} className="px-3 py-2 text-start font-normal">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {trips.map((t) => (
+                <tr key={t.seq} className="border-b border-line last:border-0">
+                  <td className="px-3 py-2 font-bold" dir="ltr" style={{ textAlign: 'right' }}>
+                    {t.containerNo ?? `حاوية ${t.seq}`}
+                  </td>
+                  <td className="px-3 py-2 text-muted">{TYPE_LABEL[t.type]}</td>
+                  <td className="px-3 py-2 text-end">
+                    {t.notes ? (
+                      <Badge tone="success">تم النقل</Badge>
+                    ) : editable ? (
+                      <Button className="h-9 px-3 text-sm" loading={busy === t.seq} onClick={() => mark(t)}>
+                        تم النقل
+                      </Button>
+                    ) : (
+                      <Badge tone="muted">لم يُنقل</Badge>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState compact text="لا توجد حاويات على الشحنة." />
+      )}
+    </section>
+  );
+}
+
 const claimTotal = (c: TransportClaim) => Number(c.amount) + Number(c.demurrage) + Number(c.itemsTotal);
 
 /**
@@ -192,6 +261,7 @@ export function TransportTab({ shipment, billing = true }: { shipment: Shipment;
       </div>
     );
   if (error || !data) return <ErrorBox error={error} />;
+  if (shipment.client.specialCase) return <SpecialTransport shipment={shipment} trips={data.trips} editable={editable} />;
   const f = data.finance;
   const live = f ? f.claims.filter((c) => c.approvalStatus !== 'REJECTED') : [];
   const sum = (pick: (c: TransportClaim) => number) => live.reduce((t, c) => t + pick(c), 0);

@@ -1,4 +1,9 @@
 import {
+  assertNotSpecial,
+  isSpecialShipment,
+  markSpecialReleased,
+} from '../shipments/special-case';
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -209,6 +214,12 @@ export class TransportService {
       if (!shipment.containers.length)
         throw new NotFoundException('الحاوية غير مسجلة على الشحنة');
       const before = shipment.trips[0] ?? null;
+      // a special-case client's (حالة خاصة): the trip without times, and the shipment is released
+      const special = await isSpecialShipment(tx, shipmentId);
+      if (special && (dto.portLeftAt || dto.arrivedAt || dto.leftAt))
+        throw new BadRequestException(
+          'شحنة عميل حالة خاصة: يُسجَّل النقل بدون مواعيد',
+        );
       const pick = <T>(sent: T | null | undefined, kept: T | null) =>
         sent === undefined ? kept : sent;
       const portLeftAt = pick(dto.portLeftAt, before?.portLeftAt ?? null);
@@ -248,6 +259,8 @@ export class TransportService {
           updatedById: actor.id,
         },
       });
+      if (special)
+        await markSpecialReleased(tx, shipmentId, actor.id, 'من تسجيل النقل');
       await this.audit.log(
         {
           userId: actor.id,
@@ -349,6 +362,11 @@ export class TransportService {
           },
         });
         if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+        await assertNotSpecial(
+          tx,
+          shipment.id,
+          'فاتورة مورد نقل (النقل يُسجَّل نقلات فقط)',
+        );
         await assertNotBilled(tx, shipment.id);
         const supplierId =
           dto.supplierId ?? (await transportSupplierOf(tx, shipment))?.id;

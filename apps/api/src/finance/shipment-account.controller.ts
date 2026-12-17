@@ -1,3 +1,9 @@
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  assertSeesClientMoney,
+  assertSeesShipmentMoney,
+  seesSpecial,
+} from '../shipments/special-case';
 import {
   BadRequestException,
   ForbiddenException,
@@ -64,13 +70,14 @@ export class ShipmentAccountsController {
   constructor(
     private readonly accounts: ShipmentAccountService,
     private readonly profit: ShipmentProfitService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get()
   @RequireAnyPermission(...READ)
   list(@CurrentUser() actor: AuthUser, @Query() q: AccountsQueryDto) {
     // the client accountant: their own clients' shipments
-    return this.accounts.list(q, actor.clientIds);
+    return this.accounts.list(q, actor.clientIds, !seesSpecial(actor));
   }
 
   @Get(':shipmentId')
@@ -79,9 +86,16 @@ export class ShipmentAccountsController {
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
   ) {
+    await this.accounts.assertOwn(actor, { shipmentId }).catch((e: unknown) => {
+      // another client accountant's: the costs view below decides
+      if (!(e instanceof ForbiddenException)) throw e;
+    });
     const view = await this.accounts.get(shipmentId);
     const own = ownsClient(actor, view.shipment.client.id);
-    if (seesBilling(actor) && own) return { ...view, billing: true };
+    // a special-case client's: who keeps its accounts sees them whole
+    const special = view.shipment.client.specialCase && seesSpecial(actor);
+    if ((seesBilling(actor) || special) && own)
+      return { ...view, billing: true };
     // another client's shipment: the costs only, for whoever reviews or holds custodies
     if (!own && !can(actor, 'finance.custody.manage'))
       throw new ForbiddenException('هذا الحساب لعميل ليس من عملائك');
@@ -111,87 +125,91 @@ export class ShipmentAccountsController {
   /** The shipment's revenue, cost and net profit (the CEO and the managers who hold the permission). */
   @Get(':shipmentId/profit')
   @RequirePermissions('finance.profit.view')
-  profitOf(@Param('shipmentId', ParseIntPipe) shipmentId: number) {
+  async profitOf(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    await assertSeesShipmentMoney(this.prisma, actor, shipmentId);
     return this.profit.get(shipmentId);
   }
 
   /** Drop a settlement item from the client statement, or change its amount / line. */
   @Patch('items/:itemId')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async override(
     @CurrentUser() actor: AuthUser,
     @Param('itemId', ParseIntPipe) itemId: number,
     @Body() dto: StatementOverrideDto,
   ) {
-    await this.accounts.assertOwn(actor, { itemId });
+    await this.accounts.assertOwn(actor, { itemId }, true);
     return this.accounts.setOverride(actor, itemId, dto);
   }
 
   /** Take a visa receipt, a permit copy or a transport line off the client's account. */
   @Patch(':shipmentId/lines')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async exclude(
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
     @Body() dto: StatementExclusionDto,
   ) {
-    await this.accounts.assertOwn(actor, { shipmentId });
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
     return this.accounts.setExclusion(actor, shipmentId, dto);
   }
 
   /** The invoice a statement line goes on, and a transport line's count × price. */
   @Patch(':shipmentId/line')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async setLine(
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
     @Body() dto: StatementLineDto,
   ) {
-    await this.accounts.assertOwn(actor, { shipmentId });
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
     return this.accounts.setLine(actor, shipmentId, dto);
   }
 
   /** The CLEARANCE and TRUCKING lines' counts and prices on the statement. */
   @Patch(':shipmentId/pricing')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async setPricing(
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
     @Body() dto: StatementPricingDto,
   ) {
-    await this.accounts.assertOwn(actor, { shipmentId });
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
     return this.accounts.setPricing(actor, shipmentId, dto);
   }
 
   @Post(':shipmentId/extra-lines')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async addExtra(
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
     @Body() dto: ExtraLineDto,
   ) {
-    await this.accounts.assertOwn(actor, { shipmentId });
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
     return this.accounts.addExtra(actor, shipmentId, dto);
   }
 
   @Delete('extra-lines/:id')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async removeExtra(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    await this.accounts.assertOwn(actor, { extraLineId: id });
+    await this.accounts.assertOwn(actor, { extraLineId: id }, true);
     return this.accounts.removeExtra(actor, id);
   }
 
   @Post(':shipmentId/finish')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async finish(
     @CurrentUser() actor: AuthUser,
     @Param('shipmentId', ParseIntPipe) shipmentId: number,
     @Body() dto: FinishDto,
   ) {
-    await this.accounts.assertOwn(actor, { shipmentId });
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
     return this.accounts.finish(actor, shipmentId, dto);
   }
 
@@ -286,13 +304,13 @@ export class InvoicesController {
 
   /** The e-invoice serial (the client accountant), before or after the approval. */
   @Patch(':id/tax-serial')
-  @RequirePermissions('finance.statement.manage')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
   async setTaxSerial(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: TaxSerialDto,
   ) {
-    await this.accounts.assertOwn(actor, { invoiceId: id });
+    await this.accounts.assertOwn(actor, { invoiceId: id }, true);
     return this.accounts.setTaxSerial(actor, id, dto.serial ?? null);
   }
 }
@@ -425,21 +443,26 @@ export class ClientLedgerController {
     private readonly ledger: ClientLedgerService,
     private readonly profit: ClientProfitService,
     private readonly collections: CollectionsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** «أرباح وخسائر العملاء»: one client's shipments, or a line per client (and the company's). */
   @Get('profit')
   @RequirePermissions('finance.profit.view')
-  profitOf(@Query() q: ClientProfitQueryDto) {
+  async profitOf(
+    @CurrentUser() actor: AuthUser,
+    @Query() q: ClientProfitQueryDto,
+  ) {
     if (q.from > q.to)
       throw new BadRequestException('بداية الفترة بعد نهايتها');
-    return this.profit.report(q.from, q.to, q.clientId);
+    if (q.clientId) await assertSeesClientMoney(this.prisma, actor, q.clientId);
+    return this.profit.report(q.from, q.to, q.clientId, !seesSpecial(actor));
   }
 
   @Get('balances')
   @RequirePermissions('finance.client-ledger.view')
   async balances(@CurrentUser() actor: AuthUser) {
-    const rows = await this.ledger.balances();
+    const rows = await this.ledger.balances(!seesSpecial(actor));
     // the client accountant: their own clients
     return rows.filter((r) => ownsClient(actor, r.client.id));
   }
@@ -447,19 +470,24 @@ export class ClientLedgerController {
   /** The client's invoices still owed, with what is left on each: to collect on them. */
   @Get(':id/open-invoices')
   @RequireAnyPermission('finance.collections.manage', 'finance.bank.record')
-  openInvoices(@Param('id', ParseIntPipe) id: number) {
+  async openInvoices(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    await assertSeesClientMoney(this.prisma, actor, id);
     return this.collections.openInvoices(id);
   }
 
   @Get(':id/ledger')
   @RequirePermissions('finance.client-ledger.view')
-  ledgerOf(
+  async ledgerOf(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Query() q: ClientLedgerQueryDto,
   ) {
     if (!ownsClient(actor, id))
       throw new ForbiddenException('هذا العميل ليس من عملائك');
+    await assertSeesClientMoney(this.prisma, actor, id);
     return this.ledger.ledger(id, { from: q.from, to: q.to });
   }
 }

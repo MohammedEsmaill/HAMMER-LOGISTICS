@@ -1,3 +1,4 @@
+import { isSpecialShipment } from './special-case';
 import { assertShipmentDataEditable } from './invoiced-lock';
 import {
   BadRequestException,
@@ -82,6 +83,18 @@ export class ShipmentCustomsService {
       );
     }
 
+    // a special-case client's (حالة خاصة): its certificate only, no dates nor stages
+    const special = await isSpecialShipment(this.prisma, id);
+    if (special) {
+      const other = sent.filter(
+        (f) => f !== 'certificateNo' && f !== 'certificateDate',
+      );
+      if (other.length || dto.noInspection !== undefined)
+        throw new BadRequestException(
+          'شحنة عميل حالة خاصة: يُسجَّل من النافذة رقم الشهادة وتاريخها فقط',
+        );
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await claimVersion(tx, id, dto.version);
       await assertShipmentDataEditable(tx, actor, id);
@@ -140,7 +153,7 @@ export class ShipmentCustomsService {
       };
       await tx.shipment.update({ where: { id }, data });
       await this.log(tx, actor, 'UPDATE_CUSTOMS', id, before);
-      await this.moveByDates(tx, actor, before, sent, dto);
+      if (!special) await this.moveByDates(tx, actor, before, sent, dto);
     });
     return this.shipments.get(actor, id);
   }

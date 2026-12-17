@@ -574,6 +574,16 @@ const GRANTS: {
       ],
     },
   },
+  {
+    // the special-case clients' (H.E) invoices and account: financial relations
+    id: 'special-clients-2026-12',
+    roles: {
+      FINANCIAL_RELATIONS: [
+        'finance.special.clients',
+        'finance.special.approve',
+      ],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */

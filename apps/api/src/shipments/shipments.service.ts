@@ -37,7 +37,7 @@ const LIST_SELECT = {
   eta: true,
   notificationDate: true,
   createdAt: true,
-  client: NAME,
+  client: { select: { id: true, name: true, specialCase: true } },
   operationEmployee: FULL_NAME,
   clearer: FULL_NAME,
   // the parts that have a file: «المستندات» complete or not
@@ -73,7 +73,7 @@ const REPORT_SELECT = {
 } satisfies Prisma.ShipmentSelect;
 
 const DETAIL_INCLUDE = {
-  client: NAME,
+  client: { select: { id: true, name: true, specialCase: true } },
   factory: NAME,
   clearer: FULL_NAME,
   operationEmployee: FULL_NAME,

@@ -33,7 +33,8 @@ export interface ShipmentListItem {
   eta: string | null;
   notificationDate: string;
   createdAt: string;
-  client: Named;
+  /** specialCase: حالة خاصة (pays its own costs; no stages, no clearer money) */
+  client: Named & { specialCase?: boolean };
   operationEmployee: Person;
   clearer: Person;
   /** the parts of its papers with no file yet (one file a part makes it complete) */

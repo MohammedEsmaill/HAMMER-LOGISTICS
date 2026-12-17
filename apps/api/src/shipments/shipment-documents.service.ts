@@ -60,12 +60,16 @@ export async function missingDocuments(
 ) {
   const shipment = await db.shipment.findUniqueOrThrow({
     where: { id: shipmentId },
-    select: { direction: true },
+    select: { direction: true, client: { select: { specialCase: true } } },
   });
   const [types, present] = await Promise.all([
     db.shipmentDocumentType.findMany({
       where: {
         ...requiredOn(shipment.direction),
+        // a special-case client's (حالة خاصة): its transport papers only
+        ...(shipment.client.specialCase
+          ? { section: 'TRANSPORT' as const }
+          : {}),
         isActive: true,
         OR: [{ direction: null }, { direction: shipment.direction }],
       },

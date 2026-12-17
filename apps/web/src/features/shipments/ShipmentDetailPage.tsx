@@ -83,6 +83,7 @@ export default function ShipmentDetailPage() {
   const rules = SHIPMENT_TYPES[shipment.kind];
   const Icon = MODE_ICONS[shipment.mode];
   const finished = shipment.currentStage === shipment.stages.at(-1)?.stage;
+  const special = !!shipment.client.specialCase;
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'overview', label: 'البيانات' },
     { key: 'customs', label: 'النافذة', count: shipment.inspections.length || undefined },
@@ -106,8 +107,9 @@ export default function ShipmentDetailPage() {
           <h1 className="text-2xl font-bold tracking-wide" dir="ltr" style={{ textAlign: 'right' }}>
             {shipment.fileNo}
           </h1>
-          <div className="text-sm text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             {rules.label} · {shipment.client.name} · {shipment.commodity}
+            {special && <span className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">حالة خاصة</span>}
           </div>
         </div>
         <span
@@ -117,8 +119,10 @@ export default function ShipmentDetailPage() {
           {shipment.stageLabel}
         </span>
         <HistoryButton kind="SHIPMENT" id={shipment.id} title={`الشحنة ${shipment.fileNo}`} />
-        <CustodyRequestButton shipmentId={shipment.id} />
-        {canAny('finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage', 'finance.review', 'finance.custody.manage') && (
+        {!special && <CustodyRequestButton shipmentId={shipment.id} />}
+        {(special
+          ? canAny('finance.special.clients', 'finance.special.approve')
+          : canAny('finance.shipment-account.view', 'finance.statement.manage', 'finance.collections.manage', 'finance.review', 'finance.custody.manage')) && (
           <Link to={`/shipment-accounts/${shipment.id}`} className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-sm hover:border-gold/60 hover:text-gold">
             <Calculator className="size-4" /> حساب الشحنة
           </Link>
@@ -163,10 +167,12 @@ export default function ShipmentDetailPage() {
                   <h3 className="font-bold">بيانات النافذة</h3>
                   <CustomsTab shipment={shipment} />
                 </section>
-                <section className="space-y-3 border-t border-line pt-5">
-                  <h3 className="font-bold">العروض الرقابية</h3>
-                  <InspectionsTab shipment={shipment} />
-                </section>
+                {!special && (
+                  <section className="space-y-3 border-t border-line pt-5">
+                    <h3 className="font-bold">العروض الرقابية</h3>
+                    <InspectionsTab shipment={shipment} />
+                  </section>
+                )}
               </div>
             )}
             {tab === 'documents' && <DocumentsTab shipment={shipment} />}

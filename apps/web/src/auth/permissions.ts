@@ -44,6 +44,8 @@ export type Permission =
   | 'finance.collections.bounce'
   | 'finance.settlement.unsettle'
   | 'shipments.client.move'
+  | 'finance.special.clients'
+  | 'finance.special.approve'
   | 'finance.edit.closed-day'
   | 'finance.edit.closed-month'
   | 'finance.invoices.edit'

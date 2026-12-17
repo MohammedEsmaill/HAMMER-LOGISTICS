@@ -1,3 +1,4 @@
+import { seesSpecial } from '../shipments/special-case';
 import {
   idsLike,
   idsLikeCode,
@@ -149,7 +150,9 @@ export class SearchService {
   ): Promise<SearchHit[]> {
     const hits = await Promise.all([
       this.shipments(actor, q, mode),
-      any(actor, ACCOUNT_VIEW) ? this.invoices(q, mode) : [],
+      any(actor, ACCOUNT_VIEW)
+        ? this.invoices(q, mode, !seesSpecial(actor))
+        : [],
       any(actor, CUSTODY_VIEW) ? this.custodies(q, mode) : [],
       can(actor, 'finance.client-ledger.view') ? this.clients(q, mode) : [],
       can(actor, 'finance.ledgers.view') ? this.clearers(q, mode) : [],
@@ -277,7 +280,11 @@ export class SearchService {
       .map((x) => x.hit);
   }
 
-  private async invoices(q: string, mode: MatchMode): Promise<SearchHit[]> {
+  private async invoices(
+    q: string,
+    mode: MatchMode,
+    hideSpecial = false,
+  ): Promise<SearchHit[]> {
     const ids = await idsLikeCode(
       this.prisma,
       'invoices',
@@ -288,7 +295,12 @@ export class SearchService {
     );
     if (!ids.length) return [];
     const rows = await this.prisma.invoice.findMany({
-      where: { id: { in: ids } },
+      where: {
+        id: { in: ids },
+        ...(hideSpecial
+          ? { shipment: { client: { specialCase: false } } }
+          : {}),
+      },
       select: {
         invoiceNo: true,
         taxSerial: true,

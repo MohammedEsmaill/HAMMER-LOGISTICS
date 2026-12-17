@@ -381,13 +381,17 @@ export class EinvoiceService implements OnModuleInit {
    * portal: not sent yet, waiting for the portal's check, valid, or refused with the
    * portal's reason; with what keeps an unsent one from going.
    */
-  async overview() {
+  /** hideSpecial: the special-case clients' (حالة خاصة) invoices left out. */
+  async overview(hideSpecial = false) {
     const [invoices, notes, issuerOf] = await Promise.all([
       this.prisma.invoice.findMany({
         where: {
           type: { in: [...SENT_TYPES] },
           voidedAt: null,
           approvalStatus: 'APPROVED',
+          ...(hideSpecial
+            ? { shipment: { client: { specialCase: false } } }
+            : {}),
         },
         select: INVOICE,
         orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }],

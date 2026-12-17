@@ -1,3 +1,4 @@
+import { assertNotSpecial } from '../shipments/special-case';
 import {
   BadRequestException,
   ForbiddenException,
@@ -310,6 +311,7 @@ export class ClearerSettlementsService {
           },
         });
         if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
+        await assertNotSpecial(tx, shipment.id, 'تصفية');
         await assertAccountOpen(tx, shipment.id);
         const existing = await tx.clearerSettlement.findUnique({
           where: { shipmentId: shipment.id },

@@ -1,3 +1,4 @@
+import { assertNotSpecial } from '../shipments/special-case';
 import {
   BadRequestException,
   ForbiddenException,
@@ -70,6 +71,7 @@ export class PermitCopiesService {
   async create(actor: AuthUser, dto: CreatePermitCopyDto) {
     const id = await this.prisma.$transaction(async (tx) => {
       await this.openTemporary(tx, dto.shipmentId);
+      await assertNotSpecial(tx, dto.shipmentId, 'نسخ سماح');
       await this.assertClearer(tx, dto.clearerId);
       await assertReceiptsFree(tx, [dto.reference], {}, {
         shipmentId: dto.shipmentId,

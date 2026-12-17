@@ -50,7 +50,12 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   const { can } = useAuth();
   const mine = useMayWorkOn(shipment);
   const editable = can('shipments.customs.update') && mine;
-  const fields = SHIPMENT_TYPES[shipment.kind].customsFields;
+  // a special-case client's (حالة خاصة): the certificate only
+  const all = SHIPMENT_TYPES[shipment.kind].customsFields;
+  const fields = useMemo(
+    () => (shipment.client.specialCase ? all.filter((f) => f === 'certificateNo' || f === 'certificateDate') : all),
+    [all, shipment.client.specialCase],
+  );
   const initial = useMemo(() => valuesOf(shipment, fields), [shipment, fields]);
   const [values, setValues] = useState<Values>(initial);
   const hasInspection = fields.includes('inspectionDate');

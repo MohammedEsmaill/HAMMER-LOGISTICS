@@ -593,6 +593,9 @@ model Client {
   name                      String
   /// SCAN registers this client's shipments (WAY OUT); the others are the operation team's
   scanRegisters             Boolean   @default(false) @map("scan_registers")
+  /// حالة خاصة (H.E): pays its shipments' costs itself; we clear only. No clearer money,
+  /// no stages; its invoices and account are seen by «حسابات عملاء الحالة الخاصة» only
+  specialCase               Boolean   @default(false) @map("special_case")
   mobile                    String
   email                     String
   importOperationEmployeeId Int       @map("import_operation_employee_id")

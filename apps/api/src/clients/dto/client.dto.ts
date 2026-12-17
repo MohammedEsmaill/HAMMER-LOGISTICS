@@ -303,10 +303,15 @@ export class CreateClientDto {
   @Min(1)
   accountantEmployeeId?: number | null;
 
-  /** SCAN registers this client's shipments (WAY OUT). */
+  /** SCAN registers this client's shipments. */
   @IsOptional()
   @IsBoolean()
   scanRegisters?: boolean;
+
+  /** حالة خاصة (the CEO alone sets it): pays its own costs, we clear only. */
+  @IsOptional()
+  @IsBoolean()
+  specialCase?: boolean;
 
   /** The balance from before the system: + owed by the client, - paid in advance. */
   @IsOptional()
@@ -390,10 +395,15 @@ export class UpdateClientDto {
   @Min(1)
   accountantEmployeeId?: number | null;
 
-  /** SCAN registers this client's shipments (WAY OUT). */
+  /** SCAN registers this client's shipments. */
   @IsOptional()
   @IsBoolean()
   scanRegisters?: boolean;
+
+  /** حالة خاصة (the CEO alone sets it): pays its own costs, we clear only. */
+  @IsOptional()
+  @IsBoolean()
+  specialCase?: boolean;
 
   /** The balance from before the system: + owed by the client, - paid in advance. */
   @IsOptional()

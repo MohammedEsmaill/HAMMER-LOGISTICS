@@ -1,3 +1,8 @@
+import {
+  assertSeesClientMoney,
+  isSpecialShipment,
+  seesSpecial,
+} from '../shipments/special-case';
 import { shownInvoiceNo } from './invoice-number';
 import { shipmentSearch } from '../shipments/shipment-search';
 import {
@@ -201,7 +206,7 @@ const SHIPMENT_HEADER = {
   releaseDate: true,
   totalWeight: true,
   clientId: true,
-  client: { select: { id: true, name: true } },
+  client: { select: { id: true, name: true, specialCase: true } },
   // the CLEARANCE quotation is the factory's own
   factory: {
     select: {
@@ -266,8 +271,12 @@ export class ShipmentAccountService {
       | { invoiceId: number }
       | { claimId: number }
       | { collectionId: number },
+    /** a change to the account: who keeps only the special clients' does those alone */
+    manage = false,
   ) {
-    if (actor.clientIds === null) return;
+    const keepsAll = can(actor, 'finance.statement.manage');
+    if (actor.clientIds === null && seesSpecial(actor) && (keepsAll || !manage))
+      return;
     const db = this.prisma;
     const shipment = { select: { clientId: true } } as const;
     const clientId =
@@ -315,16 +324,32 @@ export class ShipmentAccountService {
                       select: { clientId: true },
                     })
                   )?.clientId;
+    // a special-case client's (حالة خاصة): as if it were not there
+    if (clientId !== undefined)
+      await assertSeesClientMoney(db, actor, clientId);
+    if (clientId !== undefined && manage && !keepsAll) {
+      const c = await db.client.findUnique({
+        where: { id: clientId },
+        select: { specialCase: true },
+      });
+      if (!c?.specialCase)
+        throw new ForbiddenException('لك حسابات عملاء الحالة الخاصة فقط');
+    }
     // not found: the endpoint itself says so
     if (clientId !== undefined && !ownsClient(actor, clientId))
       throw new ForbiddenException('هذا الحساب لعميل ليس من عملائك');
   }
 
-  async list(q: AccountsQueryDto, clientIds: number[] | null = null) {
+  async list(
+    q: AccountsQueryDto,
+    clientIds: number[] | null = null,
+    hideSpecial = false,
+  ) {
     const openAccount: Prisma.ShipmentWhereInput = {
       OR: [{ account: null }, { account: { status: 'OPEN' } }],
     };
     const and: Prisma.ShipmentWhereInput[] = [];
+    if (hideSpecial) and.push({ client: { specialCase: false } });
     // the client accountant: their own clients only
     if (clientIds) and.push({ clientId: { in: clientIds } });
     if (q.status === 'OPEN') and.push(openAccount);
@@ -1244,13 +1269,14 @@ export class ShipmentAccountService {
                 ]
               : []),
           ]);
+    // a special-case client's (حالة خاصة): its transport is its own, never billed by us
     const pricing = this.pricing(
       shipment,
       account,
       quoted,
       system,
       truck.suggested,
-    );
+    ).filter((p) => !(shipment.client.specialCase && p.key === 'TRUCKING'));
     const result = {} as Record<
       Currency,
       {
@@ -1903,6 +1929,18 @@ export class ShipmentAccountService {
           tx,
         );
       }
+      // a special-case client's (حالة خاصة): no settlement, no transport invoice; issued by
+      // who keeps its accounts, approved at once
+      const special = await isSpecialShipment(tx, shipmentId);
+      if (special) {
+        if (!seesSpecial(actor))
+          throw new NotFoundException('حساب الشحنة غير موجود');
+        if (!account.noSettlement)
+          await tx.shipmentAccount.update({
+            where: { shipmentId },
+            data: { noSettlement: true },
+          });
+      }
       // the clearer's settlement first, or «no settlement» (no clearer expenses on it)
       const settlement = await tx.clearerSettlement.findUnique({
         where: { shipmentId },
@@ -1912,7 +1950,7 @@ export class ShipmentAccountService {
         throw new BadRequestException(
           'توجد تصفية من المستخلص بانتظار المراجعة: احفظها أولاً',
         );
-      if (!settlement) {
+      if (!settlement && !special) {
         if (dto.noSettlement)
           await tx.shipmentAccount.update({
             where: { shipmentId },
@@ -1965,10 +2003,12 @@ export class ShipmentAccountService {
         createdById: actor.id,
       };
 
-      await this.issueAll(tx, shipment, common, dto);
+      await this.issueAll(tx, shipment, common, dto, special);
 
       // trip dates still missing: they close with the invoices, so who records them is told
-      const missingTrips = await tripsMissingDates(tx, shipmentId);
+      const missingTrips = special
+        ? []
+        : await tripsMissingDates(tx, shipmentId);
       if (missingTrips.length) {
         const ops = await tx.shipment.findUniqueOrThrow({
           where: { id: shipmentId },
@@ -1998,11 +2038,32 @@ export class ShipmentAccountService {
         );
       }
 
-      // issued: the general auditor reviews, then the accounts manager finishes it
+      // issued: the general auditor reviews, then the accounts manager finishes it. A
+      // special-case client's: who approves them (finance.special.approve) waits for, unless
+      // they issued it themselves: approved and finished at once
+      const selfApproved = special && can(actor, 'finance.special.approve');
       await tx.shipmentAccount.update({
         where: { shipmentId },
-        data: { status: 'ISSUED', version: { increment: 1 } },
+        data: selfApproved
+          ? {
+              status: 'FINISHED',
+              finishedAt: new Date(),
+              finishedById: actor.id,
+              version: { increment: 1 },
+            }
+          : { status: 'ISSUED', version: { increment: 1 } },
       });
+      if (selfApproved) {
+        await tx.invoice.updateMany({
+          where: { shipmentId, voidedAt: null, approvalStatus: 'PENDING' },
+          data: {
+            approvalStatus: 'APPROVED',
+            approvedById: actor.id,
+            approvedAt: new Date(),
+          },
+        });
+        await recomputeClientPayments(tx, shipment.client.id);
+      }
       await this.recomputePayment(tx, shipmentId);
       await this.audit.log(
         {
@@ -2136,7 +2197,11 @@ export class ShipmentAccountService {
       direction: s.direction,
       mode: s.mode,
       customsRegime: s.customsRegime,
-      client: { id: s.client.id, name: s.client.name },
+      client: {
+        id: s.client.id,
+        name: s.client.name,
+        specialCase: s.client.specialCase,
+      },
       // the invoice is issued in the factory's name; the account stays the client's
       factory: {
         id: s.factory.id,
@@ -2196,6 +2261,7 @@ export class ShipmentAccountService {
       createdById: number;
     },
     dto: FinishDto,
+    special = false,
   ) {
     const draft = await this.draft(tx, shipment.id);
     const system = shipment.factory.billingSystem;
@@ -2265,8 +2331,10 @@ export class ShipmentAccountService {
         };
       }),
     );
-    const trucking: IssueLine[] =
-      dto.truckingAmount !== undefined
+    // a special-case client's: its transport is the client's own, never billed by us
+    const trucking: IssueLine[] = special
+      ? []
+      : dto.truckingAmount !== undefined
         ? priced(
             {
               ...pricing.find((p) => p.key === 'TRUCKING')!,

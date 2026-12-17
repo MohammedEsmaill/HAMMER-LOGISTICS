@@ -7,7 +7,7 @@ import { Building2, Factory as FactoryIcon, Pencil, Plus, Tags, Trash2, UserRoun
 import { useEffect, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { useAuth, useIsTopManager } from '@/auth/auth-context';
+import { useAuth, useIsCeo, useIsTopManager } from '@/auth/auth-context';
 import { useListState, usePageSize } from '@/lib/use-list-state';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
@@ -122,6 +122,7 @@ const clientSchema = z.object({
   exportReviewerEmployeeId: optionalId,
   accountantEmployeeId: optionalId,
   scanRegisters: z.boolean(),
+  specialCase: z.boolean(),
   openingEgp: z.preprocess((v) => (v === '' ? 0 : v), money),
   openingEgpSide: z.enum(['OWED', 'AHEAD']),
   openingUsd: z.preprocess((v) => (v === '' ? 0 : v), money),
@@ -158,6 +159,7 @@ function ClientFormDrawer({
   const factories = useFieldArray({ control, name: 'factories' });
   // the opening balance: whoever registers the client; afterwards the CEO only
   const top = useIsTopManager();
+  const isCeo = useIsCeo();
   const openingEditable = !client || top;
   // a reviewer is someone other than the operation employee of the same side
   const [importOps, exportOps] = useWatch({ control, name: ['importOperationEmployeeId', 'exportOperationEmployeeId'] });
@@ -190,6 +192,7 @@ function ClientFormDrawer({
       exportReviewerEmployeeId: client?.exportReviewerEmployee?.id ?? '',
       accountantEmployeeId: client?.accountantEmployee?.id ?? '',
       scanRegisters: client?.scanRegisters ?? false,
+      specialCase: client?.specialCase ?? false,
       openingEgp: Math.abs(Number(client?.openingEgp ?? 0)) || '',
       openingEgpSide: Number(client?.openingEgp ?? 0) < 0 ? 'AHEAD' : 'OWED',
       openingUsd: Math.abs(Number(client?.openingUsd ?? 0)) || '',
@@ -257,8 +260,19 @@ function ClientFormDrawer({
           />
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
             <input type="checkbox" className="size-4 accent-[var(--gold-2)]" {...register('scanRegisters')} />
-            يسجّل الـ SCAN شحناته (مثل WAY OUT)
+            يسجّل الـ SCAN شحناته
           </label>
+          {isCeo && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[var(--gold-2)]" {...register('specialCase')} />
+              <span>
+                <b>عميل حالة خاصة</b>
+                <span className="block text-xs text-muted">
+                  يدفع مصاريف شحناته بنفسه: لا مستخلص ولا عهد ولا تصفية ولا مراحل تشغيل، والنافذة رقم الشهادة فقط، والنقل بدون مواعيد ولا فلوس. فواتيره (التخليص فقط) وكشفه لمن له صلاحية «حسابات عملاء الحالة الخاصة».
+                </span>
+              </span>
+            </label>
+          )}
         </section>
 
         {(!client || client.openingEgp !== undefined) && (
