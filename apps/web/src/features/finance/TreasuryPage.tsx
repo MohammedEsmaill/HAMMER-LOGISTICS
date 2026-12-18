@@ -11,6 +11,9 @@ import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { AccountDrawer } from './AccountDrawers';
 import { PayeesSection } from './PayeesSection';
+import { FormTabs } from '../shipments/FormTabs';
+import { OwnersTab, SistersTab } from './TreasuryParties';
+import { useParties } from './parties-api';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CURRENCIES, financeApi, financeKeys, money, useAccounts, type Currency, type MoneyAccount } from './api';
 
@@ -89,6 +92,9 @@ export default function TreasuryPage() {
   const [deleting, setDeleting] = useState<MoneyAccount | null>(null);
   const queryClient = useQueryClient();
   const manage = can('finance.accounts.manage');
+  // the owners' and the sister companies' (internal accounts), apart from ours
+  const { data: parties = [] } = useParties();
+  const [tab, setTab] = useState<'ours' | 'owners' | 'sisters' | 'payees'>('ours');
 
   // owners' personal accounts are payment channels: apart, and out of the totals
   const personal = accounts.filter((a) => a.ownership === 'PERSONAL');
@@ -151,68 +157,76 @@ export default function TreasuryPage() {
       {error ? <ErrorBox error={error} /> : null}
       {isLoading && <div className="h-40 rounded-2xl shimmer" />}
 
+      {(() => {
+        const owners = parties.filter((p) => p.kind === 'OWNER');
+        const sisters = parties.filter((p) => p.kind === 'SISTER_COMPANY');
+        const tabs = [
+          { key: 'ours' as const, label: 'حساباتنا' },
+          ...(owners.length || personal.length ? [{ key: 'owners' as const, label: 'حسابات الملاك', count: owners.length || personal.length }] : []),
+          ...(sisters.length ? [{ key: 'sisters' as const, label: 'الشركات الشقيقة', count: sisters.length }] : []),
+          { key: 'payees' as const, label: 'المستخلصون والمندوبون' },
+        ];
+        const shown = tabs.some((t) => t.key === tab) ? tab : 'ours';
+        return (
+          <div className="space-y-5">
+            <FormTabs tabs={tabs} active={shown} onChange={setTab} layoutId="treasury-tab" />
+            {shown === 'ours' && (
       <div className="space-y-6">
-        {byCurrency.map(({ currency, list, total }) => (
-          <section key={currency} className="space-y-3">
-            <div className="flex items-baseline justify-between">
-              <h2 className="text-lg font-bold">{CURRENCIES[currency].label}</h2>
-              <span className={`text-sm text-muted ${figures ? '' : 'hidden'}`}>
-                الإجمالي:{' '}
-                <b className="text-gold" dir="ltr">
-                  {money(total, currency)}
-                </b>
-              </span>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {list.map((a, i) => (
-                <AccountCard
-                  key={a.id}
-                  account={a}
-                  index={i}
-                  onOpen={() => figures && navigate(`/treasury/${a.id}`)}
-                  onEdit={
-                    manage
-                      ? () => {
-                          setEditing(a);
-                          setAccountOpen(true);
+              {byCurrency.map(({ currency, list, total }) => (
+                <section key={currency} className="space-y-3">
+                  <div className="flex items-baseline justify-between">
+                    <h2 className="text-lg font-bold">{CURRENCIES[currency].label}</h2>
+                    <span className={`text-sm text-muted ${figures ? '' : 'hidden'}`}>
+                      الإجمالي:{' '}
+                      <b className="text-gold" dir="ltr">
+                        {money(total, currency)}
+                      </b>
+                    </span>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {list.map((a, i) => (
+                      <AccountCard
+                        key={a.id}
+                        account={a}
+                        index={i}
+                        onOpen={() => figures && navigate(`/treasury/${a.id}`)}
+                        onEdit={
+                          manage
+                            ? () => {
+                                setEditing(a);
+                                setAccountOpen(true);
+                              }
+                            : undefined
                         }
-                      : undefined
-                  }
-                  onDelete={manage ? () => setDeleting(a) : undefined}
-                />
+                        onDelete={manage ? () => setDeleting(a) : undefined}
+                      />
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
-          </section>
-        ))}
-        {personal.length > 0 && (
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-lg font-bold">حسابات شخصية للملاك</h2>
-              <p className="text-sm text-muted">قنوات دفع فقط: يظهر فيها الداخل والخارج، ولا تدخل في إجمالي الخزن والبنوك.</p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {personal.map((a, i) => (
-                <AccountCard
-                  key={a.id}
-                  account={a}
-                  index={i}
-                  onOpen={() => figures && navigate(`/treasury/${a.id}`)}
-                  onEdit={
-                    manage
-                      ? () => {
-                          setEditing(a);
-                          setAccountOpen(true);
-                        }
-                      : undefined
-                  }
-                  onDelete={manage ? () => setDeleting(a) : undefined}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-        {!isLoading && <PayeesSection />}
-      </div>
+            )}
+            {shown === 'owners' && (
+              <OwnersTab
+                parties={parties}
+                personal={personal}
+                figures={figures}
+                onEdit={
+                  manage
+                    ? (a) => {
+                        setEditing(a);
+                        setAccountOpen(true);
+                      }
+                    : undefined
+                }
+                onDelete={manage ? setDeleting : undefined}
+              />
+            )}
+            {shown === 'sisters' && <SistersTab parties={parties} figures={figures} />}
+            {shown === 'payees' && !isLoading && <PayeesSection empty="لا توجد حسابات للمستخلصين أو المندوبين." />}
+          </div>
+        );
+      })()}
 
       <AccountDrawer account={editing} open={accountOpen} onClose={() => setAccountOpen(false)} />
       <ConfirmDialog

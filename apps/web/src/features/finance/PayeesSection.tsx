@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Badge } from '@/components/ui/misc';
 import { api } from '@/lib/api-client';
 import { toastError } from '@/lib/mutations';
@@ -21,7 +22,7 @@ const KINDS = [
  * transferred to. They hold no balance here; each is added from its owner's screen (the
  * users page, the shipping-line form), and stopped here or there.
  */
-export function PayeesSection() {
+export function PayeesSection({ empty }: { empty?: string } = {}) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<number | null>(null);
@@ -36,7 +37,7 @@ export function PayeesSection() {
   });
   // an employee's bank account takes salaries: only his visa is a payee here
   const rows = data.filter((b) => b.kind !== 'EMPLOYEE' || b.debitCard);
-  if (error || !rows.length) return null;
+  if (error || !rows.length) return empty ? <EmptyState text={empty} /> : null;
   const mayStop = (b: Payee) =>
     b.kind === 'CLEARER'
       ? can('clearers.manage') || can('users.manage') || can('finance.fees.pay')
