@@ -40,6 +40,12 @@ export class AssetInfoDto extends BankPaymentDto {
   @Min(1)
   custodianEmployeeId?: number;
 
+  /** the office it belongs to (the buffet, the CEO's office …) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  officeId?: number;
+
   /** 60 (5 years) when left out */
   @IsOptional()
   @IsInt()
@@ -135,6 +141,11 @@ export class UpdateAssetDto {
   @IsOptional()
   @IsInt()
   custodianEmployeeId?: number | null;
+
+  /** null: in no office */
+  @IsOptional()
+  @IsInt()
+  officeId?: number | null;
 
   @IsOptional()
   @IsInt()
@@ -253,4 +264,9 @@ export class AssetsQueryDto extends ListQueryDto {
   @Type(() => Number)
   @IsInt()
   custodianEmployeeId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  officeId?: number;
 }

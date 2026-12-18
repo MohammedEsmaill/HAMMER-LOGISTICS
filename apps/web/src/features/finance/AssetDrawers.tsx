@@ -1,6 +1,6 @@
 import { Attachments } from './Attachments';
 import { ChargesSummary } from './ChargesSummary';
-import { Monitor, Pencil } from 'lucide-react';
+import { ArrowLeftRight, Monitor, Pencil } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
@@ -22,8 +22,10 @@ import {
   MIN_ASSET_COST,
   TX_KINDS,
   useAsset,
+  useOffices,
   type AssetCategory,
   type AssetTx,
+  type FixedAsset,
 } from './assets-api';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions } from './finance-helpers';
@@ -38,14 +40,86 @@ interface Info {
   model: string;
   serialNo: string;
   location: string;
+  /** the asset belongs to an office (its holder inside optional) or to one employee */
+  owner: 'office' | 'person';
+  officeId: number | '';
   custodianEmployeeId: number | '';
   lifeYears: string;
   notes: string;
 }
-const EMPTY_INFO: Info = { category: '', name: '', model: '', serialNo: '', location: '', custodianEmployeeId: '', lifeYears: '5', notes: '' };
+const EMPTY_INFO: Info = { category: '', name: '', model: '', serialNo: '', location: '', owner: 'office', officeId: '', custodianEmployeeId: '', lifeYears: '5', notes: '' };
+
+/** «تابع لـ»: an office (and who answers for it there) or one employee. */
+function OwnerFields({ info, set, problems }: { info: Info; set: (i: Info) => void; problems: Record<string, string> }) {
+  const { data: employees = [] } = useEmployeeOptions();
+  const { data: offices = [] } = useOffices();
+  const office = offices.find((o) => o.id === info.officeId);
+  const people = employees.map((e) => ({ value: e.id, label: `${e.fullName} · ${e.code}` }));
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="mb-1.5 text-sm font-medium text-muted">تابع لـ</div>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup">
+          {(
+            [
+              ['office', 'مكتب / قسم'],
+              ['person', 'موظف بعينه'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={info.owner === k}
+              onClick={() => set({ ...info, owner: k, ...(k === 'person' ? { officeId: '' } : {}) })}
+              className={`focus-ring rounded-xl border px-3 py-2.5 text-sm font-semibold ${info.owner === k ? 'border-gold bg-gold/12 text-gold' : 'border-line text-muted hover:border-gold/40'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {info.owner === 'office' ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="المكتب"
+            placeholder={offices.length ? 'اختر المكتب' : 'لا توجد مكاتب في القوائم الثابتة'}
+            options={offices.map((o) => ({ value: o.id, label: o.name }))}
+            value={info.officeId}
+            error={problems.office}
+            onChange={(e) => {
+              const id = e.target.value ? Number(e.target.value) : '';
+              const next = offices.find((o) => o.id === id);
+              // who answers for the office answers for its new asset, unless changed
+              set({ ...info, officeId: id, custodianEmployeeId: next?.managerEmployeeId ?? '' });
+            }}
+          />
+          <div>
+            <SelectField
+              label="المسؤول عنه داخل المكتب (اختياري)"
+              placeholder="بدون"
+              options={people}
+              value={info.custodianEmployeeId}
+              onChange={(e) => set({ ...info, custodianEmployeeId: e.target.value ? Number(e.target.value) : '' })}
+            />
+            {office?.manager && <p className="mt-1 text-xs text-muted">مسؤول المكتب: {office.manager.fullName}</p>}
+          </div>
+        </div>
+      ) : (
+        <SelectField
+          label="العهدة لدى"
+          placeholder="اختر الموظف"
+          options={people}
+          value={info.custodianEmployeeId}
+          error={problems.custodian}
+          onChange={(e) => set({ ...info, custodianEmployeeId: e.target.value ? Number(e.target.value) : '' })}
+        />
+      )}
+    </div>
+  );
+}
 
 function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => void; problems: Record<string, string> }) {
-  const { data: employees = [] } = useEmployeeOptions();
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -57,17 +131,9 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
           error={problems.category}
           onChange={(e) => set({ ...info, category: e.target.value as AssetCategory })}
         />
-        <TextField label="اسم الجهاز" value={info.name} error={problems.name} placeholder="مثلاً: لابتوب مدير الحسابات" onChange={(e) => set({ ...info, name: e.target.value })} />
+        <TextField label="اسم الأصل" value={info.name} error={problems.name} placeholder="مثلاً: ثلاجة البوفيه أو لابتوب الحسابات" onChange={(e) => set({ ...info, name: e.target.value })} />
         <TextField label="الموديل (اختياري)" value={info.model} onChange={(e) => set({ ...info, model: e.target.value })} />
         <TextField label="الرقم التسلسلي Serial (اختياري)" dir="ltr" value={info.serialNo} onChange={(e) => set({ ...info, serialNo: e.target.value })} />
-        <SelectField
-          label="العهدة لدى (اختياري)"
-          placeholder="محدش"
-          options={employees.map((e) => ({ value: e.id, label: `${e.fullName} · ${e.code}` }))}
-          value={info.custodianEmployeeId}
-          onChange={(e) => set({ ...info, custodianEmployeeId: e.target.value ? Number(e.target.value) : '' })}
-        />
-        <TextField label="المكان (اختياري)" value={info.location} placeholder="مثلاً: مكتب الحسابات" onChange={(e) => set({ ...info, location: e.target.value })} />
         <TextField
           label="العمر الإنتاجي (سنين)"
           inputMode="numeric"
@@ -76,6 +142,7 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
           onChange={(e) => set({ ...info, lifeYears: e.target.value.replace(/[^\d]/g, '') })}
         />
       </div>
+      <OwnerFields info={info} set={set} problems={problems} />
       <TextField label="ملاحظات (اختياري)" value={info.notes} onChange={(e) => set({ ...info, notes: e.target.value })} />
     </>
   );
@@ -84,11 +151,25 @@ function InfoFields({ info, set, problems }: { info: Info; set: (i: Info) => voi
 const infoProblems = (info: Info) => {
   const p: Record<string, string> = {};
   if (!info.category) p.category = 'اختر النوع';
-  if (info.name.trim().length < 2) p.name = 'أدخل اسم الجهاز';
+  if (info.name.trim().length < 2) p.name = 'أدخل اسم الأصل';
+  Object.assign(p, ownerProblems(info));
   const y = Number(info.lifeYears);
   if (!y || y > 50) p.life = 'من سنة إلى 50 سنة';
   return p;
 };
+
+const ownerProblems = (info: Info) => {
+  const p: Record<string, string> = {};
+  if (info.owner === 'person' && !info.custodianEmployeeId) p.custodian = 'اختر الموظف';
+  return p;
+};
+
+/** what an asset's owner fields hold now */
+const ownerOf = (a: FixedAsset): Pick<Info, 'owner' | 'officeId' | 'custodianEmployeeId'> => ({
+  owner: a.officeId || !a.custodianEmployeeId ? 'office' : 'person',
+  officeId: a.officeId ?? '',
+  custodianEmployeeId: a.custodianEmployeeId ?? '',
+});
 
 const infoBody = (info: Info) => ({
   category: info.category as AssetCategory,
@@ -97,6 +178,7 @@ const infoBody = (info: Info) => ({
   serialNo: info.serialNo.trim() || undefined,
   location: info.location.trim() || undefined,
   custodianEmployeeId: info.custodianEmployeeId || undefined,
+  officeId: (info.owner === 'office' && info.officeId) || undefined,
   usefulLifeMonths: Number(info.lifeYears) * 12,
   notes: info.notes.trim() || undefined,
 });
@@ -167,7 +249,7 @@ export function NewAssetDrawer({ mode, onClose, onSaved }: { mode: 'purchase' | 
       open={!!mode}
       onClose={onClose}
       width="max-w-2xl"
-      title={mode === 'purchase' ? 'شراء جهاز' : 'تسجيل جهاز موجود'}
+      title={mode === 'purchase' ? 'شراء أصل' : 'تسجيل أصل موجود'}
       subtitle={mode === 'existing' ? 'جهاز اشترته الشركة قبل النظام: بتاريخ شرائه وتكلفته الأصليين، ولا تُصرف أموال' : 'تُصرف الأموال من الخزنة أو البنك، وتدخل دورة الاعتماد'}
       footer={
         <div className="flex justify-end gap-2">
@@ -237,7 +319,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
   const { can } = useAuth();
   const { data: a, error } = useAsset(assetId);
   // only selling picks an account (who registers devices may not see the money)
-  const [mode, setMode] = useState<'view' | 'edit' | 'dispose'>('view');
+  const [mode, setMode] = useState<'view' | 'edit' | 'dispose' | 'move'>('view');
   const { data: accounts = [] } = useAccounts(mode === 'dispose');
   const egp = accounts.filter((x) => x.currency === 'EGP' && x.ownership === 'COMPANY');
   const [info, setInfo] = useState<Info>(EMPTY_INFO);
@@ -266,7 +348,7 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
       model: a.model ?? '',
       serialNo: a.serialNo ?? '',
       location: a.location ?? '',
-      custodianEmployeeId: a.custodianEmployeeId ?? '',
+      ...ownerOf(a),
       lifeYears: String(Math.round(a.usefulLifeMonths / 12)),
       notes: a.notes ?? '',
     });
@@ -274,6 +356,12 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
     setAcquiredOn(a.acquiredOn.slice(0, 10));
     setProblems({});
     setMode('edit');
+  };
+  const startMove = () => {
+    if (!a) return;
+    setInfo({ ...EMPTY_INFO, ...ownerOf(a) });
+    setProblems({});
+    setMode('move');
   };
   const startDispose = () => {
     setKind('SALE');
@@ -297,9 +385,19 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
         location: info.location.trim(),
         notes: info.notes.trim(),
         custodianEmployeeId: info.custodianEmployeeId || null,
+        officeId: (info.owner === 'office' && info.officeId) || null,
         ...(a!.acquisition === 'EXISTING' ? { cost: Number(cost), acquiredOn } : {}),
       }),
     { success: 'تم حفظ بيانات الجهاز', invalidate: [assetKeys.all, financeKeys.all] },
+  );
+  const move = useAction(
+    () =>
+      assetsApi.update(a!.id, {
+        version: a!.version,
+        officeId: (info.owner === 'office' && info.officeId) || null,
+        custodianEmployeeId: info.custodianEmployeeId || null,
+      }),
+    { success: 'تم نقل الأصل', invalidate: [assetKeys.all, ['offices']] },
   );
   const dispose = useAction(
     () =>
@@ -338,6 +436,12 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
     setProblems(p);
     if (Object.keys(p).length === 0) edit.mutateAsync(undefined).then(() => setMode('view'), () => undefined);
   };
+  const submitMove = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p = ownerProblems(info);
+    setProblems(p);
+    if (Object.keys(p).length === 0) move.mutateAsync(undefined).then(() => setMode('view'), () => undefined);
+  };
   const submitDispose = (e: React.FormEvent) => {
     e.preventDefault();
     const p: Record<string, string> = {};
@@ -374,6 +478,15 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
               حفظ
             </Button>
           </div>
+        ) : mode === 'move' ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMode('view')}>
+              رجوع
+            </Button>
+            <Button form="asset-move" type="submit" loading={move.isPending}>
+              حفظ
+            </Button>
+          </div>
         ) : mode === 'dispose' ? (
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setMode('view')}>
@@ -393,6 +506,11 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
             {a.acquisition === 'EXISTING' && <Badge>كان موجوداً قبل النظام</Badge>}
             <div className="flex-1" />
             {active && can('assets.manage') && (
+              <Button variant="ghost" icon={<ArrowLeftRight className="size-4" />} onClick={startMove}>
+                نقل / تغيير المسؤول
+              </Button>
+            )}
+            {active && can('assets.manage') && (
               <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={startEdit}>
                 تعديل البيانات
               </Button>
@@ -409,8 +527,8 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
             <Stat label={active ? 'صافي القيمة' : 'صافي القيمة وقت الخروج'} value={money(d.netBookValue, 'EGP')} hint={active ? `ينتهي إهلاكه ${formatDate(d.fullyDepreciatedOn)}` : `خرج ${formatDate(a.disposedOn)}`} tone="text-gold" />
           </div>
           <div className="grid gap-x-6 gap-y-2 rounded-xl border border-line p-4 text-sm sm:grid-cols-2">
-            <Row label="العهدة لدى" value={a.custodian ? `${a.custodian.fullName} · ${a.custodian.code}` : '—'} />
-            <Row label="المكان" value={a.location ?? '—'} />
+            <Row label="المكتب" value={a.office?.name ?? a.location ?? '—'} />
+            <Row label={a.office ? 'المسؤول عنه' : 'العهدة لدى'} value={a.custodian ? `${a.custodian.fullName} · ${a.custodian.code}` : a.office?.manager ? `${a.office.manager.fullName} (مسؤول المكتب)` : '—'} />
             <Row label="العمر الإنتاجي" value={years(a.usefulLifeMonths)} />
             <Row label="الإهلاك الشهري" value={money(d.monthly, 'EGP')} />
             {a.notes && <Row label="ملاحظات" value={a.notes} />}
@@ -455,6 +573,16 @@ export function AssetDrawer({ assetId, onClose, onOpenTx }: { assetId: number | 
           ) : (
             <p className="text-xs text-muted">يُعدَّل سعر الشراء وتاريخه من حركة الشراء نفسها (قبل اعتمادها).</p>
           )}
+        </form>
+      )}
+
+      {mode === 'move' && (
+        <form id="asset-move" noValidate onSubmit={submitMove} className="space-y-4">
+          <p className="text-sm text-muted">
+            الآن: {a.office?.name ?? 'بدون مكتب'}
+            {a.custodian ? ` · ${a.custodian.fullName}` : ''}. النقل يُسجَّل في سجل التعديلات.
+          </p>
+          <OwnerFields info={info} set={setInfo} problems={problems} />
         </form>
       )}
 

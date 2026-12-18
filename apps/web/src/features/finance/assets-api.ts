@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import type { Approval, BankPaymentMethod } from './api';
 
-export type AssetCategory = 'COMPUTER' | 'LAPTOP' | 'PRINTER' | 'SCANNER' | 'OTHER';
+export type AssetCategory = 'COMPUTER' | 'LAPTOP' | 'PRINTER' | 'SCANNER' | 'FURNITURE' | 'AIR_CONDITIONER' | 'APPLIANCE' | 'SCREEN' | 'PHONE' | 'OTHER';
 export type AssetStatus = 'ACTIVE' | 'SOLD' | 'SCRAPPED';
 
 export const ASSET_CATEGORIES: Record<AssetCategory, string> = {
@@ -10,6 +10,11 @@ export const ASSET_CATEGORIES: Record<AssetCategory, string> = {
   LAPTOP: 'لابتوب',
   PRINTER: 'طابعة',
   SCANNER: 'سكانر',
+  FURNITURE: 'أثاث',
+  AIR_CONDITIONER: 'تكييف',
+  APPLIANCE: 'أجهزة مطبخ وكهربائية',
+  SCREEN: 'شاشات وتلفزيونات',
+  PHONE: 'تليفونات وموبايلات',
   OTHER: 'أخرى',
 };
 
@@ -25,6 +30,38 @@ export type AssetTxKind = keyof typeof TX_KINDS;
 /** Same as the API: below it a device is an expense. */
 export const MIN_ASSET_COST = 2000;
 export const DEFAULT_LIFE_MONTHS = 60;
+
+export interface Person {
+  id: number;
+  fullName: string;
+  code: string;
+}
+
+/** An office or department: who answers for it, who works in it, its assets. */
+export interface Office {
+  id: number;
+  name: string;
+  notes: string | null;
+  managerEmployeeId: number | null;
+  manager: Person | null;
+  members: (Person & { jobTitle: string })[];
+  assets: { count: number; cost: string };
+}
+
+export const officesKey = ['offices'] as const;
+export const useOffices = (enabled = true) => useQuery({ queryKey: officesKey, queryFn: () => api.get<Office[]>('/offices'), enabled });
+
+export interface OfficeInput {
+  name: string;
+  managerEmployeeId: number | null;
+  memberIds: number[];
+  notes: string | null;
+}
+export const officesApi = {
+  create: (input: OfficeInput) => api.post<Office>('/offices', input),
+  update: (id: number, input: Partial<OfficeInput>) => api.patch<Office>(`/offices/${id}`, input),
+  remove: (id: number) => api.delete(`/offices/${id}`),
+};
 
 export interface Depreciation {
   monthly: string;
@@ -62,6 +99,8 @@ export interface FixedAsset {
   location: string | null;
   custodianEmployeeId: number | null;
   custodian: { id: number; fullName: string; code: string } | null;
+  officeId: number | null;
+  office: { id: number; name: string; manager: Person | null } | null;
   acquisition: 'PURCHASED' | 'EXISTING';
   acquiredOn: string;
   cost: string;
@@ -79,6 +118,8 @@ export interface AssetsQuery {
   page: number;
   pageSize?: number;
   search?: string;
+  officeId?: number;
+  custodianEmployeeId?: number;
   category?: AssetCategory | '';
   status?: AssetStatus | '';
 }
@@ -116,6 +157,7 @@ export interface AssetInfoInput {
   serialNo?: string;
   location?: string;
   custodianEmployeeId?: number;
+  officeId?: number;
   usefulLifeMonths?: number;
   notes?: string;
 }
@@ -136,9 +178,10 @@ export const assetsApi = {
   ) => api.post<FixedAsset>('/finance/assets/purchase', input),
   update: (
     id: number,
-    input: Partial<Omit<AssetInfoInput, 'custodianEmployeeId'>> & {
+    input: Partial<Omit<AssetInfoInput, 'custodianEmployeeId' | 'officeId'>> & {
       version: number;
       custodianEmployeeId?: number | null;
+      officeId?: number | null;
       acquiredOn?: string;
       cost?: number;
     },

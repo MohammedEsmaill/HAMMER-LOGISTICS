@@ -42,6 +42,7 @@ export function ReportButton({
   excel: ownExcel,
   disabled,
   count,
+  label = 'تقرير',
 }: {
   build?: () => Promise<TableReport> | TableReport;
   /** the page's own print page, instead of the report's table */
@@ -51,6 +52,8 @@ export function ReportButton({
   /** the page's own, richer Excel file, instead of the report's table */
   excel?: () => Promise<void>;
   disabled?: boolean;
+  /** the button's word («جرد المكتب» …) */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<'pdf' | 'excel' | null>(null);
@@ -120,7 +123,8 @@ export function ReportButton({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        تقرير{count !== undefined ? ` (${count})` : ''}
+        {label}
+        {count !== undefined ? ` (${count})` : ''}
         <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
       </Button>
       {open && (

@@ -3,12 +3,11 @@ import { ASSET_CATEGORIES, ASSET_STATUS, type AssetsPage } from './assets-api';
 import { logoImage, SheetWriter, type Col } from './report-excel';
 
 /** The fixed assets register as an .xlsx on the company letterhead. */
-export async function downloadAssetsExcel(page: AssetsPage, company: CompanySettings) {
+export async function downloadAssetsExcel(page: AssetsPage, company: CompanySettings, title = 'سجل الأصول الثابتة') {
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const logo = await logoImage(wb);
-  const title = 'سجل الأصول الثابتة';
-  const ws = wb.addWorksheet(title);
+  const ws = wb.addWorksheet(title.slice(0, 31));
   ws.views = [{ rightToLeft: true }];
   ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
   const cols: Col[] = [
@@ -17,8 +16,8 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
     { header: 'النوع', width: 10 },
     { header: 'الموديل', width: 16 },
     { header: 'Serial', width: 16 },
-    { header: 'العهدة لدى', width: 20 },
-    { header: 'المكان', width: 16 },
+    { header: 'المكتب', width: 18 },
+    { header: 'المسؤول / العهدة لدى', width: 20 },
     { header: 'تاريخ الشراء', width: 12, date: true },
     { header: 'العمر (شهر)', width: 10 },
     { header: 'التكلفة', width: 14, money: true },
@@ -31,7 +30,7 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
   sheet.letterhead(
     company,
     title,
-    `${t.count} جهاز نشط · التكلفة ${Number(t.cost).toLocaleString('en-US')} · صافي القيمة ${Number(t.netBookValue).toLocaleString('en-US')}`,
+    `${t.count} أصل نشط · التكلفة ${Number(t.cost).toLocaleString('en-US')} · صافي القيمة ${Number(t.netBookValue).toLocaleString('en-US')}`,
     [new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo' })],
     logo,
   );
@@ -43,8 +42,8 @@ export async function downloadAssetsExcel(page: AssetsPage, company: CompanySett
       ASSET_CATEGORIES[a.category],
       a.model ?? '',
       a.serialNo ?? '',
+      a.office?.name ?? a.location ?? '',
       a.custodian?.fullName ?? '',
-      a.location ?? '',
       new Date(`${a.acquiredOn.slice(0, 10)}T00:00:00`),
       a.usefulLifeMonths,
       Number(a.cost),

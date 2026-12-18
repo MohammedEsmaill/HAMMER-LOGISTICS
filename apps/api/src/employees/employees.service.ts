@@ -105,7 +105,13 @@ export class EmployeesService {
   options(department?: EmployeesQueryDto['department']) {
     return this.prisma.employee.findMany({
       where: { deletedAt: null, status: 'ACTIVE', department },
-      select: { id: true, fullName: true, code: true, department: true },
+      select: {
+        id: true,
+        fullName: true,
+        code: true,
+        department: true,
+        officeId: true,
+      },
       orderBy: { fullName: 'asc' },
     });
   }

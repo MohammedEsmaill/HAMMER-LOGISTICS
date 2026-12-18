@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 
-export type Department = 'MANAGEMENT' | 'SCAN' | 'OPERATION' | 'NAFEZA' | 'ACCOUNTS' | 'AGENTS';
+export type Department = 'MANAGEMENT' | 'SCAN' | 'OPERATION' | 'NAFEZA' | 'ACCOUNTS' | 'AGENTS' | 'SERVICES';
 export type EmployeeStatus = 'ACTIVE' | 'LEFT';
 
 export const DEPARTMENTS: Record<Department, string> = {
@@ -12,6 +12,7 @@ export const DEPARTMENTS: Record<Department, string> = {
   NAFEZA: 'NAFEZA',
   ACCOUNTS: 'الحسابات',
   AGENTS: 'مندوبو التوكيلات',
+  SERVICES: 'الخدمات والبوفيه',
 };
 
 export interface Employee {
@@ -36,6 +37,8 @@ export interface EmployeeOption {
   fullName: string;
   code: string;
   department: Department;
+  /** the office they work in */
+  officeId: number | null;
 }
 
 export interface EmployeesQuery {

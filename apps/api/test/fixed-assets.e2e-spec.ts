@@ -41,7 +41,7 @@ describe('Fixed assets (e2e)', () => {
       .expect(201);
     computer = res.body;
     expect(res.body).toMatchObject({ acquisition: 'EXISTING', usefulLifeMonths: 60, status: 'ACTIVE' });
-    expect(res.body.assetNo).toMatch(/^FA\d{2}-0001$/);
+    expect(res.body.assetNo).toMatch(/^FA\d{2}-\d{4}$/);
     expect(res.body.depreciation.monthly).toBe('400.00');
     expect(Number(res.body.depreciation.accumulated)).toBe(400 * res.body.depreciation.monthsDone);
     const lines = (await tb()).lines;

@@ -42,6 +42,10 @@ export class EmployeesController {
     'finance.shipment-account.view',
     // who holds each fixed asset
     'assets.manage',
+    'assets.transact',
+    // who works in each office
+    'lookups.add',
+    'lookups.manage',
   )
   options(@Query() query: EmployeeOptionsQueryDto) {
     return this.employees.options(query.department);

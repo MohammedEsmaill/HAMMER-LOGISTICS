@@ -91,6 +91,13 @@ export function depreciation(
 
 const INCLUDE = {
   custodian: { select: { id: true, fullName: true, code: true } },
+  office: {
+    select: {
+      id: true,
+      name: true,
+      manager: { select: { id: true, fullName: true, code: true } },
+    },
+  },
   createdBy: { select: { id: true, email: true } },
 } as const;
 
@@ -107,8 +114,9 @@ const TX_INCLUDE = {
 } as const;
 
 /**
- * The fixed assets: a register of devices (computers, laptops, printers, scanners …),
- * one row each with its serial and who holds it. A purchase, a sale or a scrapping is
+ * The fixed assets: a register of devices and furniture (computers, printers, air
+ * conditioners, the buffet's fridge …), one row each with its serial, the office it is
+ * in and who holds it. A purchase, a sale or a scrapping is
  * an asset transaction that goes through the approval cycle; depreciation needs no
  * entry: the books compute it at each month end.
  */
@@ -125,6 +133,7 @@ export class AssetsService {
       category: q.category,
       status: q.status,
       custodianEmployeeId: q.custodianEmployeeId,
+      officeId: q.officeId,
       ...(q.search
         ? {
             OR: [
@@ -149,6 +158,11 @@ export class AssetsService {
                     ['full_name'],
                     q.search,
                   ),
+                },
+              },
+              {
+                officeId: {
+                  in: await idsLike(this.prisma, 'offices', ['name'], q.search),
                 },
               },
             ],
@@ -361,6 +375,7 @@ export class AssetsService {
       }
       if (dto.custodianEmployeeId)
         await this.assertEmployee(tx, dto.custodianEmployeeId);
+      if (dto.officeId) await this.assertOffice(tx, dto.officeId);
       const after = await tx.fixedAsset.update({
         where: { id },
         data: {
@@ -370,6 +385,7 @@ export class AssetsService {
           serialNo: dto.serialNo,
           location: dto.location,
           custodianEmployeeId: dto.custodianEmployeeId,
+          officeId: dto.officeId,
           usefulLifeMonths: dto.usefulLifeMonths,
           acquiredOn: dto.acquiredOn,
           cost: dto.cost !== undefined ? this.assetCost(dto.cost) : undefined,
@@ -582,6 +598,7 @@ export class AssetsService {
   private async infoData(tx: Tx, dto: ExistingAssetDto | PurchaseAssetDto) {
     if (dto.custodianEmployeeId)
       await this.assertEmployee(tx, dto.custodianEmployeeId);
+    if (dto.officeId) await this.assertOffice(tx, dto.officeId);
     return {
       category: dto.category,
       name: dto.name,
@@ -589,6 +606,7 @@ export class AssetsService {
       serialNo: dto.serialNo || null,
       location: dto.location || null,
       custodianEmployeeId: dto.custodianEmployeeId ?? null,
+      officeId: dto.officeId ?? null,
       usefulLifeMonths: dto.usefulLifeMonths ?? DEFAULT_LIFE_MONTHS,
       notes: dto.notes || null,
     };
@@ -597,6 +615,11 @@ export class AssetsService {
   private async assertEmployee(tx: Tx, id: number) {
     const e = await tx.employee.findFirst({ where: { id, deletedAt: null } });
     if (!e) throw new BadRequestException('الموظف غير موجود');
+  }
+
+  private async assertOffice(tx: Tx, id: number) {
+    if (!(await tx.office.findUnique({ where: { id } })))
+      throw new BadRequestException('المكتب غير موجود');
   }
 
   /** Asset numbers FA26-0001 …; the counter starts again each (Cairo) year. */

@@ -20,6 +20,8 @@ enum Department {
   NAFEZA
   ACCOUNTS
   AGENTS
+  /// the buffet and office services
+  SERVICES
 }
 
 enum EmployeeStatus {
@@ -316,6 +318,8 @@ model Employee {
   status         EmployeeStatus @default(ACTIVE)
   leaveDate      DateTime?      @map("leave_date") @db.Date
   basicSalary    Decimal        @default(0) @map("basic_salary") @db.Decimal(14, 2)
+  /// the office or department they work in (the buffet, the accounts office …)
+  officeId       Int?           @map("office_id")
   notes          String?
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
@@ -325,6 +329,8 @@ model Employee {
   deletedBy         User?             @relation("EmployeeDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
   users             User[]            @relation("UserEmployee")
   assetsHeld        FixedAsset[]      @relation("AssetCustodian")
+  office            Office?           @relation("OfficeMembers", fields: [officeId], references: [id], onDelete: SetNull)
+  officesManaged    Office[]          @relation("OfficeManager")
   attendanceLogs    AttendanceLog[]
   importClients     Client[]          @relation("ClientImportOperation")
   exportClients     Client[]          @relation("ClientExportOperation")
@@ -2723,6 +2729,11 @@ enum AssetCategory {
   LAPTOP
   PRINTER
   SCANNER
+  FURNITURE
+  AIR_CONDITIONER
+  APPLIANCE
+  SCREEN
+  PHONE
   OTHER
 }
 
@@ -2757,6 +2768,9 @@ model FixedAsset {
   serialNo            String?          @map("serial_no")
   location            String?
   custodianEmployeeId Int?             @map("custodian_employee_id")
+  /// the office it belongs to (the CEO's office, the buffet …); the custodian, if any,
+  /// is who answers for it there
+  officeId            Int?             @map("office_id")
   acquisition         AssetAcquisition
   acquiredOn          DateTime         @map("acquired_on") @db.Date
   cost                Decimal          @db.Decimal(14, 2)
@@ -2770,10 +2784,29 @@ model FixedAsset {
   updatedAt           DateTime         @updatedAt @map("updated_at")
 
   custodian    Employee?          @relation("AssetCustodian", fields: [custodianEmployeeId], references: [id], onDelete: Restrict)
+  office       Office?            @relation(fields: [officeId], references: [id], onDelete: Restrict)
   createdBy    User               @relation("AssetCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   transactions AssetTransaction[]
 
+  @@index([officeId])
   @@map("fixed_assets")
+}
+
+/// An office or department of the company (the CEO's office, the buffet, the accounts
+/// office …): who answers for it, who works in it, and the fixed assets in it.
+model Office {
+  id                Int      @id @default(autoincrement())
+  name              String   @unique
+  managerEmployeeId Int?     @map("manager_employee_id")
+  notes             String?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  manager Employee?    @relation("OfficeManager", fields: [managerEmployeeId], references: [id], onDelete: SetNull)
+  members Employee[]   @relation("OfficeMembers")
+  assets  FixedAsset[]
+
+  @@map("offices")
 }
 
 /// Money for a fixed asset: buying it, selling it, or scrapping it (no money). It goes
