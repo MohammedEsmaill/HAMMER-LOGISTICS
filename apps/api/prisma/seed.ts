@@ -3,7 +3,7 @@
  * The CEO's credentials come from the environment, never from the code:
  *   SEED_CEO_EMAIL, SEED_CEO_PASSWORD, SEED_CEO_NAME, SEED_CEO_NATIONAL_ID
  */
-import { PrismaClient } from '@prisma/client';
+import { NafezaList, PrismaClient } from '@prisma/client';
 import { hash } from '@node-rs/argon2';
 import { ARGON2_OPTIONS } from '../src/auth/password.service';
 import countries from 'i18n-iso-countries';
@@ -584,6 +584,14 @@ const GRANTS: {
       ],
     },
   },
+  {
+    // Dec 2026: the Nafeza follow-up of sea imports (its tab, the board, the ACID numbers)
+    id: 'nafeza-follow-up-2026-12',
+    roles: {
+      NAFEZA: ['shipments.nafeza'],
+      OPERATION: ['shipments.nafeza'],
+    },
+  },
 ];
 
 /** The price lists the office started with; the CEO changes them later. */
@@ -769,6 +777,87 @@ async function main() {
   if ((await prisma.partyDocumentType.count()) === 0) {
     await prisma.partyDocumentType.createMany({
       data: DOCUMENT_TYPES.map((name) => ({ name: U(name) })),
+      skipDuplicates: true,
+    });
+  }
+  // the Nafeza lists, once each (the team adds, renames and stops items later)
+  const NAFEZA_LISTS: Record<NafezaList, [string, boolean][]> = {
+    CONTRACT_TERM: [
+      ['CIF', false],
+      ['CFR', false],
+      ['FOB', true],
+      ['EX-W', true],
+    ],
+    AGREEMENT: [
+      ['النظام الأساسي', false],
+      ['اتفاقية الشراكة المصرية الأوروبية', false],
+      ['تونس', false],
+      ['ليبيا', false],
+      ['سوريا', false],
+      ['المغرب', false],
+      ['تجارة طائرات مدنية', false],
+      ['السوق المشتركة للشرق والجنوب الأفريقي', false],
+      ['العراق', false],
+      ['فلسطين', false],
+      ['تيسير التبادل التجاري بين الدول العربية', false],
+      ['بروتوكول المناطق الصناعية المؤهلة', false],
+      ['اتفاقية تركيا', false],
+      ['اتفاقية أغادير', false],
+      ['الأفتا', false],
+      ['اتفاقية أمريكا اللاتينية الميركوسور', false],
+      ['السودان', false],
+      ['لبنان', false],
+      ['نظام الجات', false],
+      ['الأردن', false],
+      ['GSTP', false],
+      ['اتفاقية بريطانيا', false],
+      ['حرة أفريقيا أ', false],
+      ['حرة أفريقيا ب', false],
+      ['اتفاقية صربيا', false],
+    ],
+    HOLD_TYPE: [
+      ['انتظار المتعامل', false],
+      ['انتظار موافقات رقابية', false],
+      ['انتظار ميعاد كشف', false],
+      ['انتظار نتيجة تحليل', false],
+      ['انتظار تأشيرة إعفاءات', false],
+      ['انتظار قبول الضريبية', false],
+      ['انتظار السداد', false],
+    ],
+    ATTACHMENT: [
+      ['الفاتورة التجارية', true],
+      ['قائمة التعبئة', true],
+      ['شهادة المنشأ', true],
+      ['البوليصة', true],
+      ['EUR 1', false],
+    ],
+    EXAM_CHECK: [
+      ['علم وزن', true],
+      ['كشف استخلاص', true],
+      ['حجز عينة', true],
+      ['نتيجة تحليل', false],
+      ['تحليل بضاعة حاضرة', false],
+    ],
+    DOC_CHECK: [
+      ['محضر', true],
+      ['نموذج 4', false],
+      ['كتالوج', false],
+      ['فاتورة استثمار', false],
+      ['تعهد', false],
+    ],
+  };
+  for (const [list, rows] of Object.entries(NAFEZA_LISTS) as [
+    NafezaList,
+    [string, boolean][],
+  ][]) {
+    if (await prisma.nafezaListItem.count({ where: { list } })) continue;
+    await prisma.nafezaListItem.createMany({
+      data: rows.map(([name, isDefault], i) => ({
+        list,
+        name,
+        isDefault,
+        sortOrder: i + 1,
+      })),
       skipDuplicates: true,
     });
   }

@@ -19,6 +19,7 @@ import { PayloadTooLargeFilter } from './common/filters/payload-too-large.filter
 import { validateEnv } from './config/env.validation';
 import { EmployeesModule } from './employees/employees.module';
 import { LookupsModule } from './lookups/lookups.module';
+import { NafezaModule } from './nafeza/nafeza.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RolesModule } from './roles/roles.module';
@@ -45,6 +46,7 @@ import { AttendanceModule } from './attendance/attendance.module';
     ClearersModule,
     ClientsModule,
     LookupsModule,
+    NafezaModule,
     ShipmentsModule,
     BlReaderModule,
     FinanceModule,

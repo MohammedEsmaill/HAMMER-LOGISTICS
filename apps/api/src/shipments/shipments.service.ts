@@ -79,6 +79,7 @@ const DETAIL_INCLUDE = {
   operationEmployee: FULL_NAME,
   country: { select: { id: true, code: true, nameAr: true } },
   carrier: NAME,
+  contractTerm: NAME,
   loadingPort: PORT,
   dischargePort: PORT,
   freeZone: NAME,

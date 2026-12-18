@@ -28,6 +28,8 @@ export interface ShipmentListItem {
   /** a sea export's containers still lacking (written later), in words */
   containersMissing?: string[];
   referenceNumber: string | null;
+  contractTermId?: number | null;
+  contractTerm?: { id: number; name: string } | null;
   commodity: string;
   containersCount: number | null;
   eta: string | null;
@@ -220,6 +222,7 @@ export interface ShipmentInput {
   dischargePortId?: number;
   freeZoneId?: number;
   referenceNumber?: string;
+  contractTermId?: number | null;
   hblNumber?: string;
   mblNumber?: string;
   voyageNo?: string;

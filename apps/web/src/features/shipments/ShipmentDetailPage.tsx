@@ -15,6 +15,7 @@ import { ShipmentAuditTab } from '../audit/ShipmentAuditTab';
 import { useShipment, type Shipment } from './api';
 import { CustomsTab } from './CustomsTab';
 import { DocumentsTab } from './DocumentsTab';
+import { NafezaChip, NafezaPanel } from '../nafeza/NafezaPanel';
 import { FormTabs } from './FormTabs';
 import { InspectionsTab } from './InspectionsTab';
 import { MODE_ICONS } from './mode-icons';
@@ -64,7 +65,8 @@ export default function ShipmentDetailPage() {
   const { data: shipment, isLoading, error, refetch, isFetching } = useShipment(id);
   // a link may open a tab: /shipments/12?tab=documents (the missing documents list)
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(params.get('tab') === 'documents' ? 'documents' : 'overview');
+  const asked = params.get('tab');
+  const [tab, setTab] = useState<Tab>(asked === 'documents' || asked === 'customs' ? asked : 'overview');
   const { can, canAny } = useAuth();
   const clearer = useIsClearer();
 
@@ -84,6 +86,8 @@ export default function ShipmentDetailPage() {
   const Icon = MODE_ICONS[shipment.mode];
   const finished = shipment.currentStage === shipment.stages.at(-1)?.stage;
   const special = !!shipment.client.specialCase;
+  // the Nafeza follow-up: sea imports, not the special-case clients' (H.E)
+  const seaImport = shipment.direction === 'IMPORT' && shipment.mode === 'SEA' && !special;
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'overview', label: 'البيانات' },
     { key: 'customs', label: 'النافذة', count: shipment.inspections.length || undefined },
@@ -118,6 +122,7 @@ export default function ShipmentDetailPage() {
         >
           {shipment.stageLabel}
         </span>
+        {seaImport && <NafezaChip shipmentId={shipment.id} />}
         <HistoryButton kind="SHIPMENT" id={shipment.id} title={`الشحنة ${shipment.fileNo}`} />
         {!special && <CustodyRequestButton shipmentId={shipment.id} />}
         {(special
@@ -160,21 +165,41 @@ export default function ShipmentDetailPage() {
           <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.15 }}>
             {tab === 'overview' && <OverviewTab shipment={shipment} />}
             {tab === 'transport' && <TransportTab shipment={shipment} />}
-            {tab === 'customs' && (
-              <div className="space-y-6">
-                <StageSelect shipment={shipment} />
-                <section className="space-y-3">
-                  <h3 className="font-bold">بيانات النافذة</h3>
-                  <CustomsTab shipment={shipment} />
-                </section>
-                {!special && (
-                  <section className="space-y-3 border-t border-line pt-5">
-                    <h3 className="font-bold">العروض الرقابية</h3>
-                    <InspectionsTab shipment={shipment} />
+            {tab === 'customs' &&
+              (seaImport ? (
+                // a sea import: the Nafeza follow-up, the existing data and stages below it
+                <NafezaPanel
+                  shipment={shipment}
+                  inspections={
+                    !special && (
+                      <section className="card space-y-3 p-5">
+                        <h3 className="font-bold text-gold">الموافقات الرقابية (جهات الفحص)</h3>
+                        <InspectionsTab shipment={shipment} />
+                      </section>
+                    )
+                  }
+                >
+                  <section className="card space-y-4 p-5">
+                    <h3 className="font-bold text-gold">بيانات النافذة</h3>
+                    <StageSelect shipment={shipment} />
+                    <CustomsTab shipment={shipment} />
                   </section>
-                )}
-              </div>
-            )}
+                </NafezaPanel>
+              ) : (
+                <div className="space-y-6">
+                  <StageSelect shipment={shipment} />
+                  <section className="space-y-3">
+                    <h3 className="font-bold">بيانات النافذة</h3>
+                    <CustomsTab shipment={shipment} />
+                  </section>
+                  {!special && (
+                    <section className="space-y-3 border-t border-line pt-5">
+                      <h3 className="font-bold">العروض الرقابية</h3>
+                      <InspectionsTab shipment={shipment} />
+                    </section>
+                  )}
+                </div>
+              ))}
             {tab === 'documents' && <DocumentsTab shipment={shipment} />}
             {tab === 'history' && <HistoryTab shipment={shipment} />}
             {tab === 'audit' && <ShipmentAuditTab shipmentId={shipment.id} />}

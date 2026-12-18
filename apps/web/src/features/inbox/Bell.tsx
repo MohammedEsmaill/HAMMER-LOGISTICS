@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Activity, AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CalendarX, CheckCheck, ClipboardCheck, CreditCard, HandCoins, FilePen, FilePlus, FileWarning, Landmark, MailOpen, Package, ReceiptText, Ship } from 'lucide-react';
+import { Activity, AlarmClock, Bell as BellIcon, Briefcase, CalendarClock, CalendarX, CheckCheck, ClipboardCheck, ClipboardList, CreditCard, HandCoins, FilePen, FilePlus, FileWarning, Landmark, MailOpen, Package, ReceiptText, Ship } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -30,6 +30,7 @@ const ICONS: Record<Kind, typeof Package> = {
   BACKUP_FAILED: FileWarning,
   CUSTODY_REQUEST: HandCoins,
   CARD_LOW_BALANCE: CreditCard,
+  NAFEZA: ClipboardList,
 };
 const READ_FILTERS: { key: ReadFilter; label: string }[] = [
   { key: '', label: 'الكل' },

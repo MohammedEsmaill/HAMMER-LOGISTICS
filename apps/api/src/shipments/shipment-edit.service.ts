@@ -210,6 +210,7 @@ export class ShipmentEditService {
       dischargePortId: value('dischargePortId', stored.dischargePortId),
       freeZoneId: value('freeZoneId', stored.freeZoneId),
       referenceNumber: value('referenceNumber', stored.referenceNumber),
+      contractTermId: value('contractTermId', stored.contractTermId),
       hblNumber: value('hblNumber', stored.hblNumber),
       mblNumber: value('mblNumber', stored.mblNumber),
       voyageNo: value('voyageNo', stored.voyageNo),

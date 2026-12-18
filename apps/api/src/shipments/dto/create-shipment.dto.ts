@@ -156,6 +156,12 @@ export class CreateShipmentDto {
   @Matches(/^[0-9]{19}$/, { message: 'يجب أن يكون الرقم التعريفي 19 رقماً' })
   referenceNumber?: string;
 
+  /** نوع التعاقد (CIF, FOB …): from the Nafeza lists */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  contractTermId?: number;
+
   @IsOptional()
   @Reference()
   @IsString()

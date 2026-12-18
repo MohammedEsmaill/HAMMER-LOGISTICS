@@ -32,6 +32,8 @@ import {
   stageLabel,
 } from '../shipments/stages';
 import { InboxService } from '../inbox/inbox.service';
+import { acidStatus } from '../nafeza/acids.service';
+import { daysSince, nafezaState } from '../nafeza/nafeza-state';
 import { WhatsappService } from './whatsapp.service';
 
 type Tx = Prisma.TransactionClient;
@@ -91,7 +93,7 @@ const SHIPMENT_INFO = {
   operationEmployeeId: true,
   currentStage: true,
   stageHistory: true,
-  client: { select: { name: true } },
+  client: { select: { name: true, specialCase: true } },
   factory: { select: { name: true } },
   operationEmployee: { select: { fullName: true, phone: true } },
   loadingPort: { select: { name: true } },
@@ -257,6 +259,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       body: `${s.client.name}${s.eta ? ` · الوصول المتوقع ${dmy(s.eta)}` : ''}`,
       exceptUserId: actorId,
     });
+    // a sea import: the Nafeza team starts its follow-up
+    // (not a special-case client's (H.E): its shipments have no Nafeza follow-up)
+    if (s.direction === 'IMPORT' && s.mode === 'SEA' && !s.client.specialCase) {
+      const users = await this.inbox.usersWith(tx, 'shipments.nafeza');
+      await this.inbox.forUsers(tx, users, {
+        kind: 'NAFEZA',
+        key: `NAFEZA_NEW:${s.id}`,
+        title: `شحنة وارد بحري جديدة ${s.fileNo}`,
+        body: `${s.client.name} · تابعها من تبويب النافذة`,
+        exceptUserId: actorId,
+        link: `/shipments/${s.id}?tab=customs`,
+        shipmentId: s.id,
+      });
+    }
   }
 
   // ---- the morning alerts ----
@@ -278,11 +294,126 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.freeDaysEnding(now);
       await this.documentsDue(now);
       await this.clearerMonthly(now);
+      await this.nafezaMorning(now);
     } catch (error) {
       this.logger.error(`Notification scan failed: ${String(error)}`);
     } finally {
       this.scanning = false;
     }
+  }
+
+  /**
+   * The Nafeza team's morning: sea imports whose attachments are missing or not right
+   * for 3 days or more, holds past their expected day, and booked ACID numbers near or
+   * past their six months; and to each shipment's team, a shipment just approved.
+   */
+  async nafezaMorning(now = new Date()): Promise<number> {
+    const today = day(now);
+    const users = await this.inbox.usersWith(this.prisma, 'shipments.nafeza');
+    let sent = 0;
+    const open = await this.prisma.shipment.findMany({
+      where: {
+        direction: 'IMPORT',
+        mode: 'SEA',
+        client: { specialCase: false },
+        approvalDate: null,
+        currentStage: {
+          notIn: ['APPROVED', 'DUTIES_PAID', 'RELEASE_DELIVERED', 'CLEARED'],
+        },
+      },
+      select: {
+        id: true,
+        fileNo: true,
+        createdAt: true,
+        referenceNumber: true,
+        currentStage: true,
+        deliveryOrderDate: true,
+        certificateNo: true,
+        certificateDate: true,
+        examinationDate: true,
+        inspectionDate: true,
+        noInspection: true,
+        approvalDate: true,
+        stageHistory: true,
+        nafeza: true,
+      },
+    });
+    const attachments = open.filter((s) => {
+      const st = nafezaState(s);
+      return (
+        (st.status === 'NO_ATTACHMENTS' || st.status === 'BAD_ATTACHMENTS') &&
+        daysSince(st.since, now) >= 3
+      );
+    });
+    if (attachments.length && users.length) {
+      await this.inbox.forUsers(this.prisma, users, {
+        kind: 'NAFEZA',
+        key: `NAFEZA_ATT:${today}`,
+        title: `مرفقات نافذة ناقصة أو بها مشكلة: ${attachments.length} شحنة`,
+        body: attachments
+          .slice(0, 6)
+          .map((s) => s.fileNo)
+          .join('، '),
+        link: '/nafeza?step=ATTACHMENTS',
+      });
+      sent++;
+    }
+    const overdue = await this.prisma.shipmentHold.findMany({
+      where: { resolvedAt: null, expectedOn: { lt: new Date(today) } },
+      include: {
+        type: { select: { name: true } },
+        shipment: { select: { fileNo: true } },
+      },
+    });
+    if (overdue.length && users.length) {
+      await this.inbox.forUsers(this.prisma, users, {
+        kind: 'NAFEZA',
+        key: `NAFEZA_HOLD:${today}`,
+        title: `عوائق عدّت موعدها: ${overdue.length}`,
+        body: overdue
+          .slice(0, 6)
+          .map((h) => `${h.shipment.fileNo} · ${h.type.name}`)
+          .join('، '),
+        link: '/nafeza?late=1',
+      });
+      sent++;
+    }
+    const acids = (await this.prisma.acidReservation.findMany()).filter(
+      (a) => acidStatus(a, new Date(today)).status !== 'ISSUED',
+    );
+    if (acids.length && users.length) {
+      await this.inbox.forUsers(this.prisma, users, {
+        kind: 'NAFEZA',
+        key: `NAFEZA_ACID:${today}`,
+        title: `أرقام ACID تحتاج مد فترة أو تقرب منها: ${acids.length}`,
+        body: acids
+          .slice(0, 4)
+          .map((a) => a.acidNo)
+          .join('، '),
+        link: '/acids',
+      });
+      sent++;
+    }
+    // approved in the last three days: the operation picks up the payment and release
+    const approved = await this.prisma.shipment.findMany({
+      where: {
+        direction: 'IMPORT',
+        mode: 'SEA',
+        client: { specialCase: false },
+        approvalDate: { gte: new Date(new Date(today).getTime() - 3 * DAY_MS) },
+      },
+      select: { id: true, fileNo: true, approvalDate: true },
+    });
+    for (const s of approved) {
+      await this.inbox.forShipment(this.prisma, s.id, {
+        kind: 'NAFEZA',
+        key: `NAFEZA_APPROVED:${s.id}`,
+        title: `اعتُمدت الشحنة ${s.fileNo}`,
+        body: `انتهى دور النافذة · اعتماد ${dmy(s.approvalDate!)}: السداد والصرف`,
+      });
+      sent++;
+    }
+    return sent;
   }
 
   /**

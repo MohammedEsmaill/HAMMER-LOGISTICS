@@ -6,6 +6,7 @@ import { ShipmentPapersTab } from './ShipmentPapersTab';
 import { TransportRulesTab } from './TransportRulesTab';
 import { BlTemplatesTab } from './BlTemplatesTab';
 import { OfficesTab } from './OfficesTab';
+import { NafezaListTab } from '../nafeza/NafezaListTab';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { motion } from 'motion/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
@@ -43,7 +44,7 @@ import {
 } from './api';
 import { matchesText } from '@/lib/search';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'transfer-purposes' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates' | 'offices';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'transfer-purposes' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates' | 'offices' | 'nafeza-terms' | 'nafeza-agreements' | 'nafeza-holds' | 'nafeza-attachments';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -68,6 +69,10 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'transport-items', label: 'بنود النقل' },
   { key: 'bl-templates', label: 'قوالب البوالص' },
   { key: 'offices', label: 'المكاتب والأقسام' },
+  { key: 'nafeza-terms', label: 'أنواع التعاقد' },
+  { key: 'nafeza-agreements', label: 'اتفاقيات الإعفاء' },
+  { key: 'nafeza-holds', label: 'عوائق النافذة' },
+  { key: 'nafeza-attachments', label: 'مرفقات وبنود النافذة' },
 ];
 
 const SINGULAR: Record<LookupTab, string> = {
@@ -233,7 +238,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-receipts' || tab === 'customs-offers';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'transfer-purposes' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates' || tab === 'offices';
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'transfer-purposes' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates' || tab === 'offices' || tab.startsWith('nafeza-');
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -396,6 +401,14 @@ export default function LookupsPage() {
         <BlTemplatesTab />
       ) : tab === 'offices' ? (
         <OfficesTab />
+      ) : tab === 'nafeza-terms' ? (
+        <NafezaListTab lists={['CONTRACT_TERM']} />
+      ) : tab === 'nafeza-agreements' ? (
+        <NafezaListTab lists={['AGREEMENT']} />
+      ) : tab === 'nafeza-holds' ? (
+        <NafezaListTab lists={['HOLD_TYPE']} />
+      ) : tab === 'nafeza-attachments' ? (
+        <NafezaListTab lists={['ATTACHMENT', 'EXAM_CHECK', 'DOC_CHECK']} />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

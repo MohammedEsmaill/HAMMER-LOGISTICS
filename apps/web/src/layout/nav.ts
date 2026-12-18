@@ -1,5 +1,7 @@
 import {
   BadgeCheck,
+  ClipboardList,
+  Hash,
   Hourglass,
   Calculator,
   Scale,
@@ -60,6 +62,22 @@ export const NAV: NavItem[] = [
     icon: Container,
     group: 'operations',
     any: ['shipments.view.all', 'shipments.view.own'],
+  },
+  {
+    // the Nafeza team's follow-up of sea imports, in place of their sheet
+    to: '/nafeza',
+    label: 'متابعة النافذة',
+    icon: ClipboardList,
+    group: 'operations',
+    any: ['shipments.nafeza'],
+  },
+  {
+    // ACID numbers booked ahead of the shipment
+    to: '/acids',
+    label: 'أرقام ACID',
+    icon: Hash,
+    group: 'operations',
+    any: ['shipments.nafeza'],
   },
   {
     // the SCAN desk's work list: the papers not complete

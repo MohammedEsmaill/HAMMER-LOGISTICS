@@ -572,6 +572,11 @@ model User {
   custodyRequests         CustodyRequest[] @relation("CustodyRequestedBy")
   custodyRequestsReviewed CustodyRequest[] @relation("CustodyRequestReviewedBy")
   custodyRequestsPaid     CustodyRequest[] @relation("CustodyRequestPaidBy")
+  holdsOpened             ShipmentHold[]     @relation("HoldOpenedBy")
+  holdsResolved           ShipmentHold[]     @relation("HoldResolvedBy")
+  followUps               ShipmentFollowUp[]
+  acidsCreated            AcidReservation[]  @relation("AcidCreatedBy")
+  acidsExtended           AcidReservation[]  @relation("AcidExtendedBy")
 
   @@map("users")
 }
@@ -632,6 +637,7 @@ model Client {
   deletedBy               User?           @relation("ClientDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
   factories               Factory[]
   shipments               Shipment[]
+  acidReservations        AcidReservation[]
   collections             Collection[]
   documents               PartyDocument[]
   /// its people's accounts on the client portal
@@ -721,6 +727,7 @@ model Factory {
   issuingCompany IssuingCompany?    @relation(fields: [issuingCompanyId], references: [id], onDelete: Restrict)
   deletedBy      User?              @relation("FactoryDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
   shipments      Shipment[]
+  acids          AcidReservation[]
   documents      PartyDocument[]
   itemPrices     FactoryItemPrice[]
 
@@ -756,6 +763,7 @@ model Port {
   country            Country       @relation(fields: [countryId], references: [id], onDelete: Restrict)
   loadingShipments   Shipment[]    @relation("ShipmentLoadingPort")
   dischargeShipments Shipment[]    @relation("ShipmentDischargePort")
+  acids              AcidReservation[]
   storageYards       StorageYard[]
   clearers           ClearerPort[]
 
@@ -877,6 +885,18 @@ model Shipment {
   releaseReceivedDate DateTime? @map("release_received_date") @db.Date // export
   shippedDate         DateTime? @map("shipped_date") @db.Date // export
 
+  // Nafeza follow-up (sea imports): نوع التعاقد, the values, the exemption agreement and
+  // the work state (attachments on the Nafeza site, the checklists, the ticked steps)
+  contractTermId    Int?     @map("contract_term_id")
+  declaredValue     Decimal? @map("declared_value") @db.Decimal(14, 2) // EGP
+  acceptedValue     Decimal? @map("accepted_value") @db.Decimal(14, 2) // EGP
+  agreementApplies  Boolean  @default(false) @map("agreement_applies")
+  agreementId       Int?     @map("agreement_id")
+  originCertificate String?  @map("origin_certificate")
+  /// {attachments:[{itemId,state,reason,by,byName,at}], checks:[{itemId,state,by,byName,at}],
+  ///  manifest|freight|bank:{at,by,byName,...}, attachmentsSince, updatedAt, updatedBy, updatedByName}
+  nafeza            Json     @default("{}")
+
   currentStage ShipmentStage @default(REGISTERED) @map("current_stage")
   stageHistory Json          @default("[]") @map("stage_history") // [{from,to,movement,at,by,reason}]
   inspections  Json          @default("[]") // [{authorityId,requestedAt,result,resultDate,notes}]
@@ -897,6 +917,10 @@ model Shipment {
   freeZone          FreeZone?    @relation(fields: [freeZoneId], references: [id], onDelete: Restrict)
   storageYard       StorageYard? @relation(fields: [storageYardId], references: [id], onDelete: Restrict)
   declarant         Declarant?   @relation(fields: [declarantId], references: [id], onDelete: Restrict)
+  contractTerm      NafezaListItem? @relation("ShipmentContractTerm", fields: [contractTermId], references: [id], onDelete: Restrict)
+  agreement         NafezaListItem? @relation("ShipmentAgreement", fields: [agreementId], references: [id], onDelete: Restrict)
+  holds             ShipmentHold[]
+  followUps         ShipmentFollowUp[]
   createdBy         User         @relation("ShipmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   containers      ShipmentContainer[]
@@ -2364,6 +2388,9 @@ enum InboxKind {
   CANCELLATION
   /// each morning, to who recorded them: rejected operations waiting for a correction
   REJECTED_OPEN
+  /// Nafeza (sea imports): a new shipment, attachments missing, a hold overdue, an ACID
+  /// near its six months, a shipment approved
+  NAFEZA
   /// an approved document edited and kept approved (the treasury manager's custody)
   APPROVED_EDITED
 }
@@ -2790,6 +2817,106 @@ model FixedAsset {
 
   @@index([officeId])
   @@map("fixed_assets")
+}
+
+/// The Nafeza team's own fixed lists (القوائم الثابتة).
+enum NafezaList {
+  /// نوع التعاقد: CIF, CFR, FOB, EX-W …
+  CONTRACT_TERM
+  /// اتفاقيات الإعفاء (تركيا، أغادير، الشراكة الأوروبية …)
+  AGREEMENT
+  /// عوائق النافذة (انتظار المتعامل، انتظار موافقات رقابية …)
+  HOLD_TYPE
+  /// مرفقات الشحنة على موقع نافذة (الفاتورة، قائمة التعبئة، شهادة المنشأ …)
+  ATTACHMENT
+  /// الكشف والعينة (علم وزن، كشف استخلاص، حجز عينة، نتيجة تحليل)
+  EXAM_CHECK
+  /// مستندات النافذة (محضر، نموذج 4، كتالوج …)
+  DOC_CHECK
+}
+
+model NafezaListItem {
+  id        Int        @id @default(autoincrement())
+  list      NafezaList
+  name      String
+  /// attachments and checks: put on every new sea import; FOB / EX-W terms: the freight
+  /// receipt is asked for
+  isDefault Boolean    @default(false) @map("is_default")
+  sortOrder Int        @default(0) @map("sort_order")
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  termShipments      Shipment[]     @relation("ShipmentContractTerm")
+  agreementShipments Shipment[]     @relation("ShipmentAgreement")
+  holds              ShipmentHold[]
+
+  @@unique([list, name])
+  @@map("nafeza_list_items")
+}
+
+/// What holds a shipment's Nafeza work up (انتظار المتعامل …): open until resolved.
+model ShipmentHold {
+  id           Int       @id @default(autoincrement())
+  shipmentId   Int       @map("shipment_id")
+  typeId       Int       @map("type_id")
+  note         String?
+  expectedOn   DateTime? @map("expected_on") @db.Date
+  openedById   Int       @map("opened_by")
+  openedAt     DateTime  @default(now()) @map("opened_at")
+  resolvedById Int?      @map("resolved_by")
+  resolvedAt   DateTime? @map("resolved_at")
+
+  shipment   Shipment       @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  type       NafezaListItem @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  openedBy   User           @relation("HoldOpenedBy", fields: [openedById], references: [id], onDelete: Restrict)
+  resolvedBy User?          @relation("HoldResolvedBy", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId])
+  @@index([resolvedAt])
+  @@map("shipment_holds")
+}
+
+/// المتابعة اليومية: a dated line of who did what on the shipment.
+model ShipmentFollowUp {
+  id          Int      @id @default(autoincrement())
+  shipmentId  Int      @map("shipment_id")
+  text        String
+  createdById Int      @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  shipment  Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  createdBy User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId, createdAt])
+  @@map("shipment_follow_ups")
+}
+
+/// أرقام ACID booked on Nafeza for a proforma invoice, before the shipment is registered.
+/// Its data is provisional: a shipment registered with the number removes the row.
+model AcidReservation {
+  id              Int           @id @default(autoincrement())
+  acidNo          String        @unique @map("acid_no")
+  clientId        Int           @map("client_id")
+  factoryId       Int           @map("factory_id")
+  shipper         String
+  dischargePortId Int?          @map("discharge_port_id")
+  issuedOn        DateTime      @map("issued_on") @db.Date
+  regime          CustomsRegime
+  notes           String?
+  /// «تم المد»: the six months count again from this day
+  extendedOn      DateTime?     @map("extended_on") @db.Date
+  extendedById    Int?          @map("extended_by")
+  createdById     Int           @map("created_by")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  client        Client  @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  factory       Factory @relation(fields: [factoryId], references: [id], onDelete: Restrict)
+  dischargePort Port?   @relation(fields: [dischargePortId], references: [id], onDelete: Restrict)
+  createdBy     User    @relation("AcidCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  extendedBy    User?   @relation("AcidExtendedBy", fields: [extendedById], references: [id], onDelete: Restrict)
+
+  @@map("acid_reservations")
 }
 
 /// An office or department of the company (the CEO's office, the buffet, the accounts

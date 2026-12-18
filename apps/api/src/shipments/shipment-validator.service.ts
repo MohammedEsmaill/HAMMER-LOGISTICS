@@ -37,6 +37,7 @@ export type BasicShipmentData = Pick<
   | 'hblNumber'
   | 'mblNumber'
   | 'referenceNumber'
+  | 'contractTermId'
   | 'voyageNo'
   | 'bookingNo'
   | 'loadingPortId'
@@ -190,6 +191,12 @@ export class ShipmentValidator {
     const others = exceptShipmentId
       ? { NOT: { id: exceptShipmentId } }
       : undefined;
+    if (dto.contractTermId) {
+      const term = await tx.nafezaListItem.findFirst({
+        where: { id: dto.contractTermId, list: 'CONTRACT_TERM' },
+      });
+      if (!term) throw new BadRequestException('نوع التعاقد غير موجود');
+    }
     if (dto.referenceNumber) {
       const existing = await tx.shipment.findFirst({
         where: { referenceNumber: dto.referenceNumber, ...others },
@@ -200,6 +207,11 @@ export class ShipmentValidator {
           `الرقم التعريفي مسجّل على الملف ${existing.fileNo}`,
         );
       }
+      // the number booked ahead on «أرقام ACID» is used now: its provisional row goes
+      // (in this transaction: kept if the registration fails)
+      await tx.acidReservation.deleteMany({
+        where: { acidNo: dto.referenceNumber },
+      });
     }
     const bills = billNumbers(dto);
     if (bills.length) {
@@ -268,6 +280,7 @@ export class ShipmentValidator {
       hblNumber: dto.hblNumber ?? null,
       mblNumber: dto.mblNumber ?? null,
       referenceNumber: dto.referenceNumber ?? null,
+      contractTermId: dto.contractTermId ?? null,
       voyageNo: dto.voyageNo ?? null,
       bookingNo: dto.bookingNo ?? null,
       loadingPortId: dto.loadingPortId ?? null,
