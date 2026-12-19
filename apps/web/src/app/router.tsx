@@ -7,6 +7,7 @@ import { NAV } from '@/layout/nav';
 
 // every page is its own chunk, loaded when first visited
 const HomePage = lazy(() => import('@/pages/HomePage'));
+const NotificationSettingsPage = lazy(() => import('@/features/push/NotificationSettingsPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const ComingSoonPage = lazy(() => import('@/pages/ComingSoonPage'));
 
@@ -245,6 +246,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       ...sections,
+      { path: 'me/notifications', element: <NotificationSettingsPage /> },
       {
         path: 'shipments/new',
         element: (

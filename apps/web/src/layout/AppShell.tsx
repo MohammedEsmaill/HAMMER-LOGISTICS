@@ -1,7 +1,7 @@
 import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Suspense, useState } from 'react';
-import { NavLink, useLocation, useOutlet } from 'react-router';
+import { Suspense, useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useOutlet } from 'react-router';
 import { useAuth } from '@/auth/auth-context';
 import { Bell } from '@/features/inbox/Bell';
 import { HelpButton } from '@/features/guide/HelpButton';
@@ -10,6 +10,7 @@ import { usePendingCounts } from '@/features/finance/receipts-api';
 import { QuickSearch } from '@/features/search/QuickSearch';
 import { useLookupsSync } from '@/features/lookups/api';
 import { useActivityPing } from '@/features/users/activity-ping';
+import { registerWorker } from '@/features/push/push';
 import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, sidebarEntries, type NavBadge, type NavGroup, type NavItem } from './nav';
@@ -192,9 +193,12 @@ export function AppShell() {
   useLookupsSync();
   // الحضور وساعات العمل: a ping each minute while the user works
   useActivityPing();
-  const current = NAV.find((n) =>
-    n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to),
-  );
+  // the service worker that shows the alerts with the site closed
+  useEffect(registerWorker, []);
+  const current =
+    location.pathname === '/me/notifications'
+      ? { label: 'إعداداتي' }
+      : NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)));
 
   return (
     // on a wide screen the page scrolls in its own column, so its scrollbar sits beside
@@ -251,13 +255,15 @@ export function AppShell() {
             <HelpButton />
             <Bell />
             <ThemeMenu />
-            <div className="hidden text-end sm:block">
-              <div className="text-sm font-semibold">{user?.name}</div>
-              <div className="text-xs text-muted">{user?.role.name}</div>
-            </div>
-            <div className="gold-fill grid size-9 place-items-center rounded-full text-sm font-bold">
-              {user?.name.trim().charAt(0)}
-            </div>
+            <Link to="/me/notifications" title="إعداداتي: الإشعارات على أجهزتي" className="focus-ring flex items-center gap-2 rounded-xl p-1 hover:bg-surface-2">
+              <div className="hidden text-end sm:block">
+                <div className="text-sm font-semibold">{user?.name}</div>
+                <div className="text-xs text-muted">{user?.role.name}</div>
+              </div>
+              <div className="gold-fill grid size-9 place-items-center rounded-full text-sm font-bold">
+                {user?.name.trim().charAt(0)}
+              </div>
+            </Link>
             <button
               onClick={() => void logout()}
               className="focus-ring rounded-xl p-2.5 text-muted hover:text-danger"

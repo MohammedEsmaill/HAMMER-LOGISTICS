@@ -412,6 +412,8 @@ model User {
   displayName        String?     @map("display_name")
   /// given a temporary password: changes it at the next sign-in
   mustChangePassword Boolean     @default(false) @map("must_change_password")
+  /// what reaches this user's devices with the site closed: { off: groups[], quiet, hideAmounts }
+  pushPrefs          Json        @default("{}") @map("push_prefs")
   failedAttempts     Int         @default(0) @map("failed_attempts")
   lockedUntil        DateTime?   @map("locked_until")
   /// the last wrong password: attempts count within 15 minutes of each other
@@ -436,6 +438,7 @@ model User {
 
   deletedUsers          User[]               @relation("UserDeletedBy")
   inboxItems            InboxItem[]
+  pushSubscriptions     PushSubscription[]
   extraRoles            UserRole[]
   partyDocsCreated      PartyDocument[]      @relation("PartyDocumentCreatedBy")
   monthsClosed          FiscalMonth[]        @relation("FiscalMonthClosedBy")
@@ -3405,4 +3408,22 @@ model DocumentCancellation {
   @@index([docType, docId])
   @@index([status])
   @@map("document_cancellations")
+}
+
+/// A device (a browser) that receives this user's alerts with the site closed (Web Push).
+model PushSubscription {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  /// the device as the browser describes it («Chrome · Windows»)
+  label      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSentAt DateTime? @map("last_sent_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
