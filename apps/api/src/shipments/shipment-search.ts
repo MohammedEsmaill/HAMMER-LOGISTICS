@@ -80,7 +80,13 @@ export async function shipmentSearch(
     idsLike(db, 'clients', ['name'], search, mode),
     idsLike(db, 'clearers', ['full_name'], search, mode),
     idsLike(db, 'employees', ['full_name'], search, mode),
-    idsLike(db, 'shipments', ['commodity', 'vessel_name'], search, mode),
+    idsLike(
+      db,
+      'shipments',
+      ['commodity', 'vessel_name', 'inspection_note'],
+      search,
+      mode,
+    ),
   ]);
   return {
     OR: [

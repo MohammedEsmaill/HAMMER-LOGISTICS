@@ -137,6 +137,8 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
   Partial<Record<Exclude<CustomsField, 'storageYardId' | 'certificateNo' | 'declarantId' | 'storageFreeDays' | 'demurrageFreeDays'>, string | null>> & {
     storageFreeDays?: number | null;
     noInspection?: boolean;
+    /** وصف كشف المعاينة (optional free text) */
+    inspectionNote?: string | null;
     notes?: string | null;
     demurrageFreeDays?: number | null;
     kind: ShipmentKind;

@@ -876,6 +876,8 @@ model Shipment {
   demurrageFreeDays   Int?      @map("demurrage_free_days")
   /// no inspection (معاينة) on this shipment: its date is not asked for before the last stage
   noInspection        Boolean   @default(false) @map("no_inspection")
+  /// وصف كشف المعاينة: what the inspection found (free text, optional)
+  inspectionNote      String?   @map("inspection_note")
   /// the team's notes on the shipment (operation and Nafeza), printed at the end of its sheet
   notes               String?
   form46Date          DateTime? @map("form46_date") @db.Date

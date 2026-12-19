@@ -77,6 +77,9 @@ export class ShipmentCustomsService {
     const rules = SHIPMENT_TYPES[shipmentKind(before.direction, before.mode)];
     const sent = CUSTOMS_FIELDS.filter((f) => dto[f] !== undefined);
     const foreign = sent.filter((f) => !rules.customsFields.includes(f));
+    // the inspection's description: only where the shipment type has an inspection
+    if (dto.inspectionNote && !rules.customsFields.includes('inspectionDate'))
+      throw new BadRequestException(`لا معاينة في ${rules.label}`);
     if (foreign.length) {
       throw new BadRequestException(
         foreign.map((f) => `${FIELD_LABELS[f]} غير موجود في ${rules.label}`),
@@ -89,7 +92,7 @@ export class ShipmentCustomsService {
       const other = sent.filter(
         (f) => f !== 'certificateNo' && f !== 'certificateDate',
       );
-      if (other.length || dto.noInspection !== undefined)
+      if (other.length || dto.noInspection !== undefined || dto.inspectionNote !== undefined)
         throw new BadRequestException(
           'شحنة عميل حالة خاصة: يُسجَّل من النافذة رقم الشهادة وتاريخها فقط',
         );
@@ -150,6 +153,7 @@ export class ShipmentCustomsService {
       const data = {
         ...Object.fromEntries(sent.map((f) => [f, dto[f]])),
         ...(dto.noInspection !== undefined ? { noInspection: dto.noInspection } : {}),
+        ...(dto.inspectionNote !== undefined ? { inspectionNote: dto.inspectionNote || null } : {}),
       };
       await tx.shipment.update({ where: { id }, data });
       await this.log(tx, actor, 'UPDATE_CUSTOMS', id, before);

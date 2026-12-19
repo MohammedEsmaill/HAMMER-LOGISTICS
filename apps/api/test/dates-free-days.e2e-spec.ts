@@ -250,4 +250,14 @@ describe('Nafeza dates move the stage, free days alert (e2e)', () => {
       }),
     ).toBe(0);
   });
+  it('the inspection description: optional, kept, searched, cleared', async () => {
+    const { id } = await register();
+    const res = await customs(id, { inspectionNote: 'عينة 3 كراتين، مطلوب تحليل مخبر للقماش' });
+    expect(res.body.inspectionNote).toBe('عينة 3 كراتين، مطلوب تحليل مخبر للقماش');
+    const found = await ctx.api(fx.tokens.nafeza).get('/api/shipments?search=تحليل مخبر').expect(200);
+    expect(found.body.items.map((s: { id: number }) => s.id)).toContain(id);
+    await customs(id, { inspectionNote: 'x'.repeat(1001) }, 400);
+    await customs(id, { inspectionNote: null });
+    expect((await shipment(id)).inspectionNote).toBeNull();
+  });
 });

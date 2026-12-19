@@ -61,6 +61,10 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   const hasInspection = fields.includes('inspectionDate');
   const [noInspection, setNoInspection] = useState(!!shipment.noInspection);
   useEffect(() => setNoInspection(!!shipment.noInspection), [shipment.noInspection]);
+  // وصف كشف المعاينة: optional free text, where the type has an inspection
+  const [note, setNote] = useState(shipment.inspectionNote ?? '');
+  useEffect(() => setNote(shipment.inspectionNote ?? ''), [shipment.inspectionNote]);
+  const noteChanged = hasInspection && note.trim() !== (shipment.inspectionNote ?? '');
   const [problem, setProblem] = useState('');
   useEffect(() => setValues(initial), [initial]);
 
@@ -75,12 +79,13 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
 
   const changedFields = fields.filter((f) => (values[f] ?? '') !== (initial[f] ?? ''));
   const inspectionChanged = noInspection !== !!shipment.noInspection;
-  const changed = inspectionChanged ? [...changedFields, 'noInspection'] : changedFields;
+  const changed = [...changedFields, ...(inspectionChanged ? ['noInspection'] : []), ...(noteChanged ? ['inspectionNote'] : [])];
   const save = useShipmentAction(
     shipment.id,
     () => {
       const body: Record<string, unknown> = { version: shipment.version };
       if (inspectionChanged) body.noInspection = noInspection;
+      if (noteChanged) body.inspectionNote = note.trim() || null;
       for (const f of changedFields) {
         const v = values[f]?.trim() ?? '';
         body[f] = v === '' ? null : f === 'storageYardId' || f === 'declarantId' || isNumber(f) ? Number(v) : v;
@@ -97,6 +102,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
     const badDays = changedFields.find((f) => isNumber(f) && values[f] && !/^\d{1,3}$/.test(values[f]!.trim()));
     if (badDays) return setProblem(`${CUSTOMS_LABELS[badDays]}: رقم أيام من 0 لـ 365`);
     if ((values.certificateNo ?? '').length > 40) return setProblem('رقم الشهادة 40 حرفاً كحد أقصى');
+    if (note.trim().length > 1000) return setProblem('وصف كشف المعاينة 1000 حرف كحد أقصى');
     setProblem('');
     save.mutate(undefined);
   };
@@ -117,6 +123,13 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
                     : formatDate(shipment[f as 'arrivalDate'])}
           </Info>
         ))}
+        {hasInspection && shipment.inspectionNote && (
+          <div className="sm:col-span-2 lg:col-span-3">
+            <Info label="وصف كشف المعاينة">
+              <span className="font-normal whitespace-pre-line">{shipment.inspectionNote}</span>
+            </Info>
+          </div>
+        )}
       </div>
     );
   }
@@ -167,6 +180,19 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
         )}
       </div>
       {hasInspection && (
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium text-muted">وصف كشف المعاينة (اختياري)</span>
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="ما وُجد في الكشف والمعاينة: العينة، المطابقة، المطلوب …"
+            className="w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm leading-relaxed outline-none focus:border-gold"
+          />
+        </label>
+      )}
+      {hasInspection && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={noInspection} onChange={(e) => setNoInspection(e.target.checked)} />
           بدون معاينة (تاريخ المعاينة غير مطلوب قبل {shipment.direction === 'IMPORT' ? 'الصرف' : 'الشحن'})
@@ -186,6 +212,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
           onClick={() => {
             setValues(initial);
             setNoInspection(!!shipment.noInspection);
+            setNote(shipment.inspectionNote ?? '');
           }}
         >
           تراجع

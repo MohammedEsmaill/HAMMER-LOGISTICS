@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { Trim, NotFuture } from '../../common/validation';
 import { VersionedDto } from './update-shipment.dto';
@@ -82,6 +83,14 @@ export class UpdateCustomsDto extends VersionedDto {
   @IsOptional()
   @IsBoolean()
   noInspection?: boolean;
+
+  /** وصف كشف المعاينة: what the inspection found (free text; null clears) */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @Trim()
+  @IsString()
+  @MaxLength(1000)
+  inspectionNote?: string | null;
 }
 
 export const INSPECTION_RESULTS = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
