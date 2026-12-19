@@ -55,7 +55,7 @@ function Stepper({ tab, registeredAt, doDate }: { tab: NafezaTab; registeredAt: 
   const sub = (i: number): string => {
     const key = STEPS[i].key;
     if (key === 'REGISTERED') return formatDate(registeredAt);
-    if (key === 'ACID') return s.status === 'NO_ACID' ? 'لم يُكتب بعد' : 'مع التسجيل';
+    if (key === 'ACID') return 'مع التسجيل';
     if (key === 'ATTACHMENTS')
       return s.attachments === 'OK' ? 'سليمة' : s.attachments === 'BAD' ? `بها مشكلة · ${s.days} يوم` : i <= current ? `بدون مرفقات · ${s.days} يوم` : '';
     if (key === 'DO') return doDate ? formatDate(doDate) : '';

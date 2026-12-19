@@ -49,7 +49,6 @@ export type NafezaStep =
 
 /** What the board filters on: one key per state a shipment can be in. */
 export type NafezaStatus =
-  | 'NO_ACID'
   | 'NO_ATTACHMENTS'
   | 'BAD_ATTACHMENTS'
   | 'AWAITING_DO'
@@ -61,7 +60,6 @@ export type NafezaStatus =
   | 'APPROVED';
 
 export const NAFEZA_STATUS_LABELS: Record<NafezaStatus, string> = {
-  NO_ACID: 'بدون ACID',
   NO_ATTACHMENTS: 'تم إصدار ACID — بدون مرفقات',
   BAD_ATTACHMENTS: 'انتظار رفع المرفقات الصحيحة',
   AWAITING_DO: 'انتظار سحب الإذن',
@@ -75,7 +73,6 @@ export const NAFEZA_STATUS_LABELS: Record<NafezaStatus, string> = {
 
 /** Which step each status stands on (the board's tabs group by it). */
 export const STATUS_STEP: Record<NafezaStatus, NafezaStep> = {
-  NO_ACID: 'ACID',
   NO_ATTACHMENTS: 'ATTACHMENTS',
   BAD_ATTACHMENTS: 'ATTACHMENTS',
   AWAITING_DO: 'DO',
@@ -230,7 +227,7 @@ export function nafezaState(s: StateInput): NafezaState {
       'APPROVED',
       s.approvalDate ?? enteredAt(s.stageHistory, [...APPROVED_STAGES]),
     );
-  if (!s.referenceNumber) return make('NO_ACID', s.createdAt, true);
+  // ACID is required at registration, so the step is always done.
   if (attachments === 'NONE') return make('NO_ATTACHMENTS', since, true);
   if (attachments === 'BAD') return make('BAD_ATTACHMENTS', since, true);
   if (!doDone) return make('AWAITING_DO', since);

@@ -37,7 +37,6 @@ export const itemsOf = (items: NafezaItem[] | undefined, list: NafezaList, all =
   (items ?? []).filter((i) => i.list === list && (all || i.isActive));
 
 export type NafezaStatus =
-  | 'NO_ACID'
   | 'NO_ATTACHMENTS'
   | 'BAD_ATTACHMENTS'
   | 'AWAITING_DO'
@@ -50,7 +49,6 @@ export type NafezaStatus =
 export type NafezaStep = 'REGISTERED' | 'ACID' | 'ATTACHMENTS' | 'DO' | 'WORKING' | 'APPROVED';
 
 export const STATUS_LABELS: Record<NafezaStatus, string> = {
-  NO_ACID: 'بدون ACID',
   NO_ATTACHMENTS: 'تم إصدار ACID — بدون مرفقات',
   BAD_ATTACHMENTS: 'انتظار رفع المرفقات الصحيحة',
   AWAITING_DO: 'انتظار سحب الإذن',
