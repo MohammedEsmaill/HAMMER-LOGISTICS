@@ -11,6 +11,7 @@ import { QuickSearch } from '@/features/search/QuickSearch';
 import { useLookupsSync } from '@/features/lookups/api';
 import { useActivityPing } from '@/features/users/activity-ping';
 import { registerWorker } from '@/features/push/push';
+import { WelcomeConsent } from '@/features/push/WelcomeConsent';
 import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, sidebarEntries, type NavBadge, type NavGroup, type NavItem } from './nav';
@@ -275,6 +276,7 @@ export function AppShell() {
           </div>
         </header>
 
+        <WelcomeConsent />
         <main className="flex-1 p-4 sm:p-6">
           <AnimatePresence mode="wait">
             <motion.div

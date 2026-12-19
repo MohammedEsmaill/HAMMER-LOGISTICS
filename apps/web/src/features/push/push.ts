@@ -86,3 +86,22 @@ export async function enableHere() {
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64(publicKey) }));
   return pushApi.subscribe({ endpoint: sub.endpoint, p256dh: toB64(sub.getKey('p256dh')), auth: toB64(sub.getKey('auth')), label: deviceLabel() });
 }
+
+/** The browser's «install this app» offer, kept until the user asks for it (Chrome / Edge). */
+interface InstallPrompt extends Event {
+  prompt: () => Promise<void>;
+}
+let installOffer: InstallPrompt | null = null;
+if (typeof window !== 'undefined')
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installOffer = e as InstallPrompt;
+  });
+export const canInstall = () => !!installOffer;
+export async function installApp() {
+  const offer = installOffer;
+  installOffer = null;
+  if (offer) await offer.prompt().catch(() => undefined);
+}
+export const isIos = () => typeof navigator !== 'undefined' && /iPhone|iPad/.test(navigator.userAgent);
+export const isInstalled = () => typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches;
