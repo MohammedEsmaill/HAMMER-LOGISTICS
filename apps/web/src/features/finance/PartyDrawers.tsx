@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { CorrectionNotice } from './CorrectionNotice';
 import { ChargesSummary } from './ChargesSummary';
 import { Attachments } from './Attachments';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -145,11 +146,17 @@ export function PartyMovementDrawer({
   const accountId = useWatch({ control, name: 'accountId' });
   const pickedParty = useWatch({ control, name: 'partyId' });
   const account = allAccounts.find((a) => a.id === Number(accountId));
-  const sister = (movement?.party ?? parties.find((p) => p.id === Number(pickedParty)))?.kind === 'SISTER_COMPANY';
-  const { data: partyBoxes = [] } = usePartyBoxes(open && sister ? Number(movement?.party.id ?? pickedParty) : null);
+  // an edit may correct the party (its box chosen again; reversed and posted again)
+  const partyMoved = !!movement && !!pickedParty && Number(pickedParty) !== movement.party.id;
+  const sister = (parties.find((p) => p.id === Number(pickedParty)) ?? movement?.party)?.kind === 'SISTER_COMPANY';
+  const { data: partyBoxes = [] } = usePartyBoxes(open && sister ? Number(pickedParty || movement?.party.id) : null);
   const currency = movement?.currency ?? account?.currency;
   const boxChoices = partyBoxes.filter((b) => !currency || b.currency === currency);
   const withBox = sister && (kind === 'FUNDING' || kind === 'PAYMENT') && partyBoxes.length > 0;
+  // another party: the box picked no longer fits
+  useEffect(() => {
+    if (partyMoved && boxId && !boxChoices.some((b) => b.id === boxId)) setBoxId('');
+  }, [partyMoved, boxId, boxChoices]);
   // money out of a bank: by transfer or cheque, with the charges
   const bankOut = account?.type === 'BANK' && kind !== 'FUNDING';
   const save = useAction(
@@ -157,6 +164,7 @@ export function PartyMovementDrawer({
       movement
         ? partiesApi.updateMovement(movement.id, {
             version: movement.version,
+            ...(partyMoved ? { partyId: f.partyId } : {}),
             accountId: f.accountId,
             amount: f.amount,
             movementDate: f.movementDate,
@@ -230,8 +238,8 @@ export function PartyMovementDrawer({
         <fieldset disabled={!editable} className="space-y-4">
           <SelectField
             label="الجهة"
-            disabled={!!movement || !!partyId}
-            options={(movement ? [movement.party] : parties).map((p) => ({ value: p.id, label: `${p.name} · ${PARTY_KINDS[p.kind]}` }))}
+            disabled={!movement && !!partyId}
+            options={(movement && !parties.some((p) => p.id === movement.party.id) ? [movement.party, ...parties] : parties).map((p) => ({ value: p.id, label: `${p.name} · ${PARTY_KINDS[p.kind]}` }))}
             error={e.partyId?.message}
             {...register('partyId')}
           />
@@ -271,6 +279,12 @@ export function PartyMovementDrawer({
           )}
           <EntryDate label="التاريخ" type="date" editing={!!movement} max={today()} error={e.movementDate?.message} {...register('movementDate')} />
           <TextField label="ملاحظات (اختياري)" error={e.notes?.message} {...register('notes')} />
+          {movement && (
+            <CorrectionNotice
+              changes={partyMoved ? [{ label: 'الجهة', from: movement.party.name, to: parties.find((p) => p.id === Number(pickedParty))?.name ?? '' }] : []}
+              notes={[`تُرفع الحركة من حساب ${movement.party.name} وتُسجَّل على حساب الجهة الصحيحة، وتُختار خزنتها من جديد`]}
+            />
+          )}
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {movement && <Attachments type="PARTY" id={movement.id} />}

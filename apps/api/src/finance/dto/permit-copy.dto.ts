@@ -71,6 +71,12 @@ export class UpdatePermitCopyDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the shipment it was really for (temporary admission, account open) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  shipmentId?: number;
+
   @IsOptional()
   @IsInt()
   @Min(1)

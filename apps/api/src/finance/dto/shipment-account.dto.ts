@@ -355,6 +355,23 @@ export class UpdateCollectionDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the client who really paid (the choice of invoices starts again) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  clientId?: number;
+
+  /** a correction: how it was paid */
+  @IsOptional()
+  @IsEnum(CollectionMethod)
+  method?: CollectionMethod;
+
+  /** a correction: the bank account that really received it (a transfer, a cheque) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  bankAccountId?: number;
+
   /** the chosen invoices again (a new list replaces the old) */
   @IsOptional()
   @IsArray()

@@ -20,6 +20,7 @@ import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { useAction } from '@/lib/mutations';
 import { financeKeys, money, STATUS, today, useAccounts, useDocument, type ApprovalStatus, type ExpenseCategory } from './api';
+import { CorrectionNotice } from './CorrectionNotice';
 import { BankPaymentFields, bankPaymentBody, bankPaymentOf, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
 import { CardElsewhereNote, groupedCardOptions } from './card-kinds';
@@ -49,7 +50,9 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const [bank, setBank] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
   const [receiptHeld, setReceiptHeld] = useState(true);
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const account = expense?.account ? accounts.find((a) => a.id === expense.account!.id) : accounts.find((a) => a.id === Number(f.accountId));
+  // an edit may correct the account it was paid from (reversed and posted again)
+  const account = accounts.find((a) => a.id === Number(f.accountId)) ?? (expense?.account ? accounts.find((a) => a.id === expense.account!.id) : undefined);
+  const accountMoved = !!expense?.account && !!f.accountId && Number(f.accountId) !== expense.account.id;
   const byBank = account?.type === 'BANK';
   const known = types.find((t) => t.name === f.expenseType.replace(/\s+/g, ' ').trim());
   const save = useAction(
@@ -65,7 +68,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
       };
       return expense
-        ? officeApi.updateExpense(expense.id, { ...body, notes: f.notes.trim() || null, version: expense.version })
+        ? officeApi.updateExpense(expense.id, { ...body, ...(accountMoved ? { accountId: Number(f.accountId) } : {}), notes: f.notes.trim() || null, version: expense.version })
         : officeApi.createExpense({ ...body, accountId: account?.id, notes: f.notes.trim() || undefined });
     },
     { success: expense ? 'تم حفظ المصروف' : 'تم صرف المصروف', invalidate: [financeKeys.all] },
@@ -148,7 +151,8 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
             label="صُرف من"
             disabled={!!expense}
             options={(() => {
-              const shown = expense?.account && account ? [account] : payable;
+              const current = expense?.account ? accounts.filter((a) => a.id === expense.account!.id) : [];
+              const shown = editable ? [...current, ...payable.filter((a) => a.isActive && !current.some((c) => c.id === a.id))] : current;
               const labels = new Map(accountOptions(shown, expense?.account?.id).map((o) => [o.value, o.label]));
               return groupedCardOptions(
                 shown.filter((a) => labels.has(a.id)),
@@ -171,6 +175,10 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <EntryDate label="التاريخ" type="date" editing={!!expense} max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
           {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={f.notes} onChange={set('notes')} />
+          <CorrectionNotice
+            changes={accountMoved ? [{ label: 'مدفوع من', from: expense!.account!.name, to: account?.name ?? '' }] : []}
+            notes={accountMoved ? [`يرجع المبلغ إلى ${expense!.account!.name} ويُخصم من ${account?.name ?? ''}`] : []}
+          />
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {expense && <Attachments type="EXPENSE" id={expense.id} />}

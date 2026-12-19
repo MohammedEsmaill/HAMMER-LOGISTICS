@@ -212,7 +212,29 @@ export class PayrollService {
       });
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.paymentDate);
-      await this.lockEmployee(tx, before.employeeId);
+      // a correction of the employee: both locked in order; the new one's month free
+      const employeeId = dto.employeeId ?? before.employeeId;
+      const employeeMoves = employeeId !== before.employeeId;
+      const locked = new Map<number, Employee>();
+      for (const e of [...new Set([before.employeeId, employeeId])].sort(
+        (x, y) => x - y,
+      ))
+        locked.set(e, await this.lockEmployee(tx, e));
+      const employee = locked.get(employeeId)!;
+      if (employeeMoves) {
+        const exists = await tx.salaryPayment.findFirst({
+          where: {
+            employeeId,
+            salaryMonth: before.salaryMonth,
+            approvalStatus: { not: 'CANCELLED' },
+            id: { not: id },
+          },
+        });
+        if (exists)
+          throw new BadRequestException(
+            `مرتب هذا الشهر لـ ${employee.fullName} صُرف من قبل (رقم ${exists.id})`,
+          );
+      }
 
       const adjustments =
         dto.adjustments ??
@@ -222,12 +244,14 @@ export class PayrollService {
           ? decimal(dto.advanceDeduction)
           : before.advanceDeduction;
       // this salary's own deduction is available again while it is being edited
-      const balance = (await this.advanceBalance(tx, before.employeeId)).plus(
-        before.advanceDeduction,
-      );
-      // the basic stays as it was when the salary was paid
+      const balance = employeeMoves
+        ? await this.advanceBalance(tx, employeeId)
+        : (await this.advanceBalance(tx, before.employeeId)).plus(
+            before.advanceDeduction,
+          );
+      // the basic stays as it was when the salary was paid (the right employee's own)
       const figures = this.figures(
-        before.basic,
+        employeeMoves ? employee.basicSalary : before.basic,
         adjustments,
         advanceDeduction,
         balance,
@@ -253,16 +277,17 @@ export class PayrollService {
       const after = await tx.salaryPayment.update({
         where: { id },
         data: {
+          employeeId,
           adjustments: adjustments as unknown as Prisma.InputJsonValue,
           ...figures,
           accountId,
           ...bank,
           beneficiaryId: await this.employeeAccount(
             tx,
-            before.employeeId,
+            employeeId,
             account,
-            dto.beneficiaryId,
-            before.beneficiaryId,
+            employeeMoves ? (dto.beneficiaryId ?? null) : dto.beneficiaryId,
+            employeeMoves ? null : before.beneficiaryId,
           ),
           paymentDate,
           notes: dto.notes === undefined ? undefined : dto.notes,
@@ -454,17 +479,25 @@ export class PayrollService {
       });
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.advanceDate);
-      await this.lockEmployee(tx, before.employeeId);
+      // a correction of the employee: both locked in order
+      const employeeId = dto.employeeId ?? before.employeeId;
+      const employeeMoves = employeeId !== before.employeeId;
+      for (const e of [...new Set([before.employeeId, employeeId])].sort(
+        (x, y) => x - y,
+      ))
+        await this.lockEmployee(tx, e);
 
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       // what was already deducted from salaries cannot be un-lent
       const balanceAfter = (await this.advanceBalance(tx, before.employeeId))
         .minus(before.amount)
-        .plus(amount);
+        .plus(employeeMoves ? ZERO : amount);
       if (balanceAfter.isNegative()) {
         throw new BadRequestException(
-          'المبلغ الجديد أقل مما خُصم بالفعل من المرتبات على السلف',
+          employeeMoves
+            ? 'خُصم من مرتبات الموظف على هذه السلفة: لا تُنقل لموظف آخر'
+            : 'المبلغ الجديد أقل مما خُصم بالفعل من المرتبات على السلف',
         );
       }
       const accountId = dto.accountId ?? before.accountId;
@@ -487,15 +520,16 @@ export class PayrollService {
       const after = await tx.employeeAdvance.update({
         where: { id },
         data: {
+          employeeId,
           amount,
           accountId,
           ...bank,
           beneficiaryId: await this.employeeAccount(
             tx,
-            before.employeeId,
+            employeeId,
             account,
-            dto.beneficiaryId,
-            before.beneficiaryId,
+            employeeMoves ? (dto.beneficiaryId ?? null) : dto.beneficiaryId,
+            employeeMoves ? null : before.beneficiaryId,
           ),
           advanceDate,
           notes: dto.notes === undefined ? undefined : dto.notes,

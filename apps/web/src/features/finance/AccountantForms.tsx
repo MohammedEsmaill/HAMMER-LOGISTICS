@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { CorrectionNotice } from './CorrectionNotice';
 import { PartyBoxPicker } from './PartyBoxes';
 import { CardElsewhereNote, groupedCardOptions } from './card-kinds';
 import { usePartyBoxes } from './parties-api';
@@ -343,10 +344,15 @@ function NameOnlyPicker({
 export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
   const { data: accounts = [] } = useAccounts();
   const editing = !!custody;
-  // an edit keeps the bank it was paid from; its balance counts what it paid already
+  // an edit may correct the bank it was paid from (same currency); its own balance counts what it paid
   const banks = accounts
-    .filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && (editing ? a.id === custody.sourceAccount.id : a.isActive))
-    .map((a) => (editing ? { ...a, balance: String(Number(a.balance) + Number(custody.amount) + Number(custody.bankCharges ?? 0)) } : a));
+    .filter(
+      (a) =>
+        a.type === 'BANK' &&
+        a.ownership === 'COMPANY' &&
+        (editing ? a.id === custody.sourceAccount.id || (a.isActive && a.currency === custody.currency) : a.isActive),
+    )
+    .map((a) => (editing && a.id === custody.sourceAccount.id ? { ...a, balance: String(Number(a.balance) + Number(custody.amount) + Number(custody.bankCharges ?? 0)) } : a));
   const [search, setSearch] = useState('');
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
@@ -403,6 +409,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
         ? custodyApi.updateIssue(custody.id, {
             version: custody.version,
             shipmentId: Number(shipmentId),
+            ...(accountId !== custody.sourceAccount.id ? { bankAccountId: Number(accountId), paymentMethod: 'TRANSFER' as const } : {}),
             beneficiaryId: Number(beneficiaryId),
             repId: viaRep ? Number(repId) : null,
             purposeId: Number(purpose),
@@ -562,6 +569,12 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        {custody && (
+          <CorrectionNotice
+            changes={accountId && accountId !== custody.sourceAccount.id ? [{ label: 'حُوِّل من', from: custody.sourceAccount.name, to: account?.name ?? '' }] : []}
+            notes={[`يرجع المبلغ والعمولة إلى ${custody.sourceAccount.name} ويُخصمان من ${account?.name ?? ''}`]}
+          />
+        )}
       </form>
     </Shell>
   );

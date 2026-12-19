@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { CorrectionNotice } from './CorrectionNotice';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -85,6 +86,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
   const [problems, setProblems] = useState<Record<string, string>>({});
   const preview = useSalaryPreview(salary ? undefined : employeeId || undefined, month).data;
   const fromBank = egp.find((a) => a.id === accountId)?.type === 'BANK';
+  const salaryMoved = !!salary && !!employeeId && employeeId !== salary.employee.id;
 
   const save = useAction(
     () => {
@@ -98,7 +100,7 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
         notes: notes.trim() || null,
       };
       return salary
-        ? officeApi.updateSalary(salary.id, { ...body, version: salary.version })
+        ? officeApi.updateSalary(salary.id, { ...body, ...(salaryMoved ? { employeeId: Number(employeeId) } : {}), version: salary.version })
         : officeApi.createSalary({ ...body, employeeId: Number(employeeId), salaryMonth: month, notes: body.notes ?? undefined });
     },
     { success: salary ? 'تم حفظ المرتب' : 'تم صرف المرتب', invalidate: [financeKeys.all] },
@@ -171,6 +173,24 @@ export function SalaryDrawer({ salary, open, onClose }: { salary: Salary | null;
               />
               <TextField label="الشهر" type="month" max={currentMonth()} value={month} onChange={(e) => setMonth(e.target.value)} error={problems.month} />
             </div>
+          )}
+          {salary && editable && (
+            <ComboField
+              label="الموظف"
+              options={employees.map((e) => ({ value: e.id, label: `${e.fullName} (${e.code})` }))}
+              value={employeeId}
+              onChange={(v) => {
+                setEmployeeId(v === '' ? '' : Number(v));
+                setBeneficiaryId('');
+              }}
+            />
+          )}
+          {salary && (
+            <CorrectionNotice
+              changes={salaryMoved ? [{ label: 'الموظف', from: salary.employee.fullName, to: employees.find((e) => e.id === employeeId)?.fullName ?? '' }] : []}
+              posts={false}
+              notes={['يُحسب الأساسي من راتب الموظف الصحيح، ويُخصم من سلفه هو، ويصبح هذا الشهر مصروفاً له']}
+            />
           )}
           {preview?.alreadyPaid && (
             <p className="flex items-center gap-2 rounded-xl bg-warning/10 p-3 text-sm text-warning">
@@ -313,10 +333,11 @@ export function AdvanceDrawer({
   const [advanceDate, setAdvanceDate] = useState(today());
   const [notes, setNotes] = useState('');
   const [problems, setProblems] = useState<Record<string, string>>({});
+  const advanceMoved = !!advance && !!employeeId && employeeId !== advance.employee.id;
   const save = useAction(
     () =>
       advance
-        ? officeApi.updateAdvance(advance.id, { version: advance.version, amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), beneficiaryId: toAccount, advanceDate, notes: notes.trim() || null })
+        ? officeApi.updateAdvance(advance.id, { version: advance.version, ...(advanceMoved ? { employeeId: Number(employeeId) } : {}), amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), beneficiaryId: toAccount, advanceDate, notes: notes.trim() || null })
         : officeApi.createAdvance({ employeeId: Number(employeeId), amount: Number(amount), accountId: Number(accountId), ...transferBody(egp, accountId), beneficiaryId: toAccount, advanceDate, notes: notes.trim() || undefined }),
     { success: advance ? 'تم حفظ السلفة' : 'تم صرف السلفة', invalidate: [financeKeys.all] },
   );
@@ -354,13 +375,23 @@ export function AdvanceDrawer({
     >
       <form id="advance-form" noValidate onSubmit={submit} className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
-          {!advance && (
+          {(!advance || editable) && (
             <ComboField
               label="الموظف"
               options={employees.map((e) => ({ value: e.id, label: `${e.fullName} (${e.code})` }))}
               value={employeeId}
-              onChange={(v) => setEmployeeId(v === '' ? '' : Number(v))}
+              onChange={(v) => {
+                setEmployeeId(v === '' ? '' : Number(v));
+                if (advance) setBeneficiaryId('');
+              }}
               error={problems.employee}
+            />
+          )}
+          {advance && (
+            <CorrectionNotice
+              changes={advanceMoved ? [{ label: 'الموظف', from: advance.employee.fullName, to: employees.find((e) => e.id === employeeId)?.fullName ?? '' }] : []}
+              posts={false}
+              notes={['تُنقل السلفة إلى كشف سلف الموظف الصحيح (لا تُنقل إن خُصم منها من مرتبات)']}
             />
           )}
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} error={problems.amount} />

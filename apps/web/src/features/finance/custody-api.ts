@@ -326,6 +326,7 @@ export const custodyApi = {
     input: {
       version: number;
       shipmentId?: number;
+      bankAccountId?: number | null;
       beneficiaryId?: number;
       repId?: number | null;
       receiptNo?: string;
@@ -383,6 +384,8 @@ export const custodyApi = {
     id: number,
     input: {
       version: number;
+      accountId?: number;
+      beneficiaryId?: number;
       amount?: number;
       paymentDate?: string;
       notes?: string | null;

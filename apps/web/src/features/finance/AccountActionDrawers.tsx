@@ -21,6 +21,7 @@ import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
+import { CorrectionNotice, type Correction } from './CorrectionNotice';
 
 const ok = (v: string) => v !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
 
@@ -374,14 +375,17 @@ export function CollectionDrawer({
   // on chosen invoices (of one shipment or several): paid first, the rest on the account
   const [chosen, setChosen] = useState(false);
   const [picks, setPicks] = useState<Record<number, string>>({});
-  const payerId = client?.id ?? collection?.client?.id ?? collection?.clientId ?? (clientId || null);
+  // an edit may correct the client, the method or the bank account (reversed and posted again)
+  const fixable = !!collection && editable && collection.depositStatus !== 'BOUNCED';
+  const clientMoved = !!collection && clientId !== '' && clientId !== (collection.client?.id ?? collection.clientId);
+  const payerId = client?.id ?? (clientId || null) ?? collection?.client?.id ?? collection?.clientId ?? null;
   const { data: openInvoices = [] } = useQuery({
     queryKey: [...financeKeys.all, 'open-invoices', payerId],
     queryFn: () => accountApi.openInvoices(payerId!),
     enabled: open && chosen && !!payerId && (!collection || editable),
   });
   // an edit keeps what it had chosen, even once paid in full
-  const kept: OpenInvoice[] = (collection?.targets ?? [])
+  const kept: OpenInvoice[] = (clientMoved ? [] : (collection?.targets ?? []))
     .filter((t) => !openInvoices.some((i) => i.id === t.invoiceId))
     .map((t) => ({
       id: t.invoiceId,
@@ -399,7 +403,7 @@ export function CollectionDrawer({
   // an edit that moves it to other invoices (of the same client): the money is not refunded
   const before = (collection?.targets ?? []).map((t) => `${t.invoiceId}:${Number(t.amount)}`).sort().join();
   const retargeted =
-    !!collection && (chosen ? picked.map(([id, v]) => `${id}:${Number(v)}`).sort().join() : '') !== before;
+    !!collection && (clientMoved || (chosen ? picked.map(([id, v]) => `${id}:${Number(v)}`).sort().join() : '') !== before);
   const pickedTotal = picked.reduce((t, [, v]) => t + (Number(v) || 0), 0);
   const toggle = (ids: number[], on: boolean) =>
     setPicks((p) => {
@@ -421,18 +425,33 @@ export function CollectionDrawer({
   }, [open, preselectShipmentId, owed.length]);
   const dueOf = (c: Currency) => Math.max(Number(owner?.accounts.find((a) => a.currency === c)?.summary.balance ?? 0), 0);
   const ahead = !collection && Number(amount) > dueOf(currency) && !!owner;
-  const banks = accounts.filter((a) => a.type === 'BANK' && a.isActive && a.currency === currency);
+  const banks = accounts.filter((a) => a.type === 'BANK' && (a.isActive || a.id === collection?.accountId) && a.currency === currency);
+  const methodLabel: Record<CollectionMethod, string> = { CASH: 'كاش (للخزنة)', TRANSFER: 'تحويل بنكي', CHEQUE: 'إيداع شيك' };
+  const methodMoved = !!collection && method !== collection.method;
+  const bankMoved = !!collection && method !== 'CASH' && bankId !== '' && bankId !== collection.accountId;
+  const corrections: Correction[] = !collection
+    ? []
+    : [
+        ...(clientMoved ? [{ label: 'العميل', from: collection.client?.name ?? '', to: clients.find((c) => c.id === clientId)?.name ?? '' }] : []),
+        ...(methodMoved ? [{ label: 'الطريقة', from: methodLabel[collection.method], to: methodLabel[method] }] : []),
+        ...(bankMoved || (methodMoved && (method === 'CASH' || collection.method === 'CASH'))
+          ? [{ label: 'الحساب المستلم', from: collection.account.name, to: method === 'CASH' ? 'الخزنة' : (accounts.find((a) => a.id === bankId)?.name ?? '—') }]
+          : []),
+      ];
   const save = useAction(
     () =>
       collection
         ? accountApi.updateCollection(collection.id, {
             version: collection.version,
+            ...(clientMoved ? { clientId: Number(clientId) } : {}),
+            ...(methodMoved ? { method } : {}),
+            ...(method !== 'CASH' && (bankMoved || methodMoved) ? { bankAccountId: Number(bankId) } : {}),
             amount: Number(amount),
             collectionDate: date,
             reference: reference.trim() || null,
             notes: notes.trim() || null,
             ...(retargeted ? { targets: chosen ? picked.map(([id, v]) => ({ invoiceId: Number(id), amount: Number(v) })) : [] } : {}),
-            ...(collection.method === 'CHEQUE' ? { chequeNo: chequeNo.trim() || null, chequeDueDate: chequeDue || null } : {}),
+            ...(method === 'CHEQUE' ? { chequeNo: chequeNo.trim() || null, chequeDueDate: chequeDue || null } : {}),
           })
         : accountApi.collect({
             clientId: client?.id ?? Number(clientId),
@@ -454,10 +473,10 @@ export function CollectionDrawer({
     save.reset();
     setProblem('');
     const owing = client?.accounts.find((a) => Number(a.summary.balance) > 0);
-    setClientId('');
+    setClientId(collection?.client?.id ?? collection?.clientId ?? '');
     setCurrency(collection?.currency ?? owing?.currency ?? 'EGP');
     setMethod(collection?.method ?? (bankOnly ? 'TRANSFER' : 'CASH'));
-    setBankId('');
+    setBankId(collection && collection.method !== 'CASH' ? collection.accountId : '');
     setAmount(collection?.amount ?? owing?.summary.balance ?? '');
     setDate(collection?.collectionDate.slice(0, 10) ?? today());
     setReference(collection?.reference ?? '');
@@ -476,8 +495,8 @@ export function CollectionDrawer({
     const n = Number(amount);
     if (!collection && !client && !clientId) return setProblem('اختر العميل');
     if (!(n > 0) || !ok(amount)) return setProblem('أدخل مبلغاً صحيحاً');
-    if (!collection && method !== 'CASH' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
-    if (method === 'CHEQUE' && !chequeNo.trim() && !collection) return setProblem('اكتب رقم الشيك');
+    if (method !== 'CASH' && !bankId) return setProblem('اختر الحساب البنكي المستلم');
+    if (method === 'CHEQUE' && !chequeNo.trim()) return setProblem('اكتب رقم الشيك');
     if (chosen && (!collection || retargeted)) {
       if (!picked.length) return setProblem('اختر الفواتير التي يُحصَّل عليها');
       if (picked.some(([, v]) => !(Number(v) > 0) || !ok(v))) return setProblem('أدخل مبلغ كل فاتورة مختارة');
@@ -531,6 +550,36 @@ export function CollectionDrawer({
       )}
       <form id="collection-form" noValidate onSubmit={submit} className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
+          {fixable && (
+            <>
+              <ComboField
+                label="العميل"
+                options={clients.map((c) => ({ value: c.id, label: c.name }))}
+                value={clientId}
+                onChange={(v) => {
+                  setClientId(v === '' ? '' : Number(v));
+                  setPicks({});
+                  setChosen(false);
+                }}
+              />
+              <SelectField
+                label="الطريقة"
+                options={(['CASH', 'TRANSFER', 'CHEQUE'] as CollectionMethod[])
+                  .filter((m) => m !== 'CASH' || !bankOnly || collection.method === 'CASH')
+                  .map((m) => ({ value: m, label: methodLabel[m] }))}
+                value={method}
+                onChange={(e) => setMethod(e.target.value as CollectionMethod)}
+              />
+              {method !== 'CASH' && (
+                <SelectField
+                  label="الحساب البنكي المستلم"
+                  options={banks.map((b) => ({ value: b.id, label: b.name }))}
+                  value={bankId}
+                  onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')}
+                />
+              )}
+            </>
+          )}
           {!collection && (
             <>
               {!client && (
@@ -571,7 +620,7 @@ export function CollectionDrawer({
             </>
           )}
           <TextField label={`المبلغ (${CURRENCIES[collection?.currency ?? currency].label})`} type="number" step="0.01" min="0.01" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          {retargeted && (
+          {retargeted && !clientMoved && (
             <p className="rounded-xl border border-warning/30 bg-warning/5 p-2 text-xs text-warning">
               يُرفع التحصيل من فواتيره السابقة ويُخصم من المختارة لنفس العميل، ولا يُرد المبلغ. يعود التحصيل للمراجعة.
             </p>
@@ -666,7 +715,7 @@ export function CollectionDrawer({
             </div>
           )}
           <EntryDate label="التاريخ" type="date" editing={!!collection} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
-          {(collection ? collection.method : method) === 'CHEQUE' && (
+          {method === 'CHEQUE' && (
             <div className="grid gap-3 sm:grid-cols-2">
               <TextField label="رقم الشيك" dir="ltr" value={chequeNo} maxLength={30} onChange={(e) => setChequeNo(e.target.value)} />
               <TextField label="تاريخ استحقاق الشيك" type="date" value={chequeDue} onChange={(e) => setChequeDue(e.target.value)} />
@@ -680,6 +729,20 @@ export function CollectionDrawer({
             </label>
           )}
           <TextField label="ملاحظات (إذا كان هناك خصم فاكتبه هنا)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+          <CorrectionNotice
+            changes={corrections}
+            posts={(bankMoved || methodMoved || clientMoved) && (collection?.depositStatus === 'DEPOSITED' || method === 'CASH')}
+            notes={[
+              ...(clientMoved
+                ? [
+                    `يرجع المبلغ على حساب ${collection?.client?.name ?? 'العميل القديم'} ويُخصم من حساب ${clients.find((c) => c.id === clientId)?.name ?? 'العميل الصحيح'}`,
+                    'يُلغى التوزيع على فواتير العميل القديم، واختر فواتير العميل الصحيح إن لزم',
+                  ]
+                : []),
+              ...(methodMoved && method === 'CASH' && collection?.depositStatus === 'AWAITING' ? ['يدخل المبلغ الخزنة الآن بتاريخ التحصيل'] : []),
+              ...(collection?.depositStatus === 'AWAITING' && method !== 'CASH' ? ['لم يُودَع بعد: لا قيد الآن، ويُقيَّد على الحساب الصحيح عند تأكيد الإيداع'] : []),
+            ]}
+          />
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}

@@ -38,6 +38,7 @@ import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAY
 import { accountOptions, useEditable } from './finance-helpers';
 import { ShippingLineDrawer, UsdCashDrawer } from './AccountantForms';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { CorrectionNotice } from './CorrectionNotice';
 import { receiptLabel } from './receipts-api';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
@@ -778,8 +779,25 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
  */
 function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () => void }) {
   const { can } = useAuth();
-  const [mode, setMode] = useState<'move' | 'cancel' | null>(null);
+  const [mode, setMode] = useState<'move' | 'cancel' | 'account' | null>(null);
   const [search, setSearch] = useState('');
+  // a clearer's custody paid from the wrong box or bank: the right one (reversed and posted again)
+  const { data: accounts = [] } = useAccounts(mode === 'account');
+  const [payFrom, setPayFrom] = useState<number | ''>('');
+  const [toAccount, setToAccount] = useState<number | ''>('');
+  const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
+  const box = accounts.find((a) => a.type === 'CASH' && a.currency === custody.currency);
+  const fromChoices = accounts.filter((a) => a.currency === custody.currency && a.ownership === 'COMPANY' && a.isActive && (a.type === 'CASH' || a.type === 'BANK'));
+  const target = accounts.find((a) => a.id === payFrom);
+  const reAccount = useAction(
+    () =>
+      custodyApi.updateIssue(custody.id, {
+        version: custody.version,
+        bankAccountId: target?.type === 'BANK' ? target.id : null,
+        ...(target?.type === 'BANK' ? { beneficiaryId: Number(toAccount), ...bankPaymentBody(pay), transferRef: pay.reference.trim() || undefined } : {}),
+      }),
+    { success: 'تم تصحيح الحساب المصروف منه', invalidate: [financeKeys.all] },
+  );
   const { data: shipments } = useShipmentSearch(search);
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const [reason, setReason] = useState('');
@@ -805,6 +823,19 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
           <Button variant="ghost" onClick={() => setMode('move')}>
             تغيير الشحنة
           </Button>
+          {isClearer && !custody.prior && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPayFrom(custody.sourceAccount.id);
+                setToAccount(custody.beneficiary?.id ?? '');
+                setPay(EMPTY_BANK_PAYMENT);
+                setMode('account');
+              }}
+            >
+              تغيير الحساب المصروف منه
+            </Button>
+          )}
           <Button variant="ghost" onClick={() => setMode('cancel')}>
             إلغاء العهدة
           </Button>
@@ -829,6 +860,39 @@ function IssueFix({ custody, onCancelled }: { custody: Custody; onCancelled: () 
           <div className="flex gap-2">
             <Button disabled={!shipmentId} loading={move.isPending} onClick={() => move.mutateAsync(undefined).then(() => setMode(null), () => undefined)}>
               انقل العهدة
+            </Button>
+            <Button variant="ghost" onClick={() => setMode(null)}>
+              رجوع
+            </Button>
+          </div>
+        </div>
+      )}
+      {mode === 'account' && (
+        <div className="space-y-3">
+          <SelectField
+            label="صُرفت من"
+            options={fromChoices.map((a) => ({ value: a.id, label: a.id === box?.id ? `${a.name} (نقداً)` : a.name }))}
+            value={payFrom}
+            onChange={(e) => setPayFrom(e.target.value ? Number(e.target.value) : '')}
+          />
+          {target?.type === 'BANK' && (
+            <>
+              <BeneficiaryPicker value={toAccount} onChange={setToAccount} clearer={custody.clearer ?? undefined} />
+              <BankPaymentFields value={pay} onChange={setPay} errors={{}} currency={custody.currency} />
+            </>
+          )}
+          <CorrectionNotice
+            changes={target && target.id !== custody.sourceAccount.id ? [{ label: 'صُرفت من', from: custody.sourceAccount.name, to: target.name }] : []}
+            notes={target ? [`يرجع المبلغ إلى ${custody.sourceAccount.name} ويُخصم من ${target.name}`] : []}
+          />
+          {reAccount.error ? <ErrorBox error={reAccount.error} /> : null}
+          <div className="flex gap-2">
+            <Button
+              disabled={!target || target.id === custody.sourceAccount.id || (target.type === 'BANK' && !toAccount)}
+              loading={reAccount.isPending}
+              onClick={() => reAccount.mutateAsync(undefined).then(() => setMode(null), () => undefined)}
+            >
+              صحّح الحساب
             </Button>
             <Button variant="ghost" onClick={() => setMode(null)}>
               رجوع

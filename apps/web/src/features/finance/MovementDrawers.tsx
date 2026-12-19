@@ -1,4 +1,5 @@
 import { EntryDate } from './EntryDate';
+import { CorrectionNotice } from './CorrectionNotice';
 import { CancelSection } from './CancelSection';
 import { isCancelable, type CancelableType } from './cancel-api';
 import { ChargesSummary } from './ChargesSummary';
@@ -255,10 +256,22 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
   const kind = useWatch({ control, name: 'kind' });
   const accountId = Number(useWatch({ control, name: 'accountId' }));
   const account = accounts.find((a) => a.id === accountId);
+  const direction = useWatch({ control, name: 'direction' });
+  // an edit may correct the account and, for a settlement, the direction (reversed and posted again)
+  const accountMoved = !!movement && !!accountId && accountId !== movement.account.id;
+  const turned = !!movement && movement.kind === 'ADJUSTMENT' && !!direction && direction !== movement.direction;
+  const DIRECTION_LABEL = { IN: 'دخول', OUT: 'خروج' } as const;
   const save = useAction(
     (f: OtherOut) =>
       movement
-        ? financeApi.updateOther(movement.id, { version: movement.version, amount: f.amount, reason: f.reason, movementDate: f.movementDate })
+        ? financeApi.updateOther(movement.id, {
+            version: movement.version,
+            amount: f.amount,
+            reason: f.reason,
+            movementDate: f.movementDate,
+            ...(accountMoved ? { accountId: f.accountId } : {}),
+            ...(turned ? { direction: f.direction } : {}),
+          })
         : financeApi.createOther({ ...f, direction: f.kind === 'ADJUSTMENT' ? f.direction : undefined }),
     { success: movement ? 'تم حفظ الحركة' : 'تم تسجيل الحركة', invalidate: [financeKeys.all] },
   );
@@ -287,7 +300,8 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
     return save.mutateAsync(f).then(onClose, () => undefined);
   };
   const e = formState.errors;
-  const fixed = !!movement; // account, kind and direction do not change after recording
+  const fixed = !!movement; // the kind does not change after recording
+  const choices = movement ? accounts.filter((a) => a.currency === movement.account.currency && (a.isActive || a.id === movement.account.id)) : accounts;
 
   return (
     <Drawer
@@ -320,15 +334,13 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           />
           <SelectField
             label="الخزنة / الحساب"
-            disabled={fixed}
-            options={accountOptions(kind === 'BANK_CHARGES' ? accounts.filter((a) => a.type === 'BANK') : accounts, movement?.account.id)}
+            options={accountOptions(kind === 'BANK_CHARGES' ? choices.filter((a) => a.type === 'BANK') : choices, movement?.account.id)}
             error={e.accountId?.message}
             {...register('accountId')}
           />
           {kind === 'ADJUSTMENT' && (
             <SelectField
               label="الاتجاه"
-              disabled={fixed}
               options={[
                 { value: 'IN', label: 'دخول (زيادة الرصيد)' },
                 { value: 'OUT', label: 'خروج (نقص الرصيد)' },
@@ -339,6 +351,14 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           <TextField label={`المبلغ${account ? ` (${account.currency})` : ''}`} type="number" step="0.01" min="0.01" dir="ltr" error={e.amount?.message} {...register('amount')} />
           <TextField label="السبب" error={e.reason?.message} {...register('reason')} />
           <EntryDate label="التاريخ" type="date" editing={!!movement} max={today()} error={e.movementDate?.message} {...register('movementDate')} />
+          {movement && (
+            <CorrectionNotice
+              changes={[
+                ...(accountMoved ? [{ label: 'الخزنة / الحساب', from: movement.account.name, to: account?.name ?? '' }] : []),
+                ...(turned ? [{ label: 'الاتجاه', from: DIRECTION_LABEL[movement.direction], to: DIRECTION_LABEL[direction] }] : []),
+              ]}
+            />
+          )}
         </fieldset>
         {save.error ? <ErrorBox error={save.error} /> : null}
         {movement && <Attachments type="OTHER" id={movement.id} />}

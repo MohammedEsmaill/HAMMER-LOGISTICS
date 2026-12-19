@@ -505,20 +505,50 @@ export class ClearerFeesService {
         dto.paymentDate !== undefined
           ? await openDate(tx, dto.paymentDate, 'تاريخ الصرف', actor)
           : before.paymentDate;
-      const account = await tx.moneyAccount.findUniqueOrThrow({
-        where: { id: before.accountId },
-      });
-      const bank = bankPayment(account, {
-        paymentMethod:
-          dto.paymentMethod !== undefined
-            ? dto.paymentMethod
-            : before.paymentMethod,
-        bankCharges:
-          dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
-        reference:
-          dto.transferRef !== undefined ? dto.transferRef : before.transferRef,
-      });
+      // a correction of the account it was paid from, and of the clearer's account paid
+      const accountMoves =
+        dto.accountId !== undefined && dto.accountId !== before.accountId;
+      const account = accountMoves
+        ? await egpPayingAccount(tx, dto.accountId!)
+        : await tx.moneyAccount.findUniqueOrThrow({
+            where: { id: before.accountId },
+          });
+      if (accountMoves) assertMayRecordOn(actor, account, 'finance.fees.pay');
+      const beneficiaryId =
+        account.type !== 'BANK'
+          ? null
+          : (dto.beneficiaryId ?? before.beneficiaryId);
+      if (account.type === 'BANK') {
+        if (!beneficiaryId)
+          throw new BadRequestException('اختر حساب المستخلص الذي حُوِّل إليه');
+        if (beneficiaryId !== before.beneficiaryId)
+          await payableBeneficiary(tx, beneficiaryId, before.clearerId);
+      }
+      const bank = bankPayment(
+        account,
+        accountMoves && account.type !== 'BANK'
+          ? {
+              paymentMethod: dto.paymentMethod,
+              bankCharges: dto.bankCharges,
+              reference: dto.transferRef,
+            }
+          : {
+              paymentMethod:
+                dto.paymentMethod !== undefined
+                  ? dto.paymentMethod
+                  : before.paymentMethod,
+              bankCharges:
+                dto.bankCharges !== undefined
+                  ? dto.bankCharges
+                  : before.bankCharges,
+              reference:
+                dto.transferRef !== undefined
+                  ? dto.transferRef
+                  : before.transferRef,
+            },
+      );
       const moneyChanged =
+        accountMoves ||
         !amount.equals(before.amount) ||
         !bank.bankCharges.equals(before.bankCharges) ||
         paymentDate.getTime() !== before.paymentDate.getTime();
@@ -529,6 +559,8 @@ export class ClearerFeesService {
         data: {
           amount,
           paymentDate,
+          accountId: account.id,
+          beneficiaryId,
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
           bankCharges: bank.bankCharges,

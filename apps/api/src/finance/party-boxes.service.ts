@@ -282,13 +282,29 @@ export class PartyBoxesService {
         dto.entryDate !== undefined
           ? await openDate(tx, dto.entryDate, 'تاريخ الحركة', actor)
           : before.entryDate;
+      // a correction of the box it moved, or of its direction
+      const boxId = dto.boxId ?? before.boxId;
+      const direction = dto.direction ?? before.direction;
+      const boxMoves = boxId !== before.boxId;
+      if (boxMoves) {
+        const [from, to] = await Promise.all([
+          tx.partyBox.findUniqueOrThrow({ where: { id: before.boxId } }),
+          this.lock(tx, boxId),
+        ]);
+        if (to.currency !== from.currency)
+          throw new BadRequestException('اختر خزنة بعملة الحركة نفسها');
+      }
       const moneyChanged =
+        boxMoves ||
+        direction !== before.direction ||
         !amount.equals(before.amount) ||
         entryDate.getTime() !== before.entryDate.getTime();
       if (moneyChanged) await this.reverse(tx, { entryId: id }, actor.id);
       const after = await tx.partyBoxEntry.update({
         where: { id },
         data: {
+          boxId,
+          direction,
           amount,
           entryDate,
           description: dto.description,

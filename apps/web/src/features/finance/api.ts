@@ -344,7 +344,7 @@ export const financeApi = {
   updateTransfer: (id: number, input: Partial<TransferInput> & { version: number }) =>
     api.patch<Transfer>(`/finance/transfers/${id}`, input),
   createOther: (input: OtherInput) => api.post<OtherMovement>('/finance/other-movements', input),
-  updateOther: (id: number, input: { version: number; amount?: number; reason?: string; movementDate?: string; beneficiaryId?: number }) =>
+  updateOther: (id: number, input: { version: number; accountId?: number; direction?: 'IN' | 'OUT'; amount?: number; reason?: string; movementDate?: string; beneficiaryId?: number }) =>
     api.patch<OtherMovement>(`/finance/other-movements/${id}`, input),
   act: (type: DocType, id: number, action: ApprovalAction, version: number, reason?: string) =>
     api.post<{ approvalStatus: ApprovalStatus; version: number }>(`/finance/approvals/${type}/${id}/${action}`, { version, reason }),

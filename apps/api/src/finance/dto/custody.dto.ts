@@ -128,6 +128,13 @@ export class UpdateIssueDto extends BankPaymentDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the bank account it was really paid from (null: the cash box, a clearer's) */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  bankAccountId?: number | null;
+
   /** While open: moved to the right shipment */
   @IsOptional()
   @IsInt()
@@ -350,6 +357,18 @@ export class UpdateFeePaymentDto extends BankPaymentDto {
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** a correction: the EGP box or bank account it was really paid from */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  accountId?: number;
+
+  /** a correction: the clearer's own account it was transferred to (a bank payment) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number;
 
   @IsOptional()
   @Trim()

@@ -112,17 +112,25 @@ export class PermitCopiesService {
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.copyDate);
       await this.openTemporary(tx, before.shipmentId);
+      // a correction of the shipment: the right one, open, not a special client's
+      const shipmentId = dto.shipmentId ?? before.shipmentId;
+      if (shipmentId !== before.shipmentId) {
+        await this.openTemporary(tx, shipmentId);
+        await assertNotSpecial(tx, shipmentId, 'نسخ سماح');
+      }
       if (dto.clearerId) await this.assertClearer(tx, dto.clearerId);
-      if (dto.reference)
+      const reference = dto.reference ?? (shipmentId !== before.shipmentId ? before.reference : null);
+      if (reference)
         await assertReceiptsFree(
           tx,
-          [dto.reference],
+          [reference],
           { permitCopyId: id },
-          { shipmentId: before.shipmentId, confirmed: dto.confirmReceiptElsewhere },
+          { shipmentId, confirmed: dto.confirmReceiptElsewhere },
         );
       const after = await tx.permitCopy.update({
         where: { id },
         data: {
+          shipmentId,
           clearerId: dto.clearerId,
           amount: dto.amount !== undefined ? decimal(dto.amount) : undefined,
           tip: dto.tip !== undefined ? decimal(dto.tip) : undefined,

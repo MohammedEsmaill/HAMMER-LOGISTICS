@@ -138,6 +138,17 @@ export class UpdateOtherMovementDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the box or bank account it really moved (the same currency) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  accountId?: number;
+
+  /** a correction: in or out (a settlement only: funding and bank charges are fixed) */
+  @IsOptional()
+  @IsEnum(MoneyDirection)
+  direction?: MoneyDirection;
+
   @IsOptional()
   @PositiveMoney()
   amount?: number;

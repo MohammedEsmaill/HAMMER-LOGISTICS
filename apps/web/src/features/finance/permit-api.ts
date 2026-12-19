@@ -40,7 +40,7 @@ export const usePermitCopies = (shipmentId: number) =>
 
 export const permitApi = {
   create: (input: PermitCopyInput) => api.post<PermitCopy>('/finance/permit-copies', input),
-  update: (id: number, input: Partial<Omit<PermitCopyInput, 'shipmentId' | 'reference' | 'notes'>> & { version: number; reference?: string | null; notes?: string | null }) =>
+  update: (id: number, input: Partial<Omit<PermitCopyInput, 'reference' | 'notes'>> & { version: number; reference?: string | null; notes?: string | null }) =>
     api.patch<PermitCopy>(`/finance/permit-copies/${id}`, input),
   remove: (id: number, version: number) => api.delete(`/finance/permit-copies/${id}`, { version }),
 };

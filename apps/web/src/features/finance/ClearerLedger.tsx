@@ -31,6 +31,7 @@ import { financeKeys, money, STATUS, today, useAccounts, type ApprovalStatus } f
 import { custodyApi, type FeePayment } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
+import { CorrectionNotice } from './CorrectionNotice';
 import { SettlementDrawer } from './SettlementDrawer';
 import { dueTone, sideOf, type ClearerPosition } from './settlement-api';
 import type { ClearerTotals } from './custody-api';
@@ -471,6 +472,8 @@ export function ClearerPaymentDrawer({
   const [pay, setPay] = useState<BankPaymentValue>(EMPTY_BANK_PAYMENT);
   const [payErrors, setPayErrors] = useState<Partial<Record<keyof BankPaymentValue, string>>>({});
   const source = accounts.find((a) => a.id === accountId);
+  // an edit may correct the account it was paid from (reversed and posted again)
+  const accountMoved = !!payment && !!accountId && accountId !== payment.account.id;
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
   const [notes, setNotes] = useState('');
@@ -480,6 +483,8 @@ export function ClearerPaymentDrawer({
       payment
         ? custodyApi.updateFeePayment(payment.id, {
             version: payment.version,
+            ...(accountMoved ? { accountId: Number(accountId) } : {}),
+            ...(source?.type === 'BANK' && beneficiaryId && beneficiaryId !== payment.beneficiary?.id ? { beneficiaryId: Number(beneficiaryId) } : {}),
             amount: Number(amount),
             paymentDate: date,
             notes: notes.trim() || null,
@@ -522,7 +527,7 @@ export function ClearerPaymentDrawer({
     if (!(n > 0) || !/^\d+(\.\d{1,2})?$/.test(amount)) return setProblem('أدخل مبلغاً صحيحاً');
     if (!source) return setProblem('اختر الخزنة أو الحساب البنكي');
     if (!payment && n > Number(source.balance)) return setProblem(`رصيد ${source.name} ${money(source.balance)} فقط`);
-    if (!payment && source.type === 'BANK' && !beneficiaryId) return setProblem('اختر حساب المستخلص الذي ستحوّل إليه');
+    if (source.type === 'BANK' && !beneficiaryId) return setProblem('اختر حساب المستخلص الذي ستحوّل إليه');
     if (source.type === 'BANK') {
       const p = bankPaymentProblems(pay);
       setPayErrors(p);
@@ -595,7 +600,6 @@ export function ClearerPaymentDrawer({
           )}
           <SelectField
             label="من"
-            disabled={!!payment}
             options={sources.map((a) => ({
               value: a.id,
               label: `${a.name} · ${money(a.balance, a.currency)}`,
@@ -603,20 +607,19 @@ export function ClearerPaymentDrawer({
             value={accountId}
             onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : '')}
           />
-          {source?.type === 'BANK' &&
-            (payment ? (
-              <p className="rounded-xl bg-surface-2 p-3 text-sm">
-                تحويل إلى {payment.beneficiary?.name} · {payment.beneficiary?.bankName} {payment.beneficiary?.accountNumber}
-              </p>
-            ) : (
-              who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who} />
-            ))}
+          {source?.type === 'BANK' && who && <BeneficiaryPicker value={beneficiaryId} onChange={setBeneficiaryId} clearer={who} />}
           {source?.type === 'BANK' && <BankPaymentFields value={pay} onChange={setPay} errors={payErrors} />}
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField label="المبلغ (جنيه)" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
             <EntryDate label="التاريخ" type="date" editing={!!payment} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <TextField label="ملاحظات (اختياري)" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          {payment && (
+            <CorrectionNotice
+              changes={accountMoved ? [{ label: 'من', from: payment.account.name, to: source?.name ?? '' }] : []}
+              notes={[`يرجع المبلغ إلى ${payment.account.name} ويُخصم من ${source?.name ?? ''}`]}
+            />
+          )}
         </fieldset>
         {problem && (
           <p role="alert" className="text-sm text-danger">

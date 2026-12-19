@@ -16,6 +16,9 @@ import { useClearerStatement } from './ClearerLedger';
 import { ApprovalTrail } from './MovementDrawers';
 import { PERMIT_COPY_PRICE, PERMIT_COPY_TIP, permitApi, type PermitCopy } from './permit-api';
 import { ReceiptHeldCheck } from './ReceiptHeld';
+import { CorrectionNotice } from './CorrectionNotice';
+import { ComboField } from '@/components/ui/ComboField';
+import { useShipmentSearch } from './custody-api';
 import { receiptLabel } from './receipts-api';
 
 const validAmount = (v: string) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
@@ -50,11 +53,19 @@ export function PermitCopyDrawer({
   const [date, setDate] = useState(today());
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
+  // an edit may correct the shipment (temporary admission, its account open)
+  const [search, setSearch] = useState('');
+  const { data: found } = useShipmentSearch(search);
+  const [shipmentId, setShipmentId] = useState<number | ''>('');
+  const shipmentMoved = !!copy && !!shipmentId && shipmentId !== copy.shipment.id;
+  const pickedShipment = found?.items.find((s) => s.id === shipmentId);
 
   useEffect(() => {
     if (!open) return;
     setProblems({});
     setClearerId(copy?.clearer.id ?? defaultClearerId ?? '');
+    setShipmentId(copy?.shipment.id ?? '');
+    setSearch('');
     setReference(copy?.reference ?? '');
     setReceiptHeld(copy?.receiptHeld ?? true);
     setAmount(copy?.amount ?? String(PERMIT_COPY_PRICE));
@@ -69,6 +80,7 @@ export function PermitCopyDrawer({
       copy
         ? permitApi.update(copy.id, {
             version: copy.version,
+            ...(shipmentMoved ? { shipmentId: Number(shipmentId) } : {}),
             clearerId: clearerId ? Number(clearerId) : undefined,
             amount: Number(amount),
             tip: Number(tip) || 0,
@@ -144,6 +156,26 @@ export function PermitCopyDrawer({
     >
       <form id="permit-form" noValidate onSubmit={submit} className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
+          {copy && editable && (
+            <ComboField
+              label="الشحنة"
+              placeholder="أدخل رقم الملف أو البوليصة"
+              options={[
+                { value: copy.shipment.id, label: `${copy.shipment.fileNo} · ${copy.shipment.client.name}` },
+                ...(found?.items ?? []).filter((s) => s.id !== copy.shipment.id).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` })),
+              ]}
+              value={shipmentId}
+              onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+              onQueryChange={setSearch}
+            />
+          )}
+          {copy && (
+            <CorrectionNotice
+              changes={shipmentMoved ? [{ label: 'الشحنة', from: copy.shipment.fileNo, to: pickedShipment?.fileNo ?? '' }] : []}
+              posts={false}
+              notes={['تُرفع نسخة السماح من حساب الشحنة القديمة وتُحسب على الشحنة الصحيحة (سماح مؤقت وحسابها مفتوح)']}
+            />
+          )}
           <SelectField
             label="المستخلص"
             options={[

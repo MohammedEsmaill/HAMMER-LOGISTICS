@@ -105,6 +105,12 @@ export class UpdateSalaryDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the employee it was really paid to */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  employeeId?: number;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
@@ -223,6 +229,12 @@ export class UpdateAdvanceDto {
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** a correction: the employee it was really paid to */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  employeeId?: number;
 
   @IsOptional()
   @PositiveMoney()

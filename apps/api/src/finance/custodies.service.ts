@@ -537,12 +537,50 @@ export class CustodiesService {
           );
         await this.assertRep(tx, dto.repId);
       }
-      if (dto.beneficiaryId !== undefined) {
-        if (!transfer)
+      // a correction of the account it was paid from (a bank transfer, a clearer's)
+      const current = await tx.moneyAccount.findUniqueOrThrow({
+        where: { id: before.sourceAccountId },
+      });
+      const accountMoves =
+        dto.bankAccountId !== undefined &&
+        (dto.bankAccountId ?? null) !==
+          (current.type === 'BANK' ? current.id : null);
+      if (accountMoves && before.prior)
+        throw new BadRequestException('العهدة السابقة لم تُصرف من خزنة أو بنك');
+      const account = accountMoves
+        ? await this.sourceAccount(tx, {
+            holderType: before.holderType,
+            bankAccountId: dto.bankAccountId ?? undefined,
+          })
+        : current;
+      if (accountMoves) {
+        if (account.currency !== before.currency)
+          throw new BadRequestException('اختر حساباً بعملة العهدة نفسها');
+        assertMayRecordOn(actor, account, 'finance.custody.manage');
+      }
+      // paid by bank: to the agency (a transfer) or to the clearer's own account
+      const beneficiaryId =
+        account.type !== 'BANK'
+          ? null
+          : dto.beneficiaryId !== undefined
+            ? dto.beneficiaryId
+            : before.beneficiaryId;
+      if (account.type === 'BANK' && !beneficiaryId)
+        throw new BadRequestException(
+          before.holderType === 'CLEARER'
+            ? 'اختر حساب المستخلص الذي حُوِّل إليه'
+            : 'اختر الحساب المستلم (المستفيد)',
+        );
+      if (beneficiaryId && beneficiaryId !== before.beneficiaryId) {
+        if (!transfer && before.holderType !== 'CLEARER')
           throw new BadRequestException(
             'يُغيَّر التوكيل في التحويل لخط ملاحي فقط',
           );
-        await payableBeneficiary(tx, dto.beneficiaryId);
+        await payableBeneficiary(
+          tx,
+          beneficiaryId,
+          before.holderType === 'CLEARER' ? before.clearerId! : undefined,
+        );
       }
       const rule = HOLDERS[before.holderType];
       if (before.holderType === 'CLEARER') dto.purposeId = undefined;
@@ -557,20 +595,35 @@ export class CustodiesService {
         dto.issueDate !== undefined
           ? await openDate(tx, dto.issueDate, 'تاريخ الصرف', actor)
           : before.issueDate;
-      const account = await tx.moneyAccount.findUniqueOrThrow({
-        where: { id: before.sourceAccountId },
-      });
-      const bank = bankPayment(account, {
-        paymentMethod:
-          dto.paymentMethod !== undefined
-            ? dto.paymentMethod
-            : before.paymentMethod,
-        bankCharges:
-          dto.bankCharges !== undefined ? dto.bankCharges : before.bankCharges,
-        reference:
-          dto.transferRef !== undefined ? dto.transferRef : before.transferRef,
-      });
+      const bank = bankPayment(
+        account,
+        accountMoves && account.type !== 'BANK'
+          ? {
+              paymentMethod: dto.paymentMethod,
+              bankCharges: dto.bankCharges,
+              reference: dto.transferRef,
+            }
+          : {
+              paymentMethod:
+                dto.paymentMethod !== undefined
+                  ? dto.paymentMethod
+                  : before.paymentMethod,
+              bankCharges:
+                dto.bankCharges !== undefined
+                  ? dto.bankCharges
+                  : before.bankCharges,
+              reference:
+                dto.transferRef !== undefined
+                  ? dto.transferRef
+                  : before.transferRef,
+            },
+      );
+      if (transfer && bank.paymentMethod === 'CHEQUE')
+        throw new BadRequestException(
+          'التحويل لخط ملاحي بالتحويل البنكي فقط، ولا يُقبل بشيك',
+        );
       const moneyChanged =
+        accountMoves ||
         !amount.equals(before.amount) ||
         !bank.bankCharges.equals(before.bankCharges) ||
         issueDate.getTime() !== before.issueDate.getTime();
@@ -591,7 +644,8 @@ export class CustodiesService {
             ? APPROVAL_RESET
             : {}),
           purposeId: dto.purposeId,
-          beneficiaryId: dto.beneficiaryId,
+          sourceAccountId: account.id,
+          beneficiaryId,
           repId: transfer ? dto.repId : undefined,
           transferRef: bank.reference,
           paymentMethod: bank.paymentMethod,
@@ -647,6 +701,9 @@ export class CustodiesService {
             ? `المبلغ ${before.amount.toFixed(2)} ← ${after.amount.toFixed(2)}`
             : null,
           before.shipmentId !== after.shipmentId ? 'الشحنة' : null,
+          before.sourceAccountId !== after.sourceAccountId
+            ? 'الحساب المصروف منه'
+            : null,
           before.issueDate.getTime() !== after.issueDate.getTime()
             ? 'التاريخ'
             : null,
@@ -1020,7 +1077,10 @@ export class CustodiesService {
    * transfer into his own account. USD deposit (WAY_OUT): the USD cash box. Bank
    * transfer: the chosen bank.
    */
-  private async sourceAccount(tx: Tx, dto: IssueCustodyDto) {
+  private async sourceAccount(
+    tx: Tx,
+    dto: Pick<IssueCustodyDto, 'holderType' | 'bankAccountId'>,
+  ) {
     const byBank =
       dto.holderType === 'BANK_TRANSFER' ||
       (dto.holderType === 'CLEARER' && !!dto.bankAccountId);

@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { Trim } from '../../common/validation';
 import { BankPaymentDto } from '../bank-payment';
@@ -117,6 +118,26 @@ export class UpdatePartyMovementDto extends BankPaymentDto {
   @IsInt()
   @Min(0)
   version!: number;
+
+  /** a correction: the party it really was with (its accounts and box are chosen again) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  partyId?: number;
+
+  /** the party's bank account paid (as when recorded) */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  beneficiaryId?: number | null;
+
+  /** the party's personal account (as when recorded) */
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  personalAccountId?: number | null;
 
   /** the sister company's box on the other side (null: none) */
   @IsOptional()

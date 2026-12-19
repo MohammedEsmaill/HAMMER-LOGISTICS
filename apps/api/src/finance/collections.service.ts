@@ -218,7 +218,22 @@ export class CollectionsService {
       await claimDocument(tx, 'COLLECTION', id, dto.version);
       const before = await tx.collection.findUniqueOrThrow({ where: { id } });
       const { resetApproval } = assertCanEdit(actor, before);
-      await this.lockClient(tx, before.clientId);
+      if (before.depositStatus === 'BOUNCED')
+        throw new BadRequestException('هذا التحصيل ارتد، ولا يُعدَّل');
+      // a correction of the client: the old and the new one, locked in order
+      const clientId = dto.clientId ?? before.clientId;
+      const clientMoves = clientId !== before.clientId;
+      if (clientMoves) {
+        const client = await tx.client.findUnique({
+          where: { id: clientId },
+          select: { id: true },
+        });
+        if (!client) throw new NotFoundException('العميل غير موجود');
+      }
+      for (const c of [...new Set([before.clientId, clientId])].sort(
+        (x, y) => x - y,
+      ))
+        await this.lockClient(tx, c);
       await assertDayEditable(tx, actor, before.collectionDate);
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
@@ -226,45 +241,90 @@ export class CollectionsService {
         dto.collectionDate !== undefined
           ? await openDate(tx, dto.collectionDate, 'تاريخ التحصيل', actor)
           : before.collectionDate;
-      if (before.depositStatus === 'BOUNCED')
-        throw new BadRequestException('هذا التحصيل ارتد، ولا يُعدَّل');
+      // a correction of how it was paid or of the account that received it
+      const method = dto.method ?? before.method;
+      const accountMoves =
+        method !== before.method ||
+        (dto.bankAccountId !== undefined &&
+          dto.bankAccountId !== before.accountId);
+      let accountId = before.accountId;
+      if (accountMoves) {
+        const account = await this.receivingAccount(tx, {
+          method,
+          currency: before.currency,
+          bankAccountId:
+            method === 'CASH'
+              ? undefined
+              : (dto.bankAccountId ??
+                (before.method === 'CASH' ? undefined : before.accountId)),
+        });
+        assertMayRecordOn(actor, account, 'finance.collections.manage');
+        accountId = account.id;
+      }
+      const chequeNo =
+        method !== 'CHEQUE'
+          ? null
+          : dto.chequeNo !== undefined
+            ? dto.chequeNo
+            : before.chequeNo;
+      if (method === 'CHEQUE' && !chequeNo)
+        throw new BadRequestException('اكتب رقم الشيك');
+      // cash is in the box at once; a transfer or a cheque keeps its deposit as it was
+      const nowCash = method === 'CASH' && before.depositStatus !== 'DEPOSITED';
+      const wasIn = before.depositStatus === 'DEPOSITED';
+      const inAccount = wasIn || nowCash;
       // in the account: on the day it was deposited (the collection's own, unless confirmed later)
-      const inAccount = before.depositStatus === 'DEPOSITED';
-      const confirmedLater = before.depositedById !== null;
+      const confirmedLater = wasIn && before.depositedById !== null;
       const dateMoves =
         collectionDate.getTime() !== before.collectionDate.getTime();
-      const moneyChanged =
-        inAccount &&
-        (!amount.equals(before.amount) || (dateMoves && !confirmedLater));
-      const depositDate =
-        inAccount && !confirmedLater ? collectionDate : before.depositDate;
-      if (moneyChanged)
+      const depositDate = !inAccount
+        ? null
+        : confirmedLater
+          ? before.depositDate
+          : collectionDate;
+      const reverse =
+        wasIn &&
+        (accountMoves ||
+          !amount.equals(before.amount) ||
+          (dateMoves && !confirmedLater));
+      if (reverse)
         await this.ledger.reverseDocument(tx, 'COLLECTION', id, actor.id);
-      if (dto.targets !== undefined)
+      // the invoices of the old client are not the new one's: chosen again
+      if (dto.targets !== undefined || clientMoves)
         await tx.collectionTarget.deleteMany({ where: { collectionId: id } });
       const after = await tx.collection.update({
         where: { id },
         data: {
+          clientId,
+          // an old collection on a shipment of the other client: on the account now
+          shipmentId: clientMoves ? null : undefined,
+          method,
+          accountId,
           amount,
           collectionDate,
           reference: dto.reference === undefined ? undefined : dto.reference,
           notes: dto.notes === undefined ? undefined : dto.notes,
           depositDate,
-          ...(before.method === 'CHEQUE'
+          ...(nowCash
             ? {
-                chequeNo: dto.chequeNo === undefined ? undefined : dto.chequeNo,
-                chequeDueDate:
-                  dto.chequeDueDate === undefined
-                    ? undefined
-                    : dto.chequeDueDate,
+                depositStatus: 'DEPOSITED' as const,
+                depositedById: null,
+                depositedAt: null,
               }
             : {}),
+          chequeNo,
+          chequeDueDate:
+            method !== 'CHEQUE'
+              ? null
+              : dto.chequeDueDate !== undefined
+                ? dto.chequeDueDate
+                : before.chequeDueDate,
           ...(resetApproval ? APPROVAL_RESET : {}),
         },
       });
       if (dto.targets !== undefined)
         await this.writeTargets(tx, after, dto.targets);
-      else {
+      else if (!clientMoves) {
         const chosen = await tx.collectionTarget.aggregate({
           where: { collectionId: id },
           _sum: { amount: true },
@@ -274,7 +334,7 @@ export class CollectionsService {
             'المبلغ أقل مما وُزِّع على الفواتير: عدّل التوزيع أولاً',
           );
       }
-      if (moneyChanged)
+      if (inAccount && (reverse || !wasIn))
         await this.post(
           tx,
           id,
@@ -284,6 +344,7 @@ export class CollectionsService {
           actor.id,
         );
       await recomputeClientPayments(tx, before.clientId);
+      if (clientMoves) await recomputeClientPayments(tx, clientId);
       await this.audit.log(
         {
           userId: actor.id,
@@ -542,7 +603,10 @@ export class CollectionsService {
     return tx.$queryRaw`SELECT 1 FROM "clients" WHERE "id" = ${clientId} FOR UPDATE`;
   }
 
-  private async receivingAccount(tx: Tx, dto: CreateCollectionDto) {
+  private async receivingAccount(
+    tx: Tx,
+    dto: Pick<CreateCollectionDto, 'method' | 'currency' | 'bankAccountId'>,
+  ) {
     if (dto.method === 'CASH') {
       if (dto.bankAccountId)
         throw new BadRequestException('التحصيل النقدي يدخل الخزنة');

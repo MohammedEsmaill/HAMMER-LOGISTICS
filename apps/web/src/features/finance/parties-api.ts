@@ -128,6 +128,7 @@ export const partiesApi = {
     id: number,
     input: {
       version: number;
+      partyId?: number;
       accountId?: number;
       amount?: number;
       movementDate?: string;
@@ -143,7 +144,7 @@ export const partiesApi = {
   updateBox: (id: number, input: { openingBalance: number }) => api.patch<PartyBox>(`/finance/party-boxes/${id}`, input),
   createBoxEntry: (input: { boxId: number; direction: Direction; amount: number; entryDate?: string; description: string; notes?: string }) =>
     api.post<PartyBoxEntry>('/finance/party-box-entries', input),
-  updateBoxEntry: (id: number, input: { version: number; amount?: number; entryDate?: string; description?: string; notes?: string | null }) =>
+  updateBoxEntry: (id: number, input: { version: number; boxId?: number; direction?: Direction; amount?: number; entryDate?: string; description?: string; notes?: string | null }) =>
     api.patch<PartyBoxEntry>(`/finance/party-box-entries/${id}`, input),
 };
 

@@ -488,24 +488,42 @@ export class ExpensesService {
       });
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.expenseDate);
-      const account = await tx.moneyAccount.findUniqueOrThrow({
-        where: { id: before.accountId },
-      });
+      // a correction of the account it was paid from: its own method and charges
+      const accountMoves =
+        dto.accountId !== undefined && dto.accountId !== before.accountId;
+      const account = accountMoves
+        ? await egpPayingAccount(tx, dto.accountId!)
+        : await tx.moneyAccount.findUniqueOrThrow({
+            where: { id: before.accountId },
+          });
+      if (accountMoves)
+        assertMayRecordOn(
+          actor,
+          account.type === 'CARD' ? { type: 'BANK' } : account,
+          'finance.expenses.manage',
+        );
       const bank =
         account.type === 'CARD'
           ? NO_BANK
-          : bankPayment(account, {
-              paymentMethod:
-                dto.paymentMethod !== undefined
-                  ? dto.paymentMethod
-                  : before.paymentMethod,
-              reference:
-                dto.reference !== undefined ? dto.reference : before.reference,
-              bankCharges:
-                dto.bankCharges !== undefined
-                  ? dto.bankCharges
-                  : before.bankCharges,
-            });
+          : bankPayment(
+              account,
+              accountMoves && account.type !== 'BANK'
+                ? dto
+                : {
+                    paymentMethod:
+                      dto.paymentMethod !== undefined
+                        ? dto.paymentMethod
+                        : before.paymentMethod,
+                    reference:
+                      dto.reference !== undefined
+                        ? dto.reference
+                        : before.reference,
+                    bankCharges:
+                      dto.bankCharges !== undefined
+                        ? dto.bankCharges
+                        : before.bankCharges,
+                  },
+            );
       const amount =
         dto.amount !== undefined ? decimal(dto.amount) : before.amount;
       const expenseDate =
@@ -513,6 +531,7 @@ export class ExpensesService {
           ? await openDate(tx, dto.expenseDate, 'تاريخ المصروف', actor)
           : before.expenseDate;
       const moneyChanged =
+        accountMoves ||
         !amount.equals(before.amount) ||
         !bank.bankCharges.equals(before.bankCharges) ||
         expenseDate.getTime() !== before.expenseDate.getTime();
@@ -541,6 +560,7 @@ export class ExpensesService {
           receiptNo: dto.receiptNo?.toUpperCase(),
           ...receiptHeld(dto.receiptHeld, before, actor.id),
           expenseDate,
+          accountId: account.id,
           notes: dto.notes === undefined ? undefined : dto.notes,
           ...bank,
           ...(resetApproval ? APPROVAL_RESET : {}),

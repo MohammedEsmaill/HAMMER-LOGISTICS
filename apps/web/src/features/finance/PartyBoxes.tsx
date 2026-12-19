@@ -1,4 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight, Plus, Undo2, Wallet } from 'lucide-react';
+import { CorrectionNotice } from './CorrectionNotice';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -14,7 +15,7 @@ import { CURRENCIES, financeKeys, money, today, type Currency, type Direction } 
 import { EntryDate } from './EntryDate';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { BOX_CURRENCY, boxLineWords, partiesApi, useBoxStatement, usePartyBoxes, type BoxLine, type Party, type PartyBoxEntry } from './parties-api';
+import { BOX_CURRENCY, boxLineWords, partiesApi, useBoxStatement, usePartyBoxes, useParties, type BoxLine, type Party, type PartyBoxEntry } from './parties-api';
 import { SelectField } from '@/components/ui/SelectField';
 
 /** A sister company's boxes on its card: their balances, each opening its statement. */
@@ -259,7 +260,15 @@ export function PartyBoxEntryDrawer({
   onClose: () => void;
 }) {
   const editable = useEditable(entry, 'finance.parties.record');
-  const dir = entry?.direction ?? direction ?? 'IN';
+  // an edit may correct the box (same currency) and the direction (reversed and posted again)
+  const [dir, setDir] = useState<Direction>('IN');
+  const [box, setBox] = useState<number | ''>('');
+  const { data: parties = [] } = useParties();
+  const boxChoices = entry
+    ? parties.flatMap((p) => p.boxes.filter((b) => b.currency === entry.box.currency).map((b) => ({ value: b.id, label: `${p.name} · خزنة ${BOX_CURRENCY[b.currency]}` })))
+    : [];
+  const boxMoved = !!entry && !!box && box !== entry.boxId;
+  const turned = !!entry && dir !== entry.direction;
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today());
   const [description, setDescription] = useState('');
@@ -267,6 +276,8 @@ export function PartyBoxEntryDrawer({
   const [problem, setProblem] = useState('');
   useEffect(() => {
     if (!open) return;
+    setDir(entry?.direction ?? direction ?? 'IN');
+    setBox(entry?.boxId ?? '');
     setAmount(entry ? String(Number(entry.amount)) : '');
     setDate(entry?.entryDate.slice(0, 10) ?? today());
     setDescription(entry?.description ?? '');
@@ -278,6 +289,8 @@ export function PartyBoxEntryDrawer({
       entry
         ? partiesApi.updateBoxEntry(entry.id, {
             version: entry.version,
+            ...(boxMoved ? { boxId: Number(box) } : {}),
+            ...(turned ? { direction: dir } : {}),
             amount: Number(amount),
             ...(date !== entry.entryDate.slice(0, 10) ? { entryDate: date } : {}),
             description: description.trim(),
@@ -314,10 +327,32 @@ export function PartyBoxEntryDrawer({
     >
       <div className="space-y-4">
         <fieldset disabled={!editable} className="space-y-4">
+          {entry && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SelectField label="الخزنة" options={boxChoices} value={box} onChange={(e) => setBox(e.target.value ? Number(e.target.value) : '')} />
+              <SelectField
+                label="الاتجاه"
+                options={[
+                  { value: 'IN', label: 'وارد' },
+                  { value: 'OUT', label: 'منصرف' },
+                ]}
+                value={dir}
+                onChange={(e) => setDir(e.target.value as Direction)}
+              />
+            </div>
+          )}
           <TextField label={`المبلغ${cur ? ` (${CURRENCIES[cur].label})` : ''}`} dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />
           <TextField label="البيان" placeholder={dir === 'IN' ? 'من عميل أو جهة …' : 'إيجار مخزن، مصروف …'} value={description} onChange={(e) => setDescription(e.target.value)} />
           <EntryDate label="التاريخ" type="date" editing={!!entry} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
           <TextField label="ملاحظات (اختياري)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          {entry && (
+            <CorrectionNotice
+              changes={[
+                ...(boxMoved ? [{ label: 'الخزنة', from: `${entry.box.party.name}`, to: boxChoices.find((b) => b.value === box)?.label ?? '' }] : []),
+                ...(turned ? [{ label: 'الاتجاه', from: entry.direction === 'IN' ? 'وارد' : 'منصرف', to: dir === 'IN' ? 'وارد' : 'منصرف' }] : []),
+              ]}
+            />
+          )}
         </fieldset>
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}

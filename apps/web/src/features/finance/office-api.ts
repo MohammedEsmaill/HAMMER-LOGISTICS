@@ -205,11 +205,11 @@ export interface SalaryInput {
 
 export const officeApi = {
   createSalary: (input: SalaryInput) => api.post<Salary>('/finance/salaries', input),
-  updateSalary: (id: number, input: Partial<Omit<SalaryInput, 'employeeId' | 'salaryMonth'>> & { version: number }) =>
+  updateSalary: (id: number, input: Partial<Omit<SalaryInput, 'salaryMonth'>> & { version: number }) =>
     api.patch<Salary>(`/finance/salaries/${id}`, input),
   createAdvance: (input: { employeeId: number; amount: number; accountId: number; paymentMethod?: 'TRANSFER' | null; beneficiaryId?: number | null; reference?: string | null; advanceDate?: string; notes?: string }) =>
     api.post<Advance>('/finance/advances', input),
-  updateAdvance: (id: number, input: { version: number; amount?: number; accountId?: number; paymentMethod?: 'TRANSFER' | null; beneficiaryId?: number | null; reference?: string | null; advanceDate?: string; notes?: string | null }) =>
+  updateAdvance: (id: number, input: { version: number; employeeId?: number; amount?: number; accountId?: number; paymentMethod?: 'TRANSFER' | null; beneficiaryId?: number | null; reference?: string | null; advanceDate?: string; notes?: string | null }) =>
     api.patch<Advance>(`/finance/advances/${id}`, input),
   createExpense: (input: {
     expenseType: string;
@@ -230,6 +230,7 @@ export const officeApi = {
     id: number,
     input: {
       version: number;
+      accountId?: number;
       expenseType?: string;
       category?: ExpenseCategory;
       payee?: string;

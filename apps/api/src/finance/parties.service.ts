@@ -388,13 +388,34 @@ export class PartiesService {
         dto.payee !== undefined
           ? this.payeeFor(before.kind, dto.payee)
           : before.payee;
+      // a correction of the party: its own accounts and box, chosen again
+      const partyId = dto.partyId ?? before.partyId;
+      const partyMoves = partyId !== before.partyId;
+      if (partyMoves) {
+        const party = await tx.internalParty.findUnique({ where: { id: partyId } });
+        if (!party || !party.isActive)
+          throw new BadRequestException('الجهة غير موجودة أو موقوفة');
+      }
+      const beneficiaryId =
+        partyMoves || dto.beneficiaryId !== undefined
+          ? await this.partyAccount(tx, partyId, before.kind, before.currency, dto.beneficiaryId ?? undefined)
+          : before.beneficiaryId;
+      const personalAccountId =
+        partyMoves || dto.personalAccountId !== undefined
+          ? await this.personalAccount(tx, partyId, before.kind, before.currency, dto.personalAccountId ?? undefined, beneficiaryId)
+          : before.personalAccountId;
       const boxId =
         dto.boxId === undefined
-          ? before.boxId
+          ? partyMoves
+            ? null
+            : before.boxId
           : dto.boxId === null
             ? null
-            : await this.boxes.boxFor(tx, dto.boxId, before.partyId, before.currency, before.kind);
+            : await this.boxes.boxFor(tx, dto.boxId, partyId, before.currency, before.kind);
+      if (account) assertMayRecordOn(actor, account, 'finance.movements.create');
       const moneyChanged =
+        partyMoves ||
+        personalAccountId !== before.personalAccountId ||
         accountId !== before.accountId ||
         !amount.equals(before.amount) ||
         !bank.bankCharges.equals(before.bankCharges) ||
@@ -411,6 +432,9 @@ export class PartiesService {
       const after = await tx.partyMovement.update({
         where: { id },
         data: {
+          partyId,
+          beneficiaryId,
+          personalAccountId,
           accountId,
           amount,
           movementDate,

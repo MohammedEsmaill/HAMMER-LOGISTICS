@@ -94,6 +94,12 @@ export class UpdateExpenseDto extends BankPaymentDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the box, bank account or visa it was really paid from (EGP) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  accountId?: number;
+
   @IsOptional()
   @Trim()
   @IsString()

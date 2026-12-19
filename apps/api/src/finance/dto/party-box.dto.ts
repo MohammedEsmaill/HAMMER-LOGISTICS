@@ -66,6 +66,17 @@ export class UpdatePartyBoxEntryDto {
   @Min(0)
   version!: number;
 
+  /** a correction: the box it really moved (the same currency) */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  boxId?: number;
+
+  /** a correction: in or out */
+  @IsOptional()
+  @IsEnum(MoneyDirection)
+  direction?: MoneyDirection;
+
   @IsOptional()
   @PositiveMoney()
   amount?: number;

@@ -191,9 +191,36 @@ export class OtherMovementsService {
           ? await openDate(tx, dto.movementDate, 'تاريخ الحركة', actor)
           : before.movementDate;
       const interest = before.kind === 'INTEREST';
-      const account = await tx.moneyAccount.findUniqueOrThrow({
+      // a correction of the account it moved, or of its direction
+      const accountMoves =
+        dto.accountId !== undefined && dto.accountId !== before.accountId;
+      const direction = dto.direction ?? before.direction;
+      const turns = direction !== before.direction;
+      if ((accountMoves || turns) && interest)
+        throw new BadRequestException(
+          'العائد الدائن لا يُنقل ولا يُعكس: ألغِه وسجّله من جديد',
+        );
+      const fixed = FIXED_DIRECTION[before.kind];
+      if (turns && fixed)
+        throw new BadRequestException(
+          'التمويل دائمًا دخول، والمصاريف البنكية دائمًا خروج',
+        );
+      const current = await tx.moneyAccount.findUniqueOrThrow({
         where: { id: before.accountId },
       });
+      const account = accountMoves
+        ? await tx.moneyAccount.findUnique({ where: { id: dto.accountId } })
+        : current;
+      if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
+      if (accountMoves) {
+        if (!account.isActive)
+          throw new BadRequestException(`${account.name} موقوف`);
+        if (account.currency !== current.currency)
+          throw new BadRequestException('اختر حساباً بعملة الحركة نفسها');
+        if (before.kind === 'BANK_CHARGES' && account.type !== 'BANK')
+          throw new BadRequestException('المصاريف البنكية على حساب بنكي فقط');
+        assertMayRecordOn(actor, account, 'finance.movements.create');
+      }
       const beneficiaryId =
         dto.beneficiaryId !== undefined
           ? await this.ownerAccount(
@@ -214,6 +241,8 @@ export class OtherMovementsService {
           before.direction === 'IN' ? amount : ZERO,
         );
       const moneyChanged =
+        accountMoves ||
+        turns ||
         !amount.equals(before.amount) ||
         movementDate.getTime() !== before.movementDate.getTime();
       if (moneyChanged)
@@ -221,6 +250,8 @@ export class OtherMovementsService {
       const after = await tx.otherMovement.update({
         where: { id },
         data: {
+          accountId: account.id,
+          direction,
           amount,
           movementDate,
           reason: dto.reason,

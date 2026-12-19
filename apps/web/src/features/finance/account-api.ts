@@ -224,6 +224,7 @@ export interface Collection extends Approval {
   depositDate: string | null;
   depositedById: number | null;
   bounceReason: string | null;
+  accountId: number;
   account: { id: number; name: string; type: 'CASH' | 'BANK' | 'CARD' };
   client?: { id: number; name: string };
   clientId?: number;
@@ -558,7 +559,7 @@ export const accountApi = {
   unbounce: (id: number, version: number) => api.post<Collection>(`/finance/collections/${id}/unbounce`, { version }),
   updateCollection: (
     id: number,
-    input: { version: number; targets?: { invoiceId: number; amount: number }[]; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null; chequeNo?: string | null; chequeDueDate?: string | null },
+    input: { version: number; clientId?: number; method?: CollectionMethod; bankAccountId?: number; targets?: { invoiceId: number; amount: number }[]; amount?: number; collectionDate?: string; reference?: string | null; notes?: string | null; chequeNo?: string | null; chequeDueDate?: string | null },
   ) =>
     api.patch<Collection>(`/finance/collections/${id}`, input),
   updateCompany: (input: Partial<CompanySettings>) => api.patch<CompanySettings>('/settings/company', input),
