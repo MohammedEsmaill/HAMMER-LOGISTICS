@@ -64,6 +64,12 @@ describe('Notifications with the site closed (e2e)', () => {
     await ctx.api(user.token).post('/api/push/devices', device).expect(201);
     const list = await ctx.api(user.token).get('/api/push/devices').expect(200);
     expect(list.body).toHaveLength(1);
+    // kept exactly as the browser gave them (not in capitals)
+    expect(list.body[0].endpoint).toBe(device.endpoint);
+    const row = await ctx.prisma.pushSubscription.findFirstOrThrow({
+      where: { endpoint: device.endpoint },
+    });
+    expect([row.p256dh, row.auth]).toEqual([device.p256dh, device.auth]);
     const prefs = await ctx.api(user.token).get('/api/push/prefs').expect(200);
     expect(prefs.body).toEqual({
       off: [],

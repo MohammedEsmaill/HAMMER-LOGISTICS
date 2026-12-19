@@ -11,6 +11,10 @@ const KEEP = new Set([
   'jid', // the WhatsApp group id
   'url',
   'signatures', // e-invoice signatures from the signing program, and their hashes
+  // a browser's Web Push subscription: its address and keys are case-sensitive
+  'endpoint',
+  'p256dh',
+  'auth',
 ]);
 /** Kept in small letters. */
 const LOWER = new Set(['email', 'emails']);
