@@ -52,6 +52,55 @@ const RECEIPT_TASK: GuideTask = {
   image: 'receipts-pending.jpg',
 };
 
+/** each operating department sees its own section in the sidebar, with numbers */
+const MY_SECTION_TASK: GuideTask = {
+  title: 'قسمك في القائمة الجانبية',
+  steps: [
+    'القائمة الجانبية فيها قسم إدارتك فقط (الأوبريشن، أو النافذة، أو SCAN) بالصفحات التي تعمل عليها.',
+    'الرقم بجوار الصفحة هو ما ينتظرك فيها: شحناتك المفتوحة، المستندات الناقصة، طلبات العهد التي لم تُصرف، المتأخر في النافذة، أرقام ACID التي تحتاج مد فترة.',
+    'الأرقام تتحدث وحدها كل دقيقتين.',
+  ],
+  tip: 'القائمة تنظيم فقط: ما تسمح به صلاحياتك يفتح كما هو بالرابط أو بالبحث.',
+};
+
+/** the operation employee's own custody requests */
+const MY_REQUESTS_TASK: GuideTask = {
+  title: 'متابعة طلبات العهد',
+  steps: [
+    'القائمة الجانبية ← «طلبات العهد»: كل طلباتك وحالة كل طلب.',
+    'التبويبات: لم تُصرف بعد، صُرفت (برقم العهدة)، مرفوضة (بسبب الرفض)، الكل.',
+    '«سحب الطلب» للطلب الذي لم يراجعه أحد بعد.',
+    'اضغط على السطر لفتح الشحنة.',
+  ],
+  tip: 'الطلب الجديد يُطلب من صفحة الشحنة نفسها («طلب عهدة»).',
+};
+
+/** a journal document recorded on the wrong client, account, party, employee or shipment */
+const CORRECTION_TASK: GuideTask = {
+  title: 'تصحيح العميل أو الحساب أو الجهة في معاملة',
+  when: 'عند رفض معاملة لأن العميل أو الحساب المستلم أو المصروف منه غلط، أو قبل مراجعتها',
+  steps: [
+    'افتح المعاملة من اليوميات أو من تنبيه الرفض.',
+    'غيّر الخانة الغلط: التحصيل (العميل، الطريقة، البنك المستلم)، المصروف ومستحقات المستخلص (مصروف من)، تحويل الخط الملاحي (حُوِّل من)، المعاملة الأخرى (الحساب، ووارد أو منصرف للتسوية)، خزنة الشركة الشقيقة (الخزنة، الاتجاه)، حركة الجهات (الجهة)، المرتب والسلفة (الموظف)، نسخة السماح (الشحنة).',
+    'عهدة المستخلص: من نافذتها «هل سُجّلت العهدة بشكل خاطئ؟» ← «تغيير الحساب المصروف منه».',
+    'اقرأ صندوق «ما سيحدث عند الحفظ» ← «حفظ التعديل».',
+  ],
+  tip: 'يُعمل قيد عكسي للقيد القديم ويُسجَّل قيد جديد بالبيانات الصحيحة بالتاريخ نفسه وفي اليومية نفسها، وتُضبط أرصدة الطرفين، ويعود المستند للمراجعة، ويُحفظ قبل وبعد في سجل التعديلات. الحساب الجديد بعملة المستند نفسها، ولا يُصحَّح تحصيل ارتد، ولا تُنقل سلفة خُصم منها من المرتبات.',
+};
+
+/** the bell's alerts on the user's devices with the site closed */
+const PUSH_TASK: GuideTask = {
+  title: 'الإشعارات على الكمبيوتر والموبايل والموقع مغلق',
+  when: 'مرة واحدة على كل جهاز',
+  steps: [
+    'أول دخول من جهاز جديد تظهر نافذة «أهلاً بك في HAMMER LINE» ← «سماح بالكل» ← «سماح» من المتصفح.',
+    'أو في أي وقت: اضغط على اسمك أعلى الشاشة ← «تفعيل على هذا الجهاز».',
+    '«إرسال تجربة» للتأكد أن الجهاز يستقبل.',
+    'اختر ما يصلك: الشحنات، النافذة، العهد، الحسابات والاعتمادات، النظام. وساعات الهدوء (تبقى في الجرس)، وإخفاء المبالغ على شاشة القفل.',
+  ],
+  tip: 'يعمل من العنوان الآمن (https) فقط. الآيفون: Safari ← «مشاركة» ← «إضافة إلى الشاشة الرئيسية» ثم افتح من الأيقونة وفعّل. المعاملات بانتظار اعتمادك تصلك ملخّصة مرة كل ساعة، و«حركة النظام» لا تُرسل خارج الموقع.',
+};
+
 /** «طلب عهدة»: operation asks from the shipment */
 const CUSTODY_REQUEST_TASK: GuideTask = {
   title: 'طلب عهدة للمستخلص',
@@ -455,8 +504,9 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
     label: 'موظف التسجيل (سكان)',
     job: 'تسجّل الشحنات الجديدة وترفع مستنداتها.',
     next: 'يتابع الأوبريشن الشحنة بعدك',
-    screens: ['الشحنات'],
+    screens: ['تسجيل شحنة', 'الشحنات', 'مستندات غير مكتملة'],
     tasks: [
+      MY_SECTION_TASK,
       {
         title: 'تسجيل شحنة جديدة',
         when: 'فور وصول البوليصة',
@@ -507,8 +557,9 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
   OPERATION: {
     label: 'الأوبريشن',
     job: 'تتابع شحناتك من الوصول حتى التسليم إلى المصنع، وتطلب عهدة المستخلص.',
-    screens: ['الشحنات', 'متابعة النافذة', 'أرقام ACID', 'مركز المستندات'],
+    screens: ['شحناتي', 'تسجيل شحنة', 'طلبات العهد', 'مستنداتي الناقصة', 'مركز المستندات'],
     tasks: [
+      MY_SECTION_TASK,
       {
         title: 'متابعة شحناتك',
         when: 'كل يوم',
@@ -547,8 +598,8 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
         image: 'documents-center.jpg',
       },
       CUSTODY_REQUEST_TASK,
+      MY_REQUESTS_TASK,
       NAFEZA_FOLLOW_TASK,
-      ACID_TASK,
       SPECIAL_SHIPMENT_TASK,
     ],
   },
@@ -556,8 +607,9 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
   NAFEZA: {
     label: 'النافذة',
     job: 'تتابع الوارد البحري من التسجيل حتى الاعتماد، وتسجّل بيانات الجمارك وتحرّك مراحل الإفراج.',
-    screens: ['الشحنات', 'متابعة النافذة', 'أرقام ACID', 'مركز المستندات', 'القوائم الثابتة'],
+    screens: ['متابعة النافذة', 'أرقام ACID', 'الشحنات', 'مركز المستندات', 'قوائم النافذة'],
     tasks: [
+      MY_SECTION_TASK,
       NAFEZA_FOLLOW_TASK,
       NAFEZA_BOARD_TASK,
       ACID_TASK,
@@ -656,6 +708,7 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
       USD_BOX_TASK,
       REP_VISA_TASK,
       REJECTED_TASK,
+      CORRECTION_TASK,
       CANCEL_TASK,
       {
         title: 'مرتبات وسلف',
@@ -754,6 +807,7 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
       CUSTODY_REQUEST_PAY_TASK,
       REP_VISA_TASK,
       REJECTED_TASK,
+      CORRECTION_TASK,
       CANCEL_TASK,
     ],
     messages: [DUPLICATES_NOTE],
@@ -865,6 +919,7 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
       CLEARER_STATEMENT_TASK,
       HISTORY_TASK,
       CANCEL_TASK,
+      CORRECTION_TASK,
       UNSETTLE_TASK,
       BOUNCE_TASK,
       TREASURY_TABS_TASK,
@@ -907,6 +962,7 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
       BOUNCE_TASK,
       UNSETTLE_TASK,
       REJECTED_TASK,
+      CORRECTION_TASK,
       SEARCH_TASK,
     ],
   },
@@ -997,6 +1053,7 @@ export const MANAGER_GUIDE: RoleGuide = {
     CARD_SETUP_TASK,
     CLEARER_STATEMENT_TASK,
     CANCEL_DECIDE_TASK,
+    CORRECTION_TASK,
     NAFEZA_BOARD_TASK,
     ACID_TASK,
     OFFICES_TASK,
@@ -1005,8 +1062,12 @@ export const MANAGER_GUIDE: RoleGuide = {
     SISTER_BOX_TASK,
     SPECIAL_CLIENT_TASK,
     SEARCH_TASK,
+    PUSH_TASK,
   ],
 };
+
+// every role turns the alerts on for its own devices
+for (const g of Object.values(ROLE_GUIDES)) g.tasks.push(PUSH_TASK);
 
 /** The roles the guide covers, in the order the CEO picks them. */
 export const GUIDE_ORDER = [
