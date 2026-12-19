@@ -62,6 +62,10 @@ export const useShipmentCustodyRequests = (shipmentId: number, enabled = true) =
 export const useWaitingCustodyRequests = (enabled = true) =>
   useQuery({ queryKey: [...custodyRequestsKey, 'waiting'], queryFn: () => api.get<WaitingCustodyRequest[]>('/custody-requests'), enabled });
 
+/** the asker's own requests, every status (the operation's «طلبات العهد» page) */
+export const useMyCustodyRequests = () =>
+  useQuery({ queryKey: [...custodyRequestsKey, 'mine'], queryFn: () => api.get<(CustodyRequest & { canCancel: boolean })[]>('/custody-requests/mine') });
+
 export const useCustodyPayAccounts = (enabled = true) =>
   useQuery({
     queryKey: [...custodyRequestsKey, 'accounts'],

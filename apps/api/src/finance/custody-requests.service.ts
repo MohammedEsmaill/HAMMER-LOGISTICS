@@ -102,6 +102,25 @@ export class CustodyRequestsService {
   }
 
   /**
+   * «طلبات العهد» of the one who asked (the operation employee): all of theirs, the newest
+   * first, each with where it stands.
+   */
+  async mine(actor: AuthUser) {
+    const rows = await this.prisma.custodyRequest.findMany({
+      where: { requestedById: actor.id },
+      include: INCLUDE,
+      orderBy: { id: 'desc' },
+      take: 300,
+    });
+    const names = await this.names(rows);
+    return rows.map((r) => ({
+      ...this.view(r, names),
+      createdAt: r.createdAt,
+      canCancel: r.status === 'PENDING',
+    }));
+  }
+
+  /**
    * «طلبات العهد» in the pending movements: the auditor sees those waiting for him and
    * the treasury's; the treasury those to pay; who asked, their own still waiting.
    */

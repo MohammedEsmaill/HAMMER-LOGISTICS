@@ -40,6 +40,13 @@ export class CustodyRequestsController {
     return this.requests.waiting(actor);
   }
 
+  /** the asker's own requests, every status (the operation's «طلبات العهد») */
+  @Get('mine')
+  @RequireAnyPermission('custody.request')
+  mine(@CurrentUser() actor: AuthUser) {
+    return this.requests.mine(actor);
+  }
+
   @Get('accounts')
   @RequireAnyPermission(
     'finance.review',

@@ -344,4 +344,42 @@ describe('«طلب عهدة» from a shipment (e2e)', () => {
     expect(cancelled.body.status).toBe('CANCELLED');
     expect(await waiting(auditor)).toHaveLength(0);
   });
+
+  it("the asker sees all of theirs, and each department's sidebar its own numbers", async () => {
+    const mine = (
+      await ctx
+        .api(fx.tokens.opsA)
+        .get('/api/custody-requests/mine')
+        .expect(200)
+    ).body as { status: string; canCancel: boolean }[];
+    expect(mine.map((r) => r.status)).toEqual(
+      expect.arrayContaining(['REJECTED', 'CANCELLED']),
+    );
+    expect(mine.every((r) => r.canCancel === (r.status === 'PENDING'))).toBe(
+      true,
+    );
+    // only who asks has the page
+    await ctx.api(auditor).get('/api/custody-requests/mine').expect(403);
+
+    const counts = async (token: string) =>
+      (await ctx.api(token).get('/api/dashboard/nav-counts').expect(200))
+        .body as Record<string, number>;
+    const ops = await counts(fx.tokens.opsA);
+    expect(Object.keys(ops).sort()).toEqual([
+      'acidsDue',
+      'custodyRequests',
+      'missingDocs',
+      'myShipments',
+      'nafezaLate',
+    ]);
+    expect(ops.myShipments).toBeGreaterThan(0);
+    const scan = await counts(fx.tokens.scan);
+    expect(Object.keys(scan).sort()).toEqual(['missingDocs']);
+    const nafeza = await counts(fx.tokens.nafeza);
+    expect(Object.keys(nafeza).sort()).toEqual([
+      'acidsDue',
+      'missingDocs',
+      'nafezaLate',
+    ]);
+  });
 });

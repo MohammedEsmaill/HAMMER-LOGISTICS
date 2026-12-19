@@ -18,6 +18,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/clearers': lazy(() => import('@/features/clearers/ClearersPage')),
   '/shipments': lazy(() => import('@/features/shipments/ShipmentsPage')),
   '/missing-documents': lazy(() => import('@/features/shipments/MissingDocumentsPage')),
+  '/custody-requests': lazy(() => import('@/features/finance/MyCustodyRequestsPage')),
   '/nafeza': lazy(() => import('@/features/nafeza/NafezaBoardPage')),
   '/acids': lazy(() => import('@/features/nafeza/AcidsPage')),
   '/clients': lazy(() => import('@/features/clients/ClientsPage')),

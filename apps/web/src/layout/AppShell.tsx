@@ -12,7 +12,8 @@ import { useLookupsSync } from '@/features/lookups/api';
 import { useActivityPing } from '@/features/users/activity-ping';
 import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
-import { NAV, NAV_GROUPS, type NavGroup, type NavItem } from './nav';
+import { NAV, NAV_GROUPS, sidebarEntries, type NavBadge, type NavGroup, type NavItem } from './nav';
+import { useNavCounts } from './nav-counts';
 
 const COLLAPSED_KEY = 'hl.sidebar.collapsed';
 
@@ -50,16 +51,32 @@ function PendingBadge() {
   );
 }
 
+/** The number beside a department's link: what waits there for this user. */
+function CountBadge({ badge }: { badge: NavBadge }) {
+  const { data } = useNavCounts();
+  const n = data?.[badge] ?? 0;
+  if (!n) return null;
+  return (
+    <span className="gold-fill relative ms-auto grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold" aria-label={`${n}`}>
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
+
 function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const { to, label, icon: Icon } = item;
+  const { pathname } = useLocation();
   return (
     <NavLink
       to={to}
-      end={to === '/'}
+      end={to === '/' || to === '/shipments/new'}
       onClick={onNavigate}
       className="focus-ring relative flex h-10 items-center gap-3 rounded-xl px-3 text-muted transition-colors hover:text-ink"
     >
-      {({ isActive }) => (
+      {({ isActive: linked }) => {
+        // «تسجيل شحنة» is its own link: the shipments list is not lit on its form
+        const isActive = linked && !(to === '/shipments' && pathname === '/shipments/new');
+        return (
         <>
           {isActive && (
             <motion.span
@@ -72,17 +89,20 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
           <span className={`relative truncate text-[15px] ${isActive ? 'font-semibold text-ink' : ''}`}>{label}</span>
           {to === '/approvals' && <WaitingBadge />}
           {to === '/pending' && <PendingBadge />}
+          {item.badge && <CountBadge badge={item.badge} />}
         </>
-      )}
+        );
+      }}
     </NavLink>
   );
 }
 
 /** Home on top, then the sections; a section with nothing for this user does not show. */
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { canAny } = useAuth();
+  const { canAny, user } = useAuth();
   const location = useLocation();
-  const items = NAV.filter((item) => item.any.length === 0 || canAny(...item.any));
+  const top = NAV.filter((item) => !item.group && (item.any.length === 0 || canAny(...item.any)));
+  const items: NavItem[] = [...top, ...sidebarEntries(user?.roles ?? [], canAny)];
   const [collapsed, setCollapsed] = useState<NavGroup[]>(readCollapsed);
   const toggle = (group: NavGroup) => {
     const next = collapsed.includes(group) ? collapsed.filter((g) => g !== group) : [...collapsed, group];
@@ -119,7 +139,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       {NAV_GROUPS.map((group) => {
         const list = items.filter((i) => i.group === group.key);
         if (list.length === 0) return null;
-        const holdsCurrent = list.some((i) => location.pathname.startsWith(i.to));
+        const holdsCurrent = list.some((i) => location.pathname.startsWith(i.to.split('?')[0]));
         // the section of the open page stays open
         const open = holdsCurrent || !collapsed.includes(group.key);
         return (
@@ -143,7 +163,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   className="space-y-1 overflow-hidden pt-1"
                 >
                   {list.map((item) => (
-                    <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+                    <SidebarLink key={`${group.key}${item.to}`} item={item} onNavigate={onNavigate} />
                   ))}
                 </motion.div>
               )}

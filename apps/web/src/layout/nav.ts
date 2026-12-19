@@ -1,6 +1,8 @@
 import {
   BadgeCheck,
   ClipboardList,
+  FilePlus2,
+  ListChecks,
   Hash,
   Hourglass,
   Calculator,
@@ -34,14 +36,19 @@ import {
 } from 'lucide-react';
 import type { Permission } from '@/auth/permissions';
 
-export type NavGroup = 'operations' | 'finance' | 'admin';
+export type NavGroup = 'operation' | 'nafeza' | 'scan' | 'finance' | 'admin';
 
-/** The sidebar sections, in order. */
+/** The sidebar sections, in order: one for each operating department, then finance and admin. */
 export const NAV_GROUPS: { key: NavGroup; label: string }[] = [
-  { key: 'operations', label: 'التشغيل' },
+  { key: 'operation', label: 'الأوبريشن' },
+  { key: 'nafeza', label: 'النافذة' },
+  { key: 'scan', label: 'SCAN' },
   { key: 'finance', label: 'المالية' },
   { key: 'admin', label: 'الإدارة' },
 ];
+
+/** A number beside a link: what waits there for this user (from /dashboard/nav-counts). */
+export type NavBadge = 'myShipments' | 'missingDocs' | 'custodyRequests' | 'nafezaLate' | 'acidsDue';
 
 export interface NavItem {
   to: string;
@@ -51,6 +58,7 @@ export interface NavItem {
   group?: NavGroup;
   /** Shown to users holding any of these; empty = every logged-in user. */
   any: Permission[];
+  badge?: NavBadge;
 }
 
 /** One list drives the sidebar, the route guards and the home page shortcuts. */
@@ -60,38 +68,51 @@ export const NAV: NavItem[] = [
     to: '/shipments',
     label: 'الشحنات',
     icon: Container,
-    group: 'operations',
+    group: 'operation',
     any: ['shipments.view.all', 'shipments.view.own'],
+    badge: 'myShipments',
+  },
+  {
+    // the operation employee's own custody requests, every status
+    to: '/custody-requests',
+    label: 'طلبات العهد',
+    icon: HandCoins,
+    group: 'operation',
+    any: ['custody.request'],
+    badge: 'custodyRequests',
   },
   {
     // the Nafeza team's follow-up of sea imports, in place of their sheet
     to: '/nafeza',
     label: 'متابعة النافذة',
     icon: ClipboardList,
-    group: 'operations',
+    group: 'nafeza',
     any: ['shipments.nafeza'],
+    badge: 'nafezaLate',
   },
   {
     // ACID numbers booked ahead of the shipment
     to: '/acids',
     label: 'أرقام ACID',
     icon: Hash,
-    group: 'operations',
+    group: 'nafeza',
     any: ['shipments.nafeza'],
+    badge: 'acidsDue',
   },
   {
     // the SCAN desk's work list: the papers not complete
     to: '/missing-documents',
     label: 'مستندات غير مكتملة',
     icon: FileWarning,
-    group: 'operations',
+    group: 'scan',
     any: ['shipments.documents.upload'],
+    badge: 'missingDocs',
   },
   {
     to: '/documents',
     label: 'مركز المستندات',
     icon: FolderOpen,
-    group: 'operations',
+    group: 'scan',
     any: ['documents.view.all', 'documents.view.own'],
   },
   {
@@ -246,3 +267,57 @@ export const NAV: NavItem[] = [
   { to: '/backups', label: 'النسخ الاحتياطي والفحص', icon: DatabaseBackup, group: 'admin', any: ['backups.manage'] },
   { to: '/guide', label: 'دليل الاستخدام', icon: BookOpen, any: [] },
 ];
+
+/** The operating roles: each sees its own department's section, laid out for its work. */
+export const OPERATING_ROLES = ['OPERATION', 'NAFEZA', 'SCAN'] as const;
+export type OperatingRole = (typeof OPERATING_ROLES)[number];
+
+/** A link in a department's section: a page of NAV (or a form), named for that department. */
+export interface SidebarEntry extends NavItem {
+  group: NavGroup;
+}
+
+const page = (to: string) => NAV.find((n) => n.to === to)!;
+const NEW_SHIPMENT: Omit<SidebarEntry, 'group'> = { to: '/shipments/new', label: 'تسجيل شحنة', icon: FilePlus2, any: ['shipments.create'] };
+
+/** What each operating role sees in its section, in order (still only what its permissions open). */
+export const ROLE_SECTIONS: Record<OperatingRole, SidebarEntry[]> = {
+  OPERATION: [
+    { ...page('/shipments'), label: 'شحناتي', group: 'operation' },
+    { ...NEW_SHIPMENT, group: 'operation' },
+    { ...page('/custody-requests'), group: 'operation' },
+    { ...page('/missing-documents'), label: 'مستنداتي الناقصة', group: 'operation' },
+    { ...page('/documents'), group: 'operation' },
+  ],
+  NAFEZA: [
+    { ...page('/nafeza'), group: 'nafeza' },
+    { ...page('/acids'), group: 'nafeza' },
+    { ...page('/shipments'), group: 'nafeza' },
+    { ...page('/documents'), group: 'nafeza' },
+    { to: '/lookups?tab=nafeza-terms', label: 'قوائم النافذة', icon: ListChecks, group: 'nafeza', any: ['lookups.add', 'lookups.manage'] },
+  ],
+  SCAN: [
+    { ...NEW_SHIPMENT, group: 'scan' },
+    { ...page('/shipments'), group: 'scan' },
+    { ...page('/missing-documents'), group: 'scan' },
+  ],
+};
+
+/**
+ * The sidebar's links for this user. An operating role sees its own department's section
+ * (several roles: several sections), and the finance and admin pages its permissions open,
+ * less those its section holds already. Everyone else (the CEO, the managers, finance) sees
+ * each page once, under the department it belongs to.
+ */
+export function sidebarEntries(roles: string[], canAny: (...p: Permission[]) => boolean): SidebarEntry[] {
+  const allowed = <T extends NavItem>(i: T) => i.any.length === 0 || canAny(...i.any);
+  const mine = OPERATING_ROLES.filter((r) => roles.includes(r));
+  const placed = mine.flatMap((r) => ROLE_SECTIONS[r]).filter(allowed);
+  const taken = new Set(placed.map((e) => e.to.split('?')[0]));
+  const departments: NavGroup[] = ['operation', 'nafeza', 'scan'];
+  const rest = NAV.filter((n): n is SidebarEntry => !!n.group)
+    .filter(allowed)
+    .filter((n) => (mine.length ? !departments.includes(n.group) : true))
+    .filter((n) => !taken.has(n.to));
+  return [...placed, ...rest];
+}
