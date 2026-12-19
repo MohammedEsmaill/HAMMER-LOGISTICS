@@ -68,6 +68,11 @@ export const REPORT_COLUMNS = [
   'المستخلص',
 ];
 
+/** Each column's share of the page's width (the table is fixed to the paper, never wider). */
+const COLUMN_WIDTHS = [2, 6, 7.5, 7, 5, 3.5, 5.5, 6, 4.5, 4.5, 5, 6, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5];
+/** 2026-11-15 → 15/11/26 (the report's narrow date columns) */
+const shortDay = (v: string | null | undefined) => (v ? v.slice(2, 10).split('-').reverse().join('/') : '');
+
 function ReportDocument({ report, filters, company, printedBy }: { report: ShipmentsReport; filters: string[]; company: CompanySettings; printedBy: string }) {
   const { summary } = report;
   const stats: [string, string, string?][] = [
@@ -125,7 +130,12 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
         ))}
       </div>
 
-      <table className="mt-4 w-full border-collapse text-[8.5px]">
+      <table className="report-fixed mt-4 w-full border-collapse text-[8.5px]">
+        <colgroup>
+          {COLUMN_WIDTHS.map((w, i) => (
+            <col key={i} style={{ width: `${w}%` }} />
+          ))}
+        </colgroup>
         <thead>
           <tr style={{ background: INK, color: '#f1d27a' }}>
             {REPORT_COLUMNS.map((h) => (
@@ -139,26 +149,30 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
           {report.items.map((s, i) => (
             <tr key={s.id} style={{ background: i % 2 ? '#faf8f3' : '#fff' }}>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{i + 1}</td>
-              <td className="border px-1 py-1 font-bold whitespace-nowrap" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.fileNo}</td>
+              <td className="border px-1 py-1 font-bold" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.fileNo}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>
                 {s.client.name}
                 <div style={{ color: '#6f685a' }}>{s.factory.name}</div>
               </td>
               <td className="border px-1 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.hblDisplay ?? '—'}</td>
-              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{containersText(s.containers) || '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>
+                {containersText(s.containers)
+                  .split(' · ')
+                  .map((c) => <div key={c}>{c || '—'}</div>)}
+              </td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{num(s.packagesCount)}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.place?.name ?? '—'}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>
                 {s.carrier?.name ?? '—'}
                 {s.vesselName && <div style={{ color: '#6f685a' }}>{s.vesselName}</div>}
               </td>
-              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.eta) || '—'}</td>
-              <td className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>{reportDay(s.arrivalDate) || '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{shortDay(s.eta) || '—'}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{shortDay(s.arrivalDate) || '—'}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.stageLabel}</td>
               <td className="border px-1 py-1" dir="ltr" style={{ borderColor: LINE, textAlign: 'right' }}>{s.certificateNo ?? '—'}</td>
               {[s.examinationDate, s.inspectionDate, s.approvalDate, s.releaseDate].map((d, j) => (
-                <td key={j} className="border px-1 py-1 whitespace-nowrap" style={{ borderColor: LINE }}>
-                  {reportDay(d) || '—'}
+                <td key={j} className="border px-1 py-1" style={{ borderColor: LINE }}>
+                  {shortDay(d) || '—'}
                 </td>
               ))}
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.declarant?.name ?? '—'}</td>

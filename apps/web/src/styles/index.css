@@ -225,6 +225,14 @@ body {
   }
 }
 
+/* a printed table held to the page's width: its columns share it, long words wrap */
+.report-fixed {
+  table-layout: fixed;
+}
+:is(.report-page, .sheet-fit) :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
 /*
  * Every table on the screens: headers and cells centred, the contents of a cell too.
  * Unlayered, so it wins over text-start / justify-* utilities. The printed invoice and

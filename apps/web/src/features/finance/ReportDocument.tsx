@@ -131,6 +131,7 @@ function OperationsTable({ rows, totals }: { rows: JournalRow[]; totals: Journal
   return (
     <Table
       head={['م', 'التاريخ', 'المرجع', 'النوع', 'جهة الصرف', 'البيان', 'الخزنة / الحساب', 'وارد', 'منصرف', 'الحالة']}
+      widths={['4%', '10%', '9%', '9%', '11%', '15%', '11%', '11.5%', '11.5%', '8%']}
       small
       foot={totals.map((t) => (
         <TotalRow
@@ -159,8 +160,8 @@ function OperationsTable({ rows, totals }: { rows: JournalRow[]; totals: Journal
       {rows.map((r, i) => (
         <tr key={`${r.type}-${r.id}`} style={{ background: i % 2 ? '#faf8f3' : '#fff', breakInside: 'avoid' }}>
           <Td className="text-center">{i + 1}</Td>
-          <Td className="whitespace-nowrap">{day(r.operationDate)}</Td>
-          <Td ltr className="whitespace-nowrap">
+          <Td>{day(r.operationDate)}</Td>
+          <Td ltr>
             {r.ref}
           </Td>
           <Td>{JOURNAL_TYPES[r.type].label}</Td>
@@ -179,10 +180,10 @@ function OperationsTable({ rows, totals }: { rows: JournalRow[]; totals: Journal
                 ? `إلى ${r.toAccount?.name ?? '—'}`
                 : `من ${r.fromAccount?.name ?? '—'}`}
           </Td>
-          <Td ltr tone="in" className="whitespace-nowrap">
+          <Td ltr tone="in">
             {r.flow === 'IN' ? money(r.amount, r.currency) : r.flow === 'MOVE' ? `(${money(r.amount, r.currency)})` : ''}
           </Td>
-          <Td ltr tone="out" className="whitespace-nowrap">
+          <Td ltr tone="out">
             {r.flow === 'OUT' ? money(r.amount, r.currency) : ''}
           </Td>
           <Td>{STATUS[r.approvalStatus].label}</Td>
@@ -258,7 +259,7 @@ function JournalBody({ report }: { report: JournalReport }) {
       <Kpis totals={report.summary.totals} />
       {report.summary.byType.length > 0 && (
         <div className="mt-3">
-          <Table head={['النوع', 'العملة', 'عدد', 'وارد', 'منصرف', 'تحويلات بين الحسابات']}>
+          <Table head={['النوع', 'العملة', 'عدد', 'وارد', 'منصرف', 'تحويلات بين الحسابات']} widths={['26%', '10%', '8%', '18%', '18%', '20%']}>
             {report.summary.byType.map((t) => (
               <tr key={`${t.type}-${t.currency}`}>
                 <Td strong>{JOURNAL_TYPES[t.type].label}</Td>
@@ -292,7 +293,7 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
   return (
     <>
       <SectionTitle n={1}>ملخص التقرير بالبنود</SectionTitle>
-      <Table head={['البند', 'العملة', 'عدد', 'الإجمالي', 'النسبة']}>
+      <Table head={['البند', 'العملة', 'عدد', 'الإجمالي', 'النسبة']} widths={['44%', '12%', '10%', '22%', '12%']}>
         {[...report.summary.byItem]
           .sort((x, y) => x.currency.localeCompare(y.currency) || Number(y.total) - Number(x.total))
           .map((b) => (
@@ -341,13 +342,13 @@ function ExpensesBody({ report }: { report: ExpensesReport }) {
       {report.summary.byItem.length === 0 && <p className="mt-2 text-sm">لا توجد مصاريف في هذه الفترة.</p>}
       <SectionTitle n={2}>المصاريف البنكية</SectionTitle>
       {charges.lines.length ? (
-        <Table head={['التاريخ', 'العملية', 'البيان', 'الملف', 'الحساب', 'العمولة']}>
+        <Table head={['التاريخ', 'العملية', 'البيان', 'الملف', 'الحساب', 'العمولة']} widths={['12%', '16%', '26%', '14%', '17%', '15%']}>
           {charges.lines.map((l, i) => (
             <tr key={`${l.type}-${l.id}-${i}`} style={{ background: i % 2 ? '#faf8f3' : '#fff', breakInside: 'avoid' }}>
-              <Td className="whitespace-nowrap">{day(l.date)}</Td>
+              <Td>{day(l.date)}</Td>
               <Td strong>{chargeOperation(l)}</Td>
               <Td>{l.description ?? ''}</Td>
-              <Td ltr className="whitespace-nowrap">
+              <Td ltr>
                 {l.fileNo ?? '—'}
               </Td>
               <Td>{l.account ?? '—'}</Td>
@@ -392,7 +393,7 @@ function AccountsBody({ report }: { report: AccountsReport }) {
   return (
     <>
       <SectionTitle n={1}>ملخص التقرير</SectionTitle>
-      <Table head={['الخزنة / الحساب', 'العملة', 'رصيد أول المدة', 'وارد', 'منصرف', 'رصيد آخر المدة']}>
+      <Table head={['الخزنة / الحساب', 'العملة', 'رصيد أول المدة', 'وارد', 'منصرف', 'رصيد آخر المدة']} widths={['30%', '10%', '15%', '15%', '15%', '15%']}>
         {byCurrency.map(({ c, list }) => (
           <AccountsGroup key={c} currency={c} list={list} sum={sum} />
         ))}
@@ -421,6 +422,7 @@ function AccountsBody({ report }: { report: AccountsReport }) {
             ) : (
               <Table
                 head={['التاريخ', 'المرجع', 'جهة الصرف', 'البيان', 'وارد', 'منصرف', 'الرصيد']}
+                widths={['11%', '11%', '15%', '23%', '13%', '13%', '14%']}
                 foot={
                   <TotalRow
                     cells={[
@@ -445,8 +447,8 @@ function AccountsBody({ report }: { report: AccountsReport }) {
               >
                 {a.lines.map((l, i) => (
                   <tr key={l.id} style={{ background: i % 2 ? '#faf8f3' : '#fff', breakInside: 'avoid' }}>
-                    <Td className="whitespace-nowrap">{day(l.date)}</Td>
-                    <Td ltr className="whitespace-nowrap">
+                    <Td>{day(l.date)}</Td>
+                    <Td ltr>
                       {l.ref ?? '—'}
                     </Td>
                     <Td strong>{l.counterparty ?? '—'}</Td>
@@ -559,10 +561,11 @@ function ClientsBody({ report }: { report: ClientsReport }) {
             ) : one ? (
               <Table
                 head={['رقم الملف', 'البوليصة', 'تاريخ الإقفال', 'الحاويات', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش']}
+                widths={['12%', '14%', '11%', '11%', '14%', '14%', '14%', '10%']}
                 foot={
                   <TotalRow
                     cells={[
-                      <Td key="l" strong className="whitespace-nowrap">
+                      <Td key="l" strong>
                         الإجمالي
                       </Td>,
                       <Td key="a" />,
@@ -592,11 +595,12 @@ function ClientsBody({ report }: { report: ClientsReport }) {
             ) : (
               <Table
                 head={['م', 'العميل', 'الشحنات', 'الإيرادات', 'التكاليف', 'مجمل الربح', 'الهامش', 'نسبة المساهمة']}
+                widths={['5%', '23%', '9%', '14%', '14%', '14%', '9%', '12%']}
                 foot={
                   <TotalRow
                     cells={[
                       <Td key="i" />,
-                      <Td key="l" strong className="whitespace-nowrap">
+                      <Td key="l" strong>
                         الإجمالي
                       </Td>,
                       <Td key="s" ltr strong>{c.totals.shipments}</Td>,
