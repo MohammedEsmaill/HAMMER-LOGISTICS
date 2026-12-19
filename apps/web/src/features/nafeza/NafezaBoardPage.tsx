@@ -20,17 +20,12 @@ interface Filters {
   client: string[];
   factory: string[];
   port: string[];
-  yard: string[];
-  term: string[];
-  agreement: string[];
-  missing: string[];
-  updatedBy: string[];
   from: string;
   to: string;
   late: boolean;
   search: string;
 }
-const EMPTY: Filters = { status: [], hold: [], client: [], factory: [], port: [], yard: [], term: [], agreement: [], missing: [], updatedBy: [], from: '', to: '', late: false, search: '' };
+const EMPTY: Filters = { status: [], hold: [], client: [], factory: [], port: [], from: '', to: '', late: false, search: '' };
 
 /** Each option once, by its key, named, sorted by name. */
 function options<T>(rows: BoardRow[], pick: (r: BoardRow) => T[] | T | null, key: (t: T) => string | number, label: (t: T) => string) {
@@ -65,11 +60,6 @@ export default function NafezaBoardPage() {
       client: options(all, (r) => r.client, (t) => t.id, (t) => t.name),
       factory: options(all, (r) => r.factory, (t) => t.id, (t) => t.name),
       port: options(all, (r) => r.port, (t) => t.id, (t) => t.name),
-      yard: options(all, (r) => r.yard, (t) => t.id, (t) => t.name),
-      term: itemsOf(lists, 'CONTRACT_TERM').map((t) => ({ value: String(t.id), label: t.name })),
-      agreement: itemsOf(lists, 'AGREEMENT').map((t) => ({ value: String(t.id), label: t.name })),
-      missing: options(all, (r) => r.missing, (t) => t.key, (t) => t.name),
-      updatedBy: options(all, (r) => (r.updatedBy ? { id: r.updatedBy, name: r.updatedByName ?? '—' } : null), (t) => t.id, (t) => t.name),
     }),
     [all, lists],
   );
@@ -79,11 +69,6 @@ export default function NafezaBoardPage() {
     { key: 'client', label: 'العميل' },
     { key: 'factory', label: 'المصنع' },
     { key: 'port', label: 'الميناء' },
-    { key: 'yard', label: 'الساحة' },
-    { key: 'term', label: 'نوع التعاقد' },
-    { key: 'agreement', label: 'الاتفاقية' },
-    { key: 'missing', label: 'ناقص' },
-    { key: 'updatedBy', label: 'آخر تحديث بواسطة' },
   ];
   // the chosen filters in words (the chips under the bar and the report's header)
   const words = [
