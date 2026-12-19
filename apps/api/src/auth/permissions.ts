@@ -200,8 +200,6 @@ export const CEO_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set([
   'roles.manage',
   'finance.approved.edit',
   'finance.fees.adjust',
-  'notifications.manage',
-  'backups.manage',
 ]);
 
 /** Who may edit a financial document after its approval (the CEO, or the grantable right). */

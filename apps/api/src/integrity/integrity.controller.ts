@@ -2,7 +2,7 @@ import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { IntegrityService } from './integrity.service';
 
-/** The books check: the CEO, with the backups. */
+/** The books check: who manages the backups. */
 @Controller('integrity')
 @RequirePermissions('backups.manage')
 export class IntegrityController {

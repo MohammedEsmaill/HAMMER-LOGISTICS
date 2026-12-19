@@ -298,6 +298,20 @@ describe('Auth & permissions (e2e)', () => {
         .expect(400);
     });
 
+    it('grants the WhatsApp and backups permissions to any role', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/roles')
+        .set('Authorization', `Bearer ${ceoToken}`)
+        .send({
+          name: 'Backups Keeper 38',
+          permissions: ['notifications.manage', 'backups.manage'],
+        })
+        .expect(201);
+      expect(res.body.permissions).toEqual(
+        expect.arrayContaining(['notifications.manage', 'backups.manage']),
+      );
+    });
+
     it('refuses to edit the CEO role', async () => {
       const ceoRole = await prisma.role.findUniqueOrThrow({
         where: { name: 'CEO' },
