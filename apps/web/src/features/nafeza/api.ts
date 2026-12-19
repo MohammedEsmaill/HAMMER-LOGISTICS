@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api-client';
 
-export type NafezaList = 'CONTRACT_TERM' | 'AGREEMENT' | 'HOLD_TYPE' | 'ATTACHMENT' | 'EXAM_CHECK' | 'DOC_CHECK';
+export type NafezaList = 'CONTRACT_TERM' | 'AGREEMENT' | 'HOLD_TYPE' | 'ATTACHMENT' | 'EXAM_CHECK' | 'DOC_CHECK' | 'CERT_DOC';
 
 export interface NafezaItem {
   id: number;
@@ -17,8 +17,10 @@ export const NAFEZA_LISTS: Record<NafezaList, { label: string; hint: string; def
   AGREEMENT: { label: 'اتفاقيات الإعفاء', hint: 'الاتفاقية المتطبقة على الشحنة' },
   HOLD_TYPE: { label: 'عوائق النافذة', hint: 'ما يوقف العمل على الشحنة' },
   ATTACHMENT: { label: 'مرفقات نافذة', hint: 'مرفقات الشحنة على موقع نافذة', defaultLabel: 'على كل شحنة جديدة' },
-  EXAM_CHECK: { label: 'الكشف والعينة', hint: 'علم وزن، كشف استخلاص، حجز عينة …', defaultLabel: 'على كل شحنة جديدة' },
-  DOC_CHECK: { label: 'مستندات النافذة', hint: 'محضر، نموذج 4، كتالوج …', defaultLabel: 'على كل شحنة جديدة' },
+  // the old checks' lists (stopped): kept only to name their items
+  EXAM_CHECK: { label: 'الكشف والعينة (قديمة)', hint: '' },
+  DOC_CHECK: { label: 'مستندات النافذة (قديمة)', hint: '' },
+  CERT_DOC: { label: 'مستندات تشغيل الشهادة', hint: 'تُختار لكل شحنة، وأمام كل مستند: استُلم / تم الرفع' },
 };
 
 export const nafezaKeys = {
@@ -89,7 +91,7 @@ export interface NafezaTab {
   agreement: { id: number; name: string } | null;
   originCertificate: string | null;
   attachments: (Stamp & { itemId: number; state: 'MISSING' | 'OK' | 'PROBLEM'; reason?: string | null; name: string })[];
-  checks: (Stamp & { itemId: number; state: 'PENDING' | 'DONE' | 'NA'; name: string; list: NafezaList })[];
+  docs: { itemId: number; name: string; received: Stamp | null; uploaded: Stamp | null }[];
   manifest: Stamp | null;
   freight: Stamp | null;
   bank: (Stamp & { bankName: string; ref: string | null; date: string | null }) | null;
@@ -117,8 +119,8 @@ export const nafezaApi = {
   setAttachment: (id: number, body: { itemId: number; state: string; reason?: string }) => api.put<NafezaTab>(`${base(id)}/attachments`, body),
   allOk: (id: number) => api.post<NafezaTab>(`${base(id)}/attachments/all-ok`),
   removeAttachment: (id: number, itemId: number) => api.delete<NafezaTab>(`${base(id)}/attachments/${itemId}`),
-  setCheck: (id: number, body: { itemId: number; state: string }) => api.put<NafezaTab>(`${base(id)}/checks`, body),
-  removeCheck: (id: number, itemId: number) => api.delete<NafezaTab>(`${base(id)}/checks/${itemId}`),
+  setDoc: (id: number, body: { itemId: number; received?: boolean; uploaded?: boolean }) => api.put<NafezaTab>(`${base(id)}/docs`, body),
+  removeDoc: (id: number, itemId: number) => api.delete<NafezaTab>(`${base(id)}/docs/${itemId}`),
   setFlag: (id: number, flag: 'MANIFEST' | 'FREIGHT', on: boolean) => api.put<NafezaTab>(`${base(id)}/flags`, { flag, on }),
   setBank: (id: number, body: { on: boolean; bankName?: string; ref?: string; date?: string }) => api.put<NafezaTab>(`${base(id)}/bank`, body),
   update: (id: number, body: Record<string, unknown>) => api.patch<NafezaTab>(base(id), body),

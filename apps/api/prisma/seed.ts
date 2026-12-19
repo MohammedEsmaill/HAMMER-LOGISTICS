@@ -827,23 +827,21 @@ async function main() {
     ATTACHMENT: [
       ['الفاتورة التجارية', true],
       ['قائمة التعبئة', true],
-      ['شهادة المنشأ', true],
       ['البوليصة', true],
       ['EUR 1', false],
     ],
-    EXAM_CHECK: [
-      ['علم وزن', true],
-      ['كشف استخلاص', true],
-      ['حجز عينة', true],
-      ['نتيجة تحليل', false],
-      ['تحليل بضاعة حاضرة', false],
-    ],
-    DOC_CHECK: [
-      ['محضر', true],
-      ['نموذج 4', false],
-      ['كتالوج', false],
-      ['فاتورة استثمار', false],
-      ['تعهد', false],
+    // the old checks, replaced by «مستندات تشغيل الشهادة»
+    EXAM_CHECK: [],
+    DOC_CHECK: [],
+    CERT_DOC: [
+      ['محضر حجز عينة', false],
+      ['كشف سماح استخلاص مؤقت', false],
+      ['علم وزن', false],
+      ['ملحق 4', false],
+      ['تعهد إسرائيل', false],
+      ['تعهد مكن', false],
+      ['فاتورة مختومة من الهيئة العامة للاستثمار', false],
+      ['كتالوج الأصناف', false],
     ],
   };
   for (const [list, rows] of Object.entries(NAFEZA_LISTS) as [

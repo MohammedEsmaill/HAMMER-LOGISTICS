@@ -10,7 +10,6 @@ import { PrismaService, Tx } from '../prisma/prisma.service';
 import { shipmentScope } from '../shipments/access-scope';
 import {
   AttachmentState,
-  CheckState,
   NafezaData,
   NafezaState,
   Stamp,
@@ -19,9 +18,6 @@ import {
   daysSince,
   nafezaState,
 } from './nafeza-state';
-
-/** The checks' two lists: the examination and sample, and the Nafeza papers. */
-const CHECK_LISTS: NafezaList[] = ['EXAM_CHECK', 'DOC_CHECK'];
 
 /** What the state is worked out from. */
 const STATE_SELECT = {
@@ -192,7 +188,7 @@ export class NafezaService {
       return !!(await this.prisma.shipmentHold.findFirst({
         where: { typeId: id },
       }));
-    const key = list === 'ATTACHMENT' ? 'attachments' : 'checks';
+    const key = list === 'ATTACHMENT' ? 'attachments' : 'docs';
     const rows = await this.prisma.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM shipments
       WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(nafeza -> ${key}, '[]'::jsonb)) e
@@ -238,7 +234,7 @@ export class NafezaService {
     const data = await this.withDefaults(this.prisma, asNafeza(s.nafeza));
     const state = nafezaState({ ...s, nafeza: data });
     const items = await this.prisma.nafezaListItem.findMany({
-      where: { list: { in: ['ATTACHMENT', ...CHECK_LISTS] } },
+      where: { list: { in: ['ATTACHMENT', 'CERT_DOC'] } },
       select: { id: true, name: true, list: true },
     });
     const names = new Map(items.map((i) => [i.id, i]));
@@ -259,10 +255,9 @@ export class NafezaService {
         ...a,
         name: names.get(a.itemId)?.name ?? '—',
       })),
-      checks: (data.checks ?? []).map((c) => ({
-        ...c,
-        name: names.get(c.itemId)?.name ?? '—',
-        list: names.get(c.itemId)?.list ?? 'EXAM_CHECK',
+      docs: (data.docs ?? []).map((d) => ({
+        ...d,
+        name: names.get(d.itemId)?.name ?? '—',
       })),
       manifest: data.manifest ?? null,
       freight: data.freight ?? null,
@@ -293,33 +288,28 @@ export class NafezaService {
     };
   }
 
-  /** A shipment that has never been touched shows the lists' default items. */
+  /**
+   * A shipment that has never been touched shows the default attachments; its
+   * «مستندات تشغيل الشهادة» start empty (each shipment picks its own).
+   */
   private async withDefaults(
     db: Tx | PrismaService,
     data: NafezaData,
   ): Promise<NafezaData> {
-    if (data.attachments && data.checks) return data;
+    if (data.attachments) return { ...data, docs: data.docs ?? [] };
     const defaults = await db.nafezaListItem.findMany({
-      where: {
-        isDefault: true,
-        isActive: true,
-        list: { in: ['ATTACHMENT', ...CHECK_LISTS] },
-      },
+      where: { isDefault: true, isActive: true, list: 'ATTACHMENT' },
       orderBy: { sortOrder: 'asc' },
     });
     const blank = { at: '', by: 0, byName: '' };
     return {
       ...data,
-      attachments:
-        data.attachments ??
-        defaults
-          .filter((d) => d.list === 'ATTACHMENT')
-          .map((d) => ({ itemId: d.id, state: 'MISSING' as const, ...blank })),
-      checks:
-        data.checks ??
-        defaults
-          .filter((d) => d.list !== 'ATTACHMENT')
-          .map((d) => ({ itemId: d.id, state: 'PENDING' as const, ...blank })),
+      attachments: defaults.map((d) => ({
+        itemId: d.id,
+        state: 'MISSING' as const,
+        ...blank,
+      })),
+      docs: data.docs ?? [],
     };
   }
 
@@ -431,24 +421,34 @@ export class NafezaService {
     });
   }
 
-  setCheck(
+  /**
+   * «مستندات تشغيل الشهادة»: puts a paper on the shipment (when new) and ticks or clears
+   * «استُلم» / «تم الرفع»; each tick is stamped with who and when.
+   */
+  setDoc(
     actor: AuthUser,
     id: number,
-    dto: { itemId: number; state: CheckState },
+    dto: { itemId: number; received?: boolean; uploaded?: boolean },
   ) {
-    return this.change(actor, id, 'check', async (data, stamp, tx) => {
-      await this.item(tx, dto.itemId, CHECK_LISTS);
-      const list = data.checks!;
-      const row = { itemId: dto.itemId, state: dto.state, ...stamp };
-      const i = list.findIndex((c) => c.itemId === dto.itemId);
-      if (i < 0) list.push(row);
-      else list[i] = row;
+    return this.change(actor, id, 'doc', async (data, stamp, tx) => {
+      const list = data.docs!;
+      let row = list.find((d) => d.itemId === dto.itemId);
+      if (!row) {
+        const item = await this.item(tx, dto.itemId, ['CERT_DOC']);
+        if (!item.isActive) throw new BadRequestException('البند موقوف');
+        row = { itemId: dto.itemId, received: null, uploaded: null };
+        list.push(row);
+      }
+      if (dto.received !== undefined)
+        row.received = dto.received ? (row.received ?? stamp) : null;
+      if (dto.uploaded !== undefined)
+        row.uploaded = dto.uploaded ? (row.uploaded ?? stamp) : null;
     });
   }
 
-  removeCheck(actor: AuthUser, id: number, itemId: number) {
-    return this.change(actor, id, 'check-remove', (data) => {
-      data.checks = data.checks!.filter((c) => c.itemId !== itemId);
+  removeDoc(actor: AuthUser, id: number, itemId: number) {
+    return this.change(actor, id, 'doc-remove', (data) => {
+      data.docs = data.docs!.filter((d) => d.itemId !== itemId);
     });
   }
 
@@ -752,11 +752,11 @@ export class NafezaService {
               name: items.get(a.itemId) ?? '—',
               problem: a.state === 'PROBLEM',
             })),
-          ...(data.checks ?? [])
-            .filter((c) => c.state === 'PENDING')
-            .map((c) => ({
-              key: `C${c.itemId}`,
-              name: items.get(c.itemId) ?? '—',
+          ...(data.docs ?? [])
+            .filter((d) => !d.uploaded)
+            .map((d) => ({
+              key: `D${d.itemId}`,
+              name: items.get(d.itemId) ?? '—',
               problem: false,
             })),
           ...(s.contractTerm?.isDefault && !data.freight

@@ -3,8 +3,6 @@ import { STAGE_LABELS } from '../shipments/stages';
 
 /** One attachment on the Nafeza site: not uploaded yet, sound, or with a problem. */
 export type AttachmentState = 'MISSING' | 'OK' | 'PROBLEM';
-/** One checklist item: still wanted, done, or not wanted on this shipment. */
-export type CheckState = 'PENDING' | 'DONE' | 'NA';
 
 export interface Stamp {
   at: string;
@@ -16,9 +14,11 @@ export interface NafezaAttachment extends Stamp {
   state: AttachmentState;
   reason?: string | null;
 }
-export interface NafezaCheck extends Stamp {
+/** One paper of «مستندات تشغيل الشهادة»: received and uploaded, each stamped when ticked. */
+export interface NafezaDoc {
   itemId: number;
-  state: CheckState;
+  received: Stamp | null;
+  uploaded: Stamp | null;
 }
 export interface NafezaBank extends Stamp {
   bankName: string;
@@ -29,7 +29,7 @@ export interface NafezaBank extends Stamp {
 /** The shipment's `nafeza` column. */
 export interface NafezaData {
   attachments?: NafezaAttachment[];
-  checks?: NafezaCheck[];
+  docs?: NafezaDoc[];
   manifest?: Stamp | null;
   freight?: Stamp | null;
   bank?: NafezaBank | null;

@@ -408,7 +408,7 @@ export default function LookupsPage() {
       ) : tab === 'nafeza-holds' ? (
         <NafezaListTab lists={['HOLD_TYPE']} />
       ) : tab === 'nafeza-attachments' ? (
-        <NafezaListTab lists={['ATTACHMENT', 'EXAM_CHECK', 'DOC_CHECK']} />
+        <NafezaListTab lists={['ATTACHMENT', 'CERT_DOC']} />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

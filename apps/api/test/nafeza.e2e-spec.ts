@@ -5,7 +5,7 @@ import { closeTestContext, createTestContext, TestContext } from './helpers';
 interface Tab {
   state: { status: string; step: string; problem: boolean };
   attachments: { itemId: number; state: string; name: string; byName: string }[];
-  checks: { itemId: number; state: string }[];
+  docs: { itemId: number; name: string; received: { byName: string } | null; uploaded: { byName: string } | null }[];
   freightAsked: boolean;
   holds: { id: number; resolvedAt: string | null; type: { name: string } }[];
   followUps: { text: string; by: string }[];
@@ -77,8 +77,9 @@ describe('Nafeza follow-up (e2e)', () => {
   it('starts with the default attachments missing: «بدون مرفقات», a problem', async () => {
     const t = await tab();
     expect(t.state).toMatchObject({ status: 'NO_ATTACHMENTS', step: 'ATTACHMENTS', problem: true });
-    expect(t.attachments.map((a) => a.name)).toEqual(['الفاتورة التجارية', 'قائمة التعبئة', 'شهادة المنشأ', 'البوليصة']);
+    expect(t.attachments.map((a) => a.name)).toEqual(['الفاتورة التجارية', 'قائمة التعبئة', 'البوليصة']);
     expect(t.attachments.every((a) => a.state === 'MISSING')).toBe(true);
+    expect(t.docs).toEqual([]);
     expect(t.freightAsked).toBe(true);
     // the new sea import reached the Nafeza team
     const nafezaUser = await ctx.prisma.user.findFirstOrThrow({ where: { employee: { code: '7004' } } });
@@ -86,7 +87,7 @@ describe('Nafeza follow-up (e2e)', () => {
   });
 
   it('one attachment with a problem: waiting for the right ones; all sound: waiting for the DO', async () => {
-    const origin = await item('ATTACHMENT', 'شهادة المنشأ');
+    const origin = await item('ATTACHMENT', 'البوليصة');
     await ctx
       .api(fx.tokens.nafeza)
       .put(`/api/nafeza/shipments/${shipmentId}/attachments`, { itemId: origin, state: 'PROBLEM' })
@@ -103,6 +104,35 @@ describe('Nafeza follow-up (e2e)', () => {
     expect(t.attachments.find((a) => a.itemId === origin)!.byName).toBeTruthy();
     t = (await ctx.api(fx.tokens.opsA).post(`/api/nafeza/shipments/${shipmentId}/attachments/all-ok`).expect(201)).body as Tab;
     expect(t.state).toMatchObject({ status: 'AWAITING_DO', problem: false });
+  });
+
+  it('«مستندات تشغيل الشهادة»: picked per shipment, received and uploaded stamped, missing until uploaded', async () => {
+    const sample = await item('CERT_DOC', 'محضر حجز عينة');
+    const annex = await item('CERT_DOC', 'ملحق 4');
+    // the old checks' lists take no papers
+    const old = await ctx.prisma.nafezaListItem.create({ data: { list: 'EXAM_CHECK', name: 'بند قديم 38', isActive: false } });
+    await ctx.api(fx.tokens.nafeza).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: old.id }).expect(400);
+    await ctx.api(fx.tokens.scan).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: sample }).expect(403);
+    await ctx.api(fx.tokens.nafeza).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: annex }).expect(200);
+    let t = (
+      await ctx.api(fx.tokens.nafeza).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: sample, received: true }).expect(200)
+    ).body as Tab;
+    expect(t.docs.map((d) => d.name)).toEqual(['ملحق 4', 'محضر حجز عينة']);
+    const row = () => t.docs.find((d) => d.itemId === sample)!;
+    expect(row().received?.byName).toBeTruthy();
+    expect(row().uploaded).toBeNull();
+    let board = (await ctx.api(fx.tokens.nafeza).get('/api/nafeza/board').expect(200)).body;
+    const missing = () => board.rows.find((r: { id: number }) => r.id === shipmentId).missing.map((m: { key: string }) => m.key);
+    expect(missing()).toEqual(expect.arrayContaining([`D${sample}`, `D${annex}`]));
+    t = (await ctx.api(fx.tokens.nafeza).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: sample, uploaded: true }).expect(200)).body as Tab;
+    expect(row().uploaded?.byName).toBeTruthy();
+    board = (await ctx.api(fx.tokens.nafeza).get('/api/nafeza/board').expect(200)).body;
+    expect(missing()).not.toContain(`D${sample}`);
+    // cleared again, then taken off
+    t = (await ctx.api(fx.tokens.nafeza).put(`/api/nafeza/shipments/${shipmentId}/docs`, { itemId: sample, received: false }).expect(200)).body as Tab;
+    expect(row().received).toBeNull();
+    t = (await ctx.api(fx.tokens.nafeza).delete(`/api/nafeza/shipments/${shipmentId}/docs/${annex}`).expect(200)).body as Tab;
+    expect(t.docs.map((d) => d.name)).toEqual(['محضر حجز عينة']);
   });
 
   it('ticks, values, agreement, holds and the daily follow-up, each with who did it', async () => {

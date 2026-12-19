@@ -263,7 +263,10 @@ function BeforeDoCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run: 
             disabled={!edit}
             options={itemsOf(lists, 'CONTRACT_TERM').map((t) => ({ value: t.id, label: t.name }))}
             value={tab.contractTermId ?? ''}
-            onChange={(e) => run(() => nafezaApi.update(tab.id, { contractTermId: e.target.value ? Number(e.target.value) : null }))}
+            onChange={(e) => {
+              const contractTermId = e.target.value ? Number(e.target.value) : null;
+              run(() => nafezaApi.update(tab.id, { contractTermId }));
+            }}
           />
         </div>
       }
@@ -330,7 +333,11 @@ function AgreementCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run:
           className="size-4 accent-[var(--gold)]"
           checked={tab.agreementApplies}
           disabled={!edit}
-          onChange={(e) => run(() => nafezaApi.update(tab.id, { agreementApplies: e.target.checked }))}
+          onChange={(e) => {
+            // read now: the box is put back to the saved value before the request runs
+            const agreementApplies = e.target.checked;
+            run(() => nafezaApi.update(tab.id, { agreementApplies }));
+          }}
         />
         متطبق عليها اتفاقية إعفاء
       </label>
@@ -342,7 +349,10 @@ function AgreementCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run:
             disabled={!edit}
             options={itemsOf(lists, 'AGREEMENT').map((t) => ({ value: t.id, label: t.name }))}
             value={tab.agreementId ?? ''}
-            onChange={(e) => run(() => nafezaApi.update(tab.id, { agreementId: e.target.value ? Number(e.target.value) : null }))}
+            onChange={(e) => {
+              const agreementId = e.target.value ? Number(e.target.value) : null;
+              run(() => nafezaApi.update(tab.id, { agreementId }));
+            }}
           />
           <TextField
             label="شهادة المنشأ المطلوبة (اختياري)"
@@ -501,52 +511,80 @@ function HoldsCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run: (fn
   );
 }
 
-const CHECK_NEXT = { PENDING: 'DONE', DONE: 'NA', NA: 'PENDING' } as const;
+/** One tick of a paper: who ticked it and when, shown under the box. */
+function DocTick({ label, value, edit, onChange }: { label: string; value: { byName: string; at: string } | null; edit: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className={`inline-flex flex-col items-center gap-0.5 ${edit ? 'cursor-pointer' : 'cursor-default'}`}>
+      <input type="checkbox" className="size-4 accent-[var(--gold)]" aria-label={label} checked={!!value} disabled={!edit} onChange={(e) => onChange(e.target.checked)} />
+      {value && <span className="whitespace-nowrap text-[11px] text-muted">{value.byName} · {at(value.at)}</span>}
+    </label>
+  );
+}
 
-function ChecksCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run: (fn: () => Promise<NafezaTab>) => void }) {
+/** «مستندات تشغيل الشهادة»: each shipment picks its papers and ticks received / uploaded. */
+function DocsCard({ tab, edit, run }: { tab: NafezaTab; edit: boolean; run: (fn: () => Promise<NafezaTab>) => void }) {
   const { data: lists } = useNafezaLists();
   const [adding, setAdding] = useState<number | ''>('');
-  const others = [...itemsOf(lists, 'EXAM_CHECK'), ...itemsOf(lists, 'DOC_CHECK')].filter((i) => !tab.checks.some((c) => c.itemId === i.id));
-  const row = (list: 'EXAM_CHECK' | 'DOC_CHECK') => (
-    <div className="flex flex-wrap gap-1.5">
-      {tab.checks
-        .filter((c) => c.list === list)
-        .map((c) => (
-          <button
-            key={c.itemId}
-            type="button"
-            disabled={!edit}
-            title={c.byName ? `${c.byName} · ${at(c.at)}` : undefined}
-            onClick={() => run(() => nafezaApi.setCheck(tab.id, { itemId: c.itemId, state: CHECK_NEXT[c.state] }))}
-            className={`rounded-full px-3 py-1 text-xs disabled:cursor-default ${
-              c.state === 'DONE' ? 'bg-success/12 text-success' : c.state === 'PENDING' ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-muted'
-            }`}
-          >
-            {c.name} {c.state === 'DONE' ? '✓' : c.state === 'PENDING' ? '✗' : '—'}
-          </button>
-        ))}
-    </div>
-  );
+  const others = itemsOf(lists, 'CERT_DOC').filter((i) => !tab.docs.some((d) => d.itemId === i.id));
   return (
-    <Card title="الكشف والعينة ومستندات النافذة">
-      <div className="space-y-2">
-        <div className="text-xs text-muted">الكشف والعينة</div>
-        {row('EXAM_CHECK')}
-        <div className="text-xs text-muted">مستندات النافذة</div>
-        {row('DOC_CHECK')}
-      </div>
-      <p className="text-xs text-muted">✓ تم · ✗ مطلوب ولسه · — غير مطلوب. الضغط على البند يغيّره ويتسجل باسمك.</p>
+    <Card title="مستندات تشغيل الشهادة">
+      {tab.docs.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-xs text-muted">
+                <th className="cell-start py-2 font-medium">المستند</th>
+                <th className="w-28 py-2 font-medium">استُلم</th>
+                <th className="w-28 py-2 font-medium">تم الرفع</th>
+                <th className="w-24 py-2 font-medium">الحالة</th>
+                {edit && <th className="w-8" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {tab.docs.map((d) => (
+                <tr key={d.itemId}>
+                  <td className="cell-start py-2 font-medium">{d.name}</td>
+                  <td className="py-2 text-center">
+                    <DocTick label={`${d.name}: استُلم`} value={d.received} edit={edit} onChange={(on) => run(() => nafezaApi.setDoc(tab.id, { itemId: d.itemId, received: on }))} />
+                  </td>
+                  <td className="py-2 text-center">
+                    <DocTick label={`${d.name}: تم الرفع`} value={d.uploaded} edit={edit} onChange={(on) => run(() => nafezaApi.setDoc(tab.id, { itemId: d.itemId, uploaded: on }))} />
+                  </td>
+                  <td className="py-2 text-center">
+                    <span
+                      className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs ${
+                        d.uploaded ? 'bg-success/12 text-success' : d.received ? 'bg-gold/12 text-gold' : 'bg-danger/10 text-danger'
+                      }`}
+                    >
+                      {d.uploaded ? 'مكتمل' : d.received ? 'لم يُرفع' : 'لم يُستلم'}
+                    </span>
+                  </td>
+                  {edit && (
+                    <td className="py-2 text-center">
+                      <button type="button" className="text-muted hover:text-danger" aria-label={`إزالة ${d.name}`} onClick={() => run(() => nafezaApi.removeDoc(tab.id, d.itemId))}>
+                        <X className="size-4" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">لم يُختر مستند بعد. اختر المستندات المطلوبة لهذه الشحنة من القائمة.</p>
+      )}
       {edit && others.length > 0 && (
         <div className="flex items-end gap-2">
-          <div className="w-56">
-            <SelectField label="بند آخر" placeholder="اختر" options={others.map((o) => ({ value: o.id, label: o.name }))} value={adding} onChange={(e) => setAdding(e.target.value ? Number(e.target.value) : '')} />
+          <div className="w-64">
+            <SelectField label="مستند" placeholder="اختر" options={others.map((o) => ({ value: o.id, label: o.name }))} value={adding} onChange={(e) => setAdding(e.target.value ? Number(e.target.value) : '')} />
           </div>
           <Button
             variant="ghost"
             icon={<Plus className="size-4" />}
             disabled={!adding}
             onClick={() => {
-              run(() => nafezaApi.setCheck(tab.id, { itemId: Number(adding), state: 'PENDING' }));
+              run(() => nafezaApi.setDoc(tab.id, { itemId: Number(adding) }));
               setAdding('');
             }}
           >
@@ -631,7 +669,7 @@ export function NafezaPanel({
         </div>
         <div className="space-y-4">
           <HoldsCard tab={tab} edit={edit} run={run} />
-          <ChecksCard tab={tab} edit={edit} run={run} />
+          <DocsCard tab={tab} edit={edit} run={run} />
           {inspections}
           <FollowUpCard tab={tab} edit={edit} run={run} />
         </div>

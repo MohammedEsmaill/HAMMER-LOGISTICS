@@ -122,13 +122,18 @@ class AttachmentDto {
   reason?: string;
 }
 
-class CheckDto {
+class DocDto {
   @IsInt()
   @Min(1)
   itemId!: number;
 
-  @IsIn(['PENDING', 'DONE', 'NA'])
-  state!: 'PENDING' | 'DONE' | 'NA';
+  @IsOptional()
+  @IsBoolean()
+  received?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  uploaded?: boolean;
 }
 
 class FlagDto {
@@ -447,24 +452,24 @@ export class NafezaController {
     return this.nafeza.removeAttachment(actor, id, itemId);
   }
 
-  @Put('shipments/:id/checks')
+  @Put('shipments/:id/docs')
   @RequirePermissions(WORK)
-  setCheck(
+  setDoc(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CheckDto,
+    @Body() dto: DocDto,
   ) {
-    return this.nafeza.setCheck(actor, id, dto);
+    return this.nafeza.setDoc(actor, id, dto);
   }
 
-  @Delete('shipments/:id/checks/:itemId')
+  @Delete('shipments/:id/docs/:itemId')
   @RequirePermissions(WORK)
-  removeCheck(
+  removeDoc(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Param('itemId', ParseIntPipe) itemId: number,
   ) {
-    return this.nafeza.removeCheck(actor, id, itemId);
+    return this.nafeza.removeDoc(actor, id, itemId);
   }
 
   @Put('shipments/:id/flags')
