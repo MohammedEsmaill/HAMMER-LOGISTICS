@@ -65,6 +65,15 @@ import {
 } from './invoice-targets';
 import { PendingReceiptsService } from './pending-receipts.service';
 import { containersMissing } from '../shipments/export-containers';
+import {
+  describe as describePrecheck,
+  nafezaOpen,
+  notifyOwners,
+  openCustodyRequests,
+  precheck,
+  rejectedRows,
+  waitingApproval,
+} from './invoice-precheck';
 
 const ZERO = new Prisma.Decimal(0);
 const CURRENCIES: Currency[] = ['EGP', 'USD'];
@@ -1860,6 +1869,46 @@ export class ShipmentAccountService {
 
   // ───── finish / reopen ─────
 
+  /** «مراجعة قبل الإصدار»: what stops the invoices or asks to be confirmed, and who solves it. */
+  async precheck(shipmentId: number) {
+    const account = await this.prisma.shipmentAccount.findUnique({
+      where: { shipmentId },
+      select: { noSettlement: true },
+    });
+    const found = await precheck(this.prisma, this.audit, shipmentId, {
+      noSettlement: account?.noSettlement ?? false,
+    });
+    return describePrecheck(this.prisma, shipmentId, found);
+  }
+
+  /** «نبّه»: tells each one who can solve a problem what is theirs (once an hour). */
+  async notifyPrecheck(actor: AuthUser, shipmentId: number, keys?: string[]) {
+    const account = await this.prisma.shipmentAccount.findUnique({
+      where: { shipmentId },
+      select: { noSettlement: true },
+    });
+    const found = await precheck(this.prisma, this.audit, shipmentId, {
+      noSettlement: account?.noSettlement ?? false,
+    });
+    const [shipment, me] = await Promise.all([
+      this.prisma.shipment.findUniqueOrThrow({
+        where: { id: shipmentId },
+        select: { fileNo: true },
+      }),
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: actor.id },
+        select: { email: true, employee: { select: { fullName: true } } },
+      }),
+    ]);
+    await notifyOwners(this.prisma, found, keys, {
+      shipmentId,
+      fileNo: shipment.fileNo,
+      actorId: actor.id,
+      actorName: me.employee?.fullName ?? me.email,
+    });
+    return describePrecheck(this.prisma, shipmentId, found);
+  }
+
   /**
    * "إنهاء": refused while a custody is open; warns (409) when the certificate number
    * is missing unless confirmed. Freezes the statement into STATEMENT invoices (one
@@ -1962,10 +2011,35 @@ export class ShipmentAccountService {
           );
       }
       // a rejected operation on the shipment is corrected or cancelled before it is billed
-      const rejected = await rejectedOnShipment(tx, shipmentId);
+      const rejected = (await rejectedRows(tx, shipmentId)).map((r) => r.ref);
       if (rejected.length)
         throw new BadRequestException(
           `معاملات مرفوضة على الشحنة تحتاج تصحيحاً أو إلغاءً قبل إصدار الفواتير: ${rejected.join('، ')}`,
+        );
+      // not approved yet: their amounts could still change, so they are approved first
+      const waiting = await waitingApproval(tx, shipmentId);
+      if (waiting.length)
+        throw new BadRequestException(
+          `معاملات على الشحنة لم تُعتمد بعد: ${waiting.map((w) => w.what).join('، ')}. تُصدر الفواتير بعد مراجعتها واعتمادها`,
+        );
+      // custodies asked for and not paid yet: paid after the invoices, they need a supplement
+      const requests = await openCustodyRequests(tx, shipmentId);
+      if (requests.length && !dto.confirmOpenRequests)
+        throw new ConflictException(
+          requests.length === 1
+            ? 'على الشحنة طلب عهدة لم يُصرف بعد. أكّد لإصدار الفواتير رغم ذلك'
+            : `على الشحنة ${requests.length} طلبات عهدة لم تُصرف بعد. أكّد لإصدار الفواتير رغم ذلك`,
+        );
+      // a sea import's Nafeza work not finished
+      const nafeza = await nafezaOpen(tx, shipmentId);
+      if ((nafeza.holds.length || nafeza.docs.length) && !dto.confirmNafeza)
+        throw new ConflictException(
+          `النافذة لم تكتمل: ${[
+            ...nafeza.holds.map((h) => `عائق «${h.name}»`),
+            ...(nafeza.docs.length
+              ? [`مستندات لم تُرفع: ${nafeza.docs.join('، ')}`]
+              : []),
+          ].join('، ')}. أكّد لإصدار الفواتير رغم ذلك`,
         );
       // the required papers are on the shipment before it is billed
       const missing = await missingDocuments(tx, shipmentId);
@@ -2511,24 +2585,4 @@ export class ShipmentAccountService {
       );
     }
   }
-}
-
-/** The rejected operations still on a shipment (they wait for a correction or a cancellation). */
-async function rejectedOnShipment(tx: Tx, shipmentId: number) {
-  const rows = await tx.$queryRaw<{ ref: string }[]>`
-    SELECT 'إيصال فيزا ' || coalesce("reference", '#' || "id") AS ref FROM "card_payments"
-     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "voided_at" IS NULL
-    UNION ALL
-    SELECT 'عهدة ' || "custody_no" FROM "custodies"
-     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "cancelled_at" IS NULL
-    UNION ALL
-    SELECT 'تصفية ' || "settlement_no" FROM "clearer_settlements"
-     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'
-    UNION ALL
-    SELECT 'نسخة سماح ' || coalesce("reference", '#' || "id") FROM "permit_copies"
-     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'
-    UNION ALL
-    SELECT 'فاتورة مورد نقل ' || "invoice_no" FROM "transport_claims"
-     WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED'`;
-  return rows.map((r) => r.ref);
 }

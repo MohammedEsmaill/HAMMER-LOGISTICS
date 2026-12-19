@@ -2400,6 +2400,8 @@ enum InboxKind {
   NAFEZA
   /// an approved document edited and kept approved (the treasury manager's custody)
   APPROVED_EDITED
+  /// «نبّه» on the issue screen: what stops a shipment's invoices, to who can solve it
+  INVOICE_CHECK
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

@@ -168,6 +168,28 @@ describe('«طلب عهدة» from a shipment (e2e)', () => {
     ).toBe(1);
   });
 
+  it('a request still open asks to be confirmed before the client invoices, telling the auditor', async () => {
+    const check = (
+      await ctx
+        .api(ctx.ceoToken)
+        .get(`/api/finance/shipment-accounts/${first}/precheck`)
+        .expect(200)
+    ).body;
+    const open = check.problems.find(
+      (p: { key: string }) => p.key === 'CUSTODY_REQUESTS',
+    );
+    expect(open).toMatchObject({
+      level: 'WARN',
+      confirm: 'confirmOpenRequests',
+      ownerLabel: 'المراجع العام',
+    });
+    expect(open.lines[0]).toContain('بانتظار المراجع العام');
+    const user = await ctx.prisma.user.findFirstOrThrow({
+      where: { employee: { code: '9510' } },
+    });
+    expect(open.owners.map((o: { id: number }) => o.id)).toContain(user.id);
+  });
+
   it('the auditor sees it with the clearer’s position; operation does not pay it', async () => {
     const [r] = await waiting(auditor);
     expect(r).toMatchObject({ canReview: true, openCustodies: [] });

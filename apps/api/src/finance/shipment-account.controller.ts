@@ -36,6 +36,7 @@ import {
   ExtraLineDto,
   TaxSerialDto,
   FinishDto,
+  PrecheckNotifyDto,
   ReopenDto,
   InvoiceAdjustmentDto,
   RejectAdjustmentDto,
@@ -200,6 +201,29 @@ export class ShipmentAccountsController {
   ) {
     await this.accounts.assertOwn(actor, { extraLineId: id }, true);
     return this.accounts.removeExtra(actor, id);
+  }
+
+  /** «مراجعة قبل الإصدار»: what stops the invoices, and who can solve it. */
+  @Get(':shipmentId/precheck')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
+  async precheck(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
+    return this.accounts.precheck(shipmentId);
+  }
+
+  /** «نبّه»: each one who can solve a problem is told what is theirs. */
+  @Post(':shipmentId/precheck/notify')
+  @RequireAnyPermission('finance.statement.manage', 'finance.special.clients')
+  async notifyPrecheck(
+    @CurrentUser() actor: AuthUser,
+    @Param('shipmentId', ParseIntPipe) shipmentId: number,
+    @Body() dto: PrecheckNotifyDto,
+  ) {
+    await this.accounts.assertOwn(actor, { shipmentId }, true);
+    return this.accounts.notifyPrecheck(actor, shipmentId, dto.keys);
   }
 
   @Post(':shipmentId/finish')

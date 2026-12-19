@@ -426,6 +426,26 @@ export interface LedgerPeriod {
   to?: string;
 }
 
+/** The box on the issue screen that lets a problem through. */
+export type PrecheckConfirm = 'confirmPendingReceipts' | 'noSettlement' | 'confirmNoCertificate' | 'confirmEarlyStage' | 'confirmOpenRequests' | 'confirmNafeza';
+
+/** «مراجعة قبل الإصدار»: what stops the invoices or asks to be confirmed, and who can solve it. */
+export interface Precheck {
+  problems: {
+    key: string;
+    level: 'BLOCK' | 'WARN';
+    title: string;
+    lines: string[];
+    ownerLabel: string;
+    owners: { id: number; name: string }[];
+    link: string;
+    confirm: PrecheckConfirm | null;
+    ceoOnly: boolean;
+    notifiedAt: string | null;
+  }[];
+  passed: string[];
+}
+
 export const accountKeys = {
   list: (q: object) => ['finance', 'shipment-accounts', q] as const,
   one: (id: number) => ['finance', 'shipment-account', id] as const,
@@ -433,7 +453,11 @@ export const accountKeys = {
   company: ['settings', 'company'] as const,
   balances: ['finance', 'client-balances'] as const,
   ledger: (id: number, period: LedgerPeriod = {}) => ['finance', 'client-ledger', id, period] as const,
+  precheck: (id: number) => ['finance', 'shipment-account', id, 'precheck'] as const,
 };
+
+export const usePrecheck = (shipmentId: number, enabled: boolean) =>
+  useQuery({ queryKey: accountKeys.precheck(shipmentId), queryFn: () => api.get<Precheck>(`/finance/shipment-accounts/${shipmentId}/precheck`), enabled });
 
 export interface AccountsQuery {
   search?: string;
@@ -529,8 +553,12 @@ export const accountApi = {
       /** original receipts still awaited: the CEO alone issues anyway */
       confirmPendingReceipts?: boolean;
       noSettlement?: boolean;
+      confirmOpenRequests?: boolean;
+      confirmNafeza?: boolean;
     },
   ) => api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/finish`, input),
+  /** «نبّه»: tells each one who can solve a problem what is theirs (all problems when no keys) */
+  notifyPrecheck: (shipmentId: number, keys?: string[]) => api.post<Precheck>(`/finance/shipment-accounts/${shipmentId}/precheck/notify`, { keys }),
   reopen: (shipmentId: number, input: { version: number; reason: string }) =>
     api.post<ShipmentAccountView>(`/finance/shipment-accounts/${shipmentId}/reopen`, input),
   collect: (input: {

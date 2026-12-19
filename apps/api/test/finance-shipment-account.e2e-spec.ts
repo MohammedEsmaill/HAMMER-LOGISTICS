@@ -242,6 +242,61 @@ describe('Finance: shipment account, invoices, collections (e2e)', () => {
       .expect(201);
   });
 
+  it('will not finish while its operations wait for approval, and tells who can approve them', async () => {
+    const res = await ctx
+      .api(accountant)
+      .post(`/api/finance/shipment-accounts/${shipmentId}/finish`, {
+        noSettlement: true,
+        version: 0,
+        confirmNoCertificate: true,
+        confirmEarlyStage: true,
+      })
+      .expect(400);
+    expect(res.body.message).toContain('لم تُعتمد');
+    // «مراجعة قبل الإصدار»: the problem, the lines, who can solve it
+    const check = (
+      await ctx.api(accountant).get(`/api/finance/shipment-accounts/${shipmentId}/precheck`).expect(200)
+    ).body as {
+      problems: { key: string; level: string; lines: string[]; owners: { id: number }[]; notifiedAt: string | null }[];
+      passed: string[];
+    };
+    const waiting = check.problems.find((p) => p.key === 'WAITING_APPROVAL')!;
+    expect(waiting.level).toBe('BLOCK');
+    expect(waiting.lines[0]).toContain('بانتظار مراجعة المراجع العام');
+    expect(waiting.notifiedAt).toBeNull();
+    const auditorUser = await ctx.prisma.user.findFirstOrThrow({ where: { employee: { code: '936' } } });
+    expect(waiting.owners.map((o) => o.id)).toContain(auditorUser.id);
+    expect(check.problems.find((p) => p.key === 'CERTIFICATE')).toMatchObject({ level: 'WARN', confirm: 'confirmNoCertificate' });
+    expect(check.passed).toContain('لا عهد مفتوحة');
+    // «نبّه»: each owner told once an hour
+    const told = () => ctx.prisma.inboxItem.count({ where: { kind: 'INVOICE_CHECK', shipmentId, userId: auditorUser.id } });
+    const after = (
+      await ctx
+        .api(accountant)
+        .post(`/api/finance/shipment-accounts/${shipmentId}/precheck/notify`, { keys: ['WAITING_APPROVAL'] })
+        .expect(201)
+    ).body as typeof check;
+    expect(after.problems.find((p) => p.key === 'WAITING_APPROVAL')!.notifiedAt).toBeTruthy();
+    expect(await told()).toBe(1);
+    const alert = await ctx.prisma.inboxItem.findFirstOrThrow({ where: { kind: 'INVOICE_CHECK', shipmentId, userId: auditorUser.id } });
+    expect(alert.title).toBe(`مطلوب منك لإصدار فواتير ${fileNo}`);
+    expect(alert.body).toContain('عهدة');
+    expect(alert.link).toBe('/approvals');
+    await ctx.api(accountant).post(`/api/finance/shipment-accounts/${shipmentId}/precheck/notify`, {}).expect(201);
+    expect(await told()).toBe(1);
+    // approved: the invoices may go out
+    const pending = await ctx.prisma.custody.findMany({ where: { shipmentId, approvalStatus: 'PENDING', cancelledAt: null } });
+    for (const c of pending) {
+      const reviewed = (
+        await ctx.api(ctx.ceoToken).post(`/api/finance/approvals/CUSTODY/${c.id}/review`, { version: await custodyVersion(c.id) }).expect(201)
+      ).body;
+      await ctx.api(ctx.ceoToken).post(`/api/finance/approvals/CUSTODY/${c.id}/approve`, { version: reviewed.version }).expect(201);
+    }
+    const clear = (await ctx.api(accountant).get(`/api/finance/shipment-accounts/${shipmentId}/precheck`).expect(200)).body as typeof check;
+    expect(clear.problems.map((p) => p.key)).not.toContain('WAITING_APPROVAL');
+    expect(clear.passed).toContain('كل المعاملات معتمدة');
+  });
+
   it('warns about a missing certificate number before finishing', async () => {
     const res = await ctx
       .api(accountant)

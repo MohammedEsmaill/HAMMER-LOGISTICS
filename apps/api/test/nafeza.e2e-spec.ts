@@ -169,6 +169,13 @@ describe('Nafeza follow-up (e2e)', () => {
     expect(board.rows.map((r: { id: number }) => r.id)).toContain(shipmentId);
     const none = (await ctx.api(fx.tokens.nafeza).get('/api/nafeza/board?hold=0').expect(200)).body;
     expect(none.rows.map((r: { id: number }) => r.id)).not.toContain(shipmentId);
+    // an open hold asks to be confirmed before the client's invoices; the Nafeza team is told
+    const check = (await ctx.api(ctx.ceoToken).get(`/api/finance/shipment-accounts/${shipmentId}/precheck`).expect(200)).body;
+    const nafeza = check.problems.find((p: { key: string }) => p.key === 'NAFEZA');
+    expect(nafeza).toMatchObject({ level: 'WARN', confirm: 'confirmNafeza', ownerLabel: 'فريق النافذة' });
+    expect(nafeza.lines[0]).toContain('انتظار المتعامل');
+    const team = await ctx.prisma.user.findFirstOrThrow({ where: { employee: { code: '7004' } } });
+    expect(nafeza.owners.map((o: { id: number }) => o.id)).toContain(team.id);
     t = (await ctx.api(fx.tokens.nafeza).post(`/api/nafeza/shipments/${shipmentId}/holds/${t.holds[0].id}/resolve`).expect(201)).body as Tab;
     expect(t.holds[0].resolvedAt).toBeTruthy();
 

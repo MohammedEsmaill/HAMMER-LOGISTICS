@@ -3,7 +3,6 @@ import { Attachments } from './Attachments';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { useIsCeo } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
 import { ComboField } from '@/components/ui/ComboField';
@@ -16,7 +15,8 @@ import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { ApiError } from '@/lib/api-error';
 import { useAction } from '@/lib/mutations';
-import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, useIssuingCompanies, type ClientAccount, type Collection, type OpenInvoice, type CollectionMethod, type ShipmentAccountView } from './account-api';
+import { accountApi, accountKeys, BILLING_SYSTEM_LABEL, INVOICE_TYPES, useClientLedger, useIssuingCompanies, usePrecheck, type ClientAccount, type Collection, type OpenInvoice, type CollectionMethod, type PrecheckConfirm, type ShipmentAccountView } from './account-api';
+import { InvoicePrecheck, stopping } from './InvoicePrecheck';
 import { useClientOptions } from '../shipments/api';
 import { CURRENCIES, financeKeys, money, today, useAccounts, type Currency } from './api';
 import { useBankOnly, useEditable } from './finance-helpers';
@@ -28,7 +28,7 @@ const ok = (v: string) => v !== '' && Number(v) >= 0 && Math.abs(Number(v) * 100
 /**
  * "إصدار الفواتير": the invoices as the client statement places its lines (each with its
  * VAT), the dates, the customer ref and the tax the client withholds on the TRUCKING;
- * warns about a missing certificate or an early stage.
+ * «مراجعة قبل الإصدار» first: what stops the invoices or asks to be confirmed, with «نبّه».
  */
 export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountView; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -39,23 +39,25 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
   // the company they go out in the name of: the factory's, changeable for this time only
   const { data: issuers = [] } = useIssuingCompanies();
   const [issuer, setIssuer] = useState('');
-  const [confirm, setConfirm] = useState(false);
-  const [confirmStage, setConfirmStage] = useState(false);
-  // original receipts still awaited: no invoices, unless the CEO confirms
+  // «مراجعة قبل الإصدار»: what stops the invoices, each confirmed here when it may be
   const isCeo = useIsCeo();
-  const awaited = view.pendingReceipts ?? [];
-  const [confirmReceipts, setConfirmReceipts] = useState(false);
-  // the clearer's settlement first, or «من غير تصفية» (no clearer expenses on it)
-  // a special-case client's (حالة خاصة) has none: «بدون تصفية» on its own
-  const needsSettlement = !view.settlement && !view.account.noSettlement && !view.shipment.client.specialCase;
-  const draftOnly = view.settlement?.status === 'DRAFT';
-  const [noSettlement, setNoSettlement] = useState(false);
-  const early = !view.release.released;
+  const { data: check } = usePrecheck(view.shipment.id, open);
+  const [conf, setConfAll] = useState<Partial<Record<PrecheckConfirm, boolean>>>({});
+  const setConf = (key: PrecheckConfirm, on: boolean) => setConfAll((c) => ({ ...c, [key]: on }));
   const [problem, setProblem] = useState('');
-  const noCertificate = !view.shipment.certificateNo;
   const invoices = (['EGP', 'USD'] as Currency[]).flatMap((c) => (view.draft[c].invoices ?? []).map((i) => ({ ...i, currency: c })));
   const trucking = invoices.find((i) => i.type === 'TRUCKING');
   const needsPrice = (view.draft.EGP.pricing ?? []).some((p) => p.needsPrice);
+  // the screen's own checks: the CLEARANCE price, a statement with lines
+  const local = {
+    problems: [
+      ...(needsPrice ? [{ key: 'PRICE', title: 'سعر CLEARANCE غير موجود', line: 'أدخل سعر CLEARANCE في كشف العميل قبل الإصدار.' }] : []),
+      ...(!invoices.length ? [{ key: 'EMPTY', title: 'كشف العميل فارغ', line: 'لا توجد بنود في كشف العميل لإصدار فواتير بها.' }] : []),
+    ],
+    passed: [...(needsPrice ? [] : ['سعر CLEARANCE موجود']), ...(invoices.length ? ['كشف العميل به بنود'] : [])],
+  };
+  const { blocks, warnings } = stopping(check, conf, isCeo);
+  const stopped = !check || blocks.length + local.problems.length > 0;
   const save = useAction(
     () =>
       accountApi.finish(view.shipment.id, {
@@ -63,10 +65,12 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
         invoiceDate,
         valueDate,
         customerRef: customerRef.trim() || undefined,
-        confirmNoCertificate: confirm,
-        confirmEarlyStage: confirmStage,
-        confirmPendingReceipts: awaited.length && confirmReceipts ? true : undefined,
-        noSettlement: needsSettlement && noSettlement ? true : undefined,
+        confirmNoCertificate: conf.confirmNoCertificate || undefined,
+        confirmEarlyStage: conf.confirmEarlyStage || undefined,
+        confirmPendingReceipts: (isCeo && conf.confirmPendingReceipts) || undefined,
+        noSettlement: conf.noSettlement || undefined,
+        confirmOpenRequests: conf.confirmOpenRequests || undefined,
+        confirmNafeza: conf.confirmNafeza || undefined,
         truckingWht: trucking && Number(wht) > 0 ? Number(wht) : undefined,
         issuingCompanyId: issuer ? Number(issuer) : undefined,
       }),
@@ -80,28 +84,19 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
     setCustomerRef('');
     setWht('');
     setIssuer(view.issuingCompanyId ? String(view.issuingCompanyId) : '');
-    setConfirm(false);
-    setConfirmStage(false);
-    setConfirmReceipts(false);
-    setNoSettlement(false);
+    setConfAll({});
     setProblem('');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
   }, [open]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (view.openCustodies.length) return setProblem(`هناك عهد لم تُصفَّ بعد: ${view.openCustodies.join('، ')}`);
-    if (awaited.length && !isCeo) return setProblem('على الشحنة إيصالات أصلية لم تُستلم بعد: استلمها من «الحركات المعلقة» أولاً');
-    if (awaited.length && !confirmReceipts) return setProblem('أكّد رغبتك في إصدار الفواتير رغم الإيصالات التي لم تُستلم');
-    if (draftOnly) return setProblem('هناك تصفية من المستخلص بانتظار المراجعة: احفظها أولاً');
-    if (needsSettlement && !noSettlement) return setProblem('لم تُصفَّ الشحنة بعد: صفّها أولاً، أو حدّد «بدون تصفية»');
-    if (needsPrice) return setProblem('أدخل سعر CLEARANCE في كشف العميل أولاً');
-    if (!invoices.length) return setProblem('لا توجد بنود في كشف العميل لإصدار فواتير بها');
+    if (!check) return;
+    if (blocks.length || local.problems.length) return setProblem('لا يمكن الإصدار: حلّ المشاكل التي تمنع أولاً، أو نبّه المسؤول عنها');
+    if (warnings.length) return setProblem(`أكّد التحذيرات أولاً: ${warnings.map((w) => w.title).join('، ')}`);
     if (wht && !ok(wht)) return setProblem('أدخل الـ W.H.T بشكل صحيح');
     if (trucking && Number(wht) > Number(trucking.total)) return setProblem('الـ W.H.T أكبر من فاتورة النقل');
     if (invoiceDate > today()) return setProblem('تاريخ الفاتورة لا يمكن أن يكون في المستقبل');
-    if (noCertificate && !confirm) return setProblem('أكّد رغبتك في المتابعة بدون رقم شهادة');
-    if (early && !confirmStage) return setProblem(`أكّد رغبتك في إصدار الفواتير رغم أن الشحنة لم تصل بعد إلى «${view.release.finalStage}»`);
     setProblem('');
     save.mutateAsync(undefined).then(
       (v) => {
@@ -124,17 +119,23 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
       title={`إصدار فواتير ${view.shipment.fileNo}`}
       subtitle={`نظام الفوترة: ${BILLING_SYSTEM_LABEL[view.billingSystem]}. بعد الإصدار تنتقل الفواتير إلى المراجع العام، ثم يُنهي مدير الحسابات الشحنة.`}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {check && stopped && (
+            <span className="me-auto text-sm text-danger">
+              لا يمكن الإصدار: {blocks.length + local.problems.length === 1 ? 'شرط يمنع' : `${blocks.length + local.problems.length} شروط تمنع`}
+            </span>
+          )}
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
-          <Button form="finish-form" type="submit" loading={save.isPending}>
+          <Button form="finish-form" type="submit" loading={save.isPending} disabled={stopped}>
             إصدار وإرسال للمراجعة
           </Button>
         </div>
       }
     >
       <form id="finish-form" noValidate onSubmit={submit} className="space-y-5">
+        <InvoicePrecheck shipmentId={view.shipment.id} check={check} local={local} conf={conf} setConf={setConf} isCeo={isCeo} />
         {issuers.length > 1 && (
           <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
             <SelectField
@@ -153,42 +154,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
               تواريخ النقل ناقصة للحاويات: <span dir="ltr">{view.tripsMissingDates.join('، ')}</span>. تُقفَل التواريخ مع إصدار الفواتير، وسيصل تنبيه لموظف التشغيل.
             </span>
           </p>
-        )}
-        {awaited.length > 0 && (
-          <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2.5 text-sm text-danger">
-            <p className="flex items-start gap-2 font-semibold">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              {awaited.length === 1 ? 'لا تصدر الفواتير: على الشحنة إيصال أصلي لم يُستلم بعد' : `لا تصدر الفواتير: على الشحنة ${awaited.length} إيصالات أصلية لم تُستلم بعد`}
-            </p>
-            <ul className="ms-6 list-disc space-y-0.5">
-              {awaited.map((r, i) => (
-                <li key={i}>
-                  {r.what}
-                  {r.receiptNo ? (
-                    <>
-                      {' · '}
-                      <bdi dir="ltr" className="font-semibold">
-                        {r.receiptNo}
-                      </bdi>
-                    </>
-                  ) : (
-                    ' · بدون رقم بعد'
-                  )}
-                </li>
-              ))}
-            </ul>
-            <p>
-              <Link to="/pending?tab=receipts" className="font-semibold text-gold underline underline-offset-4">
-                استلمها من «الحركات المعلقة»
-              </Link>
-            </p>
-            {isCeo && (
-              <label className="flex cursor-pointer gap-3 rounded-lg bg-warning/10 p-2.5 text-warning">
-                <input type="checkbox" checked={confirmReceipts} onChange={(e) => setConfirmReceipts(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
-                <span>بصفتك المدير التنفيذي: أصدر الفواتير رغم ذلك (يُسجَّل في السجل)</span>
-              </label>
-            )}
-          </div>
         )}
         {view.shipment.direction === 'EXPORT' && view.billingSystem !== 'NON_TAX' && (
           <p className="rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-muted">شحنة صادر: الفواتير بدون ضريبة.</p>
@@ -248,34 +213,6 @@ export function FinishDrawer({ view, open, onClose }: { view: ShipmentAccountVie
               </>
             )}
           </p>
-        )}
-        {needsPrice && <p className="text-sm text-warning">أدخل سعر CLEARANCE في كشف العميل قبل الإصدار.</p>}
-        {needsSettlement && (
-          <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <input type="checkbox" checked={noSettlement} onChange={(e) => setNoSettlement(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
-            <span>
-              <AlertTriangle className="me-1 inline size-4" />
-              لم تُصفَّ الشحنة. حدّد «بدون تصفية» إذا لم تكن عليها مصاريف مستخلص.
-            </span>
-          </label>
-        )}
-        {noCertificate && (
-          <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
-            <span>
-              <AlertTriangle className="me-1 inline size-4" />
-              رقم الشهادة غير مسجل في تاب النافذة، لذا سيأخذ الـ STATEMENT رقم الملف {view.shipment.fileNo}. أكّد رغبتك في المتابعة.
-            </span>
-          </label>
-        )}
-        {early && (
-          <label className="flex cursor-pointer gap-3 rounded-xl bg-warning/10 p-3 text-sm text-warning">
-            <input type="checkbox" checked={confirmStage} onChange={(e) => setConfirmStage(e.target.checked)} className="mt-1 accent-[var(--gold)]" />
-            <span>
-              <AlertTriangle className="me-1 inline size-4" />
-              الشحنة ما زالت في مرحلة «{view.release.stage}» ولم تصل إلى «{view.release.finalStage}». أكّد رغبتك في إصدار الفواتير.
-            </span>
-          </label>
         )}
         {problem && <p className="text-sm text-danger">{problem}</p>}
         {save.error ? <ErrorBox error={save.error} /> : null}

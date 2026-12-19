@@ -254,6 +254,26 @@ export class FinishDto {
   @IsOptional()
   @IsBoolean()
   confirmPendingReceipts?: boolean;
+
+  /** Custodies asked for from the shipment and not paid yet: issue anyway (a warning). */
+  @IsOptional()
+  @IsBoolean()
+  confirmOpenRequests?: boolean;
+
+  /** A sea import's Nafeza work not finished (holds, papers): issue anyway (a warning). */
+  @IsOptional()
+  @IsBoolean()
+  confirmNafeza?: boolean;
+}
+
+/** «نبّه»: the problems to tell their owners about (all of them when left out). */
+export class PrecheckNotifyDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  keys?: string[];
 }
 
 export class ReopenDto {
