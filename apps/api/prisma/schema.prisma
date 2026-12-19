@@ -414,6 +414,8 @@ model User {
   mustChangePassword Boolean     @default(false) @map("must_change_password")
   /// what reaches this user's devices with the site closed: { off: groups[], quiet, hideAmounts }
   pushPrefs          Json        @default("{}") @map("push_prefs")
+  /// the user's own screens: columns, remembered filters, favorites, start page, density
+  uiPrefs            Json        @default("{}") @map("ui_prefs")
   failedAttempts     Int         @default(0) @map("failed_attempts")
   lockedUntil        DateTime?   @map("locked_until")
   /// the last wrong password: attempts count within 15 minutes of each other

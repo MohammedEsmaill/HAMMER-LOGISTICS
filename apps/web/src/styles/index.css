@@ -297,3 +297,9 @@ table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .in
     zoom: 0.7;
   }
 }
+
+/* «إعداداتي ← كثافة الجداول: مضغوطة»: more rows on the screen */
+.density-compact table:not(:is(.report-page, .invoice-page, .sheet-fit) table) :is(th, td) {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}

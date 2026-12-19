@@ -246,6 +246,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       ...sections,
+      { path: 'me', element: <NotificationSettingsPage /> },
       { path: 'me/notifications', element: <NotificationSettingsPage /> },
       {
         path: 'shipments/new',

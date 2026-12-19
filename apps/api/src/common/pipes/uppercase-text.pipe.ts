@@ -15,6 +15,7 @@ const KEEP = new Set([
   'endpoint',
   'p256dh',
   'auth',
+  'uiPrefs', // the user's own screens: page addresses, filters and column names
 ]);
 /** Kept in small letters. */
 const LOWER = new Set(['email', 'emails']);

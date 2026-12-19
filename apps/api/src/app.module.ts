@@ -11,6 +11,7 @@ import { BackupsModule } from './backups/backups.module';
 import { IntegrityModule } from './integrity/integrity.module';
 import { InboxModule } from './inbox/inbox.module';
 import { PushModule } from './push/push.module';
+import { MeModule } from './me/me.module';
 import { PartyDocumentsModule } from './party-documents/party-documents.module';
 import { SearchModule } from './search/search.module';
 import { ClearersModule } from './clearers/clearers.module';
@@ -58,6 +59,7 @@ import { AttendanceModule } from './attendance/attendance.module';
     IntegrityModule,
     InboxModule,
     PushModule,
+    MeModule,
     AttendanceModule,
     PartyDocumentsModule,
     DashboardModule,

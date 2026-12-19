@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsPhone } from '@/lib/use-media';
+import { ColumnsMenu, useUserColumns } from './ColumnsMenu';
 import { EmptyState } from './EmptyState';
 import { ErrorBox } from './ErrorBox';
 
@@ -30,7 +31,7 @@ interface DataTableProps<T> {
 
 /** A list with a shimmering skeleton while loading, an empty state, and the API's error. */
 export function DataTable<T>({
-  columns,
+  columns: all,
   rows,
   rowKey,
   loading,
@@ -40,6 +41,10 @@ export function DataTable<T>({
   minWidth,
 }: DataTableProps<T>) {
   const phone = useIsPhone();
+  // the user's own columns (hidden, moved), each table its own
+  const mine = useUserColumns(all);
+  const columns = mine.shown;
+  const menu = mine.enabled ? <ColumnsMenu named={mine.named} hidden={mine.hidden} set={mine.set} changed={mine.changed} /> : null;
   const [box, width] = useWidth();
   const table = useRef<HTMLTableElement>(null);
   // the width the columns took the last time they did not fit (0: they fit)
@@ -55,6 +60,7 @@ export function DataTable<T>({
   if (phone || narrow)
     return (
       <div ref={box}>
+        {menu && <div className="mb-2 flex justify-end">{menu}</div>}
         <CardList {...{ columns, rows, rowKey, loading, empty, onRowClick }} />
       </div>
     );
@@ -64,9 +70,16 @@ export function DataTable<T>({
       <table ref={table} className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-line text-muted">
-            {columns.map((c) => (
+            {columns.map((c, i) => (
               <th key={c.header} className={`px-4 py-3 text-start font-medium ${c.className ?? ''}`}>
-                {c.headerCell ?? c.header}
+                {i === columns.length - 1 && menu ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{c.headerCell ?? c.header}</span>
+                    {menu}
+                  </div>
+                ) : (
+                  (c.headerCell ?? c.header)
+                )}
               </th>
             ))}
           </tr>

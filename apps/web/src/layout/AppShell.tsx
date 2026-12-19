@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Menu, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Star, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useOutlet } from 'react-router';
@@ -12,6 +12,8 @@ import { useLookupsSync } from '@/features/lookups/api';
 import { useActivityPing } from '@/features/users/activity-ping';
 import { registerWorker } from '@/features/push/push';
 import { WelcomeConsent } from '@/features/push/WelcomeConsent';
+import { useSaveUi, useUiPrefs } from '@/features/me/ui-prefs';
+import { useScreenPrefs } from '@/features/me/use-screen-prefs';
 import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, sidebarEntries, type NavBadge, type NavGroup, type NavItem } from './nav';
@@ -138,6 +140,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
           ))}
       </div>
+      <Favorites onNavigate={onNavigate} />
       {NAV_GROUPS.map((group) => {
         const list = items.filter((i) => i.group === group.key);
         if (list.length === 0) return null;
@@ -178,6 +181,64 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** ⭐ «المفضلة»: the pages and records the user starred, above the sections. */
+function Favorites({ onNavigate }: { onNavigate?: () => void }) {
+  const { favorites } = useUiPrefs();
+  const location = useLocation();
+  if (!favorites.length) return null;
+  return (
+    <div className="mt-4">
+      <div className="px-3 py-1.5 text-xs font-bold tracking-wide text-muted/80">⭐ المفضلة</div>
+      <div className="space-y-1">
+        {favorites.map((f) => {
+          const here = location.pathname + location.search === f.path;
+          return (
+            <Link
+              key={f.path}
+              to={f.path}
+              onClick={onNavigate}
+              className={`focus-ring flex h-9 items-center gap-3 rounded-xl px-3 text-[14px] transition-colors hover:text-ink ${here ? 'bg-gold/10 font-semibold text-ink' : 'text-muted'}`}
+            >
+              <Star className="size-4 shrink-0 fill-gold text-gold" />
+              <span className="truncate">{f.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** ⭐ in the top bar: this page (with its filters) in «المفضلة», or out of it. */
+function StarButton({ title }: { title: string }) {
+  const { favorites } = useUiPrefs();
+  const save = useSaveUi();
+  const location = useLocation();
+  const path = location.pathname + location.search;
+  const on = favorites.some((f) => f.path === path);
+  const toggle = () => {
+    // the page's own heading names it best (a shipment's file number), else the section
+    const heading = document.querySelector('main h2')?.textContent?.trim();
+    const label = (heading && heading !== title ? `${title} · ${heading}` : title).slice(0, 80);
+    save((p) => ({
+      ...p,
+      favorites: on ? p.favorites.filter((f) => f.path !== path) : [...p.favorites, { path, label }].slice(-30),
+    }));
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className="focus-ring shrink-0 rounded-lg p-1.5 text-muted hover:text-gold"
+      aria-pressed={on}
+      title={on ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+      aria-label={on ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+    >
+      <Star className={`size-4 ${on ? 'fill-gold text-gold' : ''}`} />
+    </button>
+  );
+}
+
 function PageFallback() {
   return (
     <div className="grid h-64 place-items-center text-gold">
@@ -196,8 +257,10 @@ export function AppShell() {
   useActivityPing();
   // the service worker that shows the alerts with the site closed
   useEffect(registerWorker, []);
+  // the user's own screens: start page, remembered filters, density
+  useScreenPrefs();
   const current =
-    location.pathname === '/me/notifications'
+    location.pathname.startsWith('/me')
       ? { label: 'إعداداتي' }
       : NAV.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)));
 
@@ -251,12 +314,13 @@ export function AppShell() {
             <Menu className="size-5" />
           </button>
           <h1 className="min-w-0 truncate text-lg font-semibold">{current?.label ?? ''}</h1>
+          {current?.label && location.pathname !== '/' && !location.pathname.startsWith('/me') && <StarButton title={current.label} />}
           <div className="ms-auto flex items-center gap-2">
             <QuickSearch />
             <HelpButton />
             <Bell />
             <ThemeMenu />
-            <Link to="/me/notifications" title="إعداداتي: الإشعارات على أجهزتي" className="focus-ring flex items-center gap-2 rounded-xl p-1 hover:bg-surface-2">
+            <Link to="/me" title="إعداداتي" className="focus-ring flex items-center gap-2 rounded-xl p-1 hover:bg-surface-2">
               <div className="hidden text-end sm:block">
                 <div className="text-sm font-semibold">{user?.name}</div>
                 <div className="text-xs text-muted">{user?.role.name}</div>

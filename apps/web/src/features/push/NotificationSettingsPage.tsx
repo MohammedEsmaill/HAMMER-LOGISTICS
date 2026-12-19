@@ -8,6 +8,7 @@ import { PageHeader, Switch } from '@/components/ui/misc';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { toastError } from '@/lib/mutations';
+import { MyScreens } from '@/features/me/MyScreens';
 import { currentEndpoint, enableHere, pushApi, pushKeys, pushSupported, PUSH_GROUPS, usePushDevices, usePushPrefs, type PushPrefs } from './push';
 
 const isPhone = (label: string) => /iPhone|iPad|Android/.test(label);
@@ -55,7 +56,9 @@ export default function NotificationSettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <PageHeader title="الإشعارات على أجهزتي" />
+      <PageHeader title="إعداداتي" />
+      <MyScreens />
+      <h3 className="pt-2 text-lg font-bold">الإشعارات على أجهزتي</h3>
       <p className="-mt-3 text-sm text-muted">تصلك تنبيهات الجرس 🔔 نفسها على الكمبيوتر أو الموبايل حتى والموقع مغلق، والضغط عليها يفتح صفحتها.</p>
 
       {!pushSupported() ? (
