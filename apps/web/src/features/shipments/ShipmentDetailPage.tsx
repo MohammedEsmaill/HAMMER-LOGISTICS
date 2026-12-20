@@ -66,7 +66,7 @@ export default function ShipmentDetailPage() {
   // a link may open a tab: /shipments/12?tab=documents (the missing documents list)
   const [params] = useSearchParams();
   const asked = params.get('tab');
-  const [tab, setTab] = useState<Tab>(asked === 'documents' || asked === 'customs' ? asked : 'overview');
+  const [tab, setTab] = useState<Tab>(asked === 'documents' || asked === 'customs' || asked === 'mine' ? asked : 'overview');
   const { can, canAny } = useAuth();
   const clearer = useIsClearer();
 

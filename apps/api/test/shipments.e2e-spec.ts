@@ -493,16 +493,65 @@ describe('Shipment registration (e2e)', () => {
         .expect(200);
     });
 
-    it('a clearer sees only the shipments they clear', async () => {
+    it('a clearer sees only the shipments they clear, from their certificate, never a special-case client’s', async () => {
       await ctx
         .api(clearerToken)
         .get(`/api/shipments/${clientBShipment}`)
         .expect(404);
-      const list = await ctx
-        .api(clearerToken)
-        .get('/api/shipments')
-        .expect(200);
-      expect(list.body.total).toBeGreaterThan(0);
+      const mine = await ctx.prisma.shipment.findFirstOrThrow({
+        where: { clearerId: ids.clearer },
+        orderBy: { id: 'asc' },
+      });
+      const list = () =>
+        ctx
+          .api(clearerToken)
+          .get('/api/shipments')
+          .expect(200)
+          .then((r) => r.body.total as number);
+      // no certificate yet: not his to see
+      expect(await list()).toBe(0);
+      await ctx.api(clearerToken).get(`/api/shipments/${mine.id}`).expect(404);
+      await ctx.prisma.shipment.update({
+        where: { id: mine.id },
+        data: { certificateNo: '501501', certificateDate: new Date() },
+      });
+      expect(await list()).toBe(1);
+      await ctx.api(clearerToken).get(`/api/shipments/${mine.id}`).expect(200);
+      // «شحناتي»: the card, still under work
+      const cards = (
+        await ctx.api(clearerToken).get('/api/shipments/mine/cards').expect(200)
+      ).body as {
+        id: number;
+        certificateNo: string;
+        released: boolean;
+        daysSinceCertificate: number;
+      }[];
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toMatchObject({
+        id: mine.id,
+        certificateNo: '501501',
+        released: false,
+        daysSinceCertificate: 0,
+      });
+      await ctx.api(scan).get('/api/shipments/mine/cards').expect(403);
+      // a special-case client's (H.E): hidden even with a certificate
+      await ctx.prisma.client.update({
+        where: { id: mine.clientId },
+        data: { specialCase: true },
+      });
+      expect(await list()).toBe(0);
+      expect(
+        (
+          await ctx
+            .api(clearerToken)
+            .get('/api/shipments/mine/cards')
+            .expect(200)
+        ).body,
+      ).toHaveLength(0);
+      await ctx.prisma.client.update({
+        where: { id: mine.clientId },
+        data: { specialCase: false },
+      });
     });
 
     it('operation registers only its own clients; search finds a shipment by container number', async () => {

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -38,6 +39,7 @@ import { ShipmentEditService } from './shipment-edit.service';
 import { ShipmentRegistrationService } from './shipment-registration.service';
 import { ShipmentStageService } from './shipment-stage.service';
 import { ShipmentsService } from './shipments.service';
+import { clearerCards } from './clearer-cards';
 
 @Controller('shipments')
 export class ShipmentsController {
@@ -69,6 +71,15 @@ export class ShipmentsController {
   @RequireAnyPermission('shipments.view.all', 'shipments.view.own')
   report(@CurrentUser() actor: AuthUser, @Query() query: ShipmentsQueryDto) {
     return this.shipments.report(actor, query);
+  }
+
+  /** «شحناتي»: a clearer's shipments as cards (his login only). */
+  @Get('mine/cards')
+  @RequirePermissions('shipments.view.own')
+  mine(@CurrentUser() actor: AuthUser) {
+    if (actor.accountType !== 'CLEARER' || !actor.clearerId)
+      throw new ForbiddenException('هذه الصفحة للمستخلص فقط');
+    return clearerCards(this.prisma, actor.clearerId);
   }
 
   @Get(':id')

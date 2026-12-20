@@ -8,6 +8,7 @@ import { FilterBar } from '@/components/ui/FilterBar';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { SettlementState, useIsClearer, useMyShipmentStates } from '../finance/clearer-own';
+import ClearerShipmentsPage from './ClearerShipmentsPage';
 import { Badge, PageHeader } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -26,7 +27,12 @@ const stageOptions = (kind: string) => {
   return list.map((value) => ({ value, label: STAGE_LABELS[value] }));
 };
 
-export default function ShipmentsPage() {
+/** A clearer gets «شحناتي» (his cards); everyone else the shipments list. */
+export default function ShipmentsRoute() {
+  return useIsClearer() ? <ClearerShipmentsPage /> : <ShipmentsPage />;
+}
+
+function ShipmentsPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = usePageSize();

@@ -11,7 +11,21 @@ export function shipmentScope(user: AuthUser): Prisma.ShipmentWhereInput {
   if (can(user, 'shipments.view.all')) return {};
   if (can(user, 'shipments.view.own')) {
     if (user.accountType === 'CLEARER' && user.clearerId) {
-      return { clearerId: user.clearerId };
+      // his shipments from their certificate number (or once he holds a custody on one),
+      // never a special-case client's (H.E: it settles with its clearer outside)
+      const clearerId = user.clearerId;
+      return {
+        clearerId,
+        client: { specialCase: false },
+        OR: [
+          { certificateNo: { not: null } },
+          {
+            custodies: {
+              some: { clearerId, holderType: 'CLEARER', cancelledAt: null },
+            },
+          },
+        ],
+      };
     }
     if (user.accountType === 'EMPLOYEE' && user.employeeId) {
       // their own shipments, those of the clients they review, and (an agent) those
