@@ -27,7 +27,7 @@ const UNDER_WORK: Prisma.ShipmentWhereInput = {
 
 /**
  * «شحنات تحت التشغيل»: the operations' sheet (CERT STATUS) from the shipments themselves:
- * the factory, the certificate, the port and yard, the certificate and form 46 dates,
+ * the factory, the certificate, the port and yard, the certificate (form 46) and examination dates,
  * the status (an open hold with its note, else the stage) and the supplier and goods;
  * and the shipments released today.
  */
@@ -54,7 +54,8 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
       mode: true,
       certificateNo: true,
       certificateDate: true,
-      form46Date: true,
+      examinationDate: true,
+      inspectionDate: true,
       currentStage: true,
       stageHistory: true,
       releaseDate: true,
@@ -108,7 +109,8 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
       factory: s.factory.name,
       certificateNo: s.certificateNo,
       certificateDate: s.certificateDate,
-      form46Date: s.form46Date,
+      /** DEC. DATE: the examination, else the inspection */
+      examinationDate: s.examinationDate ?? s.inspectionDate,
       port:
         (s.direction === 'IMPORT' ? s.dischargePort : s.loadingPort)?.name ??
         null,

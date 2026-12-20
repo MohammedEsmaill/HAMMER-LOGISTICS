@@ -19,7 +19,7 @@ interface Row {
   factory: string;
   certificateNo: string;
   certificateDate: string | null;
-  form46Date: string | null;
+  examinationDate: string | null;
   port: string | null;
   yard: string | null;
   stage: string;
@@ -109,7 +109,7 @@ export default function UnderWorkPage() {
           r.certificateNo,
           [r.port, r.yard].filter(Boolean).join(' - '),
           ddmmyyyy(r.certificateDate),
-          ddmmyyyy(r.form46Date),
+          r.examinationDate ? ddmmyyyy(r.examinationDate) : 'لم يتحدد',
           r.statusNote ? `${r.status} - ${r.statusNote}` : r.status,
           `${r.supplier} - ${r.commodity} - ${r.packages} UNIT`,
         ]),
@@ -132,7 +132,7 @@ export default function UnderWorkPage() {
       ),
     },
     { header: 'تاريخ الشهادة', cell: (r) => ddmmyyyy(r.certificateDate) },
-    { header: 'تاريخ 46', cell: (r) => ddmmyyyy(r.form46Date) },
+    { header: 'تاريخ الكشف', cell: (r) => (r.examinationDate ? ddmmyyyy(r.examinationDate) : <span className="text-muted">لم يتحدد</span>) },
     {
       header: 'الحالة',
       cell: (r) => (
