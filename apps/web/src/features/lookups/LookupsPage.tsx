@@ -103,6 +103,10 @@ const formSchema = z.object({
     .or(z.literal('').transform(() => undefined)),
   countryId: optionalId,
   portId: optionalId,
+  storageFreeDays: z.preprocess(
+    (v) => (v === '' || v == null ? undefined : v),
+    z.coerce.number({ message: 'عدد أيام' }).int('عدد أيام صحيح').min(0, 'من 0 لـ 365').max(365, 'من 0 لـ 365').optional(),
+  ),
   transportGroup: z.string().trim().max(60).optional(),
 });
 type FormIn = z.input<typeof formSchema>;
@@ -138,7 +142,9 @@ function LookupFormDrawer({
           : lookupsApi.createPort({ name: f.name, kind: f.kind!, code: f.code, countryId: f.countryId! });
       }
       const extra = {
-        ...(tab === 'storage-yards' ? { portId: f.portId ?? (row ? null : undefined) } : {}),
+        ...(tab === 'storage-yards'
+          ? { portId: f.portId ?? (row ? null : undefined), storageFreeDays: f.storageFreeDays ?? (row ? null : undefined) }
+          : {}),
       };
       return row
         ? lookupsApi.update(tab, row.id, { name: f.name, ...extra })
@@ -159,6 +165,7 @@ function LookupFormDrawer({
       code: r?.code ?? '',
       countryId: r?.countryId ?? countries.find((c: Country) => c.code === 'EG')?.id ?? '',
       portId: r?.portId ?? '',
+      storageFreeDays: r?.storageFreeDays ?? '',
       transportGroup: r?.transportGroup ?? '',
     } as FormIn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -228,6 +235,17 @@ function LookupFormDrawer({
             options={egyptPorts.map((p) => ({ value: p.id, label: p.name }))}
             error={errors.portId?.message}
             {...register('portId')}
+          />
+        )}
+        {tab === 'storage-yards' && kind !== 'AIR' && (
+          <TextField
+            label="سماح الحراسة الافتراضي (اختياري)"
+            dir="ltr"
+            inputMode="numeric"
+            placeholder="عدد الأيام"
+            hint="يملأ «أيام سماح الحراسة» في بيانات النافذة عند اختيار الساحة"
+            error={errors.storageFreeDays?.message}
+            {...register('storageFreeDays')}
           />
         )}
         {save.error ? <ErrorBox error={save.error} /> : null}
@@ -332,7 +350,19 @@ export default function LookupsPage() {
       actions,
     ],
     carriers: [name, kindCol, { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' }, actions],
-    'storage-yards': [name, kindCol, { header: 'الميناء / المطار', cell: (r) => (r as LookupRow).port?.name ?? '—' }, actions],
+    'storage-yards': [
+      name,
+      kindCol,
+      { header: 'الميناء / المطار', cell: (r) => (r as LookupRow).port?.name ?? '—' },
+      {
+        header: 'سماح الحراسة',
+        cell: (r) => {
+          const d = (r as LookupRow).storageFreeDays;
+          return d == null ? <span className="text-muted">—</span> : `${d} يوم`;
+        },
+      },
+      actions,
+    ],
     'free-zones': [name, actions],
     'inspection-authorities': [name, actions],
     'document-types': [name, actions],

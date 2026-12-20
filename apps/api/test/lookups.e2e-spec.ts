@@ -242,6 +242,45 @@ describe('Lookups (e2e)', () => {
       .expect(400);
   });
 
+  it('the Alexandria yards carry their سماح الحراسة, and a yard can set or clear its own', async () => {
+    const alexandria = await ctx.prisma.port.findFirstOrThrow({
+      where: { code: 'EGALY' },
+    });
+    const yards = await ctx
+      .api(scan)
+      .get(`/api/lookups/storage-yards?portId=${alexandria.id}`)
+      .expect(200);
+    const days = (name: string) =>
+      yards.body.find((y: { name: string }) => y.name === name)
+        ?.storageFreeDays;
+    expect(days('حاويات الإسكندرية')).toBe(5);
+    expect(days('تحيا مصر')).toBe(6);
+    expect(days('صينية الإسكندرية')).toBe(7);
+    expect(days('أركاس')).toBeNull();
+
+    const yard = await ctx
+      .api(ctx.ceoToken)
+      .post('/api/lookups/storage-yards', {
+        name: 'ساحة اختبار السماح',
+        kind: 'SEA',
+        portId: alexandria.id,
+        storageFreeDays: 4,
+      })
+      .expect(201);
+    expect(yard.body.storageFreeDays).toBe(4);
+    const cleared = await ctx
+      .api(ctx.ceoToken)
+      .patch(`/api/lookups/storage-yards/${yard.body.id}`, {
+        storageFreeDays: null,
+      })
+      .expect(200);
+    expect(cleared.body.storageFreeDays).toBeNull();
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/lookups/free-zones', { name: 'Zone Y', storageFreeDays: 3 })
+      .expect(400);
+  });
+
   it('sortOrder is only for carriers', () =>
     ctx
       .api(ctx.ceoToken)

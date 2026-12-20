@@ -1260,6 +1260,12 @@ async function seedLookups() {
     });
   }
 
+  // سماح الحراسة by yard: the Nafeza data fills the shipment's storage free days from it
+  const YARD_FREE_DAYS: Record<string, number> = {
+    'EGALY:حاويات الإسكندرية': 5,
+    'EGALY:تحيا مصر': 6,
+    'EGALY:صينية الإسكندرية': 7,
+  };
   for (const group of STORAGE_YARDS) {
     const port = await prisma.port.findFirstOrThrow({
       where: {
@@ -1271,7 +1277,12 @@ async function seedLookups() {
       await prisma.storageYard.upsert({
         where: { kind_name: { kind: group.kind, name: U(name) } },
         update: {},
-        create: { name: U(name), kind: group.kind, portId: port.id },
+        create: {
+          name: U(name),
+          kind: group.kind,
+          portId: port.id,
+          storageFreeDays: YARD_FREE_DAYS[`${group.port}:${name}`],
+        },
       });
     }
   }

@@ -66,7 +66,12 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   useEffect(() => setNote(shipment.inspectionNote ?? ''), [shipment.inspectionNote]);
   const noteChanged = hasInspection && note.trim() !== (shipment.inspectionNote ?? '');
   const [problem, setProblem] = useState('');
-  useEffect(() => setValues(initial), [initial]);
+  // the yard whose سماح الحراسة was just filled in, for the hint under the days
+  const [filled, setFilled] = useState<string | null>(null);
+  useEffect(() => {
+    setValues(initial);
+    setFilled(null);
+  }, [initial]);
 
   // the yard sits in the Egyptian end of the route: discharge for import, loading for export
   const port = shipment.direction === 'IMPORT' ? shipment.dischargePort : shipment.loadingPort;
@@ -135,6 +140,14 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   }
 
   const set = (f: CustomsField) => (e: { target: { value: string } }) => setValues((v) => ({ ...v, [f]: e.target.value }));
+  // a yard with its own سماح الحراسة fills the storage free days; the user can still change them
+  const pickYard = (e: { target: { value: string } }) => {
+    const value = e.target.value;
+    const days = yards.find((y) => String(y.id) === value)?.storageFreeDays;
+    const fill = fields.includes('storageFreeDays') && days != null;
+    setValues((v) => ({ ...v, storageYardId: value, ...(fill ? { storageFreeDays: String(days) } : {}) }));
+    setFilled(fill ? yards.find((y) => String(y.id) === value)!.name : null);
+  };
 
   return (
     <div className="space-y-4">
@@ -149,7 +162,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
               placeholder={port ? `ساحات ${port.name}` : 'اختر الساحة'}
               options={yards.map((y) => ({ value: y.id, label: y.name }))}
               value={values[f] ?? ''}
-              onChange={set(f)}
+              onChange={pickYard}
             />
           ) : f === 'declarantId' ? (
             <SelectField
@@ -168,10 +181,17 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
               inputMode="numeric"
               placeholder="عدد الأيام"
               value={values[f] ?? ''}
-              onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value.replace(/\D/g, '').slice(0, 3) }))}
+              onChange={(e) => {
+                if (f === 'storageFreeDays') setFilled(null);
+                setValues((v) => ({ ...v, [f]: e.target.value.replace(/\D/g, '').slice(0, 3) }));
+              }}
               hint={(() => {
                 const last = lastFreeDay(startOf(values), values[f]);
-                return last ? `آخر يوم سماح: ${formatDate(last)}` : undefined;
+                const parts = [
+                  last ? `آخر يوم سماح: ${formatDate(last)}` : '',
+                  f === 'storageFreeDays' && filled ? `من الساحة «${filled}»` : '',
+                ].filter(Boolean);
+                return parts.length ? parts.join(' · ') : undefined;
               })()}
             />
           ) : (

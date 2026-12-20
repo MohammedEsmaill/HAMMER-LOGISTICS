@@ -8,6 +8,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  Max,
   Min,
   MinLength,
 } from 'class-validator';
@@ -68,6 +69,13 @@ export class CreateLookupDto extends NameDto {
   @IsInt()
   @Min(1)
   portId?: number;
+
+  /** storage yards: the default سماح الحراسة, in days */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  storageFreeDays?: number;
 }
 
 export class UpdateLookupDto {
@@ -88,6 +96,13 @@ export class UpdateLookupDto {
   @IsInt()
   @Min(1)
   portId?: number | null;
+
+  /** null: no default free days for this yard */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  storageFreeDays?: number | null;
 }
 
 export class CreatePortDto extends NameDto {

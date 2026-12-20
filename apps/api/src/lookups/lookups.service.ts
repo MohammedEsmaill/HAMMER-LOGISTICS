@@ -247,7 +247,11 @@ export class LookupsService {
   /** sortOrder belongs to carriers, portId to storage yards. */
   private assertFieldsFit(
     lookup: SimpleLookup,
-    dto: { sortOrder?: number; portId?: number | null },
+    dto: {
+      sortOrder?: number;
+      portId?: number | null;
+      storageFreeDays?: number | null;
+    },
   ) {
     if (dto.sortOrder !== undefined && lookup !== 'carriers') {
       throw new BadRequestException(
@@ -256,6 +260,9 @@ export class LookupsService {
     }
     if (dto.portId !== undefined && lookup !== 'storage-yards') {
       throw new BadRequestException('الميناء للساحات فقط');
+    }
+    if (dto.storageFreeDays !== undefined && lookup !== 'storage-yards') {
+      throw new BadRequestException('سماح الحراسة للساحات فقط');
     }
   }
 
@@ -296,7 +303,12 @@ export class LookupsService {
         });
       case 'storage-yards':
         return tx.storageYard.create({
-          data: { name, kind: dto.kind!, portId: dto.portId },
+          data: {
+            name,
+            kind: dto.kind!,
+            portId: dto.portId,
+            storageFreeDays: dto.storageFreeDays,
+          },
         });
       case 'free-zones':
         return tx.freeZone.create({ data: { name } });
@@ -352,7 +364,7 @@ export class LookupsService {
       case 'storage-yards':
         return tx.storageYard.update({
           where,
-          data: { name, portId: dto.portId },
+          data: { name, portId: dto.portId, storageFreeDays: dto.storageFreeDays },
         });
       case 'free-zones':
         return tx.freeZone.update({ where, data: { name } });

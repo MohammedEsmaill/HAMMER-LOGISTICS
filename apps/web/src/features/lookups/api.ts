@@ -36,6 +36,8 @@ export interface LookupRow {
   shipments?: number;
   portId?: number | null;
   port?: { id: number; name: string; code: string | null } | null;
+  /** storage yards: the default سماح الحراسة, in days */
+  storageFreeDays?: number | null;
 }
 
 export type SimpleLookup = 'carriers' | 'storage-yards' | 'free-zones' | 'inspection-authorities' | 'document-types' | 'declarants' | 'zones' | 'transport-suppliers';
@@ -86,9 +88,9 @@ export const lookupsApi = {
     api.post<Port>('/lookups/ports', input),
   updatePort: (id: number, input: { name?: string; code?: string; transportGroup?: string | null }) => api.patch<Port>(`/lookups/ports/${id}`, input),
   removePort: (id: number) => api.delete(`/lookups/ports/${id}`),
-  create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number }) =>
+  create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number; storageFreeDays?: number }) =>
     api.post<LookupRow>(`/lookups/${lookup}`, input),
-  update: (lookup: SimpleLookup, id: number, input: { name?: string; sortOrder?: number; portId?: number | null }) =>
+  update: (lookup: SimpleLookup, id: number, input: { name?: string; sortOrder?: number; portId?: number | null; storageFreeDays?: number | null }) =>
     api.patch<LookupRow>(`/lookups/${lookup}/${id}`, input),
   remove: (lookup: SimpleLookup, id: number) => api.delete(`/lookups/${lookup}/${id}`),
 };
