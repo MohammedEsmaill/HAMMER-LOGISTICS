@@ -70,7 +70,7 @@ export function ShipmentInvoicesCard({ shipmentId }: { shipmentId: number }) {
               <Link
                 to={`/print/invoices/${i.id}`}
                 target="_blank"
-                className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
+                className="focus-ring rounded-lg p-3 text-muted hover:bg-gold/10 hover:text-gold sm:p-2"
                 title="طباعة / PDF"
                 aria-label={`طباعة ${i.invoiceNo} أو حفظها PDF`}
               >

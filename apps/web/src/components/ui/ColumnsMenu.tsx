@@ -68,7 +68,7 @@ export function ColumnsMenu({ named, hidden, set, changed }: Pick<ReturnType<typ
         title="الأعمدة"
         aria-label="الأعمدة"
         aria-expanded={open}
-        className={`focus-ring grid size-8 place-items-center rounded-lg border ${changed ? 'border-gold/50 text-gold' : 'border-line text-muted'} bg-surface hover:text-ink`}
+        className={`focus-ring grid size-10 place-items-center rounded-lg border sm:size-8 ${changed ? 'border-gold/50 text-gold' : 'border-line text-muted'} bg-surface hover:text-ink`}
       >
         <Columns3 className="size-4" />
       </button>

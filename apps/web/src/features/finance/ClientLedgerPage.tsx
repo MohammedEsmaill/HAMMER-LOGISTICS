@@ -31,7 +31,7 @@ function Kpi({ label, value, hint, tone, ltr = true }: { label: string; value: R
   return (
     <div className="card p-4">
       <div className="text-xs text-muted">{label}</div>
-      <div className={`mt-1 text-xl font-bold ${tone ?? ''}`} dir={ltr ? 'ltr' : undefined} style={{ textAlign: 'right' }}>
+      <div className={`mt-1 text-lg font-bold sm:text-xl ${tone ?? ''}`} dir={ltr ? 'ltr' : undefined} style={{ textAlign: 'right' }}>
         {value}
       </div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
@@ -269,7 +269,7 @@ export default function ClientLedgerPage() {
             />
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="إجمالي الفواتير المعتمدة" value={money(a.summary.billed, a.currency)} tone="text-debit" />
             <Kpi label="إجمالي التحصيل" value={money(a.summary.collected, a.currency)} tone="text-credit" />
             <Kpi

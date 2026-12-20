@@ -364,7 +364,7 @@ function StatCard({ label, value, tone, hint }: { label: string; value: React.Re
   return (
     <div className="card p-4">
       <div className="text-xs text-muted">{label}</div>
-      <div className={`mt-1 text-xl font-bold whitespace-nowrap ${tone ?? ''}`} dir="ltr">
+      <div className={`mt-1 text-lg font-bold whitespace-nowrap sm:text-xl ${tone ?? ''}`} dir="ltr">
         {value}
       </div>
       {hint && <div className="mt-0.5 text-xs font-semibold text-gold">{hint}</div>}
@@ -474,7 +474,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
   return (
     <div className="space-y-4">
       {/* the current balance is in the page header above */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatCard label="وارد الفترة" value={money(data?.totals.in, cur)} tone="text-success" />
         <StatCard
           label="منصرف الفترة"

@@ -26,7 +26,7 @@ function BalanceTile({ title, balances }: { title: string; balances: PartyBalanc
         balances.map((b) => {
           const side = balanceSide(b.balance);
           return (
-            <div key={b.currency} className="mt-1 flex items-center justify-between gap-2">
+            <div key={b.currency} className="mt-1 flex flex-wrap items-center justify-between gap-2">
               <b dir="ltr">{money(Math.abs(Number(b.balance)), b.currency)}</b>
               <Badge tone={side.tone}>{side.label}</Badge>
             </div>
@@ -159,7 +159,7 @@ export default function PartyPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-2 gap-3">
         <BalanceTile title={from ? `الرصيد قبل ${formatDate(from)}` : 'رصيد أول المدة'} balances={data.opening} />
         <BalanceTile title={to ? `الرصيد في ${formatDate(to)}` : 'الرصيد حالياً'} balances={data.closing} />
       </div>

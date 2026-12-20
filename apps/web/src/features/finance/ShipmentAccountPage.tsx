@@ -854,7 +854,7 @@ export default function ShipmentAccountPage() {
         <ArrowRight className="size-4" /> حسابات الشحنات
       </Link>
       <header className="flex flex-wrap items-center gap-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold" dir="ltr">
               {view.shipment.fileNo}
@@ -902,7 +902,7 @@ export default function ShipmentAccountPage() {
 
       {(issued || view.invoices.some((i) => i.supplement !== null && !i.voidedAt && i.approvalStatus !== 'APPROVED')) && <InvoiceApprovalBar view={view} />}
 
-      <div className={`grid gap-3 ${seesMoney && billing ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
+      <div className={`grid grid-cols-2 gap-3 ${seesMoney && billing ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
         <Figure label="المصروف الفعلي" value={money(egp?.actual ?? 0, 'EGP')} />
         {billing && <Figure label="كشف العميل" value={money(egp?.statement ?? 0, 'EGP')} />}
         {billing && <Figure label="الفواتير" value={money(egp?.billed ?? 0, 'EGP')} />}

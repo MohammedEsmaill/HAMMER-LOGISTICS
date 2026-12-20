@@ -278,7 +278,7 @@ export function TransportSupplierPage() {
         </div>
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: from ? `قبل ${formatDate(from)}` : 'أول المدة', value: data.opening },
           { label: 'فواتير', value: data.totals.owed },
@@ -287,7 +287,7 @@ export function TransportSupplierPage() {
         ].map((t) => (
           <div key={t.label} className="card p-4">
             <div className="text-xs text-muted">{t.label}</div>
-            <b className={`text-xl ${t.tone ?? ''}`} dir="ltr">
+            <b className={`text-lg sm:text-xl ${t.tone ?? ''}`} dir="ltr">
               {money(t.value, 'EGP')}
             </b>
           </div>

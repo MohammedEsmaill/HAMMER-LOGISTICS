@@ -31,7 +31,7 @@ export function Button({
       whileTap={disabled || loading ? undefined : { scale: 0.97 }}
       disabled={disabled || loading}
       aria-busy={loading}
-      className={`focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-xl px-5 font-semibold transition-[filter,border-color,background-color] disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
+      className={`focus-ring inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 sm:px-5 font-semibold transition-[filter,border-color,background-color] disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]} ${className}`}
       {...props}
     >
       {loading ? <Spinner /> : icon}

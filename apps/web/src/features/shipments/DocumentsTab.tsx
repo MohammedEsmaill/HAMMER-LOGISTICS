@@ -199,7 +199,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => openFileLink(e, d.url)}
-                        className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
+                        className="focus-ring rounded-lg p-3 text-muted hover:bg-gold/10 hover:text-gold sm:p-2"
                         title="فتح"
                         aria-label={`فتح ${d.name}`}
                       >

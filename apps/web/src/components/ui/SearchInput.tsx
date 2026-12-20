@@ -61,7 +61,7 @@ export function SearchInput({
       )}
       <button
         type="submit"
-        className={`focus-ring group flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm sm:px-4 font-semibold transition-colors ${
+        className={`focus-ring group flex h-10 shrink-0 sm:h-9 items-center gap-1.5 rounded-full px-3 text-sm sm:px-4 font-semibold transition-colors ${
           pending ? 'gold-fill text-on-gold shadow-md shadow-gold/30 hover:brightness-110' : 'bg-gold/12 text-gold hover:bg-gold/20'
         }`}
         title="بحث (Enter)"

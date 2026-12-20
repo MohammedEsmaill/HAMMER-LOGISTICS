@@ -142,7 +142,7 @@ export default function ShipmentDetailPage() {
         <button
           type="button"
           onClick={() => refetch()}
-          className="focus-ring rounded-lg p-2 text-muted hover:bg-gold/10 hover:text-gold"
+          className="focus-ring rounded-lg p-3 text-muted hover:bg-gold/10 hover:text-gold sm:p-2"
           title="تحديث"
           aria-label="تحديث بيانات الشحنة"
         >

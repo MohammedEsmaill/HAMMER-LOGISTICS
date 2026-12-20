@@ -36,7 +36,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-xs font-medium sm:whitespace-nowrap ${BADGE_TONES[tone]}`}
+      className={`inline-flex max-w-full shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-medium sm:whitespace-nowrap ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>
@@ -95,7 +95,7 @@ export function IconButton({
       }}
       title={label}
       aria-label={label}
-      className={`focus-ring rounded-lg p-2 transition-colors ${tone === 'danger' ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-muted hover:bg-gold/10 hover:text-gold'}`}
+      className={`focus-ring grid size-10 place-items-center rounded-lg transition-colors sm:size-auto sm:p-2 ${tone === 'danger' ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-muted hover:bg-gold/10 hover:text-gold'}`}
     >
       {children}
     </button>

@@ -66,9 +66,9 @@ export default function AccountPage() {
           {account.ownership === 'PERSONAL' ? (
             <div className="max-w-56 text-end text-sm text-muted">قناة دفع فقط: ليس للحساب رصيد، ويوضح الكشف الداخل والخارج.</div>
           ) : (
-            <div className="text-end">
+            <div className="basis-full sm:basis-auto sm:text-end">
               <div className="text-xs text-muted">الرصيد الحالي</div>
-              <div className="text-3xl font-bold text-gold" dir="ltr">
+              <div className="text-right text-2xl font-bold text-gold sm:text-left sm:text-3xl" dir="ltr">
                 {money(account.balance, account.currency)}
               </div>
             </div>
@@ -79,7 +79,7 @@ export default function AccountPage() {
             </Button>
           )}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Info label="العملة" value={CURRENCIES[account.currency].label} />
           {account.type !== 'CASH' && <Info label="البنك" value={account.bankName} />}
           {account.type !== 'CASH' && <Info label={account.type === 'CARD' ? 'رقم الفيزا' : 'رقم الحساب / IBAN'} value={account.accountNumber} ltr />}
