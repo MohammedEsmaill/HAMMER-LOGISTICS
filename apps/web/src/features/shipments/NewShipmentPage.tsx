@@ -247,7 +247,7 @@ function RegistrationForm({ kind, onBack }: { kind: ShipmentKind; onBack: () => 
       </aside>
 
       {/* a phone keeps the save button at the bottom of the screen */}
-      <div className="fixed inset-x-0 bottom-0 z-20 flex gap-3 border-t border-line bg-bg/90 p-3 backdrop-blur-md lg:hidden">{submit}</div>
+      <div className="fixed inset-x-0 bottom-16 z-20 flex gap-3 border-t border-line bg-bg/90 p-3 backdrop-blur-md lg:hidden">{submit}</div>
     </form>
     </FieldMarks.Provider>
   );

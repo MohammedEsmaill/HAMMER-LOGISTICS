@@ -187,7 +187,7 @@ export function Bell() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.15 }}
-            className="card absolute end-0 top-12 z-40 w-[min(92vw,380px)] overflow-hidden p-0 shadow-2xl"
+            className="card absolute end-0 top-12 z-40 w-[min(92vw,380px)] overflow-hidden p-0 shadow-2xl max-sm:fixed max-sm:inset-x-2 max-sm:top-16 max-sm:w-auto"
           >
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <span className="font-bold">الإشعارات</span>

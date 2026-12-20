@@ -303,3 +303,13 @@ table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .in
   padding-top: 0.35rem;
   padding-bottom: 0.35rem;
 }
+
+/*
+ * Mobile first: a grid with no columns of its own (one column on the phone) never grows
+ * wider than the screen for a long name inside it. Utilities (sm:grid-cols-2 …) win.
+ */
+@layer base {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

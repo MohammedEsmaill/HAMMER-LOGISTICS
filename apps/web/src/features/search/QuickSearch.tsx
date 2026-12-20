@@ -210,7 +210,7 @@ export function QuickSearch() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="focus-ring flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm text-muted hover:border-gold/60 hover:text-gold"
+        className="focus-ring flex h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm text-muted hover:border-gold/60 hover:text-gold max-sm:w-11 max-sm:border-transparent sm:h-auto sm:py-2"
         aria-label="بحث سريع (Ctrl+K)"
         title="بحث سريع (Ctrl+K)"
       >

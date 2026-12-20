@@ -149,7 +149,7 @@ export default function InternalAccountsPage() {
       <PageHeader
         title="الحسابات الداخلية"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {figures && parties.length > 0 && <ReportButton build={report} />}
             {manage && (
               <Button

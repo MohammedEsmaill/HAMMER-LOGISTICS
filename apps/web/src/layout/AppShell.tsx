@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { NAV, NAV_GROUPS, sidebarEntries, type NavBadge, type NavGroup, type NavItem } from './nav';
 import { useNavCounts } from './nav-counts';
+import { AccountMenu, BottomNav } from './MobileBars';
 
 const COLLAPSED_KEY = 'hl.sidebar.collapsed';
 
@@ -305,22 +306,30 @@ export function AppShell() {
 
       <div dir="ltr" className="min-w-0 flex-1 lg:overflow-y-auto print:overflow-visible">
       <div dir="rtl" className="flex min-h-full flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-line bg-bg/80 ps-1 pe-2 backdrop-blur-md sm:h-16 sm:gap-3 sm:px-6">
           <button
-            className="focus-ring rounded-lg p-2 text-muted lg:hidden"
+            className="focus-ring grid size-11 shrink-0 place-items-center rounded-lg text-muted lg:hidden"
             onClick={() => setDrawer(true)}
             aria-label="فتح القائمة"
           >
             <Menu className="size-5" />
           </button>
-          <h1 className="min-w-0 truncate text-lg font-semibold">{current?.label ?? ''}</h1>
-          {current?.label && location.pathname !== '/' && !location.pathname.startsWith('/me') && <StarButton title={current.label} />}
-          <div className="ms-auto flex items-center gap-2">
+          <h1 className="min-w-0 truncate text-base font-semibold sm:text-lg">{current?.label ?? ''}</h1>
+          {current?.label && location.pathname !== '/' && !location.pathname.startsWith('/me') && (
+            <span className="hidden sm:contents">
+              <StarButton title={current.label} />
+            </span>
+          )}
+          {/* the phone keeps search, the bell and the account menu; the rest sits in that menu */}
+          <div className="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
             <QuickSearch />
-            <HelpButton />
+            <HelpButton className="hidden sm:inline-flex" />
             <Bell />
-            <ThemeMenu />
-            <Link to="/me" title="إعداداتي" className="focus-ring flex items-center gap-2 rounded-xl p-1 hover:bg-surface-2">
+            <ThemeMenu className="hidden sm:block" />
+            <span className="sm:hidden">
+              <AccountMenu title={current?.label} />
+            </span>
+            <Link to="/me" title="إعداداتي" className="focus-ring hidden items-center gap-2 rounded-xl p-1 hover:bg-surface-2 sm:flex">
               <div className="hidden text-end sm:block">
                 <div className="text-sm font-semibold">{user?.name}</div>
                 <div className="text-xs text-muted">{user?.role.name}</div>
@@ -331,7 +340,7 @@ export function AppShell() {
             </Link>
             <button
               onClick={() => void logout()}
-              className="focus-ring rounded-xl p-2.5 text-muted hover:text-danger"
+              className="focus-ring hidden rounded-xl p-2.5 text-muted hover:text-danger sm:block"
               aria-label="تسجيل الخروج"
               title="تسجيل الخروج"
             >
@@ -341,7 +350,7 @@ export function AppShell() {
         </header>
 
         <WelcomeConsent />
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:pb-6 print:pb-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
@@ -356,6 +365,7 @@ export function AppShell() {
         </main>
       </div>
       </div>
+      <BottomNav onMore={() => setDrawer(true)} />
     </div>
   );
 }
