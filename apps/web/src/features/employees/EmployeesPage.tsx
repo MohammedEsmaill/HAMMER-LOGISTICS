@@ -304,7 +304,7 @@ export default function EmployeesPage() {
         actions={
           <>
             <ReportButton build={report} />
-            <Button icon={<Plus className="size-4" />} onClick={() => open(null)}>
+            <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => open(null)}>
               موظف جديد
             </Button>
           </>

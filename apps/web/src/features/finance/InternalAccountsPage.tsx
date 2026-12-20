@@ -164,7 +164,7 @@ export default function InternalAccountsPage() {
               </Button>
             )}
             {record && (
-              <Button icon={<Plus className="size-4" />} onClick={() => setRecording(true)}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setRecording(true)}>
                 حركة جديدة
               </Button>
             )}

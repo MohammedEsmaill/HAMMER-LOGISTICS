@@ -688,7 +688,7 @@ export default function ClientsPage() {
           <>
             <ReportButton build={report} />
             {manage && (
-              <Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => openForm(null)}>
                 عميل جديد
               </Button>
             )}

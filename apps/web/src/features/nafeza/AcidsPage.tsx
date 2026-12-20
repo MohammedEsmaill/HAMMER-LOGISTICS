@@ -11,6 +11,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterCard } from '@/components/ui/FilterBar';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
@@ -224,7 +225,7 @@ export default function AcidsPage() {
         actions={
           <>
             <ReportButton build={report} count={rows.length} />
-            <Button icon={<Plus className="size-4" />} onClick={() => open('new')}>
+            <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => open('new')}>
               ACID جديد
             </Button>
           </>
@@ -236,8 +237,26 @@ export default function AcidsPage() {
         <Stat label="مد فترة (أكثر من 6 شهور)" value={c?.EXTEND} tone="text-danger" />
         <Stat label="تقرب من 6 شهور (15 يوماً)" value={c?.NEAR} tone="text-warning" />
       </div>
-      <div className="card mb-4 space-y-3 p-4">
-        <SearchInput value={f.search} onChange={(search) => set({ search })} placeholder="رقم ACID أو الشاحن أو العميل أو المصنع" />
+      <FilterCard
+        search={<SearchInput value={f.search} onChange={(search) => set({ search })} placeholder="رقم ACID أو الشاحن أو العميل أو المصنع" />}
+        active={words.filter((w) => w.key !== 'search').length}
+        chips={
+          words.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted">الفلاتر:</span>
+            {words.map((w) => (
+              <button key={w.key} type="button" onClick={() => clear(w.key)} className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-gold hover:bg-gold/20">
+                {w.text} <X className="size-3" />
+              </button>
+            ))}
+            <button type="button" className="text-muted underline" onClick={() => setF(EMPTY)}>
+              مسح الكل
+            </button>
+            <b className="ms-2">{rows.length} نتيجة</b>
+          </div>
+        )
+        }
+      >
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {FILTERS.map((x) => (
             <MultiSelect key={x.key} label={x.label} options={opts[x.key]} value={f[x.key]} onChange={(v) => set({ [x.key]: v } as Partial<Filters>)} />
@@ -251,21 +270,7 @@ export default function AcidsPage() {
             <TextField label="إلى" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
           </div>
         </div>
-        {words.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted">الفلاتر:</span>
-            {words.map((w) => (
-              <button key={w.key} type="button" onClick={() => clear(w.key)} className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-gold hover:bg-gold/20">
-                {w.text} <X className="size-3" />
-              </button>
-            ))}
-            <button type="button" className="text-muted underline" onClick={() => setF(EMPTY)}>
-              مسح الكل
-            </button>
-            <b className="ms-2">{rows.length} نتيجة</b>
-          </div>
-        )}
-      </div>
+      </FilterCard>
       <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} loading={isLoading} error={error} empty="لا توجد أرقام ACID" />
       <p className="mt-3 text-xs text-muted">عند تسجيل شحنة بنفس رقم الـ ACID يُحذف السطر من هنا تلقائياً (ويبقى في سجل التعديلات). تاريخ الإصدار يبقى هنا فقط.</p>
 

@@ -480,7 +480,7 @@ function AccountsTab() {
         actions={
           <>
             <ReportButton build={report} disabled={!users} />
-            <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+            <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
               حساب جديد
             </Button>
           </>

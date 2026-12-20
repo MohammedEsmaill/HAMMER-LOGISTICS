@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { useEffect, useRef } from 'react';
 
 /** Animated tab strip; a red count marks tabs that hold errors. */
 export function FormTabs<K extends string>({
@@ -14,8 +15,14 @@ export function FormTabs<K extends string>({
   errorCounts?: Map<string, number>;
   layoutId: string;
 }) {
+  // on a phone the strip scrolls: the chosen tab is kept in view
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [active]);
   return (
-    <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1" role="tablist">
+    <div ref={strip} className="no-scrollbar flex snap-x gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1" role="tablist">
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -23,7 +30,7 @@ export function FormTabs<K extends string>({
           role="tab"
           aria-selected={active === t.key}
           onClick={() => onChange(t.key)}
-          className="focus-ring relative shrink-0 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap"
+          className="focus-ring relative min-h-10 shrink-0 snap-start rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap"
         >
           {active === t.key && <motion.span layoutId={layoutId} className="absolute inset-0 rounded-lg bg-gold/12 ring-1 ring-gold/30" />}
           <span className={`relative flex items-center gap-2 ${active === t.key ? 'text-gold' : 'text-muted'}`}>

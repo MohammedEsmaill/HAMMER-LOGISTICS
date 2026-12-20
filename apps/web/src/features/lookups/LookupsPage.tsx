@@ -355,6 +355,7 @@ export default function LookupsPage() {
           tab !== 'countries' &&
           !isOwnTab(tab) && (
             <Button
+              className="page-primary"
               icon={<Plus className="size-4" />}
               onClick={() => {
                 setEditing(null);

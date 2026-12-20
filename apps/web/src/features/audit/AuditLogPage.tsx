@@ -7,6 +7,7 @@ import { Drawer } from '@/components/ui/Drawer';
 import { Badge, PageHeader } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterCard } from '@/components/ui/FilterBar';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { toastError } from '@/lib/mutations';
@@ -152,7 +153,11 @@ export default function AuditLogPage() {
           layoutId="audit-tab"
         />
       </div>
-      <div className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <FilterCard
+        search={!logins ? <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند أو من أجرى التعديل" /> : undefined}
+        active={[q.userId, q.section, q.action, q.from, q.to].filter(Boolean).length}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <SelectField
           label="المستخدم"
           placeholder="الكل"
@@ -178,12 +183,8 @@ export default function AuditLogPage() {
         />
         <TextField label="من" type="date" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} />
         <TextField label="إلى" type="date" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} />
-        {!logins && (
-          <div className="sm:col-span-2 lg:col-span-5">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search: search || undefined })} placeholder="ابحث برقم ملف أو اسم أو رقم مستند أو من أجرى التعديل" />
-          </div>
-        )}
-      </div>
+        </div>
+      </FilterCard>
       <DataTable columns={columns} rows={data?.items} rowKey={(r) => r.id} loading={isLoading} error={error} empty="لا توجد عمليات" onRowClick={setOpen} />
       {data && (
         <div className="mt-3">

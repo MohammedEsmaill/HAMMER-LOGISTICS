@@ -5,6 +5,8 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { FormTabs } from '../shipments/FormTabs';
 import { PageHeader } from '@/components/ui/misc';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterBar } from '@/components/ui/FilterBar';
+import { useIsPhone } from '@/lib/use-media';
 import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { HistoryButton } from '../audit/HistoryButton';
@@ -163,12 +165,17 @@ export default function PendingPage() {
           layoutId="pending-tab"
         />
       </div>
-      <div className={`mb-4 grid gap-3 ${tab === 'deposits' ? 'md:grid-cols-[2fr_1fr_1fr_1fr]' : 'md:grid-cols-[2fr_1fr_1fr]'}`}>
+      <PendingFilters
+        search={
         <SearchInput
           value={search}
           onChange={setSearch}
           placeholder={tab === 'deposits' ? 'بحث بالعميل أو رقم الشيك أو المبلغ أو البوليصة أو الشهادة…' : tab === 'requests' ? 'بحث بالشحنة أو المستخلص أو المبلغ…' : 'بحث بالعملية أو رقم الإيصال أو الشحنة أو البوليصة أو الشهادة…'}
         />
+        }
+        active={[recorder, method, currency].filter(Boolean).length}
+        wide={tab === 'deposits'}
+      >
         {tab !== 'requests' && <SelectField label="سجّلها" placeholder="الكل" options={recorders} value={recorder} onChange={(e) => setRecorder(e.target.value)} />}
         {tab === 'deposits' && (
           <SelectField
@@ -191,7 +198,7 @@ export default function PendingPage() {
             onChange={(e) => setCurrency(e.target.value)}
           />
         )}
-      </div>
+      </PendingFilters>
       {tab === 'deposits' ? (
         <DataTable columns={columns} rows={shownDeposits} rowKey={(d) => d.id} loading={isLoading} empty="لا توجد إيداعات أو تحويلات معلقة" minWidth={1000} />
       ) : tab === 'requests' ? (
@@ -200,5 +207,22 @@ export default function PendingPage() {
         <PendingReceiptsTable filter={receiptFilter} />
       )}
     </>
+  );
+}
+
+/** The pending lists' search and filters: one row on a wide screen, a «فلاتر» sheet on a phone. */
+function PendingFilters({ search, active, wide, children }: { search: React.ReactNode; active: number; wide: boolean; children: React.ReactNode }) {
+  const phone = useIsPhone();
+  if (phone)
+    return (
+      <FilterBar search={search} active={active}>
+        {children}
+      </FilterBar>
+    );
+  return (
+    <div className={`mb-4 grid gap-3 ${wide ? 'md:grid-cols-[2fr_1fr_1fr_1fr]' : 'md:grid-cols-[2fr_1fr_1fr]'}`}>
+      {search}
+      {children}
+    </div>
   );
 }

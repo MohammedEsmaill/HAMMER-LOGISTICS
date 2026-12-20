@@ -85,3 +85,28 @@ export function FilterBar({
     </div>
   );
 }
+
+/**
+ * A page's filter card: on a wide screen the search, the filters and the chosen ones in
+ * one card; on a phone the search and a «فلاتر» button (the filters in a sheet from the
+ * bottom), the chosen ones under it.
+ */
+export function FilterCard({ search, active = 0, chips, children }: { search?: ReactNode; active?: number; chips?: ReactNode; children?: ReactNode }) {
+  const phone = useIsPhone();
+  if (phone)
+    return (
+      <div className="mb-4 space-y-2">
+        <FilterBar search={search} active={active} className="">
+          {children}
+        </FilterBar>
+        {chips}
+      </div>
+    );
+  return (
+    <div className="card mb-4 space-y-3 p-4">
+      {search}
+      {children}
+      {chips}
+    </div>
+  );
+}

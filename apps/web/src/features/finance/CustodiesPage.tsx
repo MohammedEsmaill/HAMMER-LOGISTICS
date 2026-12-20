@@ -156,7 +156,7 @@ export default function CustodiesPage() {
           <>
             <ReportButton build={report} />
             {(can('finance.custody.manage') || can('finance.bank.record')) && (
-              <Button icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
                 صرف عهدة
               </Button>
             )}

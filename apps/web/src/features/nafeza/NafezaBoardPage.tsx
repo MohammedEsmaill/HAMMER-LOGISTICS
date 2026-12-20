@@ -7,6 +7,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Badge, PageHeader } from '@/components/ui/misc';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterCard } from '@/components/ui/FilterBar';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { FormTabs } from '../shipments/FormTabs';
@@ -218,8 +219,26 @@ export default function NafezaBoardPage() {
         active={step}
         onChange={(k) => setStep(k)}
       />
-      <div className="card mb-4 space-y-3 p-4">
-        <SearchInput value={f.search} onChange={(search) => set({ search })} placeholder="رقم الشحنة، ACID، الشهادة، البوليصة، المورد، العميل" />
+      <FilterCard
+        search={<SearchInput value={f.search} onChange={(search) => set({ search })} placeholder="رقم الشحنة، ACID، الشهادة، البوليصة، المورد، العميل" />}
+        active={words.filter((w) => w.key !== 'search').length}
+        chips={
+          words.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted">الفلاتر:</span>
+            {words.map((w) => (
+              <button key={w.key} type="button" onClick={() => clear(w.key)} className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-gold hover:bg-gold/20">
+                {w.text} <X className="size-3" />
+              </button>
+            ))}
+            <button type="button" className="text-muted underline" onClick={() => setF(EMPTY)}>
+              مسح الكل
+            </button>
+            <b className="ms-2">{rows.length} نتيجة</b>
+          </div>
+        )
+        }
+      >
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           {FILTERS.map((x) => (
             <MultiSelect key={x.key} label={x.label} options={opts[x.key]} value={f[x.key]} onChange={(v) => set({ [x.key]: v } as Partial<Filters>)} />
@@ -237,21 +256,7 @@ export default function NafezaBoardPage() {
             المتأخر فقط {c ? <span className="text-xs text-danger">({c.late})</span> : null}
           </label>
         </div>
-        {words.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted">الفلاتر:</span>
-            {words.map((w) => (
-              <button key={w.key} type="button" onClick={() => clear(w.key)} className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-gold hover:bg-gold/20">
-                {w.text} <X className="size-3" />
-              </button>
-            ))}
-            <button type="button" className="text-muted underline" onClick={() => setF(EMPTY)}>
-              مسح الكل
-            </button>
-            <b className="ms-2">{rows.length} نتيجة</b>
-          </div>
-        )}
-      </div>
+      </FilterCard>
       <DataTable columns={columns} rows={rows} rowKey={(r) => r.id} loading={isLoading} error={error} empty="لا توجد شحنات بهذه الفلاتر" />
       <p className="mt-3 text-xs text-muted">المتأخر: عائق عدّى موعده، أو شحنة لها أكثر من 3 أيام في نفس الحالة. الضغط على رقم الشحنة يفتحها على تبويب النافذة.</p>
     </>

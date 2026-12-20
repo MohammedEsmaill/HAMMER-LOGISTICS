@@ -16,6 +16,7 @@ import { Badge, PageHeader } from '@/components/ui/misc';
 import { Pagination } from '@/components/ui/Pagination';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterCard } from '@/components/ui/FilterBar';
 import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { CURRENCIES, money, STATUS, today, useAccounts, type ApprovalStatus, type Currency } from './api';
@@ -262,7 +263,7 @@ export default function JournalPage() {
               تقرير اليوم
             </Button>
             {newKinds.length > 0 && (
-              <Button icon={<Plus className="size-4" />} onClick={() => setPicker(true)}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setPicker(true)}>
                 معاملة جديدة
               </Button>
             )}
@@ -346,11 +347,11 @@ export default function JournalPage() {
         ))}
       </div>
 
-      <section className="card mb-4 space-y-4 p-4">
+      <FilterCard
+        search={<SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو من سجّلها..." />}
+        active={[(q.types ?? []).length, q.accountId, q.currency, q.flow, q.status, q.createdBy].filter(Boolean).length}
+      >
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-60 flex-1">
-            <SearchInput value={q.search ?? ''} onChange={(search) => set({ search })} placeholder="بحث بالاسم، رقم العملية، رقم الملف، المبلغ، الخزنة أو البنك، أو من سجّلها..." />
-          </div>
           <MultiSelect
             label="فلترة حسب"
             className="w-72"
@@ -401,7 +402,7 @@ export default function JournalPage() {
             onChange={(e) => set({ createdBy: e.target.value ? Number(e.target.value) : '' })}
           />
         </div>
-      </section>
+      </FilterCard>
 
       <JournalTable
         rows={data?.items}

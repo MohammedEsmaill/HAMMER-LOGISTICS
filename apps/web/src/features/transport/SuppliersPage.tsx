@@ -67,7 +67,7 @@ export default function TransportSuppliersPage() {
               </Button>
             )}
             {canAny(...RECORD) && (
-              <Button icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setPaying(true)}>
                 صرف لمورد النقل
               </Button>
             )}

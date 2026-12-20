@@ -313,3 +313,33 @@ table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .in
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/*
+ * The page's main «+ …» button: on a phone it floats above the bottom bar, at the left
+ * (the thumb's side in rtl), so it is in reach on a long list.
+ */
+@media (max-width: 639.98px) {
+  .page-primary {
+    position: fixed;
+    left: 1rem;
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    z-index: 25;
+    height: 3.25rem;
+    border-radius: 9999px;
+    padding-inline: 1.25rem;
+    box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--gold-3) 70%, transparent);
+  }
+}
+@media print {
+  .page-primary {
+    display: none;
+  }
+}
+
+/* a strip that scrolls sideways (tabs on a phone) without a scrollbar under it */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

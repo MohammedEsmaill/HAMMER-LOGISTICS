@@ -118,7 +118,7 @@ function ShipmentsPage() {
             {/* every shipment the filters match, not this page only */}
             <ReportButton pdfHref={`/print/shipments-report?${reportParams}`} excel={excel} count={data?.total} />
             {can('shipments.create') && (
-              <Button icon={<Plus className="size-4" />} onClick={() => navigate('/shipments/new')}>
+              <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => navigate('/shipments/new')}>
                 شحنة جديدة
               </Button>
             )}

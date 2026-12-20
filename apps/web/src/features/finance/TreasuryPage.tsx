@@ -142,6 +142,7 @@ export default function TreasuryPage() {
             {figures && accounts.length > 0 && <ReportButton build={report} />}
             {manage && (
               <Button
+                className="page-primary"
                 icon={<Plus className="size-4" />}
                 onClick={() => {
                   setEditing(null);

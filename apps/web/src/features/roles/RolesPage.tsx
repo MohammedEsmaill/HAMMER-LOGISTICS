@@ -194,7 +194,7 @@ export default function RolesPage() {
       <PageHeader
         title="الأدوار والصلاحيات"
         actions={
-          <Button icon={<Plus className="size-4" />} onClick={() => open(null)}>
+          <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => open(null)}>
             دور جديد
           </Button>
         }

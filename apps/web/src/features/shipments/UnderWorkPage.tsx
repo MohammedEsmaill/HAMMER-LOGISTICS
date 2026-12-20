@@ -7,6 +7,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/misc';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { FilterCard } from '@/components/ui/FilterBar';
 import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { FormTabs } from './FormTabs';
@@ -174,8 +175,10 @@ export default function UnderWorkPage() {
         active={tab}
         onChange={setTab}
       />
-      <div className="card mb-4 space-y-3 p-4">
-        <SearchInput value={search} onChange={setSearch} placeholder="رقم الشهادة، الملف، المصنع، المورد، الصنف" />
+      <FilterCard
+        search={<SearchInput value={search} onChange={setSearch} placeholder="رقم الشهادة، الملف، المصنع، المورد، الصنف" />}
+        active={factories.length + ports.length + stages.length + (lateOnly ? 1 : 0)}
+      >
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <MultiSelect label="المصنع" options={options((r) => r.factory)} value={factories} onChange={setFactories} />
           <MultiSelect label="الميناء" options={options((r) => r.port)} value={ports} onChange={setPorts} />
@@ -185,7 +188,7 @@ export default function UnderWorkPage() {
             المتأخر فقط <span className="text-xs text-danger">({working.filter((r) => r.late).length})</span>
           </label>
         </div>
-      </div>
+      </FilterCard>
       <DataTable
         columns={columns}
         rows={rows.map((r, i) => ({ ...r, n: i + 1 }))}
