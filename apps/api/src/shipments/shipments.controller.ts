@@ -40,6 +40,7 @@ import { ShipmentRegistrationService } from './shipment-registration.service';
 import { ShipmentStageService } from './shipment-stage.service';
 import { ShipmentsService } from './shipments.service';
 import { clearerCards } from './clearer-cards';
+import { underWork } from './under-work';
 
 @Controller('shipments')
 export class ShipmentsController {
@@ -71,6 +72,17 @@ export class ShipmentsController {
   @RequireAnyPermission('shipments.view.all', 'shipments.view.own')
   report(@CurrentUser() actor: AuthUser, @Query() query: ShipmentsQueryDto) {
     return this.shipments.report(actor, query);
+  }
+
+  /** «شحنات تحت التشغيل»: the operations' CERT STATUS sheet (operation, Nafeza, accounts). */
+  @Get('under-work')
+  @RequireAnyPermission(
+    'custody.request',
+    'shipments.nafeza',
+    'finance.journal.view',
+  )
+  underWork(@CurrentUser() actor: AuthUser) {
+    return underWork(this.prisma, actor);
   }
 
   /** «شحناتي»: a clearer's shipments as cards (his login only). */

@@ -554,6 +554,39 @@ describe('Shipment registration (e2e)', () => {
       });
     });
 
+    it('«شحنات تحت التشغيل»: from the certificate to the release, the hold as the status', async () => {
+      const mine = await ctx.prisma.shipment.findFirstOrThrow({
+        where: { clearerId: ids.clearer, certificateNo: '501501' },
+      });
+      const list = async () =>
+        (
+          await ctx
+            .api(ctx.ceoToken)
+            .get('/api/shipments/under-work')
+            .expect(200)
+        ).body as {
+          id: number;
+          status: string;
+          statusNote: string | null;
+          released: boolean;
+        }[];
+      expect((await list()).find((r) => r.id === mine.id)).toMatchObject({
+        released: false,
+      });
+      // released yesterday: off the list
+      await ctx.prisma.shipment.update({
+        where: { id: mine.id },
+        data: { releaseDate: new Date(Date.now() - 2 * 86_400_000) },
+      });
+      expect((await list()).some((r) => r.id === mine.id)).toBe(false);
+      await ctx.prisma.shipment.update({
+        where: { id: mine.id },
+        data: { releaseDate: null },
+      });
+      // the clearer has «شحناتي» instead
+      await ctx.api(clearerToken).get('/api/shipments/under-work').expect(403);
+    });
+
     it('operation registers only its own clients; search finds a shipment by container number', async () => {
       await ctx.api(opsB.token).post('/api/shipments', seaImport()).expect(403);
       const res = await ctx

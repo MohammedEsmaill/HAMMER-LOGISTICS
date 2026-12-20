@@ -33,6 +33,7 @@ import {
   UserCog,
   Users,
   type LucideIcon,
+  ClipboardCheck,
 } from 'lucide-react';
 import type { Permission } from '@/auth/permissions';
 
@@ -71,6 +72,15 @@ export const NAV: NavItem[] = [
     group: 'operation',
     any: ['shipments.view.all', 'shipments.view.own'],
     badge: 'myShipments',
+  },
+  {
+    // the operations' CERT STATUS sheet: certificate in, not released yet
+    to: '/under-work',
+    label: 'شحنات تحت التشغيل',
+    icon: ClipboardCheck,
+    // the accounts see it in their own section; operation and Nafeza in theirs (ROLE_SECTIONS)
+    group: 'finance',
+    any: ['custody.request', 'shipments.nafeza', 'finance.journal.view'],
   },
   {
     // the operation employee's own custody requests, every status
@@ -284,6 +294,7 @@ const NEW_SHIPMENT: Omit<SidebarEntry, 'group'> = { to: '/shipments/new', label:
 export const ROLE_SECTIONS: Record<OperatingRole, SidebarEntry[]> = {
   OPERATION: [
     { ...page('/shipments'), label: 'شحناتي', group: 'operation' },
+    { ...page('/under-work'), group: 'operation' },
     { ...NEW_SHIPMENT, group: 'operation' },
     { ...page('/custody-requests'), group: 'operation' },
     { ...page('/missing-documents'), label: 'مستنداتي الناقصة', group: 'operation' },
@@ -291,6 +302,7 @@ export const ROLE_SECTIONS: Record<OperatingRole, SidebarEntry[]> = {
   ],
   NAFEZA: [
     { ...page('/nafeza'), group: 'nafeza' },
+    { ...page('/under-work'), group: 'nafeza' },
     { ...page('/acids'), group: 'nafeza' },
     { ...page('/shipments'), group: 'nafeza' },
     { ...page('/documents'), group: 'nafeza' },
