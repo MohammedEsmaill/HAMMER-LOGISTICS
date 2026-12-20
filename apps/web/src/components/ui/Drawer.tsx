@@ -74,15 +74,15 @@ export function Drawer({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className={`absolute inset-y-0 left-0 flex w-full ${width} flex-col border-e border-line bg-surface shadow-2xl`}
+            className={`absolute inset-y-0 left-0 flex h-dvh w-full ${width} flex-col border-e border-line bg-surface shadow-2xl`}
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 36 }}
           >
-            <header className="flex items-start gap-3 border-b border-line p-5">
+            <header className="flex items-start gap-3 border-b border-line px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5">
               <div className="flex-1">
-                <h2 id={titleId} className="text-lg font-bold">
+                <h2 id={titleId} className="text-base font-bold sm:text-lg">
                   {title}
                 </h2>
                 {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
@@ -91,14 +91,18 @@ export function Drawer({
               <button
                 data-close
                 onClick={onClose}
-                className="focus-ring rounded-lg p-1.5 text-muted hover:text-ink"
+                className="focus-ring grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink sm:size-auto sm:p-1.5"
                 aria-label="إغلاق"
               >
                 <X className="size-5" />
               </button>
             </header>
-            <div className="flex-1 overflow-y-auto p-5">{children}</div>
-            {footer && <footer className="border-t border-line p-4">{footer}</footer>}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5">{children}</div>
+            {footer && (
+              <footer className="drawer-footer border-t border-line bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
+                {footer}
+              </footer>
+            )}
           </motion.div>
         </div>
       )}

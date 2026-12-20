@@ -343,3 +343,22 @@ table:not(:is(.report-page, .invoice-page) table) td.cell-start > :is(.flex, .in
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/*
+ * Phone forms: iOS zooms into any field under 16px, so fields are 16px there; the
+ * drawer's buttons share the width so each is an easy tap.
+ */
+@media (max-width: 639.98px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .drawer-footer > .flex:not(.justify-between) {
+    flex-wrap: wrap;
+  }
+  .drawer-footer > .flex:not(.justify-between) > button {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+  }
+}
