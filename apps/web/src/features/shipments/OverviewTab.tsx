@@ -381,7 +381,6 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
               {shipment.referenceNumber}
             </Info>
           )}
-          {shipment.kind === 'IMPORT_SEA' && <Info label="نوع التعاقد">{shipment.contractTerm?.name}</Info>}
           {rules.masterBill !== 'none' && (
             <>
               <Info label={air ? 'MAWB' : 'MB/L'} ltr>

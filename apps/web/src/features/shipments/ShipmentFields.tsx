@@ -10,7 +10,6 @@ import { useFieldMarks } from '@/components/ui/field-mark';
 import { formatMoney } from '@/lib/format';
 import { useCountries, useLookup, usePorts, type Port } from '../lookups/api';
 import { useAcidMatch, useClearerOptions, useClientOptions, useFactories } from './api';
-import { itemsOf, useNafezaLists } from '../nafeza/api';
 import { CONTAINER_TYPES, partyLabels, REGIMES, type TypeRules } from './rules';
 import type { ShipmentFormIn, ShipmentFormOut } from './shipment-form';
 
@@ -194,7 +193,6 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
           {rules.reference === 'ACID' && <AcidMatch form={form} rules={rules} />}
         </div>
       )}
-      {rules.kind === 'IMPORT_SEA' && <ContractTerm form={form} />}
       {rules.masterBill !== 'none' && (
         <>
           <TextField
@@ -370,18 +368,5 @@ export function ContainerFields({ form, later = false }: { form: ShipmentForm; l
         </Button>
       )}
     </div>
-  );
-}
-
-/** نوع التعاقد (CIF, FOB …), from the Nafeza lists: FOB / EX-W ask for the freight receipt. */
-function ContractTerm({ form }: { form: UseFormReturn<ShipmentFormIn, unknown, ShipmentFormOut> }) {
-  const { data: lists } = useNafezaLists();
-  return (
-    <SelectField
-      label="نوع التعاقد (اختياري)"
-      placeholder="لم يُحدد"
-      options={itemsOf(lists, 'CONTRACT_TERM').map((t) => ({ value: t.id, label: t.name }))}
-      {...form.register('contractTermId')}
-    />
   );
 }
