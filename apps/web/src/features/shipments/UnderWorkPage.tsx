@@ -27,6 +27,7 @@ interface Row {
   status: string;
   statusNote: string | null;
   hold: boolean;
+  waitingExam: boolean;
   holds: number;
   days: number | null;
   late: boolean;
@@ -37,7 +38,7 @@ interface Row {
   operation: string;
 }
 
-type Tab = 'ALL' | 'EXAMINATION' | 'INSPECTION' | 'HOLDS' | 'RELEASED';
+type Tab = 'ALL' | 'WAITING' | 'EXAMINATION' | 'INSPECTION' | 'HOLDS' | 'RELEASED';
 
 const since = (n: number) => (n === 0 ? 'منذ اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : `منذ ${n} ${n <= 10 ? 'أيام' : 'يوماً'}`);
 const ddmmyyyy = (d: string | null) => (d ? formatDate(d) : '—');
@@ -62,7 +63,8 @@ export default function UnderWorkPage() {
   const inTab = (r: Row) =>
     tab === 'RELEASED'
       ? r.released
-      : !r.released && (tab === 'ALL' || (tab === 'EXAMINATION' ? r.stage === 'EXAMINATION' : tab === 'INSPECTION' ? r.stage === 'INSPECTION' : r.hold));
+      : !r.released &&
+        (tab === 'ALL' || (tab === 'WAITING' ? r.waitingExam : tab === 'EXAMINATION' ? r.stage === 'EXAMINATION' : tab === 'INSPECTION' ? r.stage === 'INSPECTION' : r.hold));
   const options = (pick: (r: Row) => string | null) =>
     [...new Set(all.map(pick).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'ar')).map((v) => ({ value: v, label: v }));
   const rows = all
@@ -79,7 +81,7 @@ export default function UnderWorkPage() {
   const report = (): TableReport => ({
     title: 'CERT STATUS',
     filters: [
-      { ALL: 'تحت التشغيل', EXAMINATION: 'جاري الكشف', INSPECTION: 'جاري المعاينة', HOLDS: 'عليها عوائق', RELEASED: 'صُرفت اليوم' }[tab],
+      { ALL: 'تحت التشغيل', WAITING: 'انتظار ميعاد الكشف', EXAMINATION: 'جاري الكشف', INSPECTION: 'جاري المعاينة', HOLDS: 'عليها عوائق', RELEASED: 'صُرفت اليوم' }[tab],
       ...(factories.length ? [`المصنع: ${factories.join('، ')}`] : []),
       ...(ports.length ? [`الميناء: ${ports.join('، ')}`] : []),
       ...(stages.length ? [`المرحلة: ${stages.join('، ')}`] : []),
@@ -138,7 +140,7 @@ export default function UnderWorkPage() {
       cell: (r) => (
         <div>
           <b>{r.status}</b>
-          {r.statusNote && <div className="text-xs font-semibold text-danger">{r.statusNote}</div>}
+          {r.statusNote && <div className={`text-xs font-semibold ${r.waitingExam ? 'text-warning' : 'text-danger'}`} dir={r.waitingExam ? 'ltr' : undefined}>{r.statusNote}</div>}
           {!r.released && r.days !== null && <div className={`text-xs ${r.late ? 'font-semibold text-danger' : 'text-muted'}`}>{since(r.days)}</div>}
         </div>
       ),
@@ -163,6 +165,7 @@ export default function UnderWorkPage() {
         layoutId="under-work-tab"
         tabs={[
           { key: 'ALL' as Tab, label: 'تحت التشغيل', count: working.length },
+          { key: 'WAITING' as Tab, label: 'انتظار ميعاد الكشف', count: working.filter((r) => r.waitingExam).length },
           { key: 'EXAMINATION' as Tab, label: 'جاري الكشف', count: working.filter((r) => r.stage === 'EXAMINATION').length },
           { key: 'INSPECTION' as Tab, label: 'جاري المعاينة', count: working.filter((r) => r.stage === 'INSPECTION').length },
           { key: 'HOLDS' as Tab, label: 'عليها عوائق', count: working.filter((r) => r.hold).length },

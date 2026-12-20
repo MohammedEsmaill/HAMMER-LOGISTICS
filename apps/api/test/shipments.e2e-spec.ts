@@ -570,9 +570,19 @@ describe('Shipment registration (e2e)', () => {
           statusNote: string | null;
           released: boolean;
         }[];
+      // a certificate and no examination date yet: waiting for its appointment
       expect((await list()).find((r) => r.id === mine.id)).toMatchObject({
         released: false,
+        status: 'انتظار تأكيد ميعاد كشف',
+        statusNote: 'WAITING FOR CONFIRMATION',
       });
+      await ctx.prisma.shipment.update({
+        where: { id: mine.id },
+        data: { examinationDate: new Date() },
+      });
+      expect((await list()).find((r) => r.id === mine.id)?.status).not.toBe(
+        'انتظار تأكيد ميعاد كشف',
+      );
       // released yesterday: off the list
       await ctx.prisma.shipment.update({
         where: { id: mine.id },

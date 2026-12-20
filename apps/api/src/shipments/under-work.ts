@@ -6,6 +6,8 @@ import { StageHistoryEntry } from './stage-history';
 import { shipmentKind, stageLabel } from './stages';
 
 const DAY = 86_400_000;
+/** The status of a certificate with no examination date yet. */
+export const WAITING_EXAM = 'انتظار تأكيد ميعاد كشف';
 const day = (d: Date) => new Date(d.toISOString().slice(0, 10)).getTime();
 
 /** A shipment under work: certificate in, not released (imports) or shipped (exports). */
@@ -88,6 +90,14 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
         ? !!s.releaseDate || s.currentStage === 'CLEARED'
         : !!s.shippedDate || s.currentStage === 'SHIPPED';
     const hold = s.holds[0];
+    // an import with its certificate and no examination date yet: waiting for the
+    // customs to confirm the examination's appointment (counted from the certificate)
+    const waitingExam =
+      !hold &&
+      !released &&
+      s.direction === 'IMPORT' &&
+      !s.examinationDate &&
+      !s.inspectionDate;
     // when it came to where it stands: the hold's opening, else the stage's entry
     const history = (Array.isArray(s.stageHistory)
       ? s.stageHistory
@@ -95,9 +105,11 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
     const entered = [...history].reverse().find((h) => h.to === s.currentStage);
     const since = hold
       ? hold.openedAt
-      : entered
-        ? new Date(entered.at)
-        : (s.certificateDate ?? null);
+      : waitingExam
+        ? s.certificateDate
+        : entered
+          ? new Date(entered.at)
+          : (s.certificateDate ?? null);
     const days = since
       ? Math.max(0, Math.round((now - day(since)) / DAY))
       : null;
@@ -117,8 +129,17 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
       yard: s.storageYard?.name ?? null,
       stage: s.currentStage,
       stageLabel: stageLabel(kind, s.currentStage),
-      status: hold ? hold.type.name : stageLabel(kind, s.currentStage),
-      statusNote: hold ? hold.note : null,
+      status: hold
+        ? hold.type.name
+        : waitingExam
+          ? WAITING_EXAM
+          : stageLabel(kind, s.currentStage),
+      statusNote: hold
+        ? hold.note
+        : waitingExam
+          ? 'WAITING FOR CONFIRMATION'
+          : null,
+      waitingExam,
       hold: !!hold,
       holds: s.holds.length,
       days,
