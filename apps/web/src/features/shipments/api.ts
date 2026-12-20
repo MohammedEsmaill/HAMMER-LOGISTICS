@@ -151,7 +151,11 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
     customsRegime: CustomsRegime | null;
     packagesCount: number;
     totalWeight: string;
-    carrier: Named | null;
+    carrier: (Named & { trackingUrl?: string | null }) | null;
+    /** the ETA before its last change, and who wrote the last one */
+    etaPrevious?: string | null;
+    etaUpdatedAt?: string | null;
+    etaUpdatedBy?: { id: number; displayName: string | null; employee: { fullName: string } | null; clearer: { fullName: string } | null } | null;
     loadingPort: PortRef | null;
     dischargePort: PortRef | null;
     freeZone: Named | null;

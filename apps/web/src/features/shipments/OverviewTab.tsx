@@ -1,7 +1,9 @@
 import { useLookup } from '../lookups/api';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMayEdit } from './may-work-on';
-import { ArrowLeftRight, Pencil, UserCog } from 'lucide-react';
+import { ArrowLeftRight, ExternalLink, Pencil, UserCog } from 'lucide-react';
+import { Badge } from '@/components/ui/misc';
+import { etaShift, lineFor, trackingLink } from './tracking';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { useAuth } from '@/auth/auth-context';
@@ -197,6 +199,7 @@ function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: 
         )
       )}
       {save.error ? <ErrorBox error={save.error} /> : null}
+      {shipment.mode === 'SEA' && <Tracking shipment={shipment} />}
 
       {!readOnly && can('shipments.reassign') ? (
         <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
@@ -222,6 +225,67 @@ function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: 
       {reassign.error ? <ErrorBox error={reassign.error} /> : null}
       <TransportSupplierField shipment={shipment} editable={editable} />
     </section>
+  );
+}
+
+/**
+ * «التتبّع»: the ETA's last change and who wrote it, and each container on its line's
+ * tracking page (the owner code first, so a forwarder's box goes to the line carrying it).
+ */
+function Tracking({ shipment }: { shipment: Shipment }) {
+  const { data: carriers = [] } = useLookup('carriers', { kind: 'SEA' });
+  const shift = shipment.arrivalDate ? null : etaShift(shipment.eta, shipment.etaPrevious);
+  const by = shipment.etaUpdatedBy;
+  const who = by ? (by.employee?.fullName ?? by.clearer?.fullName ?? by.displayName) : null;
+  const boxes = shipment.containers.filter((c) => c.containerNo);
+  const bill = shipment.mblNumber ?? shipment.hblNumber;
+  const links = [
+    ...boxes.map((c) => ({ key: `c${c.id}`, no: c.containerNo!, line: lineFor(c.containerNo, shipment.carrier, carriers) })),
+    // no container numbers (LCL, or not written yet): the bill on the shipment's line
+    ...(boxes.length === 0 && bill ? [{ key: 'bill', no: bill, line: lineFor(null, shipment.carrier, carriers) }] : []),
+  ];
+  if (!links.length && !shift && !who) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold">التتبّع</span>
+        {shipment.arrivalDate ? (
+          <Badge tone="success">وصلت {formatDate(shipment.arrivalDate)}</Badge>
+        ) : (
+          shift && (
+            <Badge tone={shift.late ? 'warning' : 'info'}>
+              {shift.text} · كان {formatDate(shipment.etaPrevious)}
+            </Badge>
+          )
+        )}
+        {who && shipment.etaUpdatedAt && (
+          <span className="text-xs text-muted">
+            آخر ETA كتبه {who} · {formatDate(shipment.etaUpdatedAt)}
+          </span>
+        )}
+      </div>
+      {links.map(({ key, no, line }) => (
+        <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2">
+          <span className="text-sm">
+            <b dir="ltr">{no}</b>
+            {line && <span className="text-muted"> · {line.name}</span>}
+          </span>
+          {line?.url ? (
+            <a
+              href={trackingLink(line.url, no)}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => void navigator.clipboard?.writeText(no).catch(() => undefined)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-gold/40 px-3 text-sm font-semibold text-gold hover:bg-gold/10"
+            >
+              <ExternalLink className="size-4" /> تتبّع على موقع {line.name}
+            </a>
+          ) : (
+            <span className="text-xs text-muted">لا يوجد رابط تتبّع لهذا الخط (يُضاف من القوائم الثابتة ← الخطوط)</span>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

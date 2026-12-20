@@ -72,6 +72,7 @@ export class ShipmentRegistrationService {
           operationEmployeeId,
           vesselName: dto.vesselName,
           eta: dto.eta,
+          ...(dto.eta ? { etaUpdatedAt: new Date(), etaUpdatedById: actor.id } : {}),
           currentStage: firstStage,
           stageHistory: history as unknown as Prisma.InputJsonArray,
           createdById: actor.id,

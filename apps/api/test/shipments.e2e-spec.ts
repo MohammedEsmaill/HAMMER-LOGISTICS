@@ -181,6 +181,38 @@ describe('Shipment registration (e2e)', () => {
       });
     });
 
+    it('keeps the ETA it replaced and who wrote it, and tells the team when it moves', async () => {
+      const version = async () =>
+        (
+          await ctx.prisma.shipment.findUniqueOrThrow({
+            where: { id: first.id },
+          })
+        ).version;
+      await ctx
+        .api(opsA.token)
+        .patch(`/api/shipments/${first.id}/operation`, {
+          version: await version(),
+          eta: '2027-03-10',
+        })
+        .expect(200);
+      const moved = await ctx
+        .api(opsA.token)
+        .patch(`/api/shipments/${first.id}/operation`, {
+          version: await version(),
+          eta: '2027-03-13',
+        })
+        .expect(200);
+      expect(moved.body.eta).toContain('2027-03-13');
+      expect(moved.body.etaPrevious).toContain('2027-03-10');
+      expect(moved.body.etaUpdatedBy.id).toBeDefined();
+      expect(moved.body.carrier.trackingUrl).toContain('{no}');
+      const alert = await ctx.prisma.inboxItem.findFirst({
+        where: { dedupeKey: `ETA_MOVED:${first.id}:2027-03-13` },
+      });
+      expect(alert?.title).toBe(`تأخر ميعاد وصول ${first.fileNo}`);
+      expect(alert?.body).toContain('(3 أيام)');
+    });
+
     it('numbers the next file one higher, as shown beforehand on the form', async () => {
       const peek = await ctx
         .api(scan)

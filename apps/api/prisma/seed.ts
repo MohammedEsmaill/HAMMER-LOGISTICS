@@ -1259,6 +1259,21 @@ async function seedLookups() {
       skipDuplicates: true,
     });
   }
+  // the big lines' tracking pages ({no}: the container or bill number), editable later
+  const TRACKING_URLS: Record<string, string> = {
+    MAERSK: 'https://www.maersk.com/tracking/{no}',
+    MSC: 'https://www.msc.com/en/track-a-shipment?trackingNumber={no}',
+    'CMA CGM':
+      'https://www.cma-cgm.com/ebusiness/tracking/search?SearchBy=Container&Reference={no}',
+    'HAPAG-LLOYD':
+      'https://www.hapag-lloyd.com/en/online-business/track/track-by-container-solution.html?container={no}',
+  };
+  for (const [name, trackingUrl] of Object.entries(TRACKING_URLS)) {
+    await prisma.carrier.updateMany({
+      where: { kind: 'SEA', name, trackingUrl: null },
+      data: { trackingUrl },
+    });
+  }
 
   // سماح الحراسة by yard: the Nafeza data fills the shipment's storage free days from it
   const YARD_FREE_DAYS: Record<string, number> = {

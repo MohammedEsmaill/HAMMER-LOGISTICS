@@ -108,6 +108,12 @@ const formSchema = z.object({
     z.coerce.number({ message: 'عدد أيام' }).int('عدد أيام صحيح').min(0, 'من 0 لـ 365').max(365, 'من 0 لـ 365').optional(),
   ),
   transportGroup: z.string().trim().max(60).optional(),
+  trackingUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .regex(/^(https:\/\/\S+)?$/, 'رابط التتبّع يبدأ بـ https://')
+    .optional(),
 });
 type FormIn = z.input<typeof formSchema>;
 type FormOut = z.output<typeof formSchema>;
@@ -142,6 +148,7 @@ function LookupFormDrawer({
           : lookupsApi.createPort({ name: f.name, kind: f.kind!, code: f.code, countryId: f.countryId! });
       }
       const extra = {
+        ...(tab === 'carriers' ? { trackingUrl: f.trackingUrl || (row ? null : undefined) } : {}),
         ...(tab === 'storage-yards'
           ? { portId: f.portId ?? (row ? null : undefined), storageFreeDays: f.storageFreeDays ?? (row ? null : undefined) }
           : {}),
@@ -166,6 +173,7 @@ function LookupFormDrawer({
       countryId: r?.countryId ?? countries.find((c: Country) => c.code === 'EG')?.id ?? '',
       portId: r?.portId ?? '',
       storageFreeDays: r?.storageFreeDays ?? '',
+      trackingUrl: r?.trackingUrl ?? '',
       transportGroup: r?.transportGroup ?? '',
     } as FormIn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -235,6 +243,16 @@ function LookupFormDrawer({
             options={egyptPorts.map((p) => ({ value: p.id, label: p.name }))}
             error={errors.portId?.message}
             {...register('portId')}
+          />
+        )}
+        {tab === 'carriers' && kind !== 'AIR' && (
+          <TextField
+            label="رابط التتبّع (اختياري)"
+            dir="ltr"
+            placeholder="https://…{no}"
+            hint="{no} يُستبدل برقم الحاوية أو البوليصة؛ يظهر في الشحنة زر «تتبّع على موقع الخط»"
+            error={errors.trackingUrl?.message}
+            {...register('trackingUrl')}
           />
         )}
         {tab === 'storage-yards' && kind !== 'AIR' && (
@@ -349,7 +367,17 @@ export default function LookupsPage() {
       { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' },
       actions,
     ],
-    carriers: [name, kindCol, { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' }, actions],
+    carriers: [
+      name,
+      kindCol,
+      { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' },
+      {
+        header: 'التتبّع',
+        className: 'w-0 whitespace-nowrap',
+        cell: (r) => ((r as LookupRow).trackingUrl ? <Badge tone="success">رابط</Badge> : <span className="text-muted">—</span>),
+      },
+      actions,
+    ],
     'storage-yards': [
       name,
       kindCol,

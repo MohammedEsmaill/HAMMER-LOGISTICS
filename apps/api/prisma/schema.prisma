@@ -453,6 +453,7 @@ model User {
   deletedClients        Client[]             @relation("ClientDeletedBy")
   deletedFactories      Factory[]            @relation("FactoryDeletedBy")
   createdShipments      Shipment[]           @relation("ShipmentCreatedBy")
+  etaUpdatedShipments   Shipment[]           @relation("ShipmentEtaUpdatedBy")
   uploadedDocuments     ShipmentDocument[]   @relation("DocumentUploadedBy")
   deletedDocuments      ShipmentDocument[]   @relation("DocumentDeletedBy")
   auditLogs             AuditLog[]
@@ -574,9 +575,9 @@ model User {
   adjustmentsDecided    InvoiceAdjustment[]    @relation("AdjustmentDecidedBy")
   activitySpans         UserActivitySpan[]
 
-  custodyRequests         CustodyRequest[] @relation("CustodyRequestedBy")
-  custodyRequestsReviewed CustodyRequest[] @relation("CustodyRequestReviewedBy")
-  custodyRequestsPaid     CustodyRequest[] @relation("CustodyRequestPaidBy")
+  custodyRequests         CustodyRequest[]   @relation("CustodyRequestedBy")
+  custodyRequestsReviewed CustodyRequest[]   @relation("CustodyRequestReviewedBy")
+  custodyRequestsPaid     CustodyRequest[]   @relation("CustodyRequestPaidBy")
   holdsOpened             ShipmentHold[]     @relation("HoldOpenedBy")
   holdsResolved           ShipmentHold[]     @relation("HoldResolvedBy")
   followUps               ShipmentFollowUp[]
@@ -634,19 +635,19 @@ model Client {
   deletedAt                 DateTime? @map("deleted_at")
   deletedById               Int?      @map("deleted_by")
 
-  importOperationEmployee Employee        @relation("ClientImportOperation", fields: [importOperationEmployeeId], references: [id], onDelete: Restrict)
-  exportOperationEmployee Employee?       @relation("ClientExportOperation", fields: [exportOperationEmployeeId], references: [id], onDelete: Restrict)
-  importReviewerEmployee  Employee?       @relation("ClientImportReviewer", fields: [importReviewerEmployeeId], references: [id], onDelete: Restrict)
-  exportReviewerEmployee  Employee?       @relation("ClientExportReviewer", fields: [exportReviewerEmployeeId], references: [id], onDelete: Restrict)
-  accountantEmployee      Employee?       @relation("ClientAccountant", fields: [accountantEmployeeId], references: [id], onDelete: Restrict)
-  deletedBy               User?           @relation("ClientDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
+  importOperationEmployee Employee          @relation("ClientImportOperation", fields: [importOperationEmployeeId], references: [id], onDelete: Restrict)
+  exportOperationEmployee Employee?         @relation("ClientExportOperation", fields: [exportOperationEmployeeId], references: [id], onDelete: Restrict)
+  importReviewerEmployee  Employee?         @relation("ClientImportReviewer", fields: [importReviewerEmployeeId], references: [id], onDelete: Restrict)
+  exportReviewerEmployee  Employee?         @relation("ClientExportReviewer", fields: [exportReviewerEmployeeId], references: [id], onDelete: Restrict)
+  accountantEmployee      Employee?         @relation("ClientAccountant", fields: [accountantEmployeeId], references: [id], onDelete: Restrict)
+  deletedBy               User?             @relation("ClientDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
   factories               Factory[]
   shipments               Shipment[]
   acidReservations        AcidReservation[]
   collections             Collection[]
   documents               PartyDocument[]
   /// its people's accounts on the client portal
-  portalUsers             User[]          @relation("UserClient")
+  portalUsers             User[]            @relation("UserClient")
 
   @@map("clients")
 }
@@ -765,9 +766,9 @@ model Port {
   /// the trucking group it belongs to (الإسكندرية, السخنة ...): picks the transport supplier
   transportGroup String?       @map("transport_group")
 
-  country            Country       @relation(fields: [countryId], references: [id], onDelete: Restrict)
-  loadingShipments   Shipment[]    @relation("ShipmentLoadingPort")
-  dischargeShipments Shipment[]    @relation("ShipmentDischargePort")
+  country            Country           @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  loadingShipments   Shipment[]        @relation("ShipmentLoadingPort")
+  dischargeShipments Shipment[]        @relation("ShipmentDischargePort")
   acids              AcidReservation[]
   storageYards       StorageYard[]
   clearers           ClearerPort[]
@@ -777,10 +778,12 @@ model Port {
 }
 
 model Carrier {
-  id        Int           @id @default(autoincrement())
-  name      String
-  kind      TransportKind // SEA = shipping line, AIR = airline
-  sortOrder Int           @default(1000) @map("sort_order") // lists show the busiest first
+  id          Int           @id @default(autoincrement())
+  name        String
+  kind        TransportKind // SEA = shipping line, AIR = airline
+  sortOrder   Int           @default(1000) @map("sort_order") // lists show the busiest first
+  /// the line's tracking page: {no} becomes the container or bill number
+  trackingUrl String?       @map("tracking_url")
 
   shipments Shipment[]
 
@@ -799,12 +802,12 @@ model FreeZone {
 }
 
 model StorageYard {
-  id     Int           @id @default(autoincrement())
-  name   String
-  kind   TransportKind // SEA = yard / container terminal, AIR = airport warehouse
-  portId Int?          @map("port_id") // the Egyptian port / airport the yard belongs to
+  id              Int           @id @default(autoincrement())
+  name            String
+  kind            TransportKind // SEA = yard / container terminal, AIR = airport warehouse
+  portId          Int?          @map("port_id") // the Egyptian port / airport the yard belongs to
   /// سماح الحراسة: picking the yard in the Nafeza data fills the shipment's storage free days
-  storageFreeDays Int? @map("storage_free_days")
+  storageFreeDays Int?          @map("storage_free_days")
 
   port      Port?      @relation(fields: [portId], references: [id], onDelete: Restrict)
   shipments Shipment[]
@@ -863,8 +866,12 @@ model Shipment {
   containersCount Int?      @map("containers_count")
 
   // operation
-  vesselName String?   @map("vessel_name")
-  eta        DateTime? @db.Date
+  vesselName     String?   @map("vessel_name")
+  eta            DateTime? @db.Date
+  /// the ETA before its last change: «اتأخر 3 أيام»
+  etaPrevious    DateTime? @map("eta_previous") @db.Date
+  etaUpdatedAt   DateTime? @map("eta_updated_at")
+  etaUpdatedById Int?      @map("eta_updated_by_id")
 
   // customs (Nafeza) tab
   certificateNo       String?   @map("certificate_no")
@@ -915,22 +922,23 @@ model Shipment {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  client            Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  factory           Factory      @relation(fields: [factoryId, clientId], references: [id, clientId], onDelete: Restrict)
-  clearer           Clearer      @relation(fields: [clearerId], references: [id], onDelete: Restrict)
-  operationEmployee Employee     @relation("ShipmentOperation", fields: [operationEmployeeId], references: [id], onDelete: Restrict)
-  country           Country      @relation(fields: [countryId], references: [id], onDelete: Restrict)
-  carrier           Carrier?     @relation(fields: [carrierId], references: [id], onDelete: Restrict)
-  loadingPort       Port?        @relation("ShipmentLoadingPort", fields: [loadingPortId], references: [id], onDelete: Restrict)
-  dischargePort     Port?        @relation("ShipmentDischargePort", fields: [dischargePortId], references: [id], onDelete: Restrict)
-  freeZone          FreeZone?    @relation(fields: [freeZoneId], references: [id], onDelete: Restrict)
-  storageYard       StorageYard? @relation(fields: [storageYardId], references: [id], onDelete: Restrict)
-  declarant         Declarant?   @relation(fields: [declarantId], references: [id], onDelete: Restrict)
-  contractTerm      NafezaListItem? @relation("ShipmentContractTerm", fields: [contractTermId], references: [id], onDelete: Restrict)
-  agreement         NafezaListItem? @relation("ShipmentAgreement", fields: [agreementId], references: [id], onDelete: Restrict)
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  factory           Factory            @relation(fields: [factoryId, clientId], references: [id, clientId], onDelete: Restrict)
+  clearer           Clearer            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  operationEmployee Employee           @relation("ShipmentOperation", fields: [operationEmployeeId], references: [id], onDelete: Restrict)
+  country           Country            @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  carrier           Carrier?           @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  loadingPort       Port?              @relation("ShipmentLoadingPort", fields: [loadingPortId], references: [id], onDelete: Restrict)
+  dischargePort     Port?              @relation("ShipmentDischargePort", fields: [dischargePortId], references: [id], onDelete: Restrict)
+  freeZone          FreeZone?          @relation(fields: [freeZoneId], references: [id], onDelete: Restrict)
+  storageYard       StorageYard?       @relation(fields: [storageYardId], references: [id], onDelete: Restrict)
+  declarant         Declarant?         @relation(fields: [declarantId], references: [id], onDelete: Restrict)
+  contractTerm      NafezaListItem?    @relation("ShipmentContractTerm", fields: [contractTermId], references: [id], onDelete: Restrict)
+  agreement         NafezaListItem?    @relation("ShipmentAgreement", fields: [agreementId], references: [id], onDelete: Restrict)
   holds             ShipmentHold[]
   followUps         ShipmentFollowUp[]
-  createdBy         User         @relation("ShipmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy         User               @relation("ShipmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  etaUpdatedBy      User?              @relation("ShipmentEtaUpdatedBy", fields: [etaUpdatedById], references: [id], onDelete: SetNull)
 
   containers      ShipmentContainer[]
   billNumbers     BillNumber[]
@@ -2439,28 +2447,28 @@ model PartyDocumentType {
 /// A client's or a factory's paper, with its validity. Renewing replaces the file
 /// and the dates; the old file is not kept.
 model PartyDocument {
-  id          Int      @id @default(autoincrement())
-  clientId    Int      @map("client_id")
+  id             Int       @id @default(autoincrement())
+  clientId       Int       @map("client_id")
   /// null: the client's own paper
-  factoryId   Int?     @map("factory_id")
-  typeId      Int      @map("type_id")
+  factoryId      Int?      @map("factory_id")
+  typeId         Int       @map("type_id")
   /// required for the type «أخرى»
-  title       String?
-  number      String?
-  issueDate   DateTime @map("issue_date") @db.Date
-  expiryDate  DateTime @map("expiry_date") @db.Date
-  notes       String?
-  fileName    String   @map("file_name")
-  url         String
-  publicId    String   @map("public_id")
+  title          String?
+  number         String?
+  issueDate      DateTime  @map("issue_date") @db.Date
+  expiryDate     DateTime  @map("expiry_date") @db.Date
+  notes          String?
+  fileName       String    @map("file_name")
+  url            String
+  publicId       String    @map("public_id")
   /// the copy kept on this server's disk (a backup, and what is served until it is uploaded)
-  localKey    String?  @map("local_key")
-  mimeType    String   @map("mime_type")
-  size        Int
-  createdById Int      @map("created_by")
-  updatedById Int?     @map("updated_by")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  localKey       String?   @map("local_key")
+  mimeType       String    @map("mime_type")
+  size           Int
+  createdById    Int       @map("created_by")
+  updatedById    Int?      @map("updated_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
   /// archived (removed, or the former copy of a renewed paper); restored by clearing it
   deletedAt      DateTime? @map("deleted_at")
   deletedById    Int?      @map("deleted_by")

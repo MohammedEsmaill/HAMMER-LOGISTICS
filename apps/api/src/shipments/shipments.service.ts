@@ -78,7 +78,16 @@ const DETAIL_INCLUDE = {
   clearer: FULL_NAME,
   operationEmployee: FULL_NAME,
   country: { select: { id: true, code: true, nameAr: true } },
-  carrier: NAME,
+  carrier: { select: { id: true, name: true, trackingUrl: true } },
+  // who wrote the ETA last
+  etaUpdatedBy: {
+    select: {
+      id: true,
+      displayName: true,
+      employee: { select: { fullName: true } },
+      clearer: { select: { fullName: true } },
+    },
+  },
   contractTerm: NAME,
   loadingPort: PORT,
   dischargePort: PORT,

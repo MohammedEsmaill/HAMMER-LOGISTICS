@@ -251,6 +251,7 @@ export class LookupsService {
       sortOrder?: number;
       portId?: number | null;
       storageFreeDays?: number | null;
+      trackingUrl?: string | null;
     },
   ) {
     if (dto.sortOrder !== undefined && lookup !== 'carriers') {
@@ -260,6 +261,9 @@ export class LookupsService {
     }
     if (dto.portId !== undefined && lookup !== 'storage-yards') {
       throw new BadRequestException('الميناء للساحات فقط');
+    }
+    if (dto.trackingUrl !== undefined && lookup !== 'carriers') {
+      throw new BadRequestException('رابط التتبّع للخطوط الملاحية فقط');
     }
     if (dto.storageFreeDays !== undefined && lookup !== 'storage-yards') {
       throw new BadRequestException('سماح الحراسة للساحات فقط');
@@ -299,7 +303,12 @@ export class LookupsService {
     switch (lookup) {
       case 'carriers':
         return tx.carrier.create({
-          data: { name, kind: dto.kind!, sortOrder: dto.sortOrder },
+          data: {
+            name,
+            kind: dto.kind!,
+            sortOrder: dto.sortOrder,
+            trackingUrl: dto.trackingUrl,
+          },
         });
       case 'storage-yards':
         return tx.storageYard.create({
@@ -359,7 +368,7 @@ export class LookupsService {
       case 'carriers':
         return tx.carrier.update({
           where,
-          data: { name, sortOrder: dto.sortOrder },
+          data: { name, sortOrder: dto.sortOrder, trackingUrl: dto.trackingUrl },
         });
       case 'storage-yards':
         return tx.storageYard.update({

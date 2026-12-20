@@ -70,6 +70,14 @@ export class CreateLookupDto extends NameDto {
   @Min(1)
   portId?: number;
 
+  /** carriers: the tracking page, {no} becomes the container or bill number */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(300)
+  @Matches(/^https:\/\/\S+$/, { message: 'رابط التتبّع يبدأ بـ https://' })
+  trackingUrl?: string;
+
   /** storage yards: the default سماح الحراسة, in days */
   @IsOptional()
   @IsInt()
@@ -96,6 +104,14 @@ export class UpdateLookupDto {
   @IsInt()
   @Min(1)
   portId?: number | null;
+
+  /** carriers: null clears the tracking page */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(300)
+  @Matches(/^https:\/\/\S+$/, { message: 'رابط التتبّع يبدأ بـ https://' })
+  trackingUrl?: string | null;
 
   /** null: no default free days for this yard */
   @IsOptional()

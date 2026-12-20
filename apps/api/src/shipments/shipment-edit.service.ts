@@ -13,6 +13,7 @@ import { Prisma, Shipment, ShipmentContainer } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
 import { ClearerFeesService } from '../finance/clearer-fees.service';
+import { InboxService } from '../inbox/inbox.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayEdit, shipmentScope } from './access-scope';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
@@ -36,6 +37,7 @@ export class ShipmentEditService {
     private readonly shipments: ShipmentsService,
     private readonly audit: AuditService,
     private readonly fees: ClearerFeesService,
+    private readonly inbox: InboxService,
   ) {}
 
   /** SCAN: basic data, shipping data and containers, checked by the registration rules. */
@@ -122,11 +124,35 @@ export class ShipmentEditService {
     const before = await this.load(actor, id);
     await this.prisma.$transaction(async (tx) => {
       await claimVersion(tx, id, dto.version);
+      const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+      // a new ETA: who wrote it and when, and the one it replaced («اتأخر 3 أيام»)
+      const etaMoved = dto.eta !== undefined && day(dto.eta) !== day(before.eta);
       await tx.shipment.update({
         where: { id },
-        data: { vesselName: dto.vesselName, eta: dto.eta, transportSupplierId: dto.transportSupplierId },
+        data: {
+          vesselName: dto.vesselName,
+          eta: dto.eta,
+          transportSupplierId: dto.transportSupplierId,
+          ...(etaMoved ? { etaPrevious: before.eta, etaUpdatedAt: new Date(), etaUpdatedById: actor.id } : {}),
+        },
       });
       await this.log(tx, actor, 'UPDATE_OPERATION', before, id);
+      // a vessel put back or brought forward, before it came: the shipment's team and Nafeza
+      if (etaMoved && before.eta && dto.eta && !before.arrivalDate) {
+        const shift = Math.round((dto.eta.getTime() - before.eta.getTime()) / 86_400_000);
+        const dmy = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
+        const alert = {
+          kind: 'SHIPMENT_ETA' as const,
+          key: `ETA_MOVED:${id}:${day(dto.eta)}`,
+          title: `${shift > 0 ? 'تأخر' : 'تقدّم'} ميعاد وصول ${before.fileNo}`,
+          body: `${before.vesselName ?? dto.vesselName ?? ''}${before.vesselName || dto.vesselName ? ' · ' : ''}ETA ${dmy(dto.eta)} بدل ${dmy(before.eta)} (${Math.abs(shift)} ${Math.abs(shift) > 10 || Math.abs(shift) < 3 ? 'يوم' : 'أيام'})`,
+        };
+        await this.inbox.forShipment(tx, id, alert);
+        if (before.direction === 'IMPORT' && before.mode === 'SEA') {
+          const nafeza = await this.inbox.usersWith(tx, 'shipments.nafeza');
+          await this.inbox.forUsers(tx, nafeza, { ...alert, link: `/shipments/${id}`, shipmentId: id });
+        }
+      }
     });
     return this.shipments.get(actor, id);
   }

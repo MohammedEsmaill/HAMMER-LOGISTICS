@@ -1,3 +1,4 @@
+import { InboxModule } from '../inbox/inbox.module';
 import { Module } from '@nestjs/common';
 import { FinanceModule } from '../finance/finance.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -15,7 +16,7 @@ import { ShipmentsController } from './shipments.controller';
 import { ShipmentsService } from './shipments.service';
 
 @Module({
-  imports: [FinanceModule, NotificationsModule],
+  imports: [FinanceModule, NotificationsModule, InboxModule],
   controllers: [ShipmentsController, ShipmentDocumentsController, ShipmentDocumentTypesController, MissingDocumentsController],
   providers: [
     ShipmentsService,

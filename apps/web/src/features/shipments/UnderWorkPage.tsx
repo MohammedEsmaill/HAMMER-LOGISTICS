@@ -10,6 +10,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { FilterCard } from '@/components/ui/FilterBar';
 import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
+import { etaShift } from './tracking';
 import { FormTabs } from './FormTabs';
 
 interface Row {
@@ -33,6 +34,10 @@ interface Row {
   days: number | null;
   late: boolean;
   released: boolean;
+  carrier: string | null;
+  eta: string | null;
+  etaPrevious: string | null;
+  arrivalDate: string | null;
   supplier: string;
   commodity: string;
   packages: number;
@@ -133,6 +138,21 @@ export default function UnderWorkPage() {
           {r.yard && <div className="text-xs font-semibold text-danger">{r.yard}</div>}
         </div>
       ),
+    },
+    {
+      header: 'الوصول',
+      cell: (r) => {
+        if (r.arrivalDate) return <span className="font-semibold text-success">وصلت {ddmmyyyy(r.arrivalDate)}</span>;
+        if (!r.eta) return <span className="text-muted">—</span>;
+        const shift = etaShift(r.eta, r.etaPrevious);
+        return (
+          <div>
+            <span className={shift?.late ? 'font-semibold text-danger' : ''}>ETA <bdi>{ddmmyyyy(r.eta)}</bdi></span>
+            {shift && <div className="text-xs text-muted">{shift.text}</div>}
+            {r.carrier && <div className="text-xs text-muted">{r.carrier}</div>}
+          </div>
+        );
+      },
     },
     { header: 'تاريخ الشهادة', cell: (r) => ddmmyyyy(r.certificateDate) },
     { header: 'تاريخ الكشف', cell: (r) => (r.examinationDate ? ddmmyyyy(r.examinationDate) : <span className="text-muted">لم يتحدد</span>) },
