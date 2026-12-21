@@ -60,7 +60,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const custodyTotal = custodies.filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id)).reduce((t, c) => t + Number(c.amount), 0);
   const cashTotal = cash.reduce((t, i) => t + Number(i.amount), 0);
   const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
-  // رسوم مدفوعة النافذة الموحدة: once on the shipment, its own card
+  // رسوم مدفوعة: once on the shipment, its own card
   const duty = view.custodies.find((c) => c.holderType === 'CUSTOMS_DUTY' && !c.cancelledAt);
   const dutyTotal = duty ? Number(duty.spentAmount) : 0;
   const others = view.custodies.filter((c) => c.holderType !== 'CLEARER' && c.holderType !== 'CUSTOMS_DUTY');

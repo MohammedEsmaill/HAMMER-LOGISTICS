@@ -6,8 +6,8 @@ import type { Approval, ApprovalStatus, BankPaid, BankPaymentMethod, Currency } 
 
 export type HolderType = 'AGENT' | 'WAY_OUT' | 'CLEARER' | 'BANK_TRANSFER' | 'CUSTOMS_DUTY';
 
-/** رسوم مدفوعة النافذة الموحدة: the customs duties paid on the single window, once per shipment. */
-export const DUTY_LABEL = 'رسوم مدفوعة النافذة الموحدة';
+/** رسوم مدفوعة: the customs duties paid on the single window, once per shipment. */
+export const DUTY_LABEL = 'رسوم مدفوعة';
 /** Where a purpose of «أغراض التحويل» is offered (one list for the three). */
 export type PurposeFlag = 'forShippingLine' | 'forUsd' | 'forAgent';
 

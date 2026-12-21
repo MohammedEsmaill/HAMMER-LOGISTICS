@@ -581,7 +581,7 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
 }
 
 /**
- * «رسوم مدفوعة النافذة الموحدة»: the customs duties paid on the single window, once per
+ * «رسوم مدفوعة»: the customs duties paid on the single window, once per
  * shipment, from the EGP cash box or by bank transfer: on the shipment's costs at once (no
  * settlement), and on the client's statement unless the company bears them.
  */

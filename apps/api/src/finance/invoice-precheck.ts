@@ -75,7 +75,7 @@ export async function rejectedRows(db: Db, shipmentId: number) {
     SELECT 'إيصال فيزا ' || coalesce("reference", '#' || "id") AS ref, "created_by" AS by FROM "card_payments"
      WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "voided_at" IS NULL
     UNION ALL
-    SELECT CASE WHEN "direct_transfer" THEN CASE WHEN "holder_type" = 'WAY_OUT' THEN 'معاملة دولاري ' WHEN "holder_type" = 'CUSTOMS_DUTY' THEN 'رسوم مدفوعة النافذة الموحدة ' ELSE 'تحويل لخط ملاحي ' END ELSE 'عهدة ' END || "custody_no", "created_by" FROM "custodies"
+    SELECT CASE WHEN "direct_transfer" THEN CASE WHEN "holder_type" = 'WAY_OUT' THEN 'معاملة دولاري ' WHEN "holder_type" = 'CUSTOMS_DUTY' THEN 'رسوم مدفوعة ' ELSE 'تحويل لخط ملاحي ' END ELSE 'عهدة ' END || "custody_no", "created_by" FROM "custodies"
      WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "cancelled_at" IS NULL
     UNION ALL
     SELECT 'تصفية ' || "settlement_no", "created_by" FROM "clearer_settlements"

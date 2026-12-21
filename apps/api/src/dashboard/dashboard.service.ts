@@ -153,7 +153,7 @@ export class DashboardService {
             (c.holderType === 'WAY_OUT'
               ? 'معاملة دولاري'
               : c.holderType === 'CUSTOMS_DUTY'
-                ? 'رسوم مدفوعة النافذة الموحدة'
+                ? 'رسوم مدفوعة'
                 : 'تحويل بنكي'),
           fileNo: c.shipment.fileNo,
           amount: fixed(c.amount),

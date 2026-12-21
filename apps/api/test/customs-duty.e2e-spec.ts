@@ -15,7 +15,7 @@ function containerNo(prefix: string): string {
   return `${prefix}${(sum % 11) % 10}`;
 }
 
-describe('رسوم مدفوعة النافذة الموحدة: paid once on a shipment, no settlement (e2e)', () => {
+describe('رسوم مدفوعة: paid once on a shipment, no settlement (e2e)', () => {
   let ctx: TestContext;
   let fx: ShipmentFixtures;
   let accountant: string;
@@ -108,7 +108,7 @@ describe('رسوم مدفوعة النافذة الموحدة: paid once on a sh
       where: { custodyId: res.body.id },
       include: { expenseType: true },
     });
-    expect(item.expenseType.name).toBe('رسوم مدفوعة النافذة الموحدة');
+    expect(item.expenseType.name).toBe('رسوم مدفوعة');
     expect(Number(item.amount)).toBe(45335);
     expect((await lines(shipmentId))!.map((l) => Number(l.amount))).toContain(
       45335,

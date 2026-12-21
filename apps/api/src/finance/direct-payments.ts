@@ -1,7 +1,7 @@
 import { CustodyHolder } from '@prisma/client';
 
-/** رسوم مدفوعة النافذة الموحدة: the customs duties paid on the single window. */
-export const DUTY_LABEL = 'رسوم مدفوعة النافذة الموحدة';
+/** رسوم مدفوعة: the customs duties paid on the single window. */
+export const DUTY_LABEL = 'رسوم مدفوعة';
 
 /** Paid straight onto the shipment and closed when recorded: no settlement. */
 export const isDirect = (holderType: CustodyHolder | string) =>
