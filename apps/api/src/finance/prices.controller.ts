@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Delete,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -87,5 +88,15 @@ export class PricesController {
     @Body() dto: UpdateSettlementItemDto,
   ) {
     return this.prices.updateItem(actor, id, dto);
+  }
+
+  /** Deletes an item never used; a used one is stopped instead (PATCH isActive). */
+  @Delete('items/:id')
+  @RequirePermissions('finance.prices.manage')
+  removeItem(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.prices.removeItem(actor, id);
   }
 }

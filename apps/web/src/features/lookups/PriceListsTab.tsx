@@ -1,7 +1,10 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
@@ -159,6 +162,8 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
   const [rate, setRate] = useState<FeeRate | null>(null);
   const [item, setItem] = useState<SettlementItem | null>(null);
   const [itemOpen, setItemOpen] = useState(false);
+  const [removing, setRemoving] = useState<SettlementItem | null>(null);
+  const queryClient = useQueryClient();
 
   if (tab === 'fee-rates') {
     const columns: Column<FeeRate>[] = [
@@ -219,6 +224,15 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
               </IconButton>
             ),
           },
+          {
+            header: '',
+            className: 'w-0',
+            cell: (i: SettlementItem) => (
+              <IconButton label={`حذف ${i.name}`} onClick={() => setRemoving(i)}>
+                <Trash2 className="size-4 text-danger" />
+              </IconButton>
+            ),
+          },
         ]
       : []),
   ];
@@ -250,6 +264,26 @@ export function PriceListsTab({ tab }: { tab: PriceTab }) {
         empty={list.kind === 'RECEIPT' ? 'لا توجد إيصالات بعد. أضف الإيصالات ذات السعر الثابت.' : undefined}
       />
       <ItemDrawer item={item} kind={list.kind} open={itemOpen} onClose={() => setItemOpen(false)} />
+      <ConfirmDialog
+        open={!!removing}
+        title={`حذف ${list.singular}`}
+        message={
+          removing && (
+            <>
+              سيُحذف «<b>{removing.name}</b>» نهائياً من القائمة.
+              <br />
+              إن كان قد استُخدم في أي حركة فلن يُحذف، ويمكنك إيقافه بدلاً من ذلك حتى يبقى في الكشوف القديمة.
+            </>
+          )
+        }
+        confirmLabel="حذف"
+        onConfirm={async () => {
+          await pricesApi.removeItem(removing!.id);
+          toast.success('تم حذف البند');
+          await queryClient.invalidateQueries({ queryKey: financeKeys.all });
+        }}
+        onClose={() => setRemoving(null)}
+      />
     </div>
   );
 }

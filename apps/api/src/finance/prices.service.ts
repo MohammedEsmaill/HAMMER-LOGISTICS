@@ -266,4 +266,40 @@ export class PricesService {
       return after;
     });
   }
+
+  /**
+   * Takes an item off the list for good: only one never used (no custody or settlement
+   * line, no visa receipt on it); one used is stopped instead, so its history stays.
+   */
+  async removeItem(actor: AuthUser, id: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.settlementItem.findUnique({ where: { id } });
+      if (!item) throw new NotFoundException('البند غير موجود');
+      const [lines, receipts] = await Promise.all([
+        tx.custodyItem.count({
+          where: {
+            OR: [{ settlementItemId: id }, { expenseTypeId: item.expenseTypeId }],
+          },
+        }),
+        tx.cardPayment.count({ where: { expenseTypeId: item.expenseTypeId } }),
+      ]);
+      if (lines + receipts > 0)
+        throw new ConflictException(
+          `«${item.name}» مستخدم في ${lines + receipts} حركة، فلا يُحذف حتى لا تضيع من الكشوف: أوقفه بدلاً من الحذف`,
+        );
+      await tx.settlementItem.delete({ where: { id } });
+      await tx.expenseType.delete({ where: { id: item.expenseTypeId } });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'settlement_item',
+          entityId: id,
+          before: item,
+        },
+        tx,
+      );
+      return { id };
+    });
+  }
 }

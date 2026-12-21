@@ -58,4 +58,5 @@ export const pricesApi = {
   createItem: (body: { name: string; price: number; perContainer: boolean; kind: SettlementItemKind }) => api.post<SettlementItem>('/finance/prices/items', body),
   updateItem: (id: number, body: Partial<{ name: string; price: number; perContainer: boolean; isActive: boolean }>) =>
     api.patch<SettlementItem>(`/finance/prices/items/${id}`, body),
+  removeItem: (id: number) => api.delete(`/finance/prices/items/${id}`),
 };
