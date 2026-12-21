@@ -155,6 +155,8 @@ export const settlementApi = {
     /** left out: the visa receipts stay as they are (recorded from the shipment's page) */
     cards?: CardLineInput[];
     confirmNoReceipt?: boolean;
+    /** an item on more receipts than the shipment's containers: the accountant confirmed it */
+    confirmOverContainers?: boolean;
     notes?: string;
   }) => api.post<Settlement>('/finance/settlements', body),
   clearerCheck: (shipmentId: number) => api.get<ClearerCheck>(`/finance/custodies/clearer-check/${shipmentId}`),

@@ -72,6 +72,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   const [cash, setCash] = useState<Cash[]>([]);
   const [problem, setProblem] = useState('');
   const [askNoReceipt, setAskNoReceipt] = useState(0);
+  // an item on more receipts than the containers: asked, then remembered for the save
+  const [askOver, setAskOver] = useState('');
+  const [overOk, setOverOk] = useState(false);
 
   useEffect(() => {
     if (!form) return;
@@ -84,10 +87,17 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   }, [form]);
 
   const items = form?.settlementItems ?? [];
-  /** A listed item's price on this shipment (× the containers for a per-container item): a suggestion, the accountant types the real one. */
-  const listPrice = (id: number | '') => {
+  const containers = form?.shipment.containers ?? 1;
+  /** The lines of a listed item: one receipt per container when it is repeated. */
+  const countOf = (id: number | '') => (id ? cash.filter((c) => c.settlementItemId === id).length : 0);
+  /**
+   * A listed item's price on this shipment (× the containers for a per-container item on
+   * one line; one container on each line when repeated): a suggestion, the accountant types
+   * the real one.
+   */
+  const listPrice = (id: number | '', count = countOf(id)) => {
     const fixed = items.find((i) => i.id === id);
-    return fixed ? Number(fixed.price) * (fixed.perContainer ? (form?.shipment.containers ?? 1) : 1) : 0;
+    return fixed ? Number(fixed.price) * (fixed.perContainer && count <= 1 ? containers : 1) : 0;
   };
   const priceOf = (c: Cash) => (c.amount === '' && c.settlementItemId ? listPrice(c.settlementItemId) : num(c.amount));
   const saved = form?.settlement?.status === 'SAVED' ? form.settlement : null;
@@ -110,11 +120,12 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   // a receipt awaited (not with the accountant) has its number written when it comes
   const missing = cash.filter((c) => !c.receiptNo.trim() && !noNumber(c) && (c.receiptHeld ?? true)).length;
 
-  const body = (confirmNoReceipt: boolean) => ({
+  const body = (confirmNoReceipt: boolean, confirmOverContainers: boolean) => ({
     shipmentId: shipmentId!,
     version: form?.settlement?.version,
     fee: feeValue,
     confirmNoReceipt,
+    confirmOverContainers,
     items: cash.map((c) =>
       c.settlementItemId
         ? {
@@ -133,9 +144,9 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
   });
   const elsewhere = useReceiptElsewhere();
   const save = useAction(
-    (confirmNoReceipt: boolean) =>
+    ({ noReceipt, over }: { noReceipt: boolean; over: boolean }) =>
       elsewhere.guard((confirmReceiptElsewhere) =>
-        settlementApi.save({ ...body(confirmNoReceipt), confirmReceiptElsewhere }).then(() => undefined),
+        settlementApi.save({ ...body(noReceipt, over), confirmReceiptElsewhere }).then(() => undefined),
       ),
     {
       success: saved ? 'تم حفظ تعديل التصفية' : 'تم إغلاق تصفية العهدة',
@@ -152,9 +163,22 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
     }
     if (total.trim() === '') return setProblem('أدخل قيمة التسوية الموجودة في ورقة المستخلص');
     if (Math.abs(remaining) > 0.004) return setProblem(`المتبقي من قيمة التسوية ${money(remaining, 'EGP')}: يجب أن يساوي صفراً قبل الإغلاق`);
+    // a customs offer has no number to tell two apart: once on the shipment
+    const ids = [...new Set(cash.map((c) => c.settlementItemId).filter((id): id is number => !!id))];
+    const offer = ids.find((id) => items.find((it) => it.id === id)?.kind === 'OFFER' && countOf(id) > 1);
+    if (offer) return setProblem(`«${items.find((it) => it.id === offer)?.name}» عرض رقابي ويُسجّل مرة واحدة على الشحنة`);
     setProblem('');
+    const over = ids.filter((id) => countOf(id) > containers);
+    if (over.length) {
+      const names = over.map((id) => `«${items.find((it) => it.id === id)?.name}» ${countOf(id)} مرات`).join('، ');
+      return setAskOver(`${names}، والشحنة ${containers} حاوية فقط. هل هذا صحيح؟`);
+    }
+    proceed(false);
+  };
+  const proceed = (over: boolean) => {
+    setOverOk(over);
     if (missing) return setAskNoReceipt(missing);
-    save.mutateAsync(true).then(onClose, () => undefined);
+    save.mutateAsync({ noReceipt: true, over }).then(onClose, () => undefined);
   };
 
   const setCashAt = (key: number, patch: Partial<Cash>) => setCash((l) => l.map((c) => (c.key === key ? { ...c, ...patch } : c)));
@@ -247,16 +271,36 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
                     label: `${it.kind === 'OFFER' ? 'عرض' : 'إيصال'} · ${it.name} · ${money(it.price, 'EGP')}${it.perContainer ? ' للحاوية' : ''}`,
                   }))}
                   value={c.settlementItemId}
-                  onChange={(e) =>
-                    setCashAt(c.key, {
-                      settlementItemId: e.target.value ? Number(e.target.value) : '',
-                      // the list price to start with; the accountant changes it to what was paid
-                      amount: e.target.value ? String(listPrice(Number(e.target.value))) : '',
-                    })
-                  }
+                  onChange={(e) => {
+                    const id = e.target.value ? Number(e.target.value) : '';
+                    const count = countOf(id) + 1;
+                    setCash((l) =>
+                      l.map((o) =>
+                        o.key === c.key
+                          ? // the list price to start with; the accountant changes it to what was paid
+                            { ...o, settlementItemId: id, amount: id ? String(listPrice(id, count)) : '' }
+                          : // repeated now: the other lines still at the whole price become one container
+                            id && o.settlementItemId === id && num(o.amount) === listPrice(id, 1) && count === 2
+                            ? { ...o, amount: String(listPrice(id, count)) }
+                            : o,
+                      ),
+                    );
+                  }}
                 />
                 {c.settlementItemId ? (
-                  <TextField label={offStatement(c) ? 'البند · لا يُحمَّل على العميل' : 'البند'} value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''} disabled />
+                  <TextField
+                    label={
+                      offStatement(c)
+                        ? 'البند · لا يُحمَّل على العميل'
+                        : countOf(c.settlementItemId) > 1
+                          ? countOf(c.settlementItemId) <= containers
+                            ? `البند · ${countOf(c.settlementItemId)} من ${containers} حاوية`
+                            : `البند · ${countOf(c.settlementItemId)} إيصالات والشحنة ${containers} حاوية`
+                          : 'البند'
+                    }
+                    value={items.find((it) => it.id === c.settlementItemId)?.name ?? ''}
+                    disabled
+                  />
                 ) : (
                   <TextField label={offStatement(c) ? 'البند · لا يُحمَّل على العميل' : 'البند'} list={listId} value={c.expenseType} onChange={(e) => setCashAt(c.key, { expenseType: e.target.value })} />
                 )}
@@ -339,8 +383,20 @@ export function SettlementDrawer({ shipmentId, onClose }: { shipmentId: number |
         message={`هناك ${askNoReceipt} إيصال بدون رقم. هل تريد الحفظ؟`}
         confirmLabel="احفظ"
         danger={false}
-        onConfirm={() => save.mutateAsync(true).then(onClose)}
+        onConfirm={() => save.mutateAsync({ noReceipt: true, over: overOk }).then(onClose)}
         onClose={() => setAskNoReceipt(0)}
+      />
+      <ConfirmDialog
+        open={!!askOver}
+        title="إيصالات أكثر من عدد الحاويات"
+        message={askOver}
+        confirmLabel="نعم، متابعة"
+        danger={false}
+        onConfirm={async () => {
+          setAskOver('');
+          proceed(true);
+        }}
+        onClose={() => setAskOver('')}
       />
       {elsewhere.dialog}
     </Drawer>

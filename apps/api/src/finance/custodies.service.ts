@@ -1,3 +1,4 @@
+import { checkItemRepeats } from './settlement-repeats';
 import { assertNotSpecial } from '../shipments/special-case';
 import { alertUsers, usersWithPermission } from '../inbox/alert-users';
 import { idsLike } from '../common/arabic-search';
@@ -765,7 +766,12 @@ export class CustodiesService {
         : { resetApproval: true };
       // a first settlement: any accountant (the route checks the permission)
 
-      const items = await this.resolveItems(tx, before, dto.items);
+      const items = await this.resolveItems(
+        tx,
+        before,
+        dto.items,
+        dto.confirmOverContainers,
+      );
       const spent = items.reduce((s, i) => s.plus(i.amount), ZERO);
       const rule = HOLDERS[before.holderType];
       let extra = ZERO;
@@ -1285,6 +1291,7 @@ export class CustodiesService {
     tx: Tx,
     custody: { id: number; shipmentId: number; holderType: string },
     items: CustodyItemDto[],
+    confirmOverContainers?: boolean,
   ): Promise<ResolvedItem[]> {
     const ids = items
       .map((i) => i.settlementItemId)
@@ -1292,15 +1299,11 @@ export class CustodiesService {
     if (ids.length && custody.holderType !== 'CLEARER') {
       throw new BadRequestException('بنود التصفية الثابتة لعهدة المستخلص فقط');
     }
-    if (new Set(ids).size !== ids.length) {
-      throw new BadRequestException(
-        'لا يمكن تكرار البند الثابت في التصفية نفسها',
-      );
-    }
     const listed = ids.length
       ? await tx.settlementItem.findMany({ where: { id: { in: ids } } })
       : [];
     let containers = 1;
+    let repeated = new Set<number>();
     // each factory has its own price for an item; its default when it has none
     let prices = new Map<number, Prisma.Decimal>();
     if (ids.length) {
@@ -1319,21 +1322,22 @@ export class CustodiesService {
       });
       containers = feeContainers(shipment);
       prices = await factoryItemPrices(tx, shipment.factoryId, ids);
-      const used = await tx.custodyItem.findFirst({
+      // the times each item is on the shipment's other custodies
+      const used = await tx.custodyItem.groupBy({
+        by: ['settlementItemId'],
         where: {
           settlementItemId: { in: ids },
           custody: { shipmentId: custody.shipmentId, id: { not: custody.id } },
         },
-        select: {
-          settlementItem: { select: { name: true } },
-          custody: { select: { custodyNo: true } },
-        },
+        _count: { _all: true },
       });
-      if (used) {
-        throw new BadRequestException(
-          `«${used.settlementItem!.name}» مسجّل على هذه الشحنة من قبل (العهدة ${used.custody?.custodyNo ?? ''})، ولا يمكن تكراره`,
-        );
-      }
+      repeated = checkItemRepeats(
+        listed,
+        ids,
+        containers,
+        confirmOverContainers,
+        new Map(used.map((u) => [u.settlementItemId!, u._count._all])),
+      );
     }
 
     const out: ResolvedItem[] = [];
@@ -1361,7 +1365,9 @@ export class CustodiesService {
           );
         if (!fixed.isActive)
           throw new BadRequestException(`«${fixed.name}» موقوف`);
-        const quantity = fixed.perContainer ? containers : 1;
+        // one receipt per container when the item is repeated
+        const quantity =
+          fixed.perContainer && !repeated.has(fixed.id) ? containers : 1;
         out.push({
           ...common,
           expenseTypeId: fixed.expenseTypeId,

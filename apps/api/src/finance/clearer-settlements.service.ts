@@ -22,6 +22,7 @@ import { factoryItemPrices } from './factory-prices';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
 import { assertDayEditable, openDate } from './days';
+import { checkItemRepeats } from './settlement-repeats';
 import {
   assertReceiptsFree,
   heldByNumber,
@@ -338,7 +339,12 @@ export class ClearerSettlementsService {
 
         const items = await markNotBillable(
           tx,
-          await this.resolveCash(tx, shipment, dto.items),
+          await this.resolveCash(
+            tx,
+            shipment,
+            dto.items,
+            dto.confirmOverContainers,
+          ),
         );
         // visa receipts are recorded from the shipment's page (Dec 2026): a settlement
         // sent without card lines leaves the card payments as they are
@@ -637,14 +643,11 @@ export class ClearerSettlementsService {
       typeof feeContainers
     >[0],
     lines: SettlementCashLineDto[],
+    confirmOverContainers?: boolean,
   ): Promise<CashLine[]> {
     const ids = lines
       .map((l) => l.settlementItemId)
       .filter((id): id is number => !!id);
-    if (new Set(ids).size !== ids.length)
-      throw new BadRequestException(
-        'لا يمكن تكرار البند الثابت في التصفية نفسها',
-      );
     const listed = ids.length
       ? await tx.settlementItem.findMany({ where: { id: { in: ids } } })
       : [];
@@ -652,6 +655,12 @@ export class ClearerSettlementsService {
       ? await factoryItemPrices(tx, shipment.factoryId, ids)
       : new Map<number, Prisma.Decimal>();
     const containers = feeContainers(shipment);
+    const repeated = checkItemRepeats(
+      listed,
+      ids,
+      containers,
+      confirmOverContainers,
+    );
     const out: CashLine[] = [];
     for (const [i, line] of lines.entries()) {
       const common = {
@@ -675,7 +684,9 @@ export class ClearerSettlementsService {
           line.receiptHeld !== false
         )
           throw new BadRequestException(`«${fixed.name}»: أدخل رقم الإيصال`);
-        const quantity = fixed.perContainer ? containers : 1;
+        // one receipt per container when the item is repeated
+        const quantity =
+          fixed.perContainer && !repeated.has(fixed.id) ? containers : 1;
         out.push({
           ...common,
           expenseTypeId: fixed.expenseTypeId,

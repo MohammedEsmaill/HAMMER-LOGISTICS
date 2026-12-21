@@ -262,6 +262,11 @@ export class SettleCustodyDto {
   @IsDate()
   settlementDate?: Date;
 
+  /** an item on more receipts than the shipment's containers: the user confirmed it */
+  @IsOptional()
+  @IsBoolean()
+  confirmOverContainers?: boolean;
+
   /** A clearer's overspend: the account it is paid from (the custody's own when left out). */
   @IsOptional()
   @IsInt()

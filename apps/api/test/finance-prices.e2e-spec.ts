@@ -218,7 +218,7 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
     expect(res.body.fee).toBe('3350');
   });
 
-  it('an item is used once per shipment, and on clearer custodies only', async () => {
+  it('a customs offer is used once per shipment, and items on clearer custodies only', async () => {
     // the shipment is settled: no more custodies on it
     const again = await ctx
       .api(treasury)
@@ -238,7 +238,8 @@ describe('Finance: price lists and fixed settlement items (e2e)', () => {
         ],
       })
       .expect(400);
-    expect(twice.body.message).toContain('لا يمكن تكرار');
+    // a customs offer has no number to tell two apart: once on the shipment
+    expect(twice.body.message).toContain('مرة واحدة');
 
     const employee = await ctx.prisma.employee.create({
       data: {

@@ -146,6 +146,11 @@ export class SaveSettlementDto {
   @IsBoolean()
   confirmNoReceipt?: boolean;
 
+  /** an item on more receipts than the shipment's containers: the accountant confirmed it */
+  @IsOptional()
+  @IsBoolean()
+  confirmOverContainers?: boolean;
+
   @IsOptional()
   @Trim()
   @IsString()
