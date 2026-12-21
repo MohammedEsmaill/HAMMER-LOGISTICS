@@ -129,6 +129,25 @@ const TRACKING_TASK: GuideTask = {
   tip: 'إذا تغيّر الـ ETA قبل الوصول يصل تنبيه لفريق الشحنة، وللنافذة أيضاً في الوارد البحري. والخط الذي يظهر أمامه «لا يوجد رابط تتبّع» يُضاف رابطه من «القوائم الثابتة ← الخطوط وشركات الطيران» ({no} مكان رقم الحاوية أو البوليصة)، ومن هناك أيضاً تُعلَّم «وكيل شحن». روابط MSC وMaersk وCMA CGM وHapag-Lloyd مضافة جاهزة.',
 };
 
+/** a forwarder's bill: the line that carries the boxes is named on the shipment */
+const FORWARDER_TASK: GuideTask = {
+  title: 'بوليصة مع وكيل شحن: الخط الناقل الفعلي',
+  when: 'عندما يكون الخط المسجّل على الشحنة وكيل شحن (EFS، KITA، B&G …)',
+  steps: [
+    'افتح الشحنة ← «التشغيل» ← «التتبّع»: يظهر «البوليصة مع وكيل شحن: …» وخانة «الخط الناقل الفعلي».',
+    'إذا كانت الحاويات كلها لخط واحد يظهر «الحاويات مسجّلة باسم …: هل هو الخط الناقل؟» ← «اعتمد …».',
+    'أو اختر الخط الناقل من الخانة بنفسك (من إشعار الوصول أو من الوكيل).',
+    'بعد الاختيار تُتتبّع بوليصة الخط (MB/L) وكل الحاويات على موقع ذلك الخط، ويُكتب من اختاره ومتى.',
+    'لتغييره: اختر خطاً آخر؛ ولإلغائه: «لم يُحدَّد».',
+  ],
+  tip: 'بوليصة الوكيل نفسها (HB/L) لا تُتتبّع على مواقع الخطوط، فلا يظهر لها زر. وحاويات شركات التأجير («شركة تأجير») لا يُقترح لها خط. ويظهر الخط الناقل في «شحنات تحت التشغيل» بدل الوكيل.',
+};
+
+const FORWARDER_MESSAGE: [string, string] = [
+  'اختر خطاً ملاحياً ناقلاً، لا وكيل شحن',
+  'في «الخط الناقل الفعلي» اختر الخط الذي ينقل الحاويات (MSC، CMA CGM …)، لا وكيل شحن. وإذا كان الخط معلَّماً «وكيل شحن» بالخطأ تُزال العلامة من «القوائم الثابتة ← الخطوط».',
+];
+
 /** the under-work list in place of the CERT STATUS sheet */
 const UNDER_WORK_TASK: GuideTask = {
   title: 'شحنات تحت التشغيل',
@@ -1088,7 +1107,7 @@ export const ROLE_GUIDES: Record<string, RoleGuide> = {
       {
         title: 'القوائم الثابتة',
         steps: ['القوائم الثابتة ← اختر القائمة (موانئ، بنود، أغراض التحويل …).', 'ابحث بالاسم أو الكود، وفي الموانئ بالبلد أيضاً.', 'أضف أو عدّل.'],
-        tip: 'موانئ العالم ومطاراته كلها مضافة، فابحث عن الميناء قبل إضافته. وفي «أغراض التحويل» حدّد أين يظهر كل غرض (خط ملاحي، دولاري، مندوب)، واسمه هو اسم البند في كشف العميل؛ والغرض المستخدم يُوقف ولا يُحذف. وفي «الساحات والمخازن» اكتب «سماح الحراسة الافتراضي» للساحة، فيملأ أيام سماح الحراسة في بيانات النافذة عند اختيارها.',
+        tip: 'موانئ العالم ومطاراته كلها مضافة، فابحث عن الميناء قبل إضافته. وفي «أغراض التحويل» حدّد أين يظهر كل غرض (خط ملاحي، دولاري، مندوب)، واسمه هو اسم البند في كشف العميل؛ والغرض المستخدم يُوقف ولا يُحذف. وفي «الساحات والمخازن» اكتب «سماح الحراسة الافتراضي» للساحة، فيملأ أيام سماح الحراسة في بيانات النافذة عند اختيارها. وفي «الخطوط» علّم «وكيل شحن» على وكلاء الشحن (NVOCC)، فتطلب شحناتهم «الخط الناقل الفعلي» للتتبّع.',
         image: 'lookups.jpg',
       },
       {
@@ -1147,6 +1166,7 @@ export const MANAGER_GUIDE: RoleGuide = {
     SEARCH_TASK,
     UNDER_WORK_TASK,
     TRACKING_TASK,
+    FORWARDER_TASK,
     MY_SCREENS_TASK,
     PUSH_TASK,
     MOBILE_TASK,
@@ -1159,7 +1179,10 @@ for (const [role, g] of Object.entries(ROLE_GUIDES)) {
   if (!['AGENT', 'CLEARER', 'HR', 'CLIENT_ACCOUNTANT'].includes(role)) g.tasks.push(INVOICE_CHECK_TASK);
   const underWork = ['OPERATION', 'NAFEZA', 'TREASURY_MANAGER', 'ACCOUNTANT', 'CLIENT_ACCOUNTANT', 'GENERAL_AUDITOR', 'ACCOUNTS_MANAGER', 'FINANCIAL_RELATIONS'];
   if (underWork.includes(role)) g.tasks.push(UNDER_WORK_TASK);
-  if (['OPERATION', 'NAFEZA', 'SCAN'].includes(role)) g.tasks.push(TRACKING_TASK);
+  if (['OPERATION', 'NAFEZA', 'SCAN'].includes(role)) {
+    g.tasks.push(TRACKING_TASK, FORWARDER_TASK);
+    g.messages = [...(g.messages ?? []), FORWARDER_MESSAGE];
+  }
   g.tasks.push(MY_SCREENS_TASK, PUSH_TASK, MOBILE_TASK);
 }
 
