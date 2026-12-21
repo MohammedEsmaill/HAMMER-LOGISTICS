@@ -114,6 +114,7 @@ const formSchema = z.object({
     .max(300)
     .regex(/^(https:\/\/\S+)?$/, 'رابط التتبّع يبدأ بـ https://')
     .optional(),
+  isForwarder: z.boolean().optional(),
 });
 type FormIn = z.input<typeof formSchema>;
 type FormOut = z.output<typeof formSchema>;
@@ -148,7 +149,9 @@ function LookupFormDrawer({
           : lookupsApi.createPort({ name: f.name, kind: f.kind!, code: f.code, countryId: f.countryId! });
       }
       const extra = {
-        ...(tab === 'carriers' ? { trackingUrl: f.trackingUrl || (row ? null : undefined) } : {}),
+        ...(tab === 'carriers' && f.kind !== 'AIR'
+          ? { trackingUrl: f.trackingUrl || (row ? null : undefined), isForwarder: !!f.isForwarder }
+          : {}),
         ...(tab === 'storage-yards'
           ? { portId: f.portId ?? (row ? null : undefined), storageFreeDays: f.storageFreeDays ?? (row ? null : undefined) }
           : {}),
@@ -174,6 +177,7 @@ function LookupFormDrawer({
       portId: r?.portId ?? '',
       storageFreeDays: r?.storageFreeDays ?? '',
       trackingUrl: r?.trackingUrl ?? '',
+      isForwarder: r?.isForwarder ?? false,
       transportGroup: r?.transportGroup ?? '',
     } as FormIn);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -254,6 +258,15 @@ function LookupFormDrawer({
             error={errors.trackingUrl?.message}
             {...register('trackingUrl')}
           />
+        )}
+        {tab === 'carriers' && kind !== 'AIR' && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-[var(--gold)]" {...register('isForwarder')} />
+            <span>
+              وكيل شحن (NVOCC)
+              <span className="block text-xs text-muted">بوليصته لا تُتتبّع على مواقع الخطوط: يُختار في الشحنة «الخط الناقل الفعلي»</span>
+            </span>
+          </label>
         )}
         {tab === 'storage-yards' && kind !== 'AIR' && (
           <TextField
@@ -374,7 +387,11 @@ export default function LookupsPage() {
       {
         header: 'التتبّع',
         className: 'w-0 whitespace-nowrap',
-        cell: (r) => ((r as LookupRow).trackingUrl ? <Badge tone="success">رابط</Badge> : <span className="text-muted">—</span>),
+        cell: (r) => {
+          const c = r as LookupRow;
+          if (c.isForwarder) return <Badge tone="info">وكيل شحن</Badge>;
+          return c.trackingUrl ? <Badge tone="success">رابط</Badge> : <span className="text-muted">—</span>;
+        },
       },
       actions,
     ],

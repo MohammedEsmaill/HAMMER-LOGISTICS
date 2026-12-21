@@ -1268,6 +1268,30 @@ async function seedLookups() {
     'HAPAG-LLOYD':
       'https://www.hapag-lloyd.com/en/online-business/track/track-by-container-solution.html?container={no}',
   };
+  // forwarders (NVOCC): the shipment names the line that carries their boxes
+  await prisma.carrier.updateMany({
+    where: {
+      kind: 'SEA',
+      name: {
+        in: [
+          'ALTUN',
+          'EFS',
+          'KITA LOGISTICS',
+          'MCL',
+          'MLH',
+          'STAR CONCORD',
+          'UNIFREIGHT',
+          'EL FATTH',
+          'SEA GLORY',
+          'TRANSMAR',
+          'B&G',
+          'SACO',
+          'SACCO',
+        ],
+      },
+    },
+    data: { isForwarder: true },
+  });
   for (const [name, trackingUrl] of Object.entries(TRACKING_URLS)) {
     await prisma.carrier.updateMany({
       where: { kind: 'SEA', name, trackingUrl: null },

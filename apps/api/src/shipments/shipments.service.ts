@@ -78,7 +78,19 @@ const DETAIL_INCLUDE = {
   clearer: FULL_NAME,
   operationEmployee: FULL_NAME,
   country: { select: { id: true, code: true, nameAr: true } },
-  carrier: { select: { id: true, name: true, trackingUrl: true } },
+  carrier: {
+    select: { id: true, name: true, trackingUrl: true, isForwarder: true },
+  },
+  // the line that carries a forwarder's shipment, and who named it
+  trackingCarrier: { select: { id: true, name: true, trackingUrl: true } },
+  trackingCarrierBy: {
+    select: {
+      id: true,
+      displayName: true,
+      employee: { select: { fullName: true } },
+      clearer: { select: { fullName: true } },
+    },
+  },
   // who wrote the ETA last
   etaUpdatedBy: {
     select: {

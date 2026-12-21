@@ -69,6 +69,7 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
       etaPrevious: true,
       arrivalDate: true,
       carrier: { select: { name: true } },
+      trackingCarrier: { select: { name: true } },
       client: { select: { name: true } },
       factory: { select: { name: true } },
       dischargePort: { select: { name: true } },
@@ -150,7 +151,7 @@ export async function underWork(prisma: PrismaService, actor: AuthUser) {
       late: !released && days !== null && days > 3,
       released,
       // the vessel: arrived, or due (with the ETA it replaced)
-      carrier: s.carrier?.name ?? null,
+      carrier: s.trackingCarrier?.name ?? s.carrier?.name ?? null,
       eta: s.eta,
       etaPrevious: s.etaPrevious,
       arrivalDate: s.arrivalDate,

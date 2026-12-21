@@ -52,6 +52,12 @@ export class UpdateOperationDto extends VersionedDto {
   @IsDate()
   eta?: Date | null;
 
+  /** the line that carries a forwarder's shipment (tracked on it); null: not named */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  trackingCarrierId?: number | null;
+
   /** the transport supplier picked by hand; null: back to the rules */
   @IsOptional()
   @IsInt()

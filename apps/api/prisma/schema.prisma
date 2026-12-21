@@ -438,25 +438,26 @@ model User {
   client    Client?   @relation("UserClient", fields: [clientId], references: [id], onDelete: Restrict)
   deletedBy User?     @relation("UserDeletedBy", fields: [deletedById], references: [id], onDelete: Restrict)
 
-  deletedUsers          User[]               @relation("UserDeletedBy")
-  inboxItems            InboxItem[]
-  pushSubscriptions     PushSubscription[]
-  extraRoles            UserRole[]
-  partyDocsCreated      PartyDocument[]      @relation("PartyDocumentCreatedBy")
-  monthsClosed          FiscalMonth[]        @relation("FiscalMonthClosedBy")
-  monthsReopened        FiscalMonth[]        @relation("FiscalMonthReopenedBy")
-  reconciliations       BankReconciliation[] @relation("ReconciliationCreatedBy")
-  reconciliationsEdited BankReconciliation[] @relation("ReconciliationUpdatedBy")
-  partyDocsUpdated      PartyDocument[]      @relation("PartyDocumentUpdatedBy")
-  deletedEmployees      Employee[]           @relation("EmployeeDeletedBy")
-  deletedClearers       Clearer[]            @relation("ClearerDeletedBy")
-  deletedClients        Client[]             @relation("ClientDeletedBy")
-  deletedFactories      Factory[]            @relation("FactoryDeletedBy")
-  createdShipments      Shipment[]           @relation("ShipmentCreatedBy")
-  etaUpdatedShipments   Shipment[]           @relation("ShipmentEtaUpdatedBy")
-  uploadedDocuments     ShipmentDocument[]   @relation("DocumentUploadedBy")
-  deletedDocuments      ShipmentDocument[]   @relation("DocumentDeletedBy")
-  auditLogs             AuditLog[]
+  deletedUsers             User[]               @relation("UserDeletedBy")
+  inboxItems               InboxItem[]
+  pushSubscriptions        PushSubscription[]
+  extraRoles               UserRole[]
+  partyDocsCreated         PartyDocument[]      @relation("PartyDocumentCreatedBy")
+  monthsClosed             FiscalMonth[]        @relation("FiscalMonthClosedBy")
+  monthsReopened           FiscalMonth[]        @relation("FiscalMonthReopenedBy")
+  reconciliations          BankReconciliation[] @relation("ReconciliationCreatedBy")
+  reconciliationsEdited    BankReconciliation[] @relation("ReconciliationUpdatedBy")
+  partyDocsUpdated         PartyDocument[]      @relation("PartyDocumentUpdatedBy")
+  deletedEmployees         Employee[]           @relation("EmployeeDeletedBy")
+  deletedClearers          Clearer[]            @relation("ClearerDeletedBy")
+  deletedClients           Client[]             @relation("ClientDeletedBy")
+  deletedFactories         Factory[]            @relation("FactoryDeletedBy")
+  createdShipments         Shipment[]           @relation("ShipmentCreatedBy")
+  etaUpdatedShipments      Shipment[]           @relation("ShipmentEtaUpdatedBy")
+  trackingCarrierShipments Shipment[]           @relation("ShipmentTrackingCarrierBy")
+  uploadedDocuments        ShipmentDocument[]   @relation("DocumentUploadedBy")
+  deletedDocuments         ShipmentDocument[]   @relation("DocumentDeletedBy")
+  auditLogs                AuditLog[]
 
   moneyMovements            MoneyMovement[]        @relation("MovementCreatedBy")
   createdTransfers          Transfer[]             @relation("TransferCreatedBy")
@@ -784,8 +785,11 @@ model Carrier {
   sortOrder   Int           @default(1000) @map("sort_order") // lists show the busiest first
   /// the line's tracking page: {no} becomes the container or bill number
   trackingUrl String?       @map("tracking_url")
+  /// a forwarder (NVOCC): its own bill is not tracked on a line's page; the shipment names the carrying line
+  isForwarder Boolean       @default(false) @map("is_forwarder")
 
-  shipments Shipment[]
+  shipments        Shipment[] @relation("ShipmentCarrier")
+  trackedShipments Shipment[] @relation("ShipmentTrackingCarrier")
 
   @@unique([kind, name])
   @@map("carriers")
@@ -866,12 +870,16 @@ model Shipment {
   containersCount Int?      @map("containers_count")
 
   // operation
-  vesselName     String?   @map("vessel_name")
-  eta            DateTime? @db.Date
+  vesselName          String?   @map("vessel_name")
+  eta                 DateTime? @db.Date
   /// the ETA before its last change: «اتأخر 3 أيام»
-  etaPrevious    DateTime? @map("eta_previous") @db.Date
-  etaUpdatedAt   DateTime? @map("eta_updated_at")
-  etaUpdatedById Int?      @map("eta_updated_by_id")
+  etaPrevious         DateTime? @map("eta_previous") @db.Date
+  etaUpdatedAt        DateTime? @map("eta_updated_at")
+  etaUpdatedById      Int?      @map("eta_updated_by_id")
+  /// the line that carries it, when the bill is a forwarder's: tracked on that line
+  trackingCarrierId   Int?      @map("tracking_carrier_id")
+  trackingCarrierAt   DateTime? @map("tracking_carrier_at")
+  trackingCarrierById Int?      @map("tracking_carrier_by_id")
 
   // customs (Nafeza) tab
   certificateNo       String?   @map("certificate_no")
@@ -927,7 +935,9 @@ model Shipment {
   clearer           Clearer            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
   operationEmployee Employee           @relation("ShipmentOperation", fields: [operationEmployeeId], references: [id], onDelete: Restrict)
   country           Country            @relation(fields: [countryId], references: [id], onDelete: Restrict)
-  carrier           Carrier?           @relation(fields: [carrierId], references: [id], onDelete: Restrict)
+  carrier           Carrier?           @relation("ShipmentCarrier", fields: [carrierId], references: [id], onDelete: Restrict)
+  trackingCarrier   Carrier?           @relation("ShipmentTrackingCarrier", fields: [trackingCarrierId], references: [id], onDelete: SetNull)
+  trackingCarrierBy User?              @relation("ShipmentTrackingCarrierBy", fields: [trackingCarrierById], references: [id], onDelete: SetNull)
   loadingPort       Port?              @relation("ShipmentLoadingPort", fields: [loadingPortId], references: [id], onDelete: Restrict)
   dischargePort     Port?              @relation("ShipmentDischargePort", fields: [dischargePortId], references: [id], onDelete: Restrict)
   freeZone          FreeZone?          @relation(fields: [freeZoneId], references: [id], onDelete: Restrict)

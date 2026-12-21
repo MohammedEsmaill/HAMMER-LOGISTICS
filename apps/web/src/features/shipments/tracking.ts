@@ -23,17 +23,44 @@ const OWNER_CODES: Record<string, string> = {
   HDMU: 'HMM',
 };
 
+/** Leasing companies' boxes: no line to guess from the number. */
+const LESSOR_CODES = new Set([
+  'TGHU', 'TCLU', 'TCNU', 'TEMU', 'TGBU', 'TTNU', 'TRHU', 'TRLU', 'TRIU', 'SEGU', 'GESU', 'CAIU', 'CRSU',
+  'FCIU', 'FSCU', 'BMOU', 'DFSU', 'IPXU', 'INKU', 'UETU', 'XINU', 'CXDU', 'GLDU', 'TLLU', 'BSIU', 'FBIU',
+]);
+
 const squash = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** The line to track a container on: its owner code first, else the shipment's line. */
-export function lineFor(containerNo: string | null, shipmentCarrier: { name: string; trackingUrl?: string | null } | null, carriers: LookupRow[]) {
-  const owner = containerNo ? OWNER_CODES[squash(containerNo).slice(0, 4)] : undefined;
-  if (owner) {
-    const found = carriers.find((c) => squash(c.name) === squash(owner));
-    if (found) return { name: found.name, url: found.trackingUrl ?? null };
-    return { name: owner, url: null };
-  }
-  return shipmentCarrier ? { name: shipmentCarrier.name, url: shipmentCarrier.trackingUrl ?? null } : null;
+/** Who owns a box, by its owner code: a line's name, «lessor», or nothing known. */
+export function ownerOf(containerNo: string | null): { line: string } | { lessor: true } | null {
+  if (!containerNo) return null;
+  const code = squash(containerNo).slice(0, 4);
+  if (LESSOR_CODES.has(code)) return { lessor: true };
+  const line = OWNER_CODES[code];
+  return line ? { line } : null;
+}
+
+type Line = { id: number; name: string; trackingUrl?: string | null; isForwarder?: boolean };
+
+/**
+ * The line a shipment is tracked on: the carrying line named for a forwarder's bill,
+ * else the bill's own line, unless that is a forwarder. The boxes' owner codes never
+ * decide it: lines share boxes, and leasing companies own many.
+ */
+export function trackingLine(shipment: { carrier: Line | null; trackingCarrier?: Line | null }) {
+  if (shipment.trackingCarrier) return shipment.trackingCarrier;
+  if (shipment.carrier && !shipment.carrier.isForwarder) return shipment.carrier;
+  return null;
+}
+
+/** A forwarder's shipment with no carrying line named yet: the line its boxes belong to, to confirm. */
+export function suggestedLine(containerNos: (string | null)[], carriers: LookupRow[]) {
+  const owners = new Set(
+    containerNos.map((n) => ownerOf(n)).flatMap((o) => (o && 'line' in o ? [o.line] : [])),
+  );
+  if (owners.size !== 1) return null;
+  const [name] = owners;
+  return carriers.find((c) => squash(c.name) === squash(name!) && !c.isForwarder) ?? null;
 }
 
 /** The tracking page with the number in it; a page without {no} opens as it is. */

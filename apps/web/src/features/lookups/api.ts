@@ -40,6 +40,8 @@ export interface LookupRow {
   storageFreeDays?: number | null;
   /** carriers: the tracking page, {no} becomes the container or bill number */
   trackingUrl?: string | null;
+  /** carriers: a forwarder (NVOCC) */
+  isForwarder?: boolean;
 }
 
 export type SimpleLookup = 'carriers' | 'storage-yards' | 'free-zones' | 'inspection-authorities' | 'document-types' | 'declarants' | 'zones' | 'transport-suppliers';
@@ -90,9 +92,9 @@ export const lookupsApi = {
     api.post<Port>('/lookups/ports', input),
   updatePort: (id: number, input: { name?: string; code?: string; transportGroup?: string | null }) => api.patch<Port>(`/lookups/ports/${id}`, input),
   removePort: (id: number) => api.delete(`/lookups/ports/${id}`),
-  create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number; storageFreeDays?: number; trackingUrl?: string }) =>
+  create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number; storageFreeDays?: number; trackingUrl?: string; isForwarder?: boolean }) =>
     api.post<LookupRow>(`/lookups/${lookup}`, input),
-  update: (lookup: SimpleLookup, id: number, input: { name?: string; sortOrder?: number; portId?: number | null; storageFreeDays?: number | null; trackingUrl?: string | null }) =>
+  update: (lookup: SimpleLookup, id: number, input: { name?: string; sortOrder?: number; portId?: number | null; storageFreeDays?: number | null; trackingUrl?: string | null; isForwarder?: boolean }) =>
     api.patch<LookupRow>(`/lookups/${lookup}/${id}`, input),
   remove: (lookup: SimpleLookup, id: number) => api.delete(`/lookups/${lookup}/${id}`),
 };

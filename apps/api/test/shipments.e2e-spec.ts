@@ -213,6 +213,48 @@ describe('Shipment registration (e2e)', () => {
       expect(alert?.body).toContain('(3 أيام)');
     });
 
+    it('names the line that carries a forwarder’s shipment, never a forwarder', async () => {
+      const version = async () =>
+        (
+          await ctx.prisma.shipment.findUniqueOrThrow({
+            where: { id: first.id },
+          })
+        ).version;
+      const forwarder = await ctx
+        .api(ctx.ceoToken)
+        .post('/api/lookups/carriers', {
+          name: 'TEST FORWARDER',
+          kind: 'SEA',
+          isForwarder: true,
+        })
+        .expect(201);
+      expect(forwarder.body.isForwarder).toBe(true);
+      await ctx
+        .api(opsA.token)
+        .patch(`/api/shipments/${first.id}/operation`, {
+          version: await version(),
+          trackingCarrierId: forwarder.body.id,
+        })
+        .expect(400);
+      const named = await ctx
+        .api(opsA.token)
+        .patch(`/api/shipments/${first.id}/operation`, {
+          version: await version(),
+          trackingCarrierId: ids.msc,
+        })
+        .expect(200);
+      expect(named.body.trackingCarrier.name).toBe('MSC');
+      expect(named.body.trackingCarrierBy.id).toBeDefined();
+      const cleared = await ctx
+        .api(opsA.token)
+        .patch(`/api/shipments/${first.id}/operation`, {
+          version: await version(),
+          trackingCarrierId: null,
+        })
+        .expect(200);
+      expect(cleared.body.trackingCarrier).toBeNull();
+    });
+
     it('numbers the next file one higher, as shown beforehand on the form', async () => {
       const peek = await ctx
         .api(scan)

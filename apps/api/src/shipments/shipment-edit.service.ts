@@ -127,6 +127,14 @@ export class ShipmentEditService {
       const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
       // a new ETA: who wrote it and when, and the one it replaced («اتأخر 3 أيام»)
       const etaMoved = dto.eta !== undefined && day(dto.eta) !== day(before.eta);
+      // the carrying line: a sea line, not a forwarder
+      const lineMoved = dto.trackingCarrierId !== undefined && dto.trackingCarrierId !== before.trackingCarrierId;
+      if (lineMoved && dto.trackingCarrierId) {
+        const line = await tx.carrier.findUnique({ where: { id: dto.trackingCarrierId } });
+        if (!line || line.kind !== 'SEA' || line.isForwarder) {
+          throw new BadRequestException('اختر خطاً ملاحياً ناقلاً، لا وكيل شحن');
+        }
+      }
       await tx.shipment.update({
         where: { id },
         data: {
@@ -134,6 +142,13 @@ export class ShipmentEditService {
           eta: dto.eta,
           transportSupplierId: dto.transportSupplierId,
           ...(etaMoved ? { etaPrevious: before.eta, etaUpdatedAt: new Date(), etaUpdatedById: actor.id } : {}),
+          ...(lineMoved
+            ? {
+                trackingCarrierId: dto.trackingCarrierId,
+                trackingCarrierAt: dto.trackingCarrierId ? new Date() : null,
+                trackingCarrierById: dto.trackingCarrierId ? actor.id : null,
+              }
+            : {}),
         },
       });
       await this.log(tx, actor, 'UPDATE_OPERATION', before, id);

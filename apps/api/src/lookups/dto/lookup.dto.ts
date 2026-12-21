@@ -70,6 +70,11 @@ export class CreateLookupDto extends NameDto {
   @Min(1)
   portId?: number;
 
+  /** carriers: a forwarder (NVOCC), tracked on the line that carries its boxes */
+  @IsOptional()
+  @IsBoolean()
+  isForwarder?: boolean;
+
   /** carriers: the tracking page, {no} becomes the container or bill number */
   @IsOptional()
   @Trim()
@@ -104,6 +109,11 @@ export class UpdateLookupDto {
   @IsInt()
   @Min(1)
   portId?: number | null;
+
+  /** carriers: a forwarder (NVOCC) */
+  @IsOptional()
+  @IsBoolean()
+  isForwarder?: boolean;
 
   /** carriers: null clears the tracking page */
   @IsOptional()

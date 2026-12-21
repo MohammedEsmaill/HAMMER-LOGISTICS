@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMayEdit } from './may-work-on';
 import { ArrowLeftRight, ExternalLink, Pencil, UserCog } from 'lucide-react';
 import { Badge } from '@/components/ui/misc';
-import { etaShift, lineFor, trackingLink } from './tracking';
+import { etaShift, ownerOf, suggestedLine, trackingLine, trackingLink } from './tracking';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { useAuth } from '@/auth/auth-context';
@@ -199,7 +199,7 @@ function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: 
         )
       )}
       {save.error ? <ErrorBox error={save.error} /> : null}
-      {shipment.mode === 'SEA' && <Tracking shipment={shipment} />}
+      {shipment.mode === 'SEA' && <Tracking shipment={shipment} editable={editable} />}
 
       {!readOnly && can('shipments.reassign') ? (
         <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto]">
@@ -229,26 +229,57 @@ function OperationCard({ shipment, readOnly }: { shipment: Shipment; readOnly?: 
 }
 
 /**
- * «التتبّع»: the ETA's last change and who wrote it, and each container on its line's
- * tracking page (the owner code first, so a forwarder's box goes to the line carrying it).
+ * «التتبّع»: everything on the line of the bill (or, for a forwarder's bill, the line
+ * named as carrying it), with the bill and each box; the boxes' owners shown, never
+ * deciding. The ETA's last change and who wrote it.
  */
-function Tracking({ shipment }: { shipment: Shipment }) {
+function Tracking({ shipment, editable }: { shipment: Shipment; editable: boolean }) {
   const { data: carriers = [] } = useLookup('carriers', { kind: 'SEA' });
-  const shift = shipment.arrivalDate ? null : etaShift(shipment.eta, shipment.etaPrevious);
-  const by = shipment.etaUpdatedBy;
-  const who = by ? (by.employee?.fullName ?? by.clearer?.fullName ?? by.displayName) : null;
+  const line = trackingLine(shipment);
+  const forwarder = !!shipment.carrier?.isForwarder;
   const boxes = shipment.containers.filter((c) => c.containerNo);
-  const bill = shipment.mblNumber ?? shipment.hblNumber;
-  const links = [
-    ...boxes.map((c) => ({ key: `c${c.id}`, no: c.containerNo!, line: lineFor(c.containerNo, shipment.carrier, carriers) })),
-    // no container numbers (LCL, or not written yet): the bill on the shipment's line
-    ...(boxes.length === 0 && bill ? [{ key: 'bill', no: bill, line: lineFor(null, shipment.carrier, carriers) }] : []),
-  ];
-  if (!links.length && !shift && !who) return null;
+  const suggested = forwarder && !shipment.trackingCarrier ? suggestedLine(boxes.map((c) => c.containerNo), carriers) : null;
+  const shift = shipment.arrivalDate ? null : etaShift(shipment.eta, shipment.etaPrevious);
+  const nameOf = (u: Shipment['etaUpdatedBy']) => (u ? (u.employee?.fullName ?? u.clearer?.fullName ?? u.displayName) : null);
+  const etaBy = nameOf(shipment.etaUpdatedBy);
+  const lineBy = nameOf(shipment.trackingCarrierBy);
+  const pick = useShipmentAction(
+    shipment.id,
+    (trackingCarrierId: number | null) => shipmentsApi.updateOperation(shipment.id, { version: shipment.version, trackingCarrierId }),
+    'تم حفظ الخط الناقل',
+  );
+  // a forwarder's own bill (HB/L) is not on any line's page: the master bill only
+  const bill = shipment.mblNumber ?? (forwarder ? null : shipment.hblNumber);
+  if (!line && !forwarder && !shift && !etaBy) return null;
+
+  const go = (no: string, solid = false) =>
+    line?.trackingUrl ? (
+      <a
+        href={trackingLink(line.trackingUrl, no)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => void navigator.clipboard?.writeText(no).catch(() => undefined)}
+        className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${solid ? 'gold-fill' : 'border border-gold/40 bg-surface text-gold hover:bg-gold/10'}`}
+      >
+        <ExternalLink className="size-4" /> تتبّع على موقع {line.name}
+      </a>
+    ) : line ? (
+      <span className="text-xs text-muted">لا يوجد رابط تتبّع لـ {line.name} (يُضاف من القوائم الثابتة ← الخطوط)</span>
+    ) : (
+      <span className="text-xs text-muted">اختر الخط الناقل أولاً</span>
+    );
+
   return (
     <div className="space-y-2 rounded-xl border border-line p-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">التتبّع</span>
+        {forwarder ? (
+          <Badge tone="muted">
+            {line ? `الخط الناقل: ${line.name} · ` : ''}البوليصة مع وكيل شحن: {shipment.carrier!.name}
+          </Badge>
+        ) : (
+          line && <Badge tone="muted">على خط البوليصة: {line.name}</Badge>
+        )}
         {shipment.arrivalDate ? (
           <Badge tone="success">وصلت {formatDate(shipment.arrivalDate)}</Badge>
         ) : (
@@ -258,33 +289,66 @@ function Tracking({ shipment }: { shipment: Shipment }) {
             </Badge>
           )
         )}
-        {who && shipment.etaUpdatedAt && (
-          <span className="text-xs text-muted">
-            آخر ETA كتبه {who} · {formatDate(shipment.etaUpdatedAt)}
-          </span>
-        )}
       </div>
-      {links.map(({ key, no, line }) => (
-        <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2">
-          <span className="text-sm">
-            <b dir="ltr">{no}</b>
-            {line && <span className="text-muted"> · {line.name}</span>}
+
+      {forwarder && editable && (
+        <SelectField
+          label="الخط الناقل الفعلي (اختياري)"
+          placeholder="لم يُحدَّد"
+          options={carriers.filter((c) => !c.isForwarder).map((c) => ({ value: c.id, label: c.name }))}
+          value={shipment.trackingCarrier?.id ?? ''}
+          disabled={pick.isPending}
+          onChange={(e) => pick.mutate(e.target.value ? Number(e.target.value) : null)}
+        />
+      )}
+      {suggested && editable && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-gold/50 bg-gold/5 px-3 py-2 text-sm">
+          <span>
+            الحاويات مسجّلة باسم <b>{suggested.name}</b>: هل هو الخط الناقل؟
           </span>
-          {line?.url ? (
-            <a
-              href={trackingLink(line.url, no)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => void navigator.clipboard?.writeText(no).catch(() => undefined)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-gold/40 px-3 text-sm font-semibold text-gold hover:bg-gold/10"
-            >
-              <ExternalLink className="size-4" /> تتبّع على موقع {line.name}
-            </a>
-          ) : (
-            <span className="text-xs text-muted">لا يوجد رابط تتبّع لهذا الخط (يُضاف من القوائم الثابتة ← الخطوط)</span>
+          <Button className="h-9" loading={pick.isPending} onClick={() => pick.mutate(suggested.id)}>
+            اعتمد {suggested.name}
+          </Button>
+        </div>
+      )}
+      {pick.error ? <ErrorBox error={pick.error} /> : null}
+
+      {bill && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2">
+          <span className="text-sm">
+            بوليصة الخط <b dir="ltr">{bill}</b>
+          </span>
+          {go(bill, true)}
+        </div>
+      )}
+      {boxes.map((c) => {
+        const owner = ownerOf(c.containerNo);
+        const tag = owner && 'lessor' in owner ? 'شركة تأجير' : owner && owner.line !== line?.name ? `ملك ${owner.line}` : null;
+        return (
+          <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2">
+            <span className="flex flex-wrap items-center gap-2 text-sm">
+              <b dir="ltr">{c.containerNo}</b>
+              {tag && <span className="rounded border border-line px-1.5 text-xs text-muted">{tag}</span>}
+            </span>
+            {go(c.containerNo!)}
+          </div>
+        );
+      })}
+
+      {(etaBy || (forwarder && lineBy)) && (
+        <div className="flex flex-wrap gap-x-4 text-xs text-muted">
+          {etaBy && shipment.etaUpdatedAt && (
+            <span>
+              آخر ETA كتبه {etaBy} · {formatDate(shipment.etaUpdatedAt)}
+            </span>
+          )}
+          {forwarder && lineBy && shipment.trackingCarrierAt && (
+            <span>
+              اختار الخط الناقل {lineBy} · {formatDate(shipment.trackingCarrierAt)}
+            </span>
           )}
         </div>
-      ))}
+      )}
     </div>
   );
 }

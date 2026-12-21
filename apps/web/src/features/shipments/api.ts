@@ -151,7 +151,11 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
     customsRegime: CustomsRegime | null;
     packagesCount: number;
     totalWeight: string;
-    carrier: (Named & { trackingUrl?: string | null }) | null;
+    carrier: (Named & { trackingUrl?: string | null; isForwarder?: boolean }) | null;
+    /** the line that carries a forwarder's shipment, and who named it */
+    trackingCarrier?: (Named & { trackingUrl?: string | null }) | null;
+    trackingCarrierAt?: string | null;
+    trackingCarrierBy?: { id: number; displayName: string | null; employee: { fullName: string } | null; clearer: { fullName: string } | null } | null;
     /** the ETA before its last change, and who wrote the last one */
     etaPrevious?: string | null;
     etaUpdatedAt?: string | null;
@@ -353,7 +357,7 @@ export const shipmentsApi = {
   ) =>
     api.patch<Shipment>(path(id, '/basic'), input),
   updateNotes: (id: number, input: { version: number; notes: string | null }) => api.patch<Shipment>(path(id, '/notes'), input),
-  updateOperation: (id: number, input: { version: number; vesselName?: string | null; eta?: string | null; transportSupplierId?: number | null }) =>
+  updateOperation: (id: number, input: { version: number; vesselName?: string | null; eta?: string | null; transportSupplierId?: number | null; trackingCarrierId?: number | null }) =>
     api.patch<Shipment>(path(id, '/operation'), input),
   reassign: (id: number, input: { version: number; operationEmployeeId: number }) =>
     api.patch<Shipment>(path(id, '/operation-employee'), input),
