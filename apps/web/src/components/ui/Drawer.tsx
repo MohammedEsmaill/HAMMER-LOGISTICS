@@ -1,7 +1,8 @@
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface DrawerProps {
   open: boolean;
@@ -18,7 +19,9 @@ interface DrawerProps {
 
 /**
  * A side panel for forms. In RTL it slides in from the left (the reading end), so
- * the list it was opened from stays visible on the right.
+ * the list it was opened from stays visible on the right. Once something is typed or
+ * picked in it, a click outside, Esc or ✕ asks before closing: what was entered is not
+ * lost by a stray click (its own «إلغاء» and a save close it at once).
  */
 export function Drawer({
   open,
@@ -33,15 +36,25 @@ export function Drawer({
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   // callers pass inline handlers; a ref keeps the effect from re-running each render
-  const close = useRef(onClose);
+  // something typed or picked since it opened: closing from outside asks first
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const requestClose = () => (dirty ? setAsking(true) : onClose());
+  const close = useRef(requestClose);
   useEffect(() => {
-    close.current = onClose;
+    close.current = requestClose;
   });
+  useEffect(() => {
+    if (open) setDirty(false);
+    else setAsking(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    // Esc inside the question is the question's own
+    const onKey = (e: KeyboardEvent) =>
+      e.key === 'Escape' && !document.querySelector('[role="alertdialog"]') && close.current();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     // focus the first field once the panel is in place
@@ -67,7 +80,7 @@ export function Drawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={onClose}
+            onClick={requestClose}
           />
           <motion.div
             ref={panel}
@@ -79,6 +92,12 @@ export function Drawer({
             animate={{ x: 0 }}
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 36 }}
+            onInputCapture={() => setDirty(true)}
+            onChangeCapture={() => setDirty(true)}
+            onClickCapture={(e) => {
+              // a pick from a list (the custom select, a segment) changes the form too
+              if ((e.target as HTMLElement).closest('[role="option"], [role="radio"], [aria-pressed]')) setDirty(true);
+            }}
           >
             <header className="flex items-start gap-3 border-b border-line px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5">
               <div className="flex-1">
@@ -90,7 +109,7 @@ export function Drawer({
               {actions}
               <button
                 data-close
-                onClick={onClose}
+                onClick={requestClose}
                 className="focus-ring grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink sm:size-auto sm:p-1.5"
                 aria-label="إغلاق"
               >
@@ -104,6 +123,15 @@ export function Drawer({
               </footer>
             )}
           </motion.div>
+          <ConfirmDialog
+            open={asking}
+            title="الخروج بدون حفظ؟"
+            message="ما كتبته في هذه الشاشة لم يُحفظ بعد، وسيضيع إذا خرجت."
+            confirmLabel="خروج بدون حفظ"
+            cancelLabel="متابعة التعديل"
+            onConfirm={async () => onClose()}
+            onClose={() => setAsking(false)}
+          />
         </div>
       )}
     </AnimatePresence>,

@@ -10,6 +10,7 @@ interface ConfirmDialogProps {
   title: string;
   message: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   onConfirm: () => Promise<unknown>;
   onClose: () => void;
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'تأكيد',
+  cancelLabel = 'إلغاء',
   danger = true,
   onConfirm,
   onClose,
@@ -78,7 +80,7 @@ export function ConfirmDialog({
             {error ? <ErrorBox error={error} /> : null}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={onClose} disabled={busy}>
-                إلغاء
+                {cancelLabel}
               </Button>
               <Button variant={danger ? 'danger' : 'primary'} onClick={confirm} loading={busy}>
                 {confirmLabel}
