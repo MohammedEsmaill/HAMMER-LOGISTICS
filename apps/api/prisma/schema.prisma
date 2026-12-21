@@ -3532,3 +3532,14 @@ model PushSubscription {
   @@index([userId])
   @@map("push_subscriptions")
 }
+
+/// The tax portal's own PDF of a valid document (an invoice or a note), by its uuid: kept
+/// here once fetched, so it stays at hand if the portal is down.
+model EtaPdf {
+  id        Int      @id @default(autoincrement())
+  etaUuid   String   @unique @map("eta_uuid")
+  bytes     Bytes
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@map("eta_pdfs")
+}

@@ -935,6 +935,12 @@ export class ShipmentAccountService {
         taxSerial: true,
         etaStatus: true,
         supplement: true,
+        // its credit and debit notes valid on the tax portal: their PDF beside it
+        adjustments: {
+          where: { etaStatus: 'VALID' },
+          select: { id: true, etaNo: true, deltaSubtotal: true },
+          orderBy: { id: 'asc' },
+        },
       },
     });
   }

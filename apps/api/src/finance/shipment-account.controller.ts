@@ -14,8 +14,10 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  NotFoundException,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
 import { can, ownsClient, type AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -50,6 +52,19 @@ import { ShipmentAccountService } from './shipment-account.service';
 import { InvoiceAdjustmentsService } from './invoice-adjustments.service';
 import { ShipmentProfitService } from './shipment-profit.service';
 import { ClientProfitService } from './client-profit.service';
+import { EinvoiceService } from '../einvoice/einvoice.service';
+import type { Response } from 'express';
+
+/** A kept PDF, opened in the browser under its own name. */
+const sendPdf = (res: Response, pdf: { bytes: Buffer; name: string }) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="${pdf.name.replace(/[^A-Za-z0-9._-]/g, '_')}"`,
+  );
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(pdf.bytes);
+};
 
 /** The client's side of a shipment: its statement, invoices and collections. */
 const BILLING = [
@@ -260,6 +275,8 @@ export class InvoicesController {
     private readonly accounts: ShipmentAccountService,
     private readonly profit: ShipmentProfitService,
     private readonly adjustments: InvoiceAdjustmentsService,
+    private readonly einvoice: EinvoiceService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -309,6 +326,35 @@ export class InvoicesController {
   ) {
     await this.accounts.assertOwn(actor, { shipmentId });
     return this.accounts.approvedInvoices(shipmentId);
+  }
+
+  /** The tax portal's own PDF of a valid invoice, as kept (the «الفواتير» card). */
+  @Get(':id/eta-pdf')
+  @RequireAnyPermission(...READ, 'shipments.invoices.view')
+  async etaPdf(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ) {
+    await this.accounts.assertOwn(actor, { invoiceId: id });
+    sendPdf(res, await this.einvoice.pdf('INVOICE', id));
+  }
+
+  /** A note's, on an invoice of the shipment. */
+  @Get('notes/:noteId/eta-pdf')
+  @RequireAnyPermission(...READ, 'shipments.invoices.view')
+  async notePdf(
+    @CurrentUser() actor: AuthUser,
+    @Param('noteId', ParseIntPipe) noteId: number,
+    @Res() res: Response,
+  ) {
+    const note = await this.prisma.invoiceAdjustment.findUnique({
+      where: { id: noteId },
+      select: { invoiceId: true },
+    });
+    if (!note) throw new NotFoundException('الإشعار غير موجود');
+    await this.accounts.assertOwn(actor, { invoiceId: note.invoiceId });
+    sendPdf(res, await this.einvoice.pdf('NOTE', noteId));
   }
 
   /** One invoice with the shipment header it prints with. */

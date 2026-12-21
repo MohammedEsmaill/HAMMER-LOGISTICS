@@ -388,6 +388,23 @@ export class EtaClient {
     };
   }
 
+  /** A valid document's PDF as the portal prints it. */
+  async pdf(taxNumber: string, uuid: string): Promise<Buffer> {
+    const token = await this.token(taxNumber);
+    const res = await this.fetcher(
+      `${PORTAL[this.env].api}/api/v1/documents/${uuid}/pdf`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (!res.ok)
+      throw new ServiceUnavailableException(
+        `تعذّر تنزيل نسخة الفاتورة من منظومة الضرائب (${res.status})`,
+      );
+    return Buffer.from(await res.arrayBuffer());
+  }
+
   /** Cancels a valid document on the portal, with the reason. */
   async cancel(taxNumber: string, uuid: string, reason: string) {
     const token = await this.token(taxNumber);

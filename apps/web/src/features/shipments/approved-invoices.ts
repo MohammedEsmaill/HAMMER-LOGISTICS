@@ -16,6 +16,8 @@ export interface ApprovedInvoice {
   taxSerial: string | null;
   etaStatus: EtaStatus | null;
   supplement: number | null;
+  /** its credit and debit notes valid on the tax portal */
+  adjustments: { id: number; etaNo: string | null; deltaSubtotal: string }[];
 }
 
 export const shipmentInvoicesKey = (shipmentId: number) => ['shipments', 'approved-invoices', shipmentId];

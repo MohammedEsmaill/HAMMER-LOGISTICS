@@ -83,6 +83,7 @@ import { ClearerWhatsappService } from './clearer-whatsapp.service';
 import { PermitCopiesController } from './permit-copies.controller';
 import { PermitCopiesService } from './permit-copies.service';
 import { ReleaseTipsService } from './release-tips.service';
+import { EinvoiceModule } from '../einvoice/einvoice.module';
 import { ExtraInvoicesController } from './extra-invoices.controller';
 import { ExtraInvoicesService } from './extra-invoices.service';
 import { ClearerSettlementsController } from './clearer-settlements.controller';
@@ -99,7 +100,7 @@ import { CancellationsController } from './cancellations/cancellations.controlle
 import { CancellationsService } from './cancellations/cancellations.service';
 
 @Module({
-  imports: [LookupsModule, WhatsappModule],
+  imports: [LookupsModule, WhatsappModule, EinvoiceModule],
   controllers: [
     AgencyCommissionsController,
     MoneyAccountsController,

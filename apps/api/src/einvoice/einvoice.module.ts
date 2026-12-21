@@ -6,6 +6,6 @@ import { EtaClient } from './eta-client';
 @Module({
   controllers: [EinvoiceController],
   providers: [EinvoiceService, EtaClient],
-  exports: [EtaClient],
+  exports: [EtaClient, EinvoiceService],
 })
 export class EinvoiceModule {}

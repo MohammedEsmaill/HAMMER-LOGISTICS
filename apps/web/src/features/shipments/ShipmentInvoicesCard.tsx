@@ -1,4 +1,6 @@
-import { ExternalLink, Eye, FileText, Printer, Receipt } from 'lucide-react';
+import { Download, ExternalLink, Eye, FileText, Printer, Receipt } from 'lucide-react';
+import { api } from '@/lib/api-client';
+import { toastError } from '@/lib/mutations';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge, IconButton } from '@/components/ui/misc';
@@ -15,6 +17,20 @@ const ETA: Record<EtaStatus, { label: string; tone: 'success' | 'warning' | 'dan
   REJECTED: { label: 'رفضتها المنظومة', tone: 'danger' },
   CANCELLED: { label: 'ملغاة على المنظومة', tone: 'muted' },
 };
+
+/** The tax portal's PDF (kept on our side), opened in a new tab. */
+async function openEtaPdf(path: string) {
+  const tab = window.open('', '_blank');
+  try {
+    const blob = await api.download(path);
+    const url = URL.createObjectURL(blob);
+    if (tab) tab.location.href = url;
+    else window.open(url, '_blank');
+  } catch (e) {
+    tab?.close();
+    toastError(e);
+  }
+}
 
 const typeLabel = (i: ApprovedInvoice) =>
   i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : i.type === 'EXTRA' ? 'فاتورة إضافية' : i.supplement ? `${i.type} استكمالي ${i.supplement}` : i.type;
@@ -64,20 +80,51 @@ export function ShipmentInvoicesCard({ shipmentId }: { shipmentId: number }) {
                   {i.etaStatus && <Badge tone={ETA[i.etaStatus].tone}>{ETA[i.etaStatus].label}</Badge>}
                 </div>
               </div>
+              {/* valid on the tax portal: its own PDF and our print with the QR, nothing else */}
+              {i.etaStatus === 'VALID' ? (
+                <>
+                  <button type="button" onClick={() => void openEtaPdf(`/finance/invoices/${i.id}/eta-pdf`)} className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-gold px-2.5 text-xs font-bold text-black hover:bg-gold/90">
+                    <Download className="size-3.5" /> PDF الضرايب
+                  </button>
+                  <Link to={`/print/invoices/${i.id}`} target="_blank" className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-gold/50 px-2.5 text-xs font-bold text-gold hover:bg-gold/10" aria-label={`نسختنا من ${i.invoiceNo} بكود الضرائب`}>
+                    <Printer className="size-3.5" /> نسختنا بالـQR
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  to={`/print/invoices/${i.id}`}
+                  target="_blank"
+                  className="focus-ring rounded-lg p-3 text-muted hover:bg-gold/10 hover:text-gold sm:p-2"
+                  title="طباعة / PDF"
+                  aria-label={`طباعة ${i.invoiceNo} أو حفظها PDF`}
+                >
+                  <ExternalLink className="size-4" />
+                </Link>
+              )}
               <IconButton label={`عرض ${i.invoiceNo}`} onClick={() => setOpened(i.id)}>
                 <Eye className="size-4" />
               </IconButton>
-              <Link
-                to={`/print/invoices/${i.id}`}
-                target="_blank"
-                className="focus-ring rounded-lg p-3 text-muted hover:bg-gold/10 hover:text-gold sm:p-2"
-                title="طباعة / PDF"
-                aria-label={`طباعة ${i.invoiceNo} أو حفظها PDF`}
-              >
-                <ExternalLink className="size-4" />
-              </Link>
             </div>
           ))}
+          {/* the credit and debit notes valid on the portal: their PDF from it */}
+          {invoices.flatMap((i) =>
+            (i.adjustments ?? []).map((n) => (
+              <div key={`n${n.id}`} className="ms-6 flex items-center gap-3 rounded-xl border border-dashed border-line p-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">
+                  {Number(n.deltaSubtotal) < 0 ? 'إشعار دائن' : 'إشعار مدين'} على <bdi dir="ltr">{invoiceNumber(i)}</bdi>
+                  {n.etaNo && (
+                    <>
+                      {' '}
+                      · <bdi dir="ltr">{n.etaNo}</bdi>
+                    </>
+                  )}
+                </span>
+                <button type="button" onClick={() => void openEtaPdf(`/finance/invoices/notes/${n.id}/eta-pdf`)} className="focus-ring inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-gold px-2.5 text-xs font-bold text-black hover:bg-gold/90">
+                  <Download className="size-3.5" /> PDF الضرايب
+                </button>
+              </div>
+            )),
+          )}
           <Link
             to={`/print/shipment-invoices/${shipmentId}`}
             target="_blank"

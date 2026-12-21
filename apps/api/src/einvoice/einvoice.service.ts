@@ -246,6 +246,70 @@ export class EinvoiceService implements OnModuleInit {
     return n;
   }
 
+  /**
+   * The portal's PDF of a valid invoice or note: kept here the first time (when it turned
+   * valid, or when first asked), then served from here.
+   */
+  async pdf(kind: 'INVOICE' | 'NOTE', id: number) {
+    const doc =
+      kind === 'INVOICE'
+        ? await this.prisma.invoice.findUnique({
+            where: { id },
+            select: {
+              etaUuid: true,
+              etaStatus: true,
+              issuingCompanyId: true,
+              invoiceNo: true,
+              taxSerial: true,
+            },
+          })
+        : await this.prisma.invoiceAdjustment
+            .findUnique({
+              where: { id },
+              select: {
+                etaUuid: true,
+                etaStatus: true,
+                etaNo: true,
+                invoice: { select: { issuingCompanyId: true } },
+              },
+            })
+            .then((n) =>
+              n
+                ? {
+                    etaUuid: n.etaUuid,
+                    etaStatus: n.etaStatus,
+                    issuingCompanyId: n.invoice.issuingCompanyId,
+                    invoiceNo: n.etaNo ?? `NOTE-${id}`,
+                    taxSerial: null,
+                  }
+                : null,
+            );
+    if (!doc) throw new NotFoundException('الفاتورة غير موجودة');
+    if (doc.etaStatus !== 'VALID' || !doc.etaUuid)
+      throw new BadRequestException(
+        'نسخة الضرائب للفاتورة الصحيحة على المنظومة فقط',
+      );
+    const kept = await this.prisma.etaPdf.findUnique({
+      where: { etaUuid: doc.etaUuid },
+    });
+    const name = `${doc.taxSerial && doc.taxSerial !== doc.etaUuid ? doc.taxSerial : doc.invoiceNo}-ETA.pdf`;
+    if (kept) return { bytes: Buffer.from(kept.bytes), name };
+    const issuer = (await this.issuers())(doc.issuingCompanyId);
+    if (!issuer) throw new BadRequestException('لا توجد شركة مُصدِرة');
+    return { bytes: await this.keepPdf(issuer.taxNumber, doc.etaUuid), name };
+  }
+
+  private async keepPdf(taxNumber: string, uuid: string) {
+    const bytes = await this.eta.pdf(taxNumber, uuid);
+    const kept = new Uint8Array(bytes);
+    await this.prisma.etaPdf.upsert({
+      where: { etaUuid: uuid },
+      update: { bytes: kept, fetchedAt: new Date() },
+      create: { etaUuid: uuid, bytes: kept },
+    });
+    return bytes;
+  }
+
   private async issuers() {
     const companies = await this.prisma.issuingCompany.findMany();
     const first = await defaultIssuerId(this.prisma);
@@ -918,6 +982,9 @@ export class EinvoiceService implements OnModuleInit {
         ...(d.longId ? { etaLongId: d.longId } : {}),
         etaError: d.errors.length ? d.errors.join(' | ') : null,
       };
+      // valid: the portal's own PDF is kept at once (tried again when first asked)
+      if (status === 'VALID')
+        await this.keepPdf(issuer.taxNumber, w.etaUuid!).catch(() => undefined);
       if (w.kind === 'INVOICE') {
         await this.prisma.invoice.update({ where: { id: w.id }, data });
         // valid without a tax serial typed for it: the portal's uuid is its serial
