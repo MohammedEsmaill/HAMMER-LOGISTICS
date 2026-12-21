@@ -186,7 +186,7 @@ export const useExpenseReport = (q: Omit<ExpensesQuery, 'page'>, enabled: boolea
 export const useExpenseTypes = () =>
   useQuery({
     queryKey: officeKeys.types,
-    queryFn: () => api.get<{ id: number; name: string; category: ExpenseCategory | null }[]>('/finance/expenses/types'),
+    queryFn: () => api.get<{ id: number; name: string; category: ExpenseCategory | null; requiresReceipt?: boolean }[]>('/finance/expenses/types'),
   });
 
 export interface SalaryInput {

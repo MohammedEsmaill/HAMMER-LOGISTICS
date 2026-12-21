@@ -35,7 +35,9 @@ import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 import { receiptHeld } from './receipts';
 
-const TYPE = { select: { id: true, name: true, category: true } } as const;
+const TYPE = {
+  select: { id: true, name: true, category: true, requiresReceipt: true },
+} as const;
 const HIDDEN_KEY = 'expenses.hiddenCategories';
 
 /** The main items of the general expenses, in the order the office lists them. */
@@ -64,7 +66,13 @@ export class ExpensesService {
   types(scope: ExpenseScope = 'GENERAL') {
     return this.prisma.expenseType.findMany({
       where: { scope },
-      select: { id: true, name: true, category: true, notBillable: true },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        notBillable: true,
+        requiresReceipt: true,
+      },
       orderBy: { name: 'asc' },
     });
   }
@@ -211,6 +219,7 @@ export class ExpensesService {
     actor: AuthUser,
     name: string,
     category: ExpenseCategory = 'GENERAL_EXPENSES',
+    requiresReceipt = true,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await this.assertCategoryOpen(tx, category);
@@ -220,7 +229,7 @@ export class ExpensesService {
       });
       if (exists) throw new BadRequestException(`«${clean}» موجود في القائمة`);
       const created = await tx.expenseType.create({
-        data: { scope: 'GENERAL', name: clean, category },
+        data: { scope: 'GENERAL', name: clean, category, requiresReceipt },
         select: TYPE.select,
       });
       await this.audit.log(
@@ -243,6 +252,7 @@ export class ExpensesService {
     id: number,
     category?: ExpenseCategory,
     name?: string,
+    requiresReceipt?: boolean,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.expenseType.findUnique({ where: { id } });
@@ -257,7 +267,7 @@ export class ExpensesService {
       }
       const after = await tx.expenseType.update({
         where: { id },
-        data: { category, name: clean || undefined },
+        data: { category, name: clean || undefined, requiresReceipt },
         select: TYPE.select,
       });
       await this.audit.log(
@@ -436,6 +446,10 @@ export class ExpensesService {
         dto.category,
         can(actor, 'finance.expenses.manage'),
       );
+      if (type.requiresReceipt && dto.receiptHeld !== false && !dto.receiptNo)
+        throw new BadRequestException(
+          `«${type.name}» يحتاج رقم الإيصال (أو أزل «الإيصال الأصلي معي»)`,
+        );
       const expenseDate = await openDate(tx, dto.expenseDate, 'تاريخ المصروف');
       // the same amount to the same payee on the same day: asked, not refused
       const [twin] = await tx.$queryRaw<{ id: number }[]>`
@@ -456,7 +470,12 @@ export class ExpensesService {
           payee: dto.payee,
           amount: decimal(dto.amount),
           receiptNo: dto.receiptNo?.toUpperCase() ?? null,
-          ...receiptHeld(dto.receiptHeld, null, actor.id),
+          // an item with no receipt to wait for: never «بانتظار الإيصال»
+          ...receiptHeld(
+            type.requiresReceipt ? dto.receiptHeld : true,
+            null,
+            actor.id,
+          ),
           expenseDate,
           accountId: account.id,
           notes: dto.notes,
@@ -537,7 +556,19 @@ export class ExpensesService {
         expenseDate.getTime() !== before.expenseDate.getTime();
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'EXPENSE', id, actor.id);
+      const type = dto.expenseType
+        ? await this.typeFor(
+            tx,
+            dto.expenseType,
+            dto.category,
+            can(actor, 'finance.expenses.manage'),
+          )
+        : await tx.expenseType.findUniqueOrThrow({
+            where: { id: before.expenseTypeId },
+          });
+      // an item that needs a receipt: its number while the original is in hand
       if (
+        type.requiresReceipt &&
         !(dto.receiptNo ?? before.receiptNo) &&
         (dto.receiptHeld ?? before.receiptHeld)
       )
@@ -545,20 +576,16 @@ export class ExpensesService {
       const after = await tx.generalExpense.update({
         where: { id },
         data: {
-          expenseTypeId: dto.expenseType
-            ? (
-                await this.typeFor(
-                  tx,
-                  dto.expenseType,
-                  dto.category,
-                  can(actor, 'finance.expenses.manage'),
-                )
-              ).id
-            : undefined,
+          expenseTypeId: dto.expenseType ? type.id : undefined,
           payee: dto.payee,
           amount,
           receiptNo: dto.receiptNo?.toUpperCase(),
-          ...receiptHeld(dto.receiptHeld, before, actor.id),
+          // no receipt to wait for on this item: a pending one is closed
+          ...receiptHeld(
+            type.requiresReceipt ? dto.receiptHeld : true,
+            before,
+            actor.id,
+          ),
           expenseDate,
           accountId: account.id,
           notes: dto.notes === undefined ? undefined : dto.notes,

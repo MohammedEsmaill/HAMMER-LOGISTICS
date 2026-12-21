@@ -64,8 +64,8 @@ export class CreateExpenseDto extends BankPaymentDto {
   @PositiveMoney()
   amount!: number;
 
-  /** Required while the receipt is in hand; stored as written (digits and letters). */
-  @ValidateIf((o: CreateExpenseDto) => o.receiptHeld !== false || !!o.receiptNo)
+  /** Stored as written (digits and letters); required, while in hand, for an item that needs a receipt. */
+  @ValidateIf((o: CreateExpenseDto) => !!o.receiptNo)
   @Trim()
   @Matches(/^[A-Za-z0-9/-]{1,30}$/, {
     message: 'رقم الإيصال إجباري (حروف وأرقام)',
@@ -190,6 +190,11 @@ export class UpdateExpenseTypeDto {
   @IsEnum(ExpenseCategory)
   category?: ExpenseCategory;
 
+  /** «يحتاج إيصال» */
+  @IsOptional()
+  @IsBoolean()
+  requiresReceipt?: boolean;
+
   /** renamed from the fixed lists */
   @IsOptional()
   @Trim()
@@ -206,6 +211,11 @@ export class CreateExpenseTypeDto {
   @MinLength(2, { message: 'اكتب اسم البند' })
   @MaxLength(100)
   name!: string;
+
+  /** «يحتاج إيصال» (left out: needs one) */
+  @IsOptional()
+  @IsBoolean()
+  requiresReceipt?: boolean;
 
   /** every item is on its own now: all of them go to the general expenses account */
   @IsOptional()

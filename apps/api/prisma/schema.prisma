@@ -1472,6 +1472,9 @@ model ExpenseType {
   category  ExpenseCategory?
   createdAt DateTime         @default(now()) @map("created_at")
 
+  /// GENERAL types: an expense on it needs a receipt (number, original in hand or awaited);
+  /// without, the number is optional and nothing waits for a receipt
+  requiresReceipt Boolean          @default(true) @map("requires_receipt")
   /// SHIPMENT types: paid with the visa card (أرضيات ...)
   cardItem        Boolean          @default(false) @map("card_item")
   /// SHIPMENT types: a cost of the shipment not billed to the client (إكراميات): out of

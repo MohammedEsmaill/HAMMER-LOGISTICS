@@ -76,7 +76,12 @@ export class ExpensesController {
   @Post('types')
   @RequireAnyPermission('lookups.manage', 'finance.expenses.manage')
   createType(@CurrentUser() actor: AuthUser, @Body() dto: CreateExpenseTypeDto) {
-    return this.expenses.createType(actor, dto.name, dto.category);
+    return this.expenses.createType(
+      actor,
+      dto.name,
+      dto.category,
+      dto.requiresReceipt ?? true,
+    );
   }
 
   /** Moves a type under another main item, or renames it (the fixed lists). */
@@ -87,7 +92,13 @@ export class ExpensesController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateExpenseTypeDto,
   ) {
-    return this.expenses.setCategory(actor, id, dto.category, dto.name);
+    return this.expenses.setCategory(
+      actor,
+      id,
+      dto.category,
+      dto.name,
+      dto.requiresReceipt,
+    );
   }
 
   @Get('report')

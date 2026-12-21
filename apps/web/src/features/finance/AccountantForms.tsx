@@ -950,6 +950,8 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
   const [problems, setProblems] = useState<Record<string, string>>({});
   const account = banks.find((a) => a.id === accountId);
   const type = types.find((t) => t.id === typeId);
+  // «يحتاج إيصال»: until an item is picked, as if it did
+  const needsReceipt = type?.requiresReceipt !== false;
   // grouped under their main item
   const sorted = [...types].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
@@ -983,7 +985,7 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
             ? { accountId: Number(cardId) }
             : { accountId: box!.id }),
         receiptNo: receiptNo.trim() || undefined,
-        receiptHeld,
+        receiptHeld: needsReceipt ? receiptHeld : true,
         expenseDate: date,
         notes: notes.trim() || undefined,
       }),
@@ -1000,7 +1002,8 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
       if (!validAmount(amount)) p.amount = 'أدخل مبلغاً صحيحاً';
       else if (card && Number(amount) > Number(card.balance)) p.amount = `رصيد ${card.name} ${money(card.balance)} فقط`;
     } else cashProblems(p, box, amount);
-    if ((receiptHeld || receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
+    // an item with no receipt: the number only if written
+    if (((needsReceipt && receiptHeld) || receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(receiptNo.trim())) p.receipt = 'رقم الإيصال (حروف وأرقام)';
     if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     setProblems(p);
     if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
@@ -1017,6 +1020,11 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
           onChange={(v) => setTypeId(v === '' ? '' : Number(v))}
           error={problems.type}
         />
+        {type && (
+          <p className="-mt-2 text-xs">
+            {needsReceipt ? <span className="text-gold">يحتاج إيصال: رقم الإيصال إجباري</span> : <span className="text-muted">لا يحتاج إيصالاً</span>}
+          </p>
+        )}
         {mayAdd &&
           (adding ? (
             <div className="space-y-2 rounded-xl border border-dashed border-gold/40 p-3">
@@ -1076,8 +1084,17 @@ export function AccountantExpenseDrawer({ open, onClose, cash = false }: { open:
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <TextField label={receiptLabel(receiptHeld)} dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
-            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+            {needsReceipt ? (
+              <>
+                <TextField label={receiptLabel(receiptHeld)} dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
+                <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+              </>
+            ) : (
+              <>
+                <TextField label="رقم الإيصال (اختياري)" dir="ltr" value={receiptNo} error={problems.receipt} onChange={(e) => setReceiptNo(e.target.value)} />
+                <p className="mt-1.5 text-xs text-muted">«{type!.name}» لا يحتاج إيصالاً: لا يدخل الحركات المعلقة</p>
+              </>
+            )}
           </div>
           <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
         </div>

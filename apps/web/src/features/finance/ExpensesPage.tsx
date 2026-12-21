@@ -55,6 +55,8 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
   const accountMoved = !!expense?.account && !!f.accountId && Number(f.accountId) !== expense.account.id;
   const byBank = account?.type === 'BANK';
   const known = types.find((t) => t.name === f.expenseType.replace(/\s+/g, ' ').trim());
+  // «يحتاج إيصال»: a new item (not on the list yet) needs one
+  const needsReceipt = known?.requiresReceipt !== false;
   const save = useAction(
     () => {
       const body = {
@@ -63,7 +65,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
         payee: f.payee.trim(),
         amount: Number(f.amount),
         receiptNo: f.receiptNo.trim() || undefined,
-        receiptHeld,
+        receiptHeld: needsReceipt ? receiptHeld : true,
         expenseDate: f.expenseDate,
         ...(byBank ? { ...bankPaymentBody(bank), reference: bank.reference.trim() } : {}),
       };
@@ -101,7 +103,7 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
     if (f.payee.trim().length < 2) p.payee = 'أدخل الجهة المدفوع لها';
     const n = Number(f.amount);
     if (!(n > 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) p.amount = 'أدخل مبلغاً صحيحاً (رقمان عشريان كحد أقصى)';
-    if ((receiptHeld || f.receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(f.receiptNo.trim())) p.receiptNo = 'رقم الإيصال إجباري (حروف وأرقام)';
+    if (((needsReceipt && receiptHeld) || f.receiptNo.trim()) && !/^[A-Za-z0-9/-]{1,30}$/.test(f.receiptNo.trim())) p.receiptNo = 'رقم الإيصال إجباري (حروف وأرقام)';
     if (!f.expenseDate || f.expenseDate > today()) p.expenseDate = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
     if (!account) p.accountId = 'اختر الخزنة أو الحساب البنكي';
     if (!expense && account?.type === 'CASH' && n > Number(account.balance)) p.amount = `رصيد ${account.name} ${money(account.balance)} فقط`;
@@ -169,8 +171,19 @@ export function ExpenseDrawer({ expense, open, onClose }: { expense: Expense | n
           <TextField label="الجهة المدفوع لها" value={f.payee} maxLength={150} onChange={set('payee')} error={problems.payee} />
           <TextField label="المبلغ (جنيه)" type="number" step="0.01" min="0.01" dir="ltr" value={f.amount} onChange={set('amount')} error={problems.amount} />
           <div>
-            <TextField label={receiptLabel(receiptHeld)} dir="ltr" maxLength={30} value={f.receiptNo} onChange={set('receiptNo')} error={problems.receiptNo} />
-            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+            <TextField
+              label={needsReceipt ? receiptLabel(receiptHeld) : 'رقم الإيصال (اختياري)'}
+              dir="ltr"
+              maxLength={30}
+              value={f.receiptNo}
+              onChange={set('receiptNo')}
+              error={problems.receiptNo}
+            />
+            {needsReceipt ? (
+              <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+            ) : (
+              <p className="mt-1.5 text-xs text-muted">«{known!.name}» لا يحتاج إيصالاً: لا يدخل الحركات المعلقة</p>
+            )}
           </div>
           <EntryDate label="التاريخ" type="date" editing={!!expense} max={today()} value={f.expenseDate} onChange={set('expenseDate')} error={problems.expenseDate} />
           {byBank && <BankPaymentFields value={bank} onChange={setBank} errors={problems} />}
