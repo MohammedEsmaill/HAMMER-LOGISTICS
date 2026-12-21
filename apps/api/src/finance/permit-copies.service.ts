@@ -21,6 +21,11 @@ import { DOCUMENT_INCLUDE } from './transfers.service';
 
 const INCLUDE = {
   clearer: { select: { id: true, fullName: true } },
+  // إكراميات الصرف: their lines by item
+  tipLines: {
+    orderBy: { lineNo: 'asc' },
+    include: { item: { select: { id: true, name: true } } },
+  },
   shipment: {
     select: {
       id: true,
@@ -109,6 +114,8 @@ export class PermitCopiesService {
     await this.prisma.$transaction(async (tx) => {
       await claimDocument(tx, 'PERMIT_COPY', id, dto.version);
       const before = await tx.permitCopy.findUniqueOrThrow({ where: { id } });
+      if (before.kind === 'TIPS')
+        throw new BadRequestException('عدّل إكراميات الصرف من نموذجها');
       const { resetApproval } = assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.copyDate);
       await this.openTemporary(tx, before.shipmentId);
@@ -179,7 +186,8 @@ export class PermitCopiesService {
       assertCanEdit(actor, before);
       // a copy of a closed day is deleted as it is edited: by who may edit closed days
       await assertDayEditable(tx, actor, before.copyDate);
-      await this.openTemporary(tx, before.shipmentId);
+      // إكراميات الصرف are on any shipment
+      await this.openTemporary(tx, before.shipmentId, before.kind === 'TIPS');
       await tx.permitCopy.delete({ where: { id } });
       await this.audit.log(
         {
@@ -195,7 +203,7 @@ export class PermitCopiesService {
   }
 
   /** A temporary-admission shipment whose account is still open. */
-  private async openTemporary(tx: Tx, shipmentId: number) {
+  private async openTemporary(tx: Tx, shipmentId: number, anyRegime = false) {
     const shipment = await tx.shipment.findUnique({
       where: { id: shipmentId },
       select: {
@@ -205,7 +213,7 @@ export class PermitCopiesService {
       },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
-    if (shipment.customsRegime !== 'TEMPORARY')
+    if (!anyRegime && shipment.customsRegime !== 'TEMPORARY')
       throw new BadRequestException('نسخة السماح لشحنات السماح المؤقت فقط');
     if (shipment.account && shipment.account.status !== 'OPEN')
       throw new BadRequestException(

@@ -3321,21 +3321,24 @@ model TransportPayment {
 /// pays it from his own card. The copy is billed to the client; the tip is our cost
 /// («إكراميات تخليص»). Both are owed to the clearer (his dues).
 model PermitCopy {
-  id              Int       @id @default(autoincrement())
-  shipmentId      Int       @map("shipment_id")
-  clearerId       Int       @map("clearer_id")
-  copyDate        DateTime  @map("copy_date") @db.Date
+  id              Int            @id @default(autoincrement())
+  /// COPY: a copy (its price billed, its tip ours). TIPS: إكراميات الصرف, by item, on any
+  /// shipment, the tip only (the company's), no receipt
+  kind            PermitCopyKind @default(COPY)
+  shipmentId      Int            @map("shipment_id")
+  clearerId       Int            @map("clearer_id")
+  copyDate        DateTime       @map("copy_date") @db.Date
   /// the receipt number: unique with every other receipt
   reference       String?
   /// the original receipt is with the accountant (false: paid before it came, waiting
   /// for it); when it came later, and who took it
-  receiptHeld     Boolean   @default(true) @map("receipt_held")
-  receiptHeldAt   DateTime? @map("receipt_held_at")
-  receiptHeldById Int?      @map("receipt_held_by")
+  receiptHeld     Boolean        @default(true) @map("receipt_held")
+  receiptHeldAt   DateTime?      @map("receipt_held_at")
+  receiptHeldById Int?           @map("receipt_held_by")
   /// the copy's price, billed to the client
-  amount          Decimal   @db.Decimal(14, 2)
+  amount          Decimal        @db.Decimal(14, 2)
   /// the tip: not billed
-  tip             Decimal   @default(0) @db.Decimal(14, 2)
+  tip             Decimal        @default(0) @db.Decimal(14, 2)
   notes           String?
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
@@ -3361,9 +3364,45 @@ model PermitCopy {
   approvedBy User?    @relation("PermitCopyApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
   rejectedBy User?    @relation("PermitCopyRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
+  tipLines PermitTipLine[]
+
   @@index([shipmentId])
   @@index([clearerId])
   @@map("permit_copies")
+}
+
+enum PermitCopyKind {
+  COPY
+  TIPS
+}
+
+/// بنود إكراميات الصرف: what the permit clearer tips for, chosen on each line (no receipt).
+model ReleaseTipItem {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  lines PermitTipLine[]
+
+  @@map("release_tip_items")
+}
+
+/// A line of إكراميات الصرف: an item and what was paid for it.
+model PermitTipLine {
+  id           Int     @id @default(autoincrement())
+  permitCopyId Int     @map("permit_copy_id")
+  itemId       Int     @map("item_id")
+  amount       Decimal @db.Decimal(14, 2)
+  lineNo       Int     @map("line_no")
+
+  permitCopy PermitCopy     @relation(fields: [permitCopyId], references: [id], onDelete: Cascade)
+  item       ReleaseTipItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([permitCopyId])
+  @@index([itemId])
+  @@map("permit_tip_lines")
 }
 
 /// The names of the receipts on a transport supplier's invoice (ميزان، نفق، كارتة…): the price

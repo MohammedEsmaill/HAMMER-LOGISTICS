@@ -17,7 +17,7 @@ import { DUTY_LABEL } from './custody-api';
 import { DocumentDrawers } from './DocumentDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
 import { usePermitCopies } from './permit-api';
-import { PermitCopyDrawer } from './PermitDrawers';
+import { PermitCopyDrawer, ReleaseTipsDrawer } from './PermitDrawers';
 import { dueTone, sideOf, useSettlementForm } from './settlement-api';
 
 const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'معاملة دولاري' };
@@ -40,6 +40,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const [custodyId, setCustodyId] = useState<number | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyId, setCopyId] = useState<number | null>(null);
+  const [tipping, setTipping] = useState(false);
   const { data: permits } = usePermitCopies(id);
 
   if (error) return <ErrorBox error={error} />;
@@ -66,6 +67,9 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const others = view.custodies.filter((c) => c.holderType !== 'CLEARER' && c.holderType !== 'CUSTOMS_DUTY');
   const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
   const copies = permits?.items ?? [];
+  // إكراميات الصرف are kept with the copies (no copy, the tips only)
+  const realCopies = copies.filter((c) => c.kind !== 'TIPS');
+  const releaseTips = copies.filter((c) => c.kind === 'TIPS');
   const copiesTotal = copies.reduce((t, c) => t + Number(c.amount) + Number(c.tip), 0);
   const temporary = view.shipment.customsRegime === 'TEMPORARY';
 
@@ -247,41 +251,81 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       </section>
 
       <div className="min-w-0 space-y-4">
-        {(temporary || copies.length > 0) && (
-          <section className="space-y-2 rounded-2xl border border-line p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-gold">نسخة السماح</h3>
-              {mayCard && temporary && (
-                <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setCopying(true)}>
-                  نسخة سماح
-                </Button>
+        {/* نسخ السماح (temporary admission) and إكراميات الصرف (every shipment), one card */}
+        <section className="space-y-2 rounded-2xl border border-line p-4">
+          <h3 className="font-bold text-gold">{temporary || realCopies.length > 0 ? 'نسخ السماح & إكراميات الصرف' : 'إكراميات الصرف'}</h3>
+          {(temporary || realCopies.length > 0) && (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-bold">نسخ السماح</h4>
+                {mayCard && temporary && (
+                  <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setCopying(true)}>
+                    نسخة سماح
+                  </Button>
+                )}
+              </div>
+              {realCopies.length === 0 ? (
+                <p className="text-sm text-muted">لا يوجد.</p>
+              ) : (
+                <Rows
+                  head={['المستخلص', 'الإيصال', 'النسخة', 'الإكرامية']}
+                  rows={realCopies.map((c) => ({
+                    key: c.id,
+                    onClick: () => setCopyId(c.id),
+                    cells: [
+                      <span key="n">
+                        {c.clearer.fullName} {c.approvalStatus !== 'PENDING' && <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
+                      </span>,
+                      c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">بدون رقم</span>,
+                      <b key="a" dir="ltr">
+                        {money(c.amount, 'EGP')}
+                      </b>,
+                      <span key="t" dir="ltr">
+                        {money(c.tip, 'EGP')}
+                      </span>,
+                    ],
+                  }))}
+                />
               )}
-            </div>
-            {copies.length === 0 ? (
-              <p className="text-sm text-muted">لا يوجد.</p>
-            ) : (
-              <Rows
-                head={['المستخلص', 'الإيصال', 'النسخة', 'الإكرامية']}
-                rows={copies.map((c) => ({
-                  key: c.id,
-                  onClick: () => setCopyId(c.id),
-                  cells: [
-                    <span key="n">
-                      {c.clearer.fullName} {c.approvalStatus !== 'PENDING' && <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
-                    </span>,
-                    c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">بدون رقم</span>,
-                    <b key="a" dir="ltr">
-                      {money(c.amount, 'EGP')}
-                    </b>,
-                    <span key="t" dir="ltr">
-                      {money(c.tip, 'EGP')}
-                    </span>,
-                  ],
-                }))}
-              />
+            </>
+          )}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {(temporary || realCopies.length > 0) ? <h4 className="text-sm font-bold">إكراميات الصرف</h4> : <span />}
+            {mayCard && (
+              <Button className="h-9 px-3 text-sm" icon={<Plus className="size-4" />} onClick={() => setTipping(true)}>
+                إكراميات صرف
+              </Button>
             )}
-          </section>
-        )}
+          </div>
+          {releaseTips.length === 0 ? (
+            <p className="text-sm text-muted">لا يوجد.</p>
+          ) : (
+            <div className="space-y-2">
+              {releaseTips.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCopyId(c.id)}
+                  className="focus-ring w-full rounded-xl border border-line p-3 text-start text-sm transition-colors hover:border-gold/50"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span>
+                      {formatDate(c.copyDate)} · {c.clearer.fullName} {c.approvalStatus !== 'PENDING' && <Badge tone={STATUS[c.approvalStatus].tone}>{STATUS[c.approvalStatus].label}</Badge>}
+                    </span>
+                    <b dir="ltr">{money(c.tip, 'EGP')}</b>
+                  </div>
+                  <div className="mt-1 text-xs text-muted">{c.tipLines.map((l) => `${l.item.name} ${Number(l.amount)}`).join(' · ')}</div>
+                </button>
+              ))}
+            </div>
+          )}
+          {(temporary || realCopies.length > 0) && copies.length > 0 && (
+            <div className="space-y-1 border-t border-line pt-2 text-sm">
+              <Line label="على العميل (النسخ)" value={realCopies.reduce((t, c) => t + Number(c.amount), 0)} />
+              <Line label="على الشركة (إكراميات)" value={copies.reduce((t, c) => t + Number(c.tip), 0)} />
+            </div>
+          )}
+        </section>
 
         <section className="space-y-2 rounded-2xl border border-line p-4">
           <h3 className="font-bold text-gold">{DUTY_LABEL}</h3>
@@ -343,7 +387,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           <Line label="فيزا (بالعمولة)" value={cardTotal} />
           <Line label="نقدي من التصفية" value={cashTotal} />
           <Line label="عهد المندوبين والتحويلات" value={othersTotal} />
-          {copies.length > 0 && <Line label="نسخ السماح (بالإكرامية)" value={copiesTotal} />}
+          {copies.length > 0 && <Line label={temporary || realCopies.length > 0 ? 'نسخ السماح & إكراميات الصرف' : 'إكراميات الصرف'} value={copiesTotal} />}
           <Line label="فئة المستخلص" value={fee} />
           <Line label="الإجمالي" value={dutyTotal + cardTotal + cashTotal + othersTotal + copiesTotal + fee} strong />
         </section>
@@ -355,6 +399,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
       <DocumentDrawers open={cardId ? { type: 'CARD', id: cardId } : null} onClose={() => setCardId(null)} />
       <CustodyDrawer custodyId={custodyId} onClose={() => setCustodyId(null)} />
       <PermitCopyDrawer copy={null} open={copying} onClose={() => setCopying(false)} forShipment={picked} defaultClearerId={permits?.lastClearerId} />
+      <ReleaseTipsDrawer tips={null} open={tipping} onClose={() => setTipping(false)} forShipment={picked} defaultClearerId={permits?.lastClearerId} />
       <DocumentDrawers open={copyId ? { type: 'PERMIT_COPY', id: copyId } : null} onClose={() => setCopyId(null)} />
     </div>
     </div>

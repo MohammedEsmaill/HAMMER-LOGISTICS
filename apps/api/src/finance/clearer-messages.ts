@@ -172,10 +172,13 @@ export async function approvedForClearer(
   });
   if (!c) return;
   const bal = Number(await approvedBalance(tx, c.clearerId));
+  const tips = c.kind === 'TIPS';
   const text = [
-    '📄 *نسخة سماح*',
+    tips ? '🧾 *إكراميات صرف*' : '📄 *نسخة سماح*',
     `الشحنة: *${c.shipment.fileNo}* · ${c.shipment.client.name}${c.reference ? ` · إيصال ${c.reference}` : ''}`,
-    `النسخة: ${money(c.amount)} ج + إكرامية ${money(c.tip)} ج = ${money(c.amount.plus(c.tip))} ج`,
+    tips
+      ? `الإكراميات: ${money(c.tip)} ج`
+      : `النسخة: ${money(c.amount)} ج + إكرامية ${money(c.tip)} ج = ${money(c.amount.plus(c.tip))} ج`,
     '',
     `مستحقاتك: ${money(Math.abs(bal))} ج ${bal >= 0 ? 'دائن' : 'مدين'}`,
   ].join('\n');

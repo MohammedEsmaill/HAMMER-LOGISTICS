@@ -82,6 +82,7 @@ import { WhatsappModule } from '../notifications/whatsapp.module';
 import { ClearerWhatsappService } from './clearer-whatsapp.service';
 import { PermitCopiesController } from './permit-copies.controller';
 import { PermitCopiesService } from './permit-copies.service';
+import { ReleaseTipsService } from './release-tips.service';
 import { ClearerSettlementsController } from './clearer-settlements.controller';
 import { ClearerSettlementsService } from './clearer-settlements.service';
 import { CardPaymentsService } from './card-payments.service';
@@ -173,6 +174,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
     AssetsService,
     CardPaymentsService,
     PermitCopiesService,
+    ReleaseTipsService,
     ClearerWhatsappService,
     TransportService,
     AttachmentsService,

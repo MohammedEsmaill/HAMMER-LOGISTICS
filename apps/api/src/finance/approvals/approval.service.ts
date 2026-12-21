@@ -598,6 +598,20 @@ export class ApprovalService {
           ).map((o) => o.id)
         : [],
     );
+    // إكراميات الصرف are kept with the permit copies, but are not one
+    const copyIds = rows
+      .filter((r) => r.type === 'PERMIT_COPY')
+      .map((r) => r.id);
+    const releaseTips = new Set(
+      copyIds.length
+        ? (
+            await this.prisma.permitCopy.findMany({
+              where: { id: { in: copyIds }, kind: 'TIPS' },
+              select: { id: true },
+            })
+          ).map((c) => c.id)
+        : [],
+    );
     const charges = await bankChargesOf(this.prisma, rows);
     const misplaced = await misplacedCards(this.prisma, rows);
     const special = await this.specialInvoices(
@@ -616,7 +630,9 @@ export class ApprovalService {
               ? directTransfers.get(r.id)!
               : r.type === 'OTHER' && interest.has(r.id)
                 ? 'عائد دائن'
-                : APPROVABLE[r.type].label,
+                : r.type === 'PERMIT_COPY' && releaseTips.has(r.id)
+                  ? 'إكراميات صرف'
+                  : APPROVABLE[r.type].label,
         party: r.party,
         fileNo: r.file_no,
         id: r.id,

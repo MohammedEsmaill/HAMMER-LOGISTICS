@@ -1231,22 +1231,25 @@ export class ShipmentAccountService {
     const copyLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
         ? []
-        : copies.map((c) => ({
-            source: 'PERMIT' as const,
-            id: c.id,
-            description: c.reference
-              ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
-              : 'TEMPORARY ADMISSION COPY',
-            quantity: one,
-            unitPrice: c.amount,
-            amount: c.amount,
-            actualAmount: c.amount,
-            excluded: isOff('PERMIT', c.id),
-            overridden: false,
-            expenseType: 'نسخة سماح',
-            priceEditable: null,
-            ...placed('PERMIT', c.id, 'EGP', 'RECEIPT'),
-          }));
+        : // إكراميات الصرف have no copy: their tips are ours, off the statement
+          copies
+            .filter((c) => c.kind === 'COPY')
+            .map((c) => ({
+              source: 'PERMIT' as const,
+              id: c.id,
+              description: c.reference
+                ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
+                : 'TEMPORARY ADMISSION COPY',
+              quantity: one,
+              unitPrice: c.amount,
+              amount: c.amount,
+              actualAmount: c.amount,
+              excluded: isOff('PERMIT', c.id),
+              overridden: false,
+              expenseType: 'نسخة سماح',
+              priceEditable: null,
+              ...placed('PERMIT', c.id, 'EGP', 'RECEIPT'),
+            }));
     // the card pays in EGP
     const cardLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'

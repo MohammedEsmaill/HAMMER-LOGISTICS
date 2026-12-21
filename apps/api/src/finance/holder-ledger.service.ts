@@ -189,9 +189,9 @@ export class HolderLedgerService {
       lines.push({
         date: c.copyDate,
         kind: 'PERMIT_COPY',
-        description: `نسخة سماح ${c.shipment.fileNo}`,
+        description: `${c.kind === 'TIPS' ? 'إكراميات صرف' : 'نسخة سماح'} ${c.shipment.fileNo}`,
         detail: [
-          `النسخة ${c.amount.toFixed(2)}`,
+          c.kind === 'TIPS' ? null : `النسخة ${c.amount.toFixed(2)}`,
           c.tip.isZero() ? null : `إكرامية ${c.tip.toFixed(2)}`,
           c.shipment.certificateNo ? `شهادة ${c.shipment.certificateNo}` : null,
         ]

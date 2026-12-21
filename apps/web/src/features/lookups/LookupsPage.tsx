@@ -22,6 +22,7 @@ import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Pagination } from '@/components/ui/Pagination';
 import { usePageOf } from '@/lib/use-page-of';
 import { PriceListsTab, type PriceTab } from './PriceListsTab';
+import { ReleaseTipItemsTab } from './ReleaseTipItemsTab';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge, IconButton, PageHeader } from '@/components/ui/misc';
@@ -44,7 +45,7 @@ import {
 } from './api';
 import { matchesText } from '@/lib/search';
 
-type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'transfer-purposes' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates' | 'offices' | 'nafeza-terms' | 'nafeza-agreements' | 'nafeza-holds' | 'nafeza-attachments';
+type Tab = 'ports' | SimpleLookup | 'countries' | PriceTab | 'expense-items' | 'transfer-purposes' | 'shipment-items' | 'transport-items' | 'shipment-papers' | 'transport-rules' | 'bl-templates' | 'offices' | 'nafeza-terms' | 'nafeza-agreements' | 'nafeza-holds' | 'nafeza-attachments' | 'release-tips';
 /** The tabs that list lookup rows (not the countries or the price lists). */
 type LookupTab = 'ports' | SimpleLookup;
 
@@ -63,6 +64,7 @@ const TABS: { key: Tab; label: string; kinded?: boolean }[] = [
   { key: 'fee-rates', label: 'أتعاب المستخلص' },
   { key: 'settlement-receipts', label: 'إيصالات تصفية المستخلص' },
   { key: 'customs-offers', label: 'العروض الرقابية الجمركية' },
+  { key: 'release-tips', label: 'بنود إكراميات الصرف' },
   { key: 'expense-items', label: 'بنود المصروفات' },
   { key: 'shipment-items', label: 'بنود الشحنة' },
   { key: 'transfer-purposes', label: 'أغراض التحويل' },
@@ -287,7 +289,7 @@ function LookupFormDrawer({
 
 const isPriceTab = (tab: Tab): tab is PriceTab => tab === 'fee-rates' || tab === 'settlement-receipts' || tab === 'customs-offers';
 /** Tabs with a screen of their own (no lookup rows). */
-const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'transfer-purposes' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates' || tab === 'offices' || tab.startsWith('nafeza-');
+const isOwnTab = (tab: Tab) => isPriceTab(tab) || tab === 'expense-items' || tab === 'transfer-purposes' || tab === 'shipment-items' || tab === 'transport-items' || tab === 'shipment-papers' || tab === 'transport-rules' || tab === 'bl-templates' || tab === 'offices' || tab === 'release-tips' || tab.startsWith('nafeza-');
 
 function useTabRows(tab: Tab) {
   const ports = usePorts();
@@ -485,6 +487,8 @@ export default function LookupsPage() {
         <NafezaListTab lists={['HOLD_TYPE']} />
       ) : tab === 'nafeza-attachments' ? (
         <NafezaListTab lists={['ATTACHMENT', 'CERT_DOC']} />
+      ) : tab === 'release-tips' ? (
+        <ReleaseTipItemsTab />
       ) : isPriceTab(tab) ? (
         <PriceListsTab tab={tab} />
       ) : (

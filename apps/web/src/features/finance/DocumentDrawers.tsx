@@ -18,7 +18,7 @@ import { AssetTxDrawer } from './AssetDrawers';
 import type { AssetTx } from './assets-api';
 import type { PartyBoxEntry, PartyMovement } from './parties-api';
 import { CardPaymentDrawer } from './CardDrawers';
-import { PermitCopyDrawer } from './PermitDrawers';
+import { PermitCopyDrawer, ReleaseTipsDrawer } from './PermitDrawers';
 import type { PermitCopy } from './permit-api';
 import type { CardPayment } from './card-api';
 import { ClaimDrawer, TransportPaymentDrawer } from '../transport/TransportDrawers';
@@ -61,7 +61,9 @@ function OpenDrawers({ open, onClose }: { open: OpenDocument; onClose: () => voi
       <PartyMovementDrawer movement={shown('PARTY') as PartyMovement | null} open={!!shown('PARTY')} onClose={onClose} />
       <PartyBoxEntryDrawer entry={shown('PARTY_BOX') as PartyBoxEntry | null} open={!!shown('PARTY_BOX')} onClose={onClose} />
       <CardPaymentDrawer payment={shown('CARD') as CardPayment | null} open={!!shown('CARD')} onClose={onClose} />
-      <PermitCopyDrawer copy={shown('PERMIT_COPY') as PermitCopy | null} open={!!shown('PERMIT_COPY')} onClose={onClose} />
+      <PermitCopyDrawer copy={(shown('PERMIT_COPY') as PermitCopy | null)?.kind === 'TIPS' ? null : (shown('PERMIT_COPY') as PermitCopy | null)} open={!!shown('PERMIT_COPY') && (shown('PERMIT_COPY') as PermitCopy).kind !== 'TIPS'} onClose={onClose} />
+      {/* إكراميات الصرف are kept with the copies, with their own form */}
+      <ReleaseTipsDrawer tips={(shown('PERMIT_COPY') as PermitCopy | null)?.kind === 'TIPS' ? (shown('PERMIT_COPY') as PermitCopy) : null} open={(shown('PERMIT_COPY') as PermitCopy | null)?.kind === 'TIPS'} onClose={onClose} />
       <ClaimDrawer claim={shown('TRANSPORT_CLAIM') as TransportClaim | null} open={!!shown('TRANSPORT_CLAIM')} onClose={onClose} />
       <TransportPaymentDrawer payment={shown('TRANSPORT') as TransportPayment | null} open={!!shown('TRANSPORT')} onClose={onClose} />
       <AssetTxDrawer tx={shown('ASSET') as AssetTx | null} open={!!shown('ASSET')} onClose={onClose} />

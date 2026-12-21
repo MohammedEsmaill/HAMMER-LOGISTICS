@@ -5,6 +5,9 @@ import { financeKeys, type Approval } from './api';
 /** نسخة السماح: the copy (billed to the client) and its tip (ours), paid by the clearer. */
 export interface PermitCopy extends Approval {
   id: number;
+  /** COPY: a copy (its price billed). TIPS: إكراميات الصرف, by item, ours, on any shipment */
+  kind: 'COPY' | 'TIPS';
+  tipLines: { id: number; amount: string; item: { id: number; name: string } }[];
   copyDate: string;
   reference: string | null;
   receiptHeld?: boolean;
@@ -37,6 +40,35 @@ export const usePermitCopies = (shipmentId: number) =>
     queryKey: [...financeKeys.all, 'permit-copies', shipmentId],
     queryFn: () => api.get<{ items: PermitCopy[]; lastClearerId: number | null }>(`/finance/permit-copies/shipment/${shipmentId}`),
   });
+
+/** An item of «بنود إكراميات الصرف». */
+export interface ReleaseTipItem {
+  id: number;
+  name: string;
+  isActive: boolean;
+  sortOrder: number;
+  /** lines that used it */
+  used: number;
+}
+
+export interface ReleaseTipsInput {
+  shipmentId: number;
+  clearerId: number;
+  lines: { itemId: number; amount: number }[];
+  copyDate?: string;
+  notes?: string;
+}
+
+export const tipItemsKey = [...financeKeys.all, 'release-tip-items'] as const;
+export const useReleaseTipItems = () => useQuery({ queryKey: tipItemsKey, queryFn: () => api.get<ReleaseTipItem[]>('/finance/permit-copies/tip-items') });
+
+export const releaseTipsApi = {
+  create: (input: ReleaseTipsInput) => api.post<PermitCopy>('/finance/permit-copies/tips', input),
+  update: (id: number, input: Partial<Omit<ReleaseTipsInput, 'notes'>> & { version: number; notes?: string | null }) => api.patch<PermitCopy>(`/finance/permit-copies/${id}/tips`, input),
+  createItem: (name: string) => api.post<ReleaseTipItem>('/finance/permit-copies/tip-items', { name }),
+  updateItem: (id: number, input: { name?: string; isActive?: boolean }) => api.patch<ReleaseTipItem>(`/finance/permit-copies/tip-items/${id}`, input),
+  removeItem: (id: number) => api.delete(`/finance/permit-copies/tip-items/${id}`),
+};
 
 export const permitApi = {
   create: (input: PermitCopyInput) => api.post<PermitCopy>('/finance/permit-copies', input),
