@@ -172,7 +172,8 @@ function CardList<T>({ columns, rows, rowKey, loading, empty, onRowClick }: Omit
                 return (
                   <div key={c.header} className="min-w-0">
                     <dt className="text-xs text-muted">{c.header}</dt>
-                    <dd className="min-w-0 break-words">{value}</dd>
+                    {/* a card's half column: what a table keeps on one line wraps here, never over the next field */}
+                    <dd className="min-w-0 break-words [&_.whitespace-nowrap]:whitespace-normal">{value}</dd>
                   </div>
                 );
               })}
