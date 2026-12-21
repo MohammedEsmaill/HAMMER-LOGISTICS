@@ -174,8 +174,21 @@ const COMMISSIONS_TASK: GuideTask = {
     'علّم الأذونات التي تصرفها (أو علامة الكل) ← «صرف المحدد».',
     'نقدي أو تحويل بنكي، والتاريخ ← «صرف»: يُسجَّل «مصروف عمومي» على بند «عمولات» باسم الجروب، ويمر بالاعتماد.',
     'تختفي الأذونات المصروفة من الجدول وتظهر في «المصروف (السجل)»، والباقي يبقى مستحقاً.',
+    'كل جروب يُصرف وحده: الإذن المصروف لجروب هامر يبقى مستحقاً في جروب واي آوت حتى يُصرف له.',
+    'في السجل اضغط على الصرفة لترى أذوناتها.',
   ],
   tip: 'إذا أُلغي المصروف تعود أذوناته مستحقة. وإذا مُسح تاريخ سحب الإذن قبل الصرف تُحذف عمولته. «قيمة الإذن» لكل جروب يغيّرها المدير التنفيذي والمشرف، وتسري على الأذونات الجديدة.',
+};
+
+/** who writes the permit's date: it is also the agencies' commission */
+const PERMIT_COMMISSION_TASK: GuideTask = {
+  title: 'تاريخ سحب الإذن = عمولة التوكيلات',
+  steps: [
+    'اكتب «تاريخ سحب الإذن» في تاب «النافذة» يوم سحب الإذن فعلاً (العميل العادي وعميل الحالة الخاصة).',
+    'مع الحفظ تنزل الشحنة في «عمولات التوكيلات» (المالية) لجروب هامر وجروب واي آوت.',
+    'إذا كُتب التاريخ بالخطأ امسحه قبل صرف العمولة: تُحذف عمولته من الجروب الذي لم يصرف بعد.',
+  ],
+  tip: 'بعد صرف العمولة لا يغيّر مسح التاريخ ما صُرف؛ راجع الحسابات.',
 };
 
 /** the under-work list in place of the CERT STATUS sheet */
@@ -584,7 +597,8 @@ const SPECIAL_SHIPMENT_TASK: GuideTask = {
   when: 'شحنة لعميل يدفع مصاريفه بنفسه (مثل H.E)',
   steps: [
     'تُسجَّل الشحنة كالمعتاد، ولا يُطلب عليها عهدة.',
-    'النافذة: رقم الشهادة فقط، ولا مراحل تشغيل ولا تواريخ.',
+    'النافذة: رقم الشهادة وتاريخ سحب الإذن فقط، ولا مراحل تشغيل ولا تواريخ أخرى.',
+    'اكتب «تاريخ سحب الإذن» يوم سحبه ← «حفظ»: تنزل عمولة الإذن في «عمولات التوكيلات» للجروبين.',
     'النقل: «تم النقل» لكل حاوية، بدون مواعيد.',
     'أول «تم النقل» يجعل الشحنة «تم الصرف»، أو اضغط «تم الصرف» من تاب النافذة. وللرجوع: «رجوع إلى تم التسجيل».',
   ],
@@ -1195,6 +1209,7 @@ export const MANAGER_GUIDE: RoleGuide = {
     FORWARDER_TASK,
     EXPENSE_TASK,
     COMMISSIONS_TASK,
+    PERMIT_COMMISSION_TASK,
     MY_SCREENS_TASK,
     PUSH_TASK,
     MOBILE_TASK,
@@ -1211,6 +1226,7 @@ for (const [role, g] of Object.entries(ROLE_GUIDES)) {
   if (['TREASURY_MANAGER', 'ACCOUNTANT', 'ACCOUNTS_MANAGER', 'GENERAL_AUDITOR', 'FINANCIAL_RELATIONS'].includes(role)) g.tasks.push(COMMISSIONS_TASK);
   if (['OPERATION', 'NAFEZA', 'SCAN'].includes(role)) {
     g.tasks.push(TRACKING_TASK, FORWARDER_TASK);
+    if (role !== 'SCAN') g.tasks.push(PERMIT_COMMISSION_TASK);
     g.messages = [...(g.messages ?? []), FORWARDER_MESSAGE];
   }
   g.tasks.push(MY_SCREENS_TASK, PUSH_TASK, MOBILE_TASK);
