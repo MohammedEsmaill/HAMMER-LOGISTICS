@@ -571,6 +571,15 @@ export class ShipmentAccountService {
             spentAmount: true,
             holderType: true,
             approvalStatus: true,
+            // the customs duties' card: its day, account and single-window number
+            issueDate: true,
+            cancelledAt: true,
+            sourceAccount: { select: { name: true } },
+            items: {
+              select: { receiptNo: true, notBillable: true },
+              take: 1,
+              orderBy: { lineNo: 'asc' },
+            },
           },
           orderBy: { id: 'asc' },
         }),

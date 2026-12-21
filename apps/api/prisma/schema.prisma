@@ -107,6 +107,8 @@ enum CustodyHolder {
   WAY_OUT
   CLEARER
   BANK_TRANSFER
+  /// رسوم مدفوعة النافذة الموحدة: customs duties paid for the shipment, once, closed at once
+  CUSTOMS_DUTY
 }
 
 /// تفريغ / صرف / أرضيات / تخليص

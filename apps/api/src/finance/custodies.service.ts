@@ -36,6 +36,12 @@ import {
 } from './dto/custody.dto';
 import { LedgerService } from './ledger.service';
 import { markNotBillable } from './billing';
+import {
+  directLabel,
+  DUTY_LABEL,
+  isDirect,
+  receiptMissing,
+} from './direct-payments';
 import { heldByNumber, receiptHeld, receiptKey } from './receipts';
 import { issueSupplementary } from './supplementary';
 import { decimal, formatAmount } from './money';
@@ -134,6 +140,12 @@ const HOLDERS: Record<
     overspend: false,
     label: 'تحويل بنكي',
   },
+  // the customs duties paid on the single window: once per shipment, closed when recorded
+  CUSTOMS_DUTY: {
+    purposes: false,
+    overspend: false,
+    label: DUTY_LABEL,
+  },
 };
 
 const INCLUDE = {
@@ -186,6 +198,8 @@ interface ResolvedItem {
   description: string | null;
   /** «الإيصال الأصلي معي» as sent (left out: as it was) */
   receiptHeld?: boolean;
+  /** kept off the client's statement on its own (else by its expense type) */
+  notBillable?: boolean;
 }
 
 @Injectable()
@@ -350,6 +364,8 @@ export class CustodiesService {
       throw new ConflictException(
         'صدرت فواتير هذه الشحنة: سيُضاف التحويل في فاتورة استكمالية جديدة بدون ضريبة. أكّد للمتابعة',
       );
+    if (dto.holderType === 'CUSTOMS_DUTY')
+      await this.assertNoDuty(tx, shipment.id);
     if (dto.holderType === 'CLEARER')
       await this.assertClearerRoom(tx, shipment, !!dto.confirmed);
     else if (dto.prior)
@@ -382,8 +398,9 @@ export class CustodiesService {
         throw new ForbiddenException('ليس لديك صلاحية لهذا الإجراء');
     } else if (!opts.reviewer)
       assertMayRecordOn(actor, account, 'finance.custody.manage');
-    // paid by bank: the external account it went to (a clearer's own account for his custody)
-    if (account.type === 'BANK') {
+    // paid by bank: the external account it went to (a clearer's own account for his
+    // custody); the customs duties go to the customs authority, named by the receipt
+    if (account.type === 'BANK' && dto.holderType !== 'CUSTOMS_DUTY') {
       if (!dto.beneficiaryId)
         throw new BadRequestException(
           dto.holderType === 'CLEARER'
@@ -405,15 +422,10 @@ export class CustodiesService {
       );
     // a transfer to a shipping line pays one receipt of the agency's, a USD spend one
     // receipt: either is closed on it (no settlement)
-    const direct =
-      dto.holderType === 'BANK_TRANSFER' || dto.holderType === 'WAY_OUT';
+    const direct = isDirect(dto.holderType);
     // the receipt's number may wait for the original (written when it comes)
     if (direct && !dto.receiptNo && dto.receiptHeld !== false)
-      throw new BadRequestException(
-        dto.holderType === 'WAY_OUT'
-          ? 'اكتب رقم الإيصال'
-          : 'اكتب رقم إيصال فاتورة التوكيل',
-      );
+      throw new BadRequestException(receiptMissing(dto.holderType));
     if (dto.repId !== undefined) {
       if (dto.holderType !== 'BANK_TRANSFER')
         throw new BadRequestException(
@@ -435,7 +447,9 @@ export class CustodiesService {
             ? 'TL'
             : dto.holderType === 'WAY_OUT'
               ? 'UD'
-              : 'CU',
+              : dto.holderType === 'CUSTOMS_DUTY'
+                ? 'CD'
+                : 'CU',
         ),
         directTransfer: direct,
         repId: dto.repId ?? null,
@@ -466,6 +480,7 @@ export class CustodiesService {
         dto.receiptNo ?? null,
         dto.receiptHeld,
         actor.id,
+        dto.onStatement === false,
       );
       if (billed)
         await issueSupplementary(
@@ -531,6 +546,11 @@ export class CustodiesService {
         : assertCanEdit(actor, before);
       await assertDayEditable(tx, actor, before.issueDate);
       const shipmentId = await this.movedShipment(tx, before, dto.shipmentId);
+      if (
+        before.holderType === 'CUSTOMS_DUTY' &&
+        shipmentId !== before.shipmentId
+      )
+        await this.assertNoDuty(tx, shipmentId!);
       if (dto.repId !== undefined && dto.repId !== null) {
         if (!transfer)
           throw new BadRequestException(
@@ -566,7 +586,11 @@ export class CustodiesService {
           : dto.beneficiaryId !== undefined
             ? dto.beneficiaryId
             : before.beneficiaryId;
-      if (account.type === 'BANK' && !beneficiaryId)
+      if (
+        account.type === 'BANK' &&
+        !beneficiaryId &&
+        before.holderType !== 'CUSTOMS_DUTY'
+      )
         throw new BadRequestException(
           before.holderType === 'CLEARER'
             ? 'اختر حساب المستخلص الذي حُوِّل إليه'
@@ -666,17 +690,16 @@ export class CustodiesService {
         // a receipt awaited with no number yet stays awaited when the form leaves it out
         const awaited = !receipt && line?.receiptHeld === false;
         if (!receipt && dto.receiptHeld !== false && !awaited)
-          throw new BadRequestException(
-            before.holderType === 'WAY_OUT'
-              ? 'اكتب رقم الإيصال'
-              : 'اكتب رقم إيصال فاتورة التوكيل',
-          );
+          throw new BadRequestException(receiptMissing(before.holderType));
         await this.closeTransfer(
           tx,
           after,
           receipt ?? null,
           dto.receiptHeld ?? (awaited ? false : undefined),
           actor.id,
+          dto.onStatement !== undefined
+            ? !dto.onStatement
+            : (line?.notBillable ?? false),
         );
       }
       await this.audit.log(
@@ -1089,7 +1112,8 @@ export class CustodiesService {
   ) {
     const byBank =
       dto.holderType === 'BANK_TRANSFER' ||
-      (dto.holderType === 'CLEARER' && !!dto.bankAccountId);
+      ((dto.holderType === 'CLEARER' || dto.holderType === 'CUSTOMS_DUTY') &&
+        !!dto.bankAccountId);
     if (byBank) {
       if (!dto.bankAccountId)
         throw new BadRequestException('اختر الحساب البنكي');
@@ -1101,6 +1125,8 @@ export class CustodiesService {
       if (!bank.isActive) throw new BadRequestException(`${bank.name} موقوف`);
       if (dto.holderType === 'CLEARER' && bank.currency !== 'EGP')
         throw new BadRequestException('عهدة المستخلص بالجنيه فقط');
+      if (dto.holderType === 'CUSTOMS_DUTY' && bank.currency !== 'EGP')
+        throw new BadRequestException(`${DUTY_LABEL} بالجنيه فقط`);
       return bank;
     }
     if (dto.bankAccountId)
@@ -1149,6 +1175,8 @@ export class CustodiesService {
     receiptNo: string | null,
     receiptHeld: boolean | undefined,
     actorId: number,
+    /** off the client's statement: the company bears it */
+    notBillable = false,
   ) {
     const agency = c.beneficiaryId
       ? await tx.beneficiary.findUnique({ where: { id: c.beneficiaryId } })
@@ -1159,9 +1187,7 @@ export class CustodiesService {
             where: { id: c.purposeId },
           })
         ).name
-      : c.holderType === 'WAY_OUT'
-        ? 'معاملة دولاري'
-        : 'تحويل لخط ملاحي';
+      : directLabel(c.holderType);
     const type = await tx.expenseType.upsert({
       where: { scope_name: { scope: 'SHIPMENT', name } },
       update: {},
@@ -1182,6 +1208,7 @@ export class CustodiesService {
           receiptKind: receiptNo ? 'PAYMENT_RECEIPT' : null,
           description: agency?.name ?? null,
           receiptHeld,
+          notBillable,
         },
       ],
       actorId,
@@ -1198,6 +1225,18 @@ export class CustodiesService {
         settledById: c.createdById,
       },
     });
+  }
+
+  /** The customs duties are paid once on a shipment (a cancelled payment frees it). */
+  private async assertNoDuty(tx: Tx, shipmentId: number) {
+    const paid = await tx.custody.findFirst({
+      where: { shipmentId, holderType: 'CUSTOMS_DUTY', cancelledAt: null },
+      select: { custodyNo: true },
+    });
+    if (paid)
+      throw new BadRequestException(
+        `${DUTY_LABEL} مسجّلة على هذه الشحنة من قبل (${paid.custodyNo})`,
+      );
   }
 
   /** The agencies' representative a transfer is paid through (by his visa). */

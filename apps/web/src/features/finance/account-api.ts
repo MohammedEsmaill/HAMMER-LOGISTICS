@@ -248,7 +248,20 @@ export type ExcludableSource = 'CARD' | 'CARD_FEE' | 'PERMIT' | 'T_ITEM' | 'T_DE
 export interface ShipmentAccountView {
   shipment: PrintHeader & { mode: string; customsRegime: 'FINAL' | 'TEMPORARY' | null };
   account: { status: AccountStatus; paymentStatus: PaymentStatus; version: number; reopenCount: number; finishedAt: string | null; noSettlement?: boolean };
-  custodies: { id: number; custodyNo: string; status: 'OPEN' | 'SETTLED'; currency: Currency; amount: string; spentAmount: string; holderType: string; approvalStatus: ApprovalStatus }[];
+  custodies: {
+    id: number;
+    custodyNo: string;
+    status: 'OPEN' | 'SETTLED';
+    currency: Currency;
+    amount: string;
+    spentAmount: string;
+    holderType: string;
+    approvalStatus: ApprovalStatus;
+    issueDate: string;
+    cancelledAt: string | null;
+    sourceAccount: { name: string };
+    items: { receiptNo: string | null; notBillable: boolean }[];
+  }[];
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; pricing: PricingLine[]; total: string; pricingTotal: string; actualTotal: string; tips: string; invoices: InvoicePreview[] }>;
   clearanceQuote: { base: string; extra: string; containers: number; amount: string };

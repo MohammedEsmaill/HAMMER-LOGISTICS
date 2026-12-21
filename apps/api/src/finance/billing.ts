@@ -17,6 +17,9 @@ export async function markNotBillable<T extends { expenseTypeId: number }>(
     : [];
   return items.map((i) => ({
     ...i,
-    notBillable: off.some((o) => o.id === i.expenseTypeId),
+    // a line may be kept off the statement on its own (the company bears it)
+    notBillable:
+      (i as { notBillable?: boolean }).notBillable === true ||
+      off.some((o) => o.id === i.expenseTypeId),
   }));
 }

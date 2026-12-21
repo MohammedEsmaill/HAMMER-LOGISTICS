@@ -4,7 +4,10 @@ import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import type { Approval, ApprovalStatus, BankPaid, BankPaymentMethod, Currency } from './api';
 
-export type HolderType = 'AGENT' | 'WAY_OUT' | 'CLEARER' | 'BANK_TRANSFER';
+export type HolderType = 'AGENT' | 'WAY_OUT' | 'CLEARER' | 'BANK_TRANSFER' | 'CUSTOMS_DUTY';
+
+/** رسوم مدفوعة النافذة الموحدة: the customs duties paid on the single window, once per shipment. */
+export const DUTY_LABEL = 'رسوم مدفوعة النافذة الموحدة';
 /** Where a purpose of «أغراض التحويل» is offered (one list for the three). */
 export type PurposeFlag = 'forShippingLine' | 'forUsd' | 'forAgent';
 
@@ -36,7 +39,12 @@ export const HOLDERS: Record<HolderType, { label: string; purposes: PurposeFlag 
   WAY_OUT: { label: 'معاملة دولاري', purposes: 'forUsd', overspend: false, source: 'خزنة الدولار' },
   CLEARER: { label: 'مستخلص الشحنة', purposes: null, overspend: true, source: 'خزنة الجنيه' },
   BANK_TRANSFER: { label: 'تحويل بنكي', purposes: null, overspend: false, source: 'حساب بنكي' },
+  CUSTOMS_DUTY: { label: DUTY_LABEL, purposes: null, overspend: false, source: 'خزنة الجنيه أو حساب بنكي' },
 };
+
+/** What a payment closed when recorded is called (a transfer to a shipping line, a USD spend, the duties). */
+export const directLabel = (holderType: HolderType) =>
+  holderType === 'WAY_OUT' ? 'معاملة دولاري' : holderType === 'CUSTOMS_DUTY' ? DUTY_LABEL : 'تحويل لخط ملاحي';
 
 export interface CustodyItem {
   id: number;
@@ -50,6 +58,8 @@ export interface CustodyItem {
   receiptHeld?: boolean;
   receiptKind: ReceiptKind | null;
   description: string | null;
+  /** off the client's statement (the company bears it) */
+  notBillable?: boolean;
 }
 
 export type ReceiptKind = 'PAYMENT_RECEIPT' | 'PAYMENT' | 'VAT';
@@ -311,6 +321,8 @@ export const custodyApi = {
     bankCharges?: number;
     /** a shipping-line transfer: its bank charges on the client (default) or the company */
     chargesOnClient?: boolean;
+    /** the customs duties: on the client's statement (default) or the company bears them */
+    onStatement?: boolean;
     amount: number;
     issueDate?: string;
     notes?: string;
@@ -339,6 +351,7 @@ export const custodyApi = {
       transferRef?: string;
       bankCharges?: number;
       chargesOnClient?: boolean;
+      onStatement?: boolean;
     },
   ) =>
     api.patch<Custody>(`/finance/custodies/${id}`, input),

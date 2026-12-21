@@ -19,7 +19,7 @@ import { BANK_METHODS, CURRENCIES, financeApi, financeKeys, money, today, useAcc
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
-import { beneficiariesApi, custodyApi, purposeOptions, useBeneficiaries, usePickedShipment, useShipmentSearch, useTransferPurposes, type Custody } from './custody-api';
+import { beneficiariesApi, custodyApi, DUTY_LABEL, purposeOptions, useBeneficiaries, usePickedShipment, useShipmentSearch, useTransferPurposes, type Custody } from './custody-api';
 import { useClearerCustodyConfirm } from './ClearerCustodyConfirm';
 import { officeApi, useExpenseTypes } from './office-api';
 import { partiesApi, usePartyOptions, PARTY_KINDS } from './parties-api';
@@ -573,6 +573,184 @@ export function ShippingLineDrawer({ open, onClose, custody }: { open: boolean; 
           <CorrectionNotice
             changes={accountId && accountId !== custody.sourceAccount.id ? [{ label: 'حُوِّل من', from: custody.sourceAccount.name, to: account?.name ?? '' }] : []}
             notes={[`يرجع المبلغ والعمولة إلى ${custody.sourceAccount.name} ويُخصمان من ${account?.name ?? ''}`]}
+          />
+        )}
+      </form>
+    </Shell>
+  );
+}
+
+/**
+ * «رسوم مدفوعة النافذة الموحدة»: the customs duties paid on the single window, once per
+ * shipment, from the EGP cash box or by bank transfer: on the shipment's costs at once (no
+ * settlement), and on the client's statement unless the company bears them.
+ */
+export function CustomsDutyDrawer({ open, onClose, custody }: { open: boolean; onClose: () => void; custody?: Custody | null }) {
+  const { data: accounts = [] } = useAccounts();
+  const { can } = useAuth();
+  const editing = !!custody;
+  // the treasury manager pays from the cash box too; the accountant from the bank only
+  const mayCash = can('finance.custody.manage');
+  const back = (a: MoneyAccount) =>
+    editing && a.id === custody.sourceAccount.id ? { ...a, balance: String(Number(a.balance) + Number(custody.amount) + Number(custody.bankCharges ?? 0)) } : a;
+  const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.currency === 'EGP' && (a.isActive || a.id === custody?.sourceAccount.id)).map(back);
+  const box = accounts.filter((a) => a.type === 'CASH' && a.currency === 'EGP' && a.isActive).map(back)[0];
+  const [search, setSearch] = useState('');
+  const { data: shipments } = useShipmentSearch(search);
+  const [shipmentId, setShipmentId] = useState<number | ''>('');
+  const [byBank, setByBank] = useState(true);
+  const [accountId, setAccountId] = useState<number | ''>('');
+  const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
+  const [reference, setReference] = useState('');
+  const [charges, setCharges] = useState('');
+  const [onClient, setOnClient] = useState(true);
+  const [onStatement, setOnStatement] = useState(true);
+  const [receiptNo, setReceiptNo] = useState('');
+  const [receiptHeld, setReceiptHeld] = useState(true);
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const account = banks.find((a) => a.id === accountId);
+
+  useEffect(() => {
+    if (!open) return;
+    const paidByBank = custody ? custody.sourceAccount.type === 'BANK' : true;
+    setShipmentId(custody?.shipment.id ?? '');
+    setByBank(paidByBank || !mayCash);
+    setAccountId(custody && paidByBank ? custody.sourceAccount.id : '');
+    setMethod('TRANSFER');
+    setReference(custody?.transferRef ?? '');
+    setCharges(custody && Number(custody.bankCharges ?? 0) > 0 ? String(Number(custody.bankCharges)) : '');
+    setOnClient(custody?.chargesOnClient ?? true);
+    setOnStatement(!custody?.items?.[0]?.notBillable);
+    setReceiptNo(custody?.items?.[0]?.receiptNo ?? '');
+    setReceiptHeld(custody?.items?.[0]?.receiptHeld ?? true);
+    setAmount(custody ? String(Number(custody.amount)) : '');
+    setDate(custody?.issueDate.slice(0, 10) ?? today());
+    setNotes(custody?.notes ?? '');
+    setProblems({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
+  }, [open]);
+
+  const bankPart = byBank
+    ? { bankAccountId: Number(accountId), paymentMethod: 'TRANSFER' as const, transferRef: reference.trim() || undefined, bankCharges: Number(charges || 0), chargesOnClient: onClient }
+    : {};
+  const save = useAction(
+    () =>
+      custody
+        ? custodyApi.updateIssue(custody.id, {
+            version: custody.version,
+            shipmentId: Number(shipmentId),
+            ...(byBank ? bankPart : { bankAccountId: null }),
+            receiptNo: receiptNo.trim() || undefined,
+            receiptHeld,
+            onStatement,
+            amount: Number(amount),
+            ...(date !== custody.issueDate.slice(0, 10) ? { issueDate: date } : {}),
+            notes: notes.trim() || null,
+          })
+        : custodyApi.issue({
+            shipmentId: Number(shipmentId),
+            holderType: 'CUSTOMS_DUTY',
+            ...bankPart,
+            receiptNo: receiptNo.trim() || undefined,
+            receiptHeld,
+            onStatement,
+            amount: Number(amount),
+            issueDate: date,
+            notes: notes.trim() || undefined,
+          }),
+    { success: editing ? 'تم حفظ التعديل' : `تم تسجيل ${DUTY_LABEL}`, invalidate: [financeKeys.all] },
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    if (!shipmentId) p.shipment = 'اختر الشحنة';
+    if (byBank) bankProblems(p, account, '', amount, charges);
+    else cashProblems(p, box, amount);
+    if ((receiptHeld || receiptNo.trim()) && !/^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$/.test(receiptNo.trim())) p.receiptNo = 'اكتب رقم سداد النافذة (حروف وأرقام وشرطة فقط)';
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    setProblems(p);
+    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, toastError);
+  };
+
+  return (
+    <Shell open={open} onClose={onClose} title={editing ? `تعديل ${custody.custodyNo}` : DUTY_LABEL} saving={save.isPending} submitLabel={editing ? 'احفظ التعديل' : 'سجّل السداد'} formId="duty-form">
+      <form id="duty-form" noValidate onSubmit={submit} className="space-y-4">
+        <ComboField
+          label="الشحنة"
+          placeholder="رقم الملف أو البوليصة أو العميل"
+          options={[
+            ...(custody && !shipments?.items.some((s) => s.id === custody.shipment.id)
+              ? [{ value: custody.shipment.id, label: `${custody.shipment.fileNo} · ${custody.shipment.client.name}` }]
+              : []),
+            ...(shipments?.items ?? []).map((s) => ({ value: s.id, label: `${s.fileNo} · ${s.client.name}` })),
+          ]}
+          value={shipmentId}
+          onChange={(v) => setShipmentId(v === '' ? '' : Number(v))}
+          onQueryChange={setSearch}
+          error={problems.shipment}
+        />
+        {mayCash && (
+          <Field label="من حساب">
+            <Segment<'CASH' | 'BANK'>
+              value={byBank ? 'BANK' : 'CASH'}
+              options={[
+                ['CASH', box?.name ?? 'الخزنة'],
+                ['BANK', 'البنك'],
+              ]}
+              onChange={(v) => setByBank(v === 'BANK')}
+            />
+          </Field>
+        )}
+        {byBank && (
+          <BankFields
+            banks={banks}
+            accountId={accountId}
+            setAccountId={setAccountId}
+            method={method}
+            setMethod={setMethod}
+            reference={reference}
+            setReference={setReference}
+            charges={charges}
+            setCharges={setCharges}
+            onClient={onClient}
+            setOnClient={setOnClient}
+            problems={problems}
+            transferOnly
+          />
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField
+            label="المبلغ"
+            dir="ltr"
+            inputMode="decimal"
+            value={amount}
+            error={problems.amount}
+            hint={!byBank && box ? `${box.name} · ${money(box.balance, box.currency)}` : undefined}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+          />
+          <div>
+            <TextField label={receiptHeld ? 'رقم سداد النافذة' : 'رقم سداد النافذة (اختياري)'} dir="ltr" value={receiptNo} error={problems.receiptNo} onChange={(e) => setReceiptNo(e.target.value)} />
+            <ReceiptHeldCheck held={receiptHeld} onChange={setReceiptHeld} />
+          </div>
+          <EntryDate editing={editing} label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-line bg-surface-2 p-3 text-sm">
+          <input type="checkbox" checked={onStatement} onChange={(e) => setOnStatement(e.target.checked)} className="mt-0.5 size-4 accent-[var(--gold)]" />
+          <span>
+            <b>تُحمَّل على العميل في الكشف</b>
+            <span className="block text-xs text-muted">{onStatement ? `تظهر في كشف العميل بند «${DUTY_LABEL}»` : 'تبقى في تكاليف الشحنة فقط، ولا تظهر في كشف العميل'}</span>
+          </span>
+        </label>
+        <TextField label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <p className="rounded-xl border border-success/30 bg-success/10 p-3 text-xs text-success">تُسجَّل مباشرة في تكاليف الشحنة بدون تصفية، ومرة واحدة فقط على الشحنة.</p>
+        {custody && accountId !== '' && byBank && accountId !== custody.sourceAccount.id && (
+          <CorrectionNotice
+            changes={[{ label: 'دُفعت من', from: custody.sourceAccount.name, to: account?.name ?? '' }]}
+            notes={[`يرجع المبلغ إلى ${custody.sourceAccount.name} ويُخصم من ${account?.name ?? ''}`]}
           />
         )}
       </form>

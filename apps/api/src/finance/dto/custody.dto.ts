@@ -101,6 +101,11 @@ export class IssueCustodyDto extends BankPaymentDto {
   @IsBoolean()
   chargesOnClient?: boolean;
 
+  /** The customs duties: on the client's statement (default), or the company bears them */
+  @IsOptional()
+  @IsBoolean()
+  onStatement?: boolean;
+
   /** A transfer to a shipping line paid by the agencies' representative's visa: who */
   @IsOptional()
   @IsInt()
@@ -169,6 +174,11 @@ export class UpdateIssueDto extends BankPaymentDto {
   @IsOptional()
   @IsBoolean()
   chargesOnClient?: boolean;
+
+  /** The customs duties: on the client's statement (default), or the company bears them */
+  @IsOptional()
+  @IsBoolean()
+  onStatement?: boolean;
 
   /** A transfer to a shipping line: paid by the representative's visa (null: by bank to the agency) */
   @IsOptional()

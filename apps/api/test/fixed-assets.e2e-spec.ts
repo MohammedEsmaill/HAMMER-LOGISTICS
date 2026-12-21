@@ -35,6 +35,8 @@ describe('Fixed assets (e2e)', () => {
       .api(hr)
       .post('/api/finance/assets/existing', { category: 'PRINTER', name: 'طابعة صغيرة', acquiredOn: '2025-01-10', cost: 1500 })
       .expect(400);
+    // other files may have put assets in the books before: what this one adds
+    const was = (await tb()).lines;
     const res = await ctx
       .api(hr)
       .post('/api/finance/assets/existing', { category: 'COMPUTER', name: 'كمبيوتر الحسابات', serialNo: 'SN-1001', acquiredOn: '2024-01-15', cost: 24000 })
@@ -45,13 +47,14 @@ describe('Fixed assets (e2e)', () => {
     expect(res.body.depreciation.monthly).toBe('400.00');
     expect(Number(res.body.depreciation.accumulated)).toBe(400 * res.body.depreciation.monthsDone);
     const lines = (await tb()).lines;
-    expect(closing(lines, 'FIXED_ASSETS')).toBe(24000);
-    expect(closing(lines, 'ACC_DEPRECIATION')).toBe(-Number(res.body.depreciation.accumulated));
+    const added = (code: string) => closing(lines, code) - closing(was, code);
+    expect(added('FIXED_ASSETS')).toBe(24000);
+    expect(added('ACC_DEPRECIATION')).toBe(-Number(res.body.depreciation.accumulated));
     // it entered the books today: what it lost before is in its opening entry, not this year's
     // expense; registered on a month's last day, that month's share is the month's expense
     const now = new Date();
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate() === now.getUTCDate();
-    expect(closing(lines, 'DEPRECIATION')).toBe(monthEnd ? 400 : 0);
+    expect(added('DEPRECIATION')).toBe(monthEnd ? 400 : 0);
   });
 
   it('buys a laptop from the cash box: money out, the approval cycle, HR may not', async () => {

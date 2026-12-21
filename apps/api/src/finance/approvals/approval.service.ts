@@ -1,4 +1,5 @@
 import { seesSpecial } from '../../shipments/special-case';
+import { directLabel } from '../direct-payments';
 import { bankChargesOf } from '../bank-charges';
 import { misplacedCards } from '../card-misuse';
 import { approvedForClearer } from '../clearer-messages';
@@ -582,10 +583,7 @@ export class ApprovalService {
               where: { id: { in: custodyIds }, directTransfer: true },
               select: { id: true, holderType: true },
             })
-          ).map((c) => [
-            c.id,
-            c.holderType === 'WAY_OUT' ? 'معاملة دولاري' : 'تحويل لخط ملاحي',
-          ])
+          ).map((c) => [c.id, directLabel(c.holderType)])
         : [],
     );
     // a bank's interest (عائد دائن) is kept with the other operations

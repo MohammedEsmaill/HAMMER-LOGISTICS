@@ -38,8 +38,8 @@ describe('Agency commissions: one per permit, paid by group (e2e)', () => {
         .post(
           '/api/shipments',
           fx.seaImport({
-            referenceNumber: `880000000000000000${n}`,
-            mblNumber: `QA88MBL${n}`,
+            referenceNumber: `410000000000000000${n}`,
+            mblNumber: `QA41MBL${n}`,
           }),
         )
         .expect(201)
@@ -67,7 +67,7 @@ describe('Agency commissions: one per permit, paid by group (e2e)', () => {
 
   beforeAll(async () => {
     ctx = await createTestContext();
-    fx = await shipmentFixtures(ctx, '88', '88');
+    fx = await shipmentFixtures(ctx, '41', '41');
     bank = (
       await ctx
         .api(ctx.ceoToken)

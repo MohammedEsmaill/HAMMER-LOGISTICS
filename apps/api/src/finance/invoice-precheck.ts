@@ -1,4 +1,5 @@
 import { ApprovalStatus } from '@prisma/client';
+import { directLabel } from './direct-payments';
 import { alertUsers, usersWithPermission } from '../inbox/alert-users';
 import { isSeaImport } from '../nafeza/nafeza.service';
 import { asNafeza } from '../nafeza/nafeza-state';
@@ -66,11 +67,7 @@ const daysAgo = (d: Date) => {
 
 /** A custody row in words: a shipping line transfer, a dollar transaction or a custody. */
 const custodyKind = (c: { directTransfer: boolean; holderType: string }) =>
-  c.directTransfer
-    ? c.holderType === 'WAY_OUT'
-      ? 'معاملة دولاري'
-      : 'تحويل لخط ملاحي'
-    : 'عهدة';
+  c.directTransfer ? directLabel(c.holderType) : 'عهدة';
 
 /** The rejected operations on the shipment, each with who recorded it (to correct it). */
 export async function rejectedRows(db: Db, shipmentId: number) {
@@ -78,7 +75,7 @@ export async function rejectedRows(db: Db, shipmentId: number) {
     SELECT 'إيصال فيزا ' || coalesce("reference", '#' || "id") AS ref, "created_by" AS by FROM "card_payments"
      WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "voided_at" IS NULL
     UNION ALL
-    SELECT CASE WHEN "direct_transfer" THEN CASE WHEN "holder_type" = 'WAY_OUT' THEN 'معاملة دولاري ' ELSE 'تحويل لخط ملاحي ' END ELSE 'عهدة ' END || "custody_no", "created_by" FROM "custodies"
+    SELECT CASE WHEN "direct_transfer" THEN CASE WHEN "holder_type" = 'WAY_OUT' THEN 'معاملة دولاري ' WHEN "holder_type" = 'CUSTOMS_DUTY' THEN 'رسوم مدفوعة النافذة الموحدة ' ELSE 'تحويل لخط ملاحي ' END ELSE 'عهدة ' END || "custody_no", "created_by" FROM "custodies"
      WHERE "shipment_id" = ${shipmentId} AND "approval_status" = 'REJECTED' AND "cancelled_at" IS NULL
     UNION ALL
     SELECT 'تصفية ' || "settlement_no", "created_by" FROM "clearer_settlements"

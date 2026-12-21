@@ -13,6 +13,7 @@ import { api } from '@/lib/api-client';
 import { financeKeys, money, STATUS } from './api';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CustodyDrawer, IssueCustodyDrawer, type PickedShipment } from './CustodyDrawers';
+import { DUTY_LABEL } from './custody-api';
 import { DocumentDrawers } from './DocumentDrawers';
 import { SettlementDrawer } from './SettlementDrawer';
 import { usePermitCopies } from './permit-api';
@@ -59,7 +60,10 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const custodyTotal = custodies.filter((c) => c.status === 'OPEN' || (saved && c.settlementId === saved.id)).reduce((t, c) => t + Number(c.amount), 0);
   const cashTotal = cash.reduce((t, i) => t + Number(i.amount), 0);
   const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
-  const others = view.custodies.filter((c) => c.holderType !== 'CLEARER');
+  // رسوم مدفوعة النافذة الموحدة: once on the shipment, its own card
+  const duty = view.custodies.find((c) => c.holderType === 'CUSTOMS_DUTY' && !c.cancelledAt);
+  const dutyTotal = duty ? Number(duty.spentAmount) : 0;
+  const others = view.custodies.filter((c) => c.holderType !== 'CLEARER' && c.holderType !== 'CUSTOMS_DUTY');
   const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
   const copies = permits?.items ?? [];
   const copiesTotal = copies.reduce((t, c) => t + Number(c.amount) + Number(c.tip), 0);
@@ -280,6 +284,34 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
         )}
 
         <section className="space-y-2 rounded-2xl border border-line p-4">
+          <h3 className="font-bold text-gold">{DUTY_LABEL}</h3>
+          {!duty ? (
+            <p className="text-sm text-muted">لم تُسجَّل بعد. تُسجَّل مرة واحدة من «اليوميات».</p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCustodyId(duty.id)}
+              className="focus-ring w-full rounded-xl border border-line p-3 text-start text-sm transition-colors hover:border-gold/50"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <b dir="ltr">{duty.custodyNo}</b>
+                <b dir="ltr" className="text-base">
+                  {money(duty.spentAmount, duty.currency)}
+                </b>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                <span>{formatDate(duty.issueDate)}</span>
+                <span>
+                  رقم السداد <b dir="ltr" className="text-ink">{duty.items[0]?.receiptNo ?? '—'}</b>
+                </span>
+                <Badge tone="gold">{duty.sourceAccount.name}</Badge>
+                {duty.items[0]?.notBillable && <Badge tone="muted">على الشركة</Badge>}
+              </div>
+            </button>
+          )}
+        </section>
+
+        <section className="space-y-2 rounded-2xl border border-line p-4">
           <h3 className="font-bold text-gold">مصاريف أخرى على الشحنة</h3>
           {others.length === 0 ? (
             <p className="text-sm text-muted">لا يوجد.</p>
@@ -307,12 +339,13 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
 
         <section className="space-y-2 rounded-2xl border border-line p-4 text-sm">
           <h3 className="font-bold text-gold">إجمالي مصاريف التخليص</h3>
+          {duty && <Line label={DUTY_LABEL} value={dutyTotal} />}
           <Line label="فيزا (بالعمولة)" value={cardTotal} />
           <Line label="نقدي من التصفية" value={cashTotal} />
           <Line label="عهد المندوبين والتحويلات" value={othersTotal} />
           {copies.length > 0 && <Line label="نسخ السماح (بالإكرامية)" value={copiesTotal} />}
           <Line label="فئة المستخلص" value={fee} />
-          <Line label="الإجمالي" value={cardTotal + cashTotal + othersTotal + copiesTotal + fee} strong />
+          <Line label="الإجمالي" value={dutyTotal + cardTotal + cashTotal + othersTotal + copiesTotal + fee} strong />
         </section>
       </div>
 

@@ -18,6 +18,7 @@ import { BANK_METHODS, CURRENCIES, financeKeys, money, today, useAccounts } from
 import {
   custodyApi,
   HOLDERS,
+  directLabel,
   purposeOptions,
   useTransferPurposes,
   useCustody,
@@ -36,7 +37,7 @@ import { BeneficiaryPicker } from './BeneficiaryPicker';
 import { ApprovalTrail } from './MovementDrawers';
 import { BankPaymentFields, bankPaymentBody, bankPaymentProblems, EMPTY_BANK_PAYMENT, type BankPaymentValue } from './BankPaymentFields';
 import { accountOptions, useEditable } from './finance-helpers';
-import { ShippingLineDrawer, UsdCashDrawer } from './AccountantForms';
+import { CustomsDutyDrawer, ShippingLineDrawer, UsdCashDrawer } from './AccountantForms';
 import { ReceiptHeldCheck } from './ReceiptHeld';
 import { CorrectionNotice } from './CorrectionNotice';
 import { receiptLabel } from './receipts-api';
@@ -79,7 +80,7 @@ export function IssueCustodyDrawer({
   // cash custodies are the treasury manager's; the accountant pays by bank only
   const cash = can('finance.custody.manage');
   // a transfer to a shipping line has its own form (the journal's «تحويل لخط ملاحي»)
-  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => h !== 'BANK_TRANSFER' && (cash || h === 'CLEARER'));
+  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => h !== 'BANK_TRANSFER' && h !== 'CUSTOMS_DUTY' && (cash || h === 'CLEARER'));
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const initialHolder: HolderType = holder ?? (cash ? 'AGENT' : 'CLEARER');
   const [holderType, setHolderType] = useState<HolderType>(initialHolder);
@@ -496,7 +497,7 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       open={!!custodyId}
       onClose={onClose}
       width="max-w-3xl"
-      title={`${custody.directTransfer ? (custody.holderType === 'WAY_OUT' ? 'معاملة دولاري' : 'تحويل لخط ملاحي') : 'عهدة'} ${custody.custodyNo}`}
+      title={`${custody.directTransfer ? directLabel(custody.holderType) : 'عهدة'} ${custody.custodyNo}`}
       footer={
         editing && (
           <div className="flex justify-end gap-2">
@@ -766,6 +767,8 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
       {closedTransfer &&
         (custody.holderType === 'WAY_OUT' ? (
           <UsdCashDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />
+        ) : custody.holderType === 'CUSTOMS_DUTY' ? (
+          <CustomsDutyDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />
         ) : (
           <ShippingLineDrawer open={editingTransfer} onClose={() => setEditingTransfer(false)} custody={custody} />
         ))}

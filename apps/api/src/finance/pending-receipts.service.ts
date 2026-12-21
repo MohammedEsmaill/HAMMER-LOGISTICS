@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { directLabel } from './direct-payments';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
@@ -232,7 +233,7 @@ export class PendingReceiptsService {
           what: c?.directTransfer
             ? c.holderType === 'WAY_OUT'
               ? `معاملة دولاري · ${i.expenseType.name}`
-              : 'تحويل لخط ملاحي'
+              : directLabel(c.holderType)
             : s
               ? `تصفية الشحنة · ${i.expenseType.name}`
               : `تصفية عهدة · ${i.expenseType.name}`,

@@ -150,7 +150,11 @@ export class DashboardService {
             c.agent?.fullName ??
             c.clearer?.fullName ??
             c.beneficiary?.name ??
-            (c.holderType === 'WAY_OUT' ? 'معاملة دولاري' : 'تحويل بنكي'),
+            (c.holderType === 'WAY_OUT'
+              ? 'معاملة دولاري'
+              : c.holderType === 'CUSTOMS_DUTY'
+                ? 'رسوم مدفوعة النافذة الموحدة'
+                : 'تحويل بنكي'),
           fileNo: c.shipment.fileNo,
           amount: fixed(c.amount),
           currency: c.currency,

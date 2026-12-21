@@ -2,7 +2,7 @@ import { personName } from '@/lib/format';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CollectionDrawer } from './AccountActionDrawers';
 import { TransportPaymentDrawer } from '../transport/TransportDrawers';
-import { ArrowLeftRight, CalendarDays, Banknote, Building2, CreditCard, FileBarChart, FileText, DollarSign, HandCoins, HardHat, Landmark, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Banknote, Building2, CreditCard, FileBarChart, FileText, DollarSign, HandCoins, HardHat, Landmark, Plus, Truck, UserRound, Receipt, RotateCcw, Ship, Stamp, Wallet, type LucideIcon } from 'lucide-react';
 import { ClearerPaymentDrawer } from './ClearerLedger';
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
@@ -21,7 +21,8 @@ import { SelectField } from '@/components/ui/SelectField';
 import { formatDate } from '@/lib/format';
 import { CURRENCIES, money, STATUS, today, useAccounts, type ApprovalStatus, type Currency } from './api';
 import { IssueCustodyDrawer } from './CustodyDrawers';
-import { AccountantExpenseDrawer, CardFundingDrawer, ClearerCustodyDrawer, InterestDrawer, InternalTransferDrawer, ShippingLineDrawer, TreasuryTransferDrawer, UsdCashDrawer, type AccountantForm } from './AccountantForms';
+import { AccountantExpenseDrawer, CardFundingDrawer, ClearerCustodyDrawer, CustomsDutyDrawer, InterestDrawer, InternalTransferDrawer, ShippingLineDrawer, TreasuryTransferDrawer, UsdCashDrawer, type AccountantForm } from './AccountantForms';
+import { DUTY_LABEL } from './custody-api';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
 import { PartyMovementDrawer } from './PartyDrawers';
 import {
@@ -43,7 +44,7 @@ import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 import { usePendingReceipts } from './receipts-api';
 import { HistoryButton } from '../audit/HistoryButton';
 
-type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'PERMIT' | 'CARD' | 'TRUCK' | 'COLLECT' | 'CARD_FUND' | AccountantForm;
+type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'PERMIT' | 'CARD' | 'TRUCK' | 'COLLECT' | 'CARD_FUND' | 'DUTY' | AccountantForm;
 
 type Kind = { kind: NewKind; label: string; icon: LucideIcon; any: Permission[] };
 const BANK = 'finance.bank.record' as const;
@@ -51,6 +52,7 @@ const BANK = 'finance.bank.record' as const;
 /** The accountant: every operation, from the bank only. */
 const ACCOUNTANT_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: [BANK] },
+  { kind: 'DUTY', label: DUTY_LABEL, icon: Stamp, any: [BANK] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: [BANK] },
   { kind: 'PERMIT', label: 'عهدة نسخ سماح', icon: FileText, any: ['finance.fees.pay', BANK] },
   { kind: 'EXPENSE' as NewKind, label: 'مصروف عمومي', icon: Receipt, any: [BANK] },
@@ -70,6 +72,7 @@ const ACCOUNTANT_KINDS: Kind[] = [
 /** The treasury manager: his own forms, cash or bank. */
 const TREASURY_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage'] },
+  { kind: 'DUTY', label: DUTY_LABEL, icon: Stamp, any: ['finance.custody.manage'] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage'] },
   { kind: 'PERMIT', label: 'عهدة نسخ سماح', icon: FileText, any: ['finance.fees.pay', BANK] },
   { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
@@ -87,6 +90,7 @@ const TREASURY_KINDS: Kind[] = [
 /** The CEO and the accounts manager: every operation, cash or bank. */
 const ALL_KINDS: Kind[] = [
   { kind: 'SHIP', label: 'تحويل لخط ملاحي', icon: Ship, any: ['finance.custody.manage', BANK] },
+  { kind: 'DUTY', label: DUTY_LABEL, icon: Stamp, any: ['finance.custody.manage', BANK] },
   { kind: 'CLEARER', label: 'عهدة مستخلص', icon: HardHat, any: ['finance.custody.manage', BANK] },
   { kind: 'PERMIT', label: 'عهدة نسخ سماح', icon: FileText, any: ['finance.fees.pay', BANK] },
   { kind: 'AGENT', label: 'عهدة مندوب', icon: UserRound, any: ['finance.custody.manage'] },
@@ -129,7 +133,7 @@ export function JournalTable({
         <div className="whitespace-nowrap">
           {/* a transfer to a shipping line (TL…) is kept with the custodies, but is not one */}
           <div className="font-semibold">
-            {r.type === 'CUSTODY' && r.ref.startsWith('TL') ? 'تحويل لخط ملاحي' : r.type === 'CUSTODY' && r.ref.startsWith('UD') ? 'معاملة دولاري' : r.type === 'OTHER' && r.ref.startsWith('IR') ? 'عائد دائن' : JOURNAL_TYPES[r.type].label}
+            {r.type === 'CUSTODY' && r.ref.startsWith('TL') ? 'تحويل لخط ملاحي' : r.type === 'CUSTODY' && r.ref.startsWith('UD') ? 'معاملة دولاري' : r.type === 'CUSTODY' && r.ref.startsWith('CD') ? DUTY_LABEL : r.type === 'OTHER' && r.ref.startsWith('IR') ? 'عائد دائن' : JOURNAL_TYPES[r.type].label}
           </div>
           <div className="text-xs text-muted" dir="ltr">
             {r.ref}
@@ -442,6 +446,7 @@ export default function JournalPage() {
       <OtherDrawer movement={null} open={creating === 'OTHER'} onClose={() => setCreating(null)} />
 
       <ShippingLineDrawer open={creating === 'SHIP'} onClose={() => setCreating(null)} />
+      <CustomsDutyDrawer open={creating === 'DUTY'} onClose={() => setCreating(null)} />
       <InterestDrawer open={creating === 'INTEREST'} onClose={() => setCreating(null)} />
       <ClearerCustodyDrawer open={creating === 'CLEARER'} onClose={() => setCreating(null)} cash={treasury || everything} />
       {/* the fixed list for everyone; cash too for who pays from the cash box */}

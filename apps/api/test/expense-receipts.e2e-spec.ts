@@ -25,9 +25,9 @@ describe('General expenses: a receipt by the item (e2e)', () => {
       await ctx
         .api(ctx.ceoToken)
         .post('/api/finance/accounts', {
-          name: 'بنك الإيصالات',
+          name: 'بنك إيصالات البنود',
           bankName: 'CIB',
-          accountNumber: 'EG7700',
+          accountNumber: 'EG7702',
           currency: 'EGP',
           openingBalance: 100000,
         })

@@ -30,10 +30,10 @@ describe('A listed receipt repeated on a settlement, one per container (e2e)', (
 
   beforeAll(async () => {
     ctx = await createTestContext();
-    fx = await shipmentFixtures(ctx, '76', '76');
-    treasury = (await ctx.userWithRole('765', 'TREASURY_MANAGER', 'ACCOUNTS'))
+    fx = await shipmentFixtures(ctx, '34', '34');
+    treasury = (await ctx.userWithRole('3410', 'TREASURY_MANAGER', 'ACCOUNTS'))
       .token;
-    accountant = (await ctx.userWithRole('766', 'ACCOUNTANT', 'ACCOUNTS'))
+    accountant = (await ctx.userWithRole('3411', 'ACCOUNTANT', 'ACCOUNTS'))
       .token;
     const cash = await ctx.prisma.moneyAccount.findFirstOrThrow({
       where: { type: 'CASH', currency: 'EGP' },
@@ -54,7 +54,7 @@ describe('A listed receipt repeated on a settlement, one per container (e2e)', (
           '/api/shipments',
           fx.seaImport({
             customsRegime: 'TEMPORARY',
-            referenceNumber: '7600000000000000001',
+            referenceNumber: '3400000000000000001',
             containers: [
               {
                 containerNo: containerNo('TGHU283551'),
