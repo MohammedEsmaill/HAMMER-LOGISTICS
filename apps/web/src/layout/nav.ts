@@ -34,6 +34,7 @@ import {
   Users,
   type LucideIcon,
   ClipboardCheck,
+  Percent,
 } from 'lucide-react';
 import type { Permission } from '@/auth/permissions';
 
@@ -158,6 +159,14 @@ export const NAV: NavItem[] = [
     icon: Landmark,
     group: 'finance',
     any: ['finance.balances.view', 'finance.accounts.manage'],
+  },
+  {
+    // the agencies' delegates' commission on each permit collected, paid by group
+    to: '/agency-commissions',
+    label: 'عمولات التوكيلات',
+    icon: Percent,
+    group: 'finance',
+    any: ['finance.expenses.manage', 'finance.bank.record', 'finance.review', 'finance.manager_approve', 'finance.approve', 'finance.journal.view'],
   },
   {
     to: '/internal-accounts',

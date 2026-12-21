@@ -1,3 +1,7 @@
+import {
+  AgencyCommissionsController,
+  AgencyCommissionsService,
+} from './agency-commissions';
 import { LookupsModule } from '../lookups/lookups.module';
 import {
   PartiesController,
@@ -94,6 +98,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
 @Module({
   imports: [LookupsModule, WhatsappModule],
   controllers: [
+    AgencyCommissionsController,
     MoneyAccountsController,
     TransfersController,
     OtherMovementsController,
@@ -134,6 +139,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
     CancellationsController,
   ],
   providers: [
+    AgencyCommissionsService,
     PendingReceiptsService,
     CustodyRequestsService,
     LedgerService,

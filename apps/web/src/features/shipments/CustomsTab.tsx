@@ -53,7 +53,8 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
   // a special-case client's (حالة خاصة): the certificate only
   const all = SHIPMENT_TYPES[shipment.kind].customsFields;
   const fields = useMemo(
-    () => (shipment.client.specialCase ? all.filter((f) => f === 'certificateNo' || f === 'certificateDate') : all),
+    // and the permit's date: its agency commission (جروب واي آوت)
+    () => (shipment.client.specialCase ? all.filter((f) => f === 'certificateNo' || f === 'certificateDate' || f === 'deliveryOrderDate') : all),
     [all, shipment.client.specialCase],
   );
   const initial = useMemo(() => valuesOf(shipment, fields), [shipment, fields]);

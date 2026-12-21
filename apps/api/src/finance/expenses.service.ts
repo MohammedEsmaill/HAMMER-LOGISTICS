@@ -427,7 +427,15 @@ export class ExpensesService {
     return expense;
   }
 
-  async create(actor: AuthUser, dto: CreateExpenseDto) {
+  async create(
+    actor: AuthUser,
+    dto: CreateExpenseDto,
+    /** a payment made from another screen (عمولات التوكيلات): no receipt asked, and what it paid linked in the same transaction */
+    opts: {
+      noReceipt?: boolean;
+      paid?: (tx: Tx, expenseId: number) => Promise<void>;
+    } = {},
+  ) {
     const id = await this.prisma.$transaction(async (tx) => {
       const account = dto.accountId
         ? await egpPayingAccount(tx, dto.accountId)
@@ -446,7 +454,8 @@ export class ExpensesService {
         dto.category,
         can(actor, 'finance.expenses.manage'),
       );
-      if (type.requiresReceipt && dto.receiptHeld !== false && !dto.receiptNo)
+      const needsReceipt = type.requiresReceipt && !opts.noReceipt;
+      if (needsReceipt && dto.receiptHeld !== false && !dto.receiptNo)
         throw new BadRequestException(
           `«${type.name}» يحتاج رقم الإيصال (أو أزل «الإيصال الأصلي معي»)`,
         );
@@ -471,11 +480,7 @@ export class ExpensesService {
           amount: decimal(dto.amount),
           receiptNo: dto.receiptNo?.toUpperCase() ?? null,
           // an item with no receipt to wait for: never «بانتظار الإيصال»
-          ...receiptHeld(
-            type.requiresReceipt ? dto.receiptHeld : true,
-            null,
-            actor.id,
-          ),
+          ...receiptHeld(needsReceipt ? dto.receiptHeld : true, null, actor.id),
           expenseDate,
           accountId: account.id,
           notes: dto.notes,
@@ -484,6 +489,7 @@ export class ExpensesService {
         },
       });
       await this.post(tx, expense, actor.id);
+      if (opts.paid) await opts.paid(tx, expense.id);
       await this.audit.log(
         {
           userId: actor.id,

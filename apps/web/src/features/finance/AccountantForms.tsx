@@ -1667,3 +1667,105 @@ export function CardFundingDrawer({ open, onClose }: { open: boolean; onClose: (
     </Shell>
   );
 }
+
+/** عمولات التوكيلات: pays the chosen permits of one group, a general expense on «عمولات». */
+export function CommissionPayDrawer({
+  open,
+  onClose,
+  groupName,
+  ids,
+  amount,
+  cash = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  groupName: string;
+  ids: number[];
+  amount: number;
+  cash?: boolean;
+}) {
+  const { data: accounts = [] } = useAccounts();
+  const banks = accounts.filter((a) => a.type === 'BANK' && a.ownership === 'COMPANY' && a.isActive && a.currency === 'EGP');
+  const box = egpBox(accounts);
+  const [byBank, setByBank] = useState(!cash);
+  const [accountId, setAccountId] = useState<number | ''>('');
+  const [method, setMethod] = useState<BankPaymentMethod>('TRANSFER');
+  const [reference, setReference] = useState('');
+  const [charges, setCharges] = useState('');
+  const [date, setDate] = useState(today());
+  const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const account = banks.find((a) => a.id === accountId);
+
+  useEffect(() => {
+    if (!open) return;
+    setByBank(!cash);
+    setAccountId('');
+    setMethod('TRANSFER');
+    setReference('');
+    setCharges('');
+    setDate(today());
+    setNotes('');
+    setProblems({});
+  }, [open, cash]);
+
+  const save = useAction(
+    () =>
+      api.post('/finance/agency-commissions/pay', {
+        ids,
+        ...(byBank ? { accountId: Number(accountId), paymentMethod: method, reference: reference.trim() || undefined, bankCharges: Number(charges || 0) } : {}),
+        expenseDate: date,
+        notes: notes.trim() || undefined,
+      }),
+    { success: 'تم صرف العمولة', invalidate: [financeKeys.all, ['finance', 'agency-commissions']] },
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p: Record<string, string> = {};
+    const total = String(amount);
+    if (byBank) bankProblems(p, account, reference, total, charges);
+    else cashProblems(p, box, total);
+    if (!date || date > today()) p.date = 'التاريخ مطلوب، ولا يجوز أن يكون في المستقبل';
+    setProblems(p);
+    if (Object.keys(p).length === 0) save.mutateAsync(undefined).then(onClose, () => undefined);
+  };
+
+  return (
+    <Shell open={open} onClose={onClose} title={`صرف عمولة · ${groupName}`} saving={save.isPending} submitLabel="صرف" formId="commission-form">
+      <form id="commission-form" noValidate onSubmit={submit} className="space-y-4">
+        <div className="rounded-xl border border-line bg-surface-2 p-3">
+          <div className="text-xs text-muted">المبلغ</div>
+          <b className="text-xl text-gold" dir="ltr">
+            {money(amount)}
+          </b>
+          <span className="ms-2 text-sm text-muted">{ids.length} إذن</span>
+          {problems.amount && <p className="mt-1 text-sm text-danger">{problems.amount}</p>}
+        </div>
+        {cash && <PaySegment byBank={byBank} onChange={setByBank} />}
+        {byBank ? (
+          <BankFields
+            banks={banks}
+            accountId={accountId}
+            setAccountId={setAccountId}
+            method={method}
+            setMethod={setMethod}
+            reference={reference}
+            setReference={setReference}
+            charges={charges}
+            setCharges={setCharges}
+            problems={problems}
+            accountLabel="دُفع من"
+          />
+        ) : (
+          box && <div className="text-sm text-muted">من {box.name} · رصيد {money(box.balance, box.currency)}</div>
+        )}
+        <EntryDate label="التاريخ" type="date" value={date} max={today()} error={problems.date} onChange={(e) => setDate(e.target.value)} />
+        <TextField label="ملاحظات (اختياري)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <p className="text-xs text-muted">
+          يُسجَّل «مصروف عمومي» على بند «عمولات» باسم {groupName}، ويمر بالاعتماد كأي مصروف. وإذا أُلغي المصروف تعود الأذونات مستحقة.
+        </p>
+      </form>
+    </Shell>
+  );
+}

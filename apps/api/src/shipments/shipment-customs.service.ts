@@ -1,3 +1,4 @@
+import { syncAgencyCommission } from '../finance/agency-commissions';
 import { isSpecialShipment } from './special-case';
 import { assertShipmentDataEditable } from './invoiced-lock';
 import {
@@ -90,11 +91,15 @@ export class ShipmentCustomsService {
     const special = await isSpecialShipment(this.prisma, id);
     if (special) {
       const other = sent.filter(
-        (f) => f !== 'certificateNo' && f !== 'certificateDate',
+        (f) =>
+          f !== 'certificateNo' &&
+          f !== 'certificateDate' &&
+          // the permit's date: its agency commission (WAY OUT)
+          f !== 'deliveryOrderDate',
       );
       if (other.length || dto.noInspection !== undefined || dto.inspectionNote !== undefined)
         throw new BadRequestException(
-          'شحنة عميل حالة خاصة: يُسجَّل من النافذة رقم الشهادة وتاريخها فقط',
+          'شحنة عميل حالة خاصة: يُسجَّل من النافذة رقم الشهادة وتاريخها وتاريخ سحب الإذن فقط',
         );
     }
 
@@ -158,6 +163,9 @@ export class ShipmentCustomsService {
       await tx.shipment.update({ where: { id }, data });
       await this.log(tx, actor, 'UPDATE_CUSTOMS', id, before);
       if (!special) await this.moveByDates(tx, actor, before, sent, dto);
+      // the permit collected: its agency commission (عمولات التوكيلات)
+      if (sent.includes('deliveryOrderDate'))
+        await syncAgencyCommission(tx, id);
     });
     return this.shipments.get(actor, id);
   }
