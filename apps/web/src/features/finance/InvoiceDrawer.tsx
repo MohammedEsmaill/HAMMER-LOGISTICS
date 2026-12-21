@@ -12,7 +12,7 @@ export function InvoiceDrawer({ invoiceId, onClose }: { invoiceId: number | null
   const { data: invoice, error } = useInvoice(invoiceId);
   const { data: company } = useCompany();
   return (
-    <Drawer open={!!invoiceId} onClose={onClose} width="max-w-4xl" title={invoice ? (invoice.type === 'PRICE_STATEMENT' ? `بيان سعر · ${invoice.shipment.fileNo}` : `${invoice.type} ${invoiceNumber(invoice)}`) : 'الفاتورة'}>
+    <Drawer open={!!invoiceId} onClose={onClose} width="max-w-4xl" title={invoice ? (invoice.type === 'PRICE_STATEMENT' ? `بيان سعر · ${invoice.shipment.fileNo}` : `${invoice.type === 'EXTRA' ? 'فاتورة إضافية' : invoice.type} ${invoiceNumber(invoice)}`) : 'الفاتورة'}>
       {error ? <ErrorBox error={error} /> : null}
       {invoice && company && (
         <div className="space-y-4">

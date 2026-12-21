@@ -22,6 +22,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: 
   const s = invoice.shipment;
   const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE, TRUCKING and the بيان سعر print alike
   const priceStatement = invoice.type === 'PRICE_STATEMENT';
+  // فاتورة إضافية: the seller (above) and the buyer only, nothing of the shipment
+  const extra = invoice.type === 'EXTRA';
   const parties = partiesOf(s);
   const border = { style: 'thin' as const };
   const box = { top: border, left: border, bottom: border, right: border };
@@ -71,6 +73,8 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: 
         ['Value Date:', printDate(invoice.valueDate)],
       ]
     : [['Customer name :', s.factory.name], ['Date :', printDate(invoice.invoiceDate)]];
+  if (extra) left.splice(2, 1);
+  if (!extra)
   left.push(
     ['Currency :', invoice.currency],
     ['HB/L NO. :', s.hblNumber ?? ''],
@@ -81,8 +85,11 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: 
     ['Certificate No:', s.certificateNo ?? ''],
     ['RELEASE DATE :', printDate(s.releaseDate)],
   );
-  if (clearance) left.push(['Customer Ref :', invoice.customerRef ?? '']);
-  const right: [string, string][] = [
+  if (extra) left.push(['Currency :', invoice.currency]);
+  else if (clearance) left.push(['Customer Ref :', invoice.customerRef ?? '']);
+  const right: [string, string][] = extra
+    ? [['Bill To :', s.factory.name], ['Address :', s.factory.address], ['Tax No :', s.factory.taxNumber]]
+    : [
     ...(clearance
       ? ([['Bill To :', s.factory.name], ['Address :', s.factory.address], ['Tax No :', s.factory.taxNumber]] as [string, string][])
       : ([['Address :', s.factory.address], ['', '']] as [string, string][])),
@@ -176,7 +183,7 @@ export async function downloadInvoiceExcel(invoice: PrintableInvoice, settings: 
     const totals: [string, string | number][] = [
       ['SubTotal', Number(invoice.subtotal)],
       [priceStatement ? 'VAT' : `VAT ${plain(invoice.vatRate)}%`, Number(invoice.vatAmount)],
-      ...(priceStatement ? [] : ([['W.H.T', Number(invoice.wht)]] as [string, number][])),
+      ...(priceStatement || extra ? [] : ([['W.H.T', Number(invoice.wht)]] as [string, number][])),
       ['Invoice Total (Currency)', `${Number(invoice.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${invoice.currency})`],
       [`Currency: ${invoice.currency}`, ''],
       ['Total In words:', amountInWords(invoice.total, invoice.currency)],

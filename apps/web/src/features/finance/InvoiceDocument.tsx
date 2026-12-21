@@ -110,6 +110,8 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
   const s = invoice.shipment;
   const clearance = invoice.type !== 'STATEMENT'; // CLEARANCE, TRUCKING and the بيان سعر print alike
   const priceStatement = invoice.type === 'PRICE_STATEMENT';
+  // فاتورة إضافية: the seller (above) and the buyer only, nothing of the shipment
+  const extra = invoice.type === 'EXTRA';
   const parties = partiesOf(s);
   const stamp = stampOf(invoice);
   const [c40, c20, lcl] = containersText(s.containers);
@@ -153,6 +155,20 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
       )}
       {!clearance && <div className="mt-3 font-bold">Date {printDate(invoice.invoiceDate)}</div>}
 
+      {extra ? (
+        <section className="mt-2 grid grid-cols-2 border-2 border-black px-1 py-1">
+          <div>
+            <Field label="Invoice Number:">{invoiceNumber(invoice)}</Field>
+            <Field label="Invoice Date:">{printDate(invoice.invoiceDate)}</Field>
+            <Field label="Currency :">{invoice.currency}</Field>
+          </div>
+          <div>
+            <Field label="Bill To :">{s.factory.name}</Field>
+            <Field label="Address :">{s.factory.address}</Field>
+            <Field label="Tax No :">{s.factory.taxNumber}</Field>
+          </div>
+        </section>
+      ) : (
       <section className="mt-2 grid grid-cols-2 border-2 border-black px-1 py-1">
         <div>
           {clearance ? (
@@ -203,6 +219,7 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
           <Field label="Weight :">{plain(s.weight)}</Field>
         </div>
       </section>
+      )}
 
       {clearance ? (
         <>
@@ -232,7 +249,7 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
             <tbody>
               <TotalRow label="SubTotal" value={amount(invoice.subtotal)} />
               <TotalRow label={priceStatement ? 'VAT' : `VAT ${plain(invoice.vatRate)}%`} value={amount(invoice.vatAmount)} />
-              {!priceStatement && <TotalRow label="W.H.T" value={amount(invoice.wht)} />}
+              {!priceStatement && !extra && <TotalRow label="W.H.T" value={amount(invoice.wht)} />}
               <TotalRow label="Invoice Total (Currency)" value={`${amount(invoice.total)}      (${invoice.currency})`} />
               <TotalRow label={`Currency: ${invoice.currency}`} />
               <TotalRow label="Total In words:" value={amountInWords(invoice.total, invoice.currency)} />

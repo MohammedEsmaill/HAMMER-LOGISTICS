@@ -17,7 +17,7 @@ const ETA: Record<EtaStatus, { label: string; tone: 'success' | 'warning' | 'dan
 };
 
 const typeLabel = (i: ApprovedInvoice) =>
-  i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : i.supplement ? `${i.type} استكمالي ${i.supplement}` : i.type;
+  i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : i.type === 'EXTRA' ? 'فاتورة إضافية' : i.supplement ? `${i.type} استكمالي ${i.supplement}` : i.type;
 
 /**
  * The fifth card of the documents tab: the shipment's invoices once through their whole

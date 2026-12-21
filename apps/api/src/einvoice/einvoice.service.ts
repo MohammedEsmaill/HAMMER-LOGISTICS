@@ -21,7 +21,8 @@ import {
 } from './eta-document';
 
 /** The invoices that go to the tax portal: our own CLEARANCE and TRUCKING. */
-const SENT_TYPES = ['CLEARANCE', 'TRUCKING'] as const;
+// a فاتورة إضافية with VAT goes as they do
+const SENT_TYPES = ['CLEARANCE', 'TRUCKING', 'EXTRA'] as const;
 type SentType = (typeof SENT_TYPES)[number];
 
 const SHIPMENT = {
@@ -387,6 +388,8 @@ export class EinvoiceService implements OnModuleInit {
       this.prisma.invoice.findMany({
         where: {
           type: { in: [...SENT_TYPES] },
+          // a فاتورة إضافية goes to the portal only with VAT
+          NOT: { type: 'EXTRA', vatRate: 0 },
           voidedAt: null,
           approvalStatus: 'APPROVED',
           ...(hideSpecial

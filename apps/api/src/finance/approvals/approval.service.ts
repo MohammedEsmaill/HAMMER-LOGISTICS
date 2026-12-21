@@ -419,9 +419,23 @@ export class ApprovalService {
     set: Prisma.Sql,
     reason?: string,
   ) {
-    const [{ shipment_id: shipmentId, supplement }] = await tx.$queryRaw<
-      { shipment_id: number; supplement: number | null }[]
-    >`SELECT "shipment_id", "supplement" FROM "invoices" WHERE "id" = ${id}`;
+    const [{ shipment_id: shipmentId, supplement, type }] = await tx.$queryRaw<
+      { shipment_id: number; supplement: number | null; type: string }[]
+    >`SELECT "shipment_id", "supplement", "type"::text AS "type" FROM "invoices" WHERE "id" = ${id}`;
+    // a فاتورة إضافية goes through on its own; rejected, it waits for its correction
+    if (type === 'EXTRA') {
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: `INVOICES_${to}`,
+          entity: 'invoice',
+          entityId: id,
+          after: { status: to, ...(reason ? { reason } : {}) },
+        },
+        tx,
+      );
+      return;
+    }
     // a supplementary STATEMENT after the shipment is finished goes through on its own;
     // rejected, it alone is voided
     const finished = await tx.shipmentAccount.findFirst({
@@ -455,7 +469,7 @@ export class ApprovalService {
          SET "approval_status" = ${to}::"ApprovalStatus", ${set},
              "version" = "version" + 1, "updated_at" = now()
        WHERE "shipment_id" = ${shipmentId} AND "id" <> ${id}
-         AND "voided_at" IS NULL
+         AND "voided_at" IS NULL AND "type"::text <> 'EXTRA'
          AND "approval_status" = ${from}::"ApprovalStatus"`;
     if (to === 'APPROVED') {
       await tx.shipmentAccount.updateMany({
@@ -469,7 +483,7 @@ export class ApprovalService {
       });
     } else if (to === 'REJECTED') {
       await tx.invoice.updateMany({
-        where: { shipmentId, voidedAt: null },
+        where: { shipmentId, voidedAt: null, type: { not: 'EXTRA' } },
         data: {
           voidedAt: new Date(),
           voidedById: actor.id,

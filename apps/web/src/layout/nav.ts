@@ -161,6 +161,14 @@ export const NAV: NavItem[] = [
     any: ['finance.balances.view', 'finance.accounts.manage'],
   },
   {
+    // an invoice beside a shipment's own, typed by hand, any issuing company
+    to: '/extra-invoices',
+    label: 'الفواتير الإضافية',
+    icon: FilePlus2,
+    group: 'finance',
+    any: ['finance.statement.manage', 'finance.collections.manage', 'finance.shipment-account.view', 'finance.review', 'finance.manager_approve', 'finance.approve'],
+  },
+  {
     // the agencies' delegates' commission on each permit collected, paid by group
     to: '/agency-commissions',
     label: 'عمولات التوكيلات',

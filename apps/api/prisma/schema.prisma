@@ -156,6 +156,9 @@ enum InvoiceType {
   TRUCKING
   /// بيان سعر: no VAT, numbered with the file number
   PRICE_STATEMENT
+  /// فاتورة إضافية: lines typed by hand, any issuing company, its own approval; prints
+  /// the seller and the buyer only (nothing of the shipment)
+  EXTRA
 }
 
 /// How a factory is billed: which invoices it gets and where each statement line goes.

@@ -2141,7 +2141,12 @@ export class ShipmentAccountService {
       });
       if (selfApproved) {
         await tx.invoice.updateMany({
-          where: { shipmentId, voidedAt: null, approvalStatus: 'PENDING' },
+          where: {
+            shipmentId,
+            voidedAt: null,
+            approvalStatus: 'PENDING',
+            type: { not: 'EXTRA' },
+          },
           data: {
             approvalStatus: 'APPROVED',
             approvedById: actor.id,
@@ -2190,10 +2195,12 @@ export class ShipmentAccountService {
       }
       // an invoice on the tax portal is cancelled there first (or corrected by a note):
       // voided here only, it would stay valid on the portal
+      // a فاتورة إضافية is the shipment's beside its account: it stays
       const sent = await tx.invoice.findMany({
         where: {
           shipmentId,
           voidedAt: null,
+          type: { not: 'EXTRA' },
           etaStatus: { in: ['SUBMITTED', 'VALID'] },
         },
         select: { invoiceNo: true, taxSerial: true, etaUuid: true },
@@ -2203,7 +2210,7 @@ export class ShipmentAccountService {
           `الفاتورة ${sent.map((i) => shownInvoiceNo(i)).join('، ')} مرسلة لمنظومة الفاتورة الإلكترونية: ألغها من المنظومة أولاً، أو صحّح بنودها بتعديل الفاتورة (إشعار دائن/مدين)`,
         );
       await tx.invoice.updateMany({
-        where: { shipmentId, voidedAt: null },
+        where: { shipmentId, voidedAt: null, type: { not: 'EXTRA' } },
         data: {
           voidedAt: new Date(),
           voidedById: actor.id,

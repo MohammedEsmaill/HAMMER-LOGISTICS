@@ -83,6 +83,8 @@ import { ClearerWhatsappService } from './clearer-whatsapp.service';
 import { PermitCopiesController } from './permit-copies.controller';
 import { PermitCopiesService } from './permit-copies.service';
 import { ReleaseTipsService } from './release-tips.service';
+import { ExtraInvoicesController } from './extra-invoices.controller';
+import { ExtraInvoicesService } from './extra-invoices.service';
 import { ClearerSettlementsController } from './clearer-settlements.controller';
 import { ClearerSettlementsService } from './clearer-settlements.service';
 import { CardPaymentsService } from './card-payments.service';
@@ -133,6 +135,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
     AssetTransactionsController,
     CardPaymentsController,
     PermitCopiesController,
+    ExtraInvoicesController,
     ClearerSettlementsController,
     ShipmentTransportController,
     TransportFinanceController,
@@ -175,6 +178,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
     CardPaymentsService,
     PermitCopiesService,
     ReleaseTipsService,
+    ExtraInvoicesService,
     ClearerWhatsappService,
     TransportService,
     AttachmentsService,

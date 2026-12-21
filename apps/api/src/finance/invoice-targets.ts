@@ -41,6 +41,7 @@ export const INVOICE_LABEL: Record<InvoiceType, string> = {
   CLEARANCE: 'CLEARANCE',
   TRUCKING: 'TRUCKING',
   PRICE_STATEMENT: 'بيان سعر',
+  EXTRA: 'فاتورة إضافية',
 };
 
 /** The invoices a line of this currency may go on (the others are in EGP only). */

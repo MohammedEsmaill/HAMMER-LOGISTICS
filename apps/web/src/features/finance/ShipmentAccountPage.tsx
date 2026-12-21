@@ -69,6 +69,7 @@ const TARGET_TONE: Record<InvoiceType, string> = {
   CLEARANCE: 'border-sky-500/40 text-sky-400',
   TRUCKING: 'border-violet-500/40 text-violet-300',
   PRICE_STATEMENT: 'border-gold/50 text-gold',
+  EXTRA: 'border-gold/50 text-gold',
 };
 const targetLabel = (t: InvoiceType) => (INVOICE_TYPES[t].vat ? `${INVOICE_TYPES[t].label} · ${INVOICE_TYPES[t].vat}%` : INVOICE_TYPES[t].label);
 
@@ -638,7 +639,7 @@ function InvoicesTab({ view }: { view: ShipmentAccountView }) {
             <FileText className="size-5 text-gold" />
             <div className="flex-1">
               <div className="font-bold">
-                {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type} <span dir="ltr">{invoiceNumber(i)}</span></>}
+                {i.type === 'PRICE_STATEMENT' ? 'بيان سعر' : <>{i.type === 'EXTRA' ? 'فاتورة إضافية' : i.type} <span dir="ltr">{invoiceNumber(i)}</span></>}
                 {i.supplement !== null && (
                   <span className="ms-2 align-middle">
                     <Badge tone="gold">استكمالية</Badge>

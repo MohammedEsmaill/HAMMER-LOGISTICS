@@ -142,7 +142,7 @@ export interface PrintHeader {
   weight: string;
 }
 
-export type InvoiceType = 'STATEMENT' | 'CLEARANCE' | 'TRUCKING' | 'PRICE_STATEMENT';
+export type InvoiceType = 'STATEMENT' | 'CLEARANCE' | 'TRUCKING' | 'PRICE_STATEMENT' | 'EXTRA';
 export type BillingSystem = 'NON_TAX' | 'TAX' | 'TAX_SPECIAL';
 
 export const INVOICE_TYPES: Record<InvoiceType, { label: string; vat: number }> = {
@@ -150,6 +150,8 @@ export const INVOICE_TYPES: Record<InvoiceType, { label: string; vat: number }> 
   CLEARANCE: { label: 'CLEARANCE', vat: 10 },
   TRUCKING: { label: 'TRUCKING', vat: 14 },
   PRICE_STATEMENT: { label: 'بيان سعر', vat: 0 },
+  // فاتورة إضافية: its own VAT (0 or 14), chosen when made
+  EXTRA: { label: 'فاتورة إضافية', vat: 0 },
 };
 
 export const BILLING_SYSTEM_LABEL: Record<BillingSystem, string> = {
@@ -364,7 +366,7 @@ export interface CompanySettings {
   quoteClearance: boolean;
 }
 
-export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'PRICE_STATEMENT' | 'CASH' | 'TRANSFER' | 'CHEQUE' | 'OPENING' | 'ADJUSTMENT';
+export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'PRICE_STATEMENT' | 'EXTRA' | 'CASH' | 'TRANSFER' | 'CHEQUE' | 'OPENING' | 'ADJUSTMENT';
 
 /** The file of a statement line: the balance from before the system, or a collection on the account. */
 export const lineFile = (l: { fileNo: string | null; kind: LedgerLineKind }) => l.fileNo ?? (l.kind === 'OPENING' ? 'رصيد سابق' : 'على الحساب');

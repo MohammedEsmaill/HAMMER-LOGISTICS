@@ -77,7 +77,15 @@ export class ShipmentProfitService {
     const currencies = CURRENCIES.map((currency) => {
       // issued: what the invoices carry, our own price lines (CLEARANCE, TRUCKING) apart
       // from the expenses billed back, before VAT (the tax is the government's)
-      const issued = live.filter((i) => i.currency === currency);
+      // a فاتورة إضافية is apart: the shipment's own invoices may not be issued yet
+      const issued = live.filter(
+        (i) => i.currency === currency && i.type !== 'EXTRA',
+      );
+      const extras = sum(
+        live
+          .filter((i) => i.currency === currency && i.type === 'EXTRA')
+          .map((i) => new Prisma.Decimal(i.subtotal)),
+      );
       const pricing = acc.draft[currency].pricing;
       const own = (key: 'CLEARANCE' | 'TRUCKING') =>
         issued.length
@@ -94,11 +102,12 @@ export class ShipmentProfitService {
                 .filter((p) => (key === 'TRUCKING') === (p.key === 'TRUCKING'))
                 .map((p) => p.amount),
             );
-      const clearance = own('CLEARANCE');
+      // its lines are our own price, as the CLEARANCE invoice's
+      const clearance = own('CLEARANCE').plus(extras);
       const truckingRevenue = own('TRUCKING');
       const statement = issued.length
         ? sum(issued.map((i) => new Prisma.Decimal(i.subtotal)))
-            .minus(clearance)
+            .minus(clearance.minus(extras))
             .minus(truckingRevenue)
         : acc.draft[currency].total;
       // the freight without its VAT; the بياتات and receipts are billed on the statement

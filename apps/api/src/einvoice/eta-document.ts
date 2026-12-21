@@ -31,7 +31,7 @@ export interface EtaReceiver {
 }
 
 export interface EtaInvoice {
-  type: 'CLEARANCE' | 'TRUCKING';
+  type: 'CLEARANCE' | 'TRUCKING' | 'EXTRA';
   /** I an invoice; C a credit note (less), D a debit note (more) on the invoice it references */
   documentType?: 'I' | 'C' | 'D';
   /** a note's invoice on the portal (its uuid) */
@@ -58,6 +58,8 @@ export interface EtaInvoice {
 const TAX = {
   CLEARANCE: { taxType: 'T2', subType: 'Tbl01' }, // ضريبة الجدول (نسبية)
   TRUCKING: { taxType: 'T1', subType: 'V009' }, // ضريبة القيمة المضافة، سلعة عامة
+  // فاتورة إضافية: VAT, on the clearance item code (a service of ours)
+  EXTRA: { taxType: 'T1', subType: 'V009' },
 } as const;
 
 const r5 = (d: Prisma.Decimal) => Number(d.toDecimalPlaces(5));
@@ -69,8 +71,8 @@ export function etaProblems(
   type: string,
 ): string[] {
   const problems: string[] = [];
-  if (type !== 'CLEARANCE' && type !== 'TRUCKING')
-    problems.push('تُرسَل فواتير CLEARANCE وTRUCKING فقط');
+  if (type !== 'CLEARANCE' && type !== 'TRUCKING' && type !== 'EXTRA')
+    problems.push('تُرسَل فواتير CLEARANCE وTRUCKING والفواتير الإضافية فقط');
   if (!issuer) return [...problems, 'لا توجد شركة مُصدِرة'];
   if (!/^\d{9}$/.test(issuer.taxNumber))
     problems.push('رقم التسجيل الضريبي للشركة المُصدِرة غير مكتمل');
