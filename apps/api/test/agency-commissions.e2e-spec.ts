@@ -174,6 +174,45 @@ describe('Agency commissions: one per permit, paid by group (e2e)', () => {
     expect(back.count).toBe(owed);
   });
 
+  it('a shipment is never listed twice: its date changed, cleared and written again, paid or not', async () => {
+    const e = await register();
+    const rows = () =>
+      ctx.prisma.agencyCommission.findMany({ where: { shipmentId: e.id } });
+    await customs(e.id, { deliveryOrderDate: cairoDay(-3) });
+    await customs(e.id, { deliveryOrderDate: cairoDay(-2) });
+    await customs(e.id, { deliveryOrderDate: null });
+    await customs(e.id, { deliveryOrderDate: cairoDay(-1) });
+    let mine = await rows();
+    expect(mine).toHaveLength(2); // one per group
+    expect(new Set(mine.map((r) => r.group)).size).toBe(2);
+    expect(
+      mine.every((r) => r.permitDate.toISOString().startsWith(cairoDay(-1))),
+    ).toBe(true);
+
+    // paid to one group: changing the date again lists it no more there, nor twice in the other
+    const hammer = mine.find((r) => r.group === 'HAMMER')!;
+    await ctx
+      .api(ctx.ceoToken)
+      .post('/api/finance/agency-commissions/pay', {
+        ids: [hammer.id],
+        accountId: bank,
+        paymentMethod: 'TRANSFER',
+      })
+      .expect(201);
+    await customs(e.id, { deliveryOrderDate: cairoDay(0) });
+    await customs(e.id, { deliveryOrderDate: null });
+    await customs(e.id, { deliveryOrderDate: cairoDay(-4) });
+    mine = await rows();
+    expect(mine).toHaveLength(2);
+    const paid = mine.find((r) => r.group === 'HAMMER')!;
+    expect(paid.id).toBe(hammer.id);
+    expect(paid.expenseId).not.toBeNull();
+    const listed = (await listing()).groups.flatMap((g) =>
+      g.rows.filter((r) => r.shipment.id === e.id).map(() => g.group),
+    );
+    expect(listed).toEqual(['WAY_OUT']);
+  });
+
   it('the rates change from now on', async () => {
     await ctx
       .api(ctx.ceoToken)
