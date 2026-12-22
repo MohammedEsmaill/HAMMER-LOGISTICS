@@ -61,14 +61,18 @@ export default function MissingDocumentsPage() {
     ...ORDER.map(
       (s): Column<Row> => ({
         header: DOCUMENT_SECTIONS[s],
-        cell: (r) =>
-          !r.sections.includes(s) ? (
-            <Minus className="size-4 text-muted" aria-label="لا ينطبق" />
-          ) : r.missing.includes(s) ? (
-            <CircleAlert className="size-5 text-warning" aria-label="ناقص" />
-          ) : (
-            <CheckCircle2 className="size-5 text-success" aria-label="مرفوع" />
-          ),
+        className: 'text-center',
+        cell: (r) => (
+          <span className="flex justify-center">
+            {!r.sections.includes(s) ? (
+              <Minus className="size-4 text-muted" aria-label="لا ينطبق" />
+            ) : r.missing.includes(s) ? (
+              <CircleAlert className="size-5 text-warning" aria-label="ناقص" />
+            ) : (
+              <CheckCircle2 className="size-5 text-success" aria-label="مرفوع" />
+            )}
+          </span>
+        ),
       }),
     ),
     {
