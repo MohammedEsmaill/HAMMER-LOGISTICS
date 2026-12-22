@@ -148,7 +148,7 @@ function ShipmentDocument({ s, company, printedBy, authorities }: { s: Shipment;
             ['نوع البضاعة', s.commodity],
             ...(rules.customsRegime ? [['النظام الجمركي', s.customsRegime && REGIMES[s.customsRegime]] as Field] : []),
             ['تاريخ الإخطار', day(s.notificationDate)],
-            ['عدد الطرود', s.packagesCount],
+            ['عدد الطرود', s.packagesCount ?? '—'],
             ['الوزن الكلي', `${weight(s.totalWeight)} كجم`],
             ['تاريخ التسجيل', day(s.createdAt)],
           ]}

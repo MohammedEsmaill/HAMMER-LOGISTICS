@@ -131,10 +131,19 @@ export function BasicFields({ form, rules, part }: { form: ShipmentForm; rules: 
         <SelectField label="النظام الجمركي" options={REGIME_OPTIONS} error={errorAt(form, 'customsRegime')} mark={marks['customsRegime']} {...register('customsRegime')} />
       )}
       <TextField label="تاريخ الإخطار" type="date" error={errorAt(form, 'notificationDate')} mark={marks['notificationDate']} {...register('notificationDate')} />
-      <TextField label="عدد الطرود" type="number" min={1} dir="ltr" error={errorAt(form, 'packagesCount')} mark={marks['packagesCount']} {...register('packagesCount')} />
+      <TextField
+        label="عدد الطرود"
+        type="number"
+        min={1}
+        dir="ltr"
+        hint={rules.direction === 'EXPORT' ? 'اختياري الآن، ويُكمَّل قبل التسليم للميناء أو المطار' : undefined}
+        error={errorAt(form, 'packagesCount')}
+        mark={marks['packagesCount']} {...register('packagesCount')}
+      />
       {!rules.containers && (
         <TextField
           label="الوزن الكلي (كجم)"
+          hint={rules.direction === 'EXPORT' ? 'اختياري الآن، ويُكمَّل قبل التسليم للمطار' : undefined}
           type="number"
           step="0.001"
           min={0}

@@ -30,7 +30,7 @@ import {
   CustomsField,
   SHIPMENT_TYPES,
 } from './types/shipment-type';
-import { containersMissing, needsContainers } from './export-containers';
+import { deliveryMissing, needsDeliveryData } from './export-containers';
 
 
 /**
@@ -259,12 +259,12 @@ export class ShipmentCustomsService {
           `لا يمكن تسجيل ${FIELD_LABELS[LAST_STAGE[before.direction].field]} قبل باقي بيانات النافذة، البيانات الناقصة: ${missing.join('، ')}`,
         );
     }
-    // a sea export: its containers complete before they are delivered to the port
-    if (needsContainers(before.direction, before.mode, flow[best.index].stage)) {
-      const missing = await containersMissing(tx, before);
+    // an export: its packages (and containers, or weight and MAWB) before its delivery
+    if (needsDeliveryData(before.direction, before.mode, flow[best.index].stage)) {
+      const missing = await deliveryMissing(tx, before);
       if (missing.length)
         throw new BadRequestException(
-          `لا يمكن تسجيل ${FIELD_LABELS[best.field]} قبل اكتمال بيانات الحاويات: ${missing.join('، ')}`,
+          `لا يمكن تسجيل ${FIELD_LABELS[best.field]} قبل اكتمال بيانات الشحنة: ${missing.join('، ')}`,
         );
     }
     if (!can(actor, GROUP_PERMISSION[flow[best.index].group])) return;

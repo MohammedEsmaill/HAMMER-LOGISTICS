@@ -146,7 +146,7 @@ export interface BoardRow {
   bl: string | null;
   supplier: string;
   commodity: string;
-  packagesCount: number;
+  packagesCount: number | null;
   createdAt: string;
   status: NafezaStatus;
   label: string;

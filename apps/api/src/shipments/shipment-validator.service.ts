@@ -263,7 +263,7 @@ export class ShipmentValidator {
     const containers = rules.containers ? (dto.containers ?? []) : [];
     const totalWeight = rules.containers
       ? containers.reduce((sum, c) => sum + (c.weight ?? 0), 0)
-      : dto.totalWeight!;
+      : (dto.totalWeight ?? 0);
     return {
       clientId: dto.clientId,
       factoryId: dto.factoryId,
@@ -273,7 +273,7 @@ export class ShipmentValidator {
       consignee: dto.consignee,
       commodity: dto.commodity,
       customsRegime: dto.customsRegime ?? null,
-      packagesCount: dto.packagesCount,
+      packagesCount: dto.packagesCount ?? null,
       totalWeight: new Prisma.Decimal(totalWeight.toFixed(3)),
       notificationDate: dto.notificationDate ?? new Date(),
       carrierId: dto.carrierId ?? null,

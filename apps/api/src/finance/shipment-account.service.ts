@@ -64,7 +64,7 @@ import {
   vatRateOf,
 } from './invoice-targets';
 import { PendingReceiptsService } from './pending-receipts.service';
-import { containersMissing } from '../shipments/export-containers';
+import { deliveryMissing } from '../shipments/export-containers';
 import {
   describe as describePrecheck,
   nafezaOpen,
@@ -1942,8 +1942,8 @@ export class ShipmentAccountService {
             ? 'تم إصدار الفواتير بالفعل وهي بانتظار الاعتماد'
             : 'حساب الشحنة منتهٍ بالفعل',
         );
-      // a sea export: its containers complete first (fees and trips count them)
-      const missingContainers = await containersMissing(
+      // an export: its packages and containers (or weight and MAWB) complete first
+      const missingContainers = await deliveryMissing(
         tx,
         await tx.shipment.findUniqueOrThrow({
           where: { id: shipmentId },
@@ -1952,7 +1952,7 @@ export class ShipmentAccountService {
       );
       if (missingContainers.length)
         throw new BadRequestException(
-          `لا تصدر فواتير الشحنة قبل اكتمال بيانات الحاويات: ${missingContainers.join('، ')}`,
+          `لا تصدر فواتير الشحنة قبل اكتمال بيانات الشحنة: ${missingContainers.join('، ')}`,
         );
       const open = await tx.custody.findMany({
         where: { shipmentId, status: 'OPEN' },

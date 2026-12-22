@@ -488,8 +488,8 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
           <Info label="نوع البضاعة">{shipment.commodity}</Info>
           {rules.customsRegime && <Info label="النظام الجمركي">{shipment.customsRegime && REGIMES[shipment.customsRegime]}</Info>}
           <Info label="تاريخ الإخطار">{formatDate(shipment.notificationDate)}</Info>
-          <Info label="عدد الطرود">{shipment.packagesCount}</Info>
-          <Info label="الوزن الكلي">{formatMoney(shipment.totalWeight)} كجم</Info>
+          <Info label="عدد الطرود">{shipment.packagesCount ?? '—'}</Info>
+          <Info label="الوزن الكلي">{Number(shipment.totalWeight) > 0 ? `${formatMoney(shipment.totalWeight)} كجم` : "—"}</Info>
         </div>
       </section>
 

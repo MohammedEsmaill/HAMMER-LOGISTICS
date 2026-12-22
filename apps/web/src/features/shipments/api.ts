@@ -25,8 +25,8 @@ export interface ShipmentListItem {
   currentStage: string;
   stageLabel: string;
   hblDisplay: string | null;
-  /** a sea export's containers still lacking (written later), in words */
-  containersMissing?: string[];
+  /** an export's data still lacking before its delivery (packages; containers, or weight and MAWB), in words */
+  deliveryMissing?: string[];
   referenceNumber: string | null;
   contractTermId?: number | null;
   contractTerm?: { id: number; name: string } | null;
@@ -149,7 +149,7 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
     foreignPartyName: string;
     consignee: string;
     customsRegime: CustomsRegime | null;
-    packagesCount: number;
+    packagesCount: number | null;
     totalWeight: string;
     carrier: (Named & { trackingUrl?: string | null; isForwarder?: boolean }) | null;
     /** the line that carries a forwarder's shipment, and who named it */
@@ -225,7 +225,7 @@ export interface ShipmentInput {
   commodity: string;
   customsRegime?: CustomsRegime;
   notificationDate?: string;
-  packagesCount: number;
+  packagesCount?: number;
   totalWeight?: number;
   carrierId?: number;
   loadingPortId?: number;
@@ -281,7 +281,7 @@ export interface ReportShipment extends Omit<ShipmentListItem, 'containersCount'
   inspectionDate: string | null;
   approvalDate: string | null;
   releaseDate: string | null;
-  packagesCount: number;
+  packagesCount: number | null;
   totalWeight: string;
   containers: ContainerType[];
 }
@@ -369,6 +369,11 @@ export const shipmentsApi = {
     api.patch<Shipment>(path(id, `/inspections/${itemId}`), input),
   removeInspection: (id: number, itemId: string, version: number) =>
     api.delete<Shipment>(path(id, `/inspections/${itemId}`), { version }),
+  /** An export's packages, containers (sea) or weight and MAWB (air), before its delivery. */
+  updateDelivery: (
+    id: number,
+    input: { version: number; packagesCount?: number; totalWeight?: number; mblNumber?: string; containers?: { containerNo?: string; type: string; weight?: number }[]; confirmContainers?: boolean },
+  ) => api.patch<Shipment>(path(id, '/delivery'), input),
   moveStage: (id: number, input: { version: number; to: string; occurredAt?: string; reason?: string; override?: boolean }) =>
     api.post<Shipment>(path(id, '/stage'), input),
   /** By its fixed type, or «أخرى» with a name and a section. */

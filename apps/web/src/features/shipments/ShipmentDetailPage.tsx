@@ -150,11 +150,11 @@ export default function ShipmentDetailPage() {
         </button>
       </motion.header>
 
-      {(shipment.containersMissing?.length ?? 0) > 0 && (
+      {(shipment.deliveryMissing?.length ?? 0) > 0 && (
         <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
-            بيانات الحاويات ناقصة: {shipment.containersMissing!.join('، ')}. أكملها من «تعديل بيانات الشحنة» قبل «تم تسليم الحاويات للميناء» وقبل إصدار الفواتير.
+            ينقص قبل {shipment.mode === 'AIR' ? 'التسليم للمطار' : 'التسليم للميناء'}: {shipment.deliveryMissing!.join('، ')}. تُكمَّل عند تسجيل المرحلة أو من «تعديل بيانات الشحنة»، ولا تصدر الفواتير قبلها.
           </span>
         </p>
       )}

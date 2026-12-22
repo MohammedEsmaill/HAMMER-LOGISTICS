@@ -160,7 +160,7 @@ function ReportDocument({ report, filters, company, printedBy }: { report: Shipm
                   .split(' · ')
                   .map((c) => <div key={c}>{c || '—'}</div>)}
               </td>
-              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{num(s.packagesCount)}</td>
+              <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.packagesCount == null ? '—' : num(s.packagesCount)}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>{s.place?.name ?? '—'}</td>
               <td className="border px-1 py-1" style={{ borderColor: LINE }}>
                 {s.carrier?.name ?? '—'}

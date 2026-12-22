@@ -16,6 +16,7 @@ const FIELD_LABELS: Partial<Record<keyof CreateShipmentDto, string>> = {
   loadType: 'FCL / LCL',
   containers: 'الحاويات',
   totalWeight: 'الوزن الكلي',
+  packagesCount: 'عدد الطرود',
 };
 
 /**
@@ -43,6 +44,8 @@ export function checkFields(
   need('dischargePortId', rules.route !== null);
   need('freeZoneId', rules.freeZone);
   need('referenceNumber', rules.reference !== null);
+  // an export's packages (and an air export's weight) come before its delivery to the port
+  if (rules.direction !== 'EXPORT') need('packagesCount', true);
   // voyage and booking numbers are optional; only where the type has them
   if (!rules.voyageAndBooking) {
     need('voyageNo', false);
@@ -63,7 +66,7 @@ export function checkFields(
   } else {
     need('loadType', false);
     need('containers', false);
-    need('totalWeight', true);
+    if (rules.direction !== 'EXPORT') need('totalWeight', true);
   }
   return errors;
 }

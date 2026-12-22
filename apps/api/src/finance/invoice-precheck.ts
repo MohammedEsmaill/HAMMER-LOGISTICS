@@ -5,7 +5,7 @@ import { isSeaImport } from '../nafeza/nafeza.service';
 import { asNafeza } from '../nafeza/nafeza-state';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { SCAN_ROLE } from '../shipments/access-scope';
-import { containersMissing } from '../shipments/export-containers';
+import { deliveryMissing } from '../shipments/export-containers';
 import { missingDocuments } from '../shipments/shipment-documents.service';
 import { finalStage, shipmentKind, stageLabel } from '../shipments/stages';
 import { AuditService } from '../audit/audit.service';
@@ -278,18 +278,18 @@ export async function precheck(
   const accountLink = `/shipment-accounts/${shipmentId}`;
   const settlers = () => usersWithPermission(db, 'finance.custody.settle');
 
-  // a sea export's containers
-  const containers = await containersMissing(db, s);
+  // an export's packages, containers (sea) or weight and MAWB (air)
+  const containers = await deliveryMissing(db, s);
   if (containers.length)
     problems.push({
       key: 'CONTAINERS',
       level: 'BLOCK',
-      title: 'بيانات الحاويات ناقصة',
+      title: 'بيانات الشحنة ناقصة',
       lines: [{ text: containers.join('، '), owners: ops }],
       ownerLabel: 'موظف تشغيل الشحنة',
       link: shipmentLink,
     });
-  else passed.push('الحاويات مكتملة');
+  else passed.push('بيانات الشحنة مكتملة');
 
   // custodies not settled yet
   const open = await db.custody.findMany({

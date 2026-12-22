@@ -26,14 +26,14 @@ import { Trim, NotFuture } from '../../common/validation';
 import { normaliseContainerNumber } from '../container-number';
 
 /** Bill and booking numbers: trimmed, upper-case, no inner spaces. */
-const Reference = () =>
+export const Reference = () =>
   Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;
     const v = value.trim().toUpperCase().replace(/\s+/g, '');
     return v === '' ? undefined : v;
   });
 
-const Weight = () => {
+export const Weight = () => {
   const number = IsNumber(
     { maxDecimalPlaces: 3, allowNaN: false, allowInfinity: false },
     { message: 'يجب أن يكون الوزن رقماً (3 أرقام عشرية على الأكثر)' },
@@ -121,9 +121,11 @@ export class CreateShipmentDto {
   @NotFuture('تاريخ الإخطار')
   notificationDate?: Date;
 
+  /** required, except for an export: completed before its delivery to the port/airport */
+  @IsOptional()
   @IsInt()
   @Min(1)
-  packagesCount!: number;
+  packagesCount?: number;
 
   /** Sent for air and free zone; for sea it is the sum of the containers. */
   @IsOptional()

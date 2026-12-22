@@ -18,6 +18,7 @@ import {
   RequirePermissions,
 } from '../auth/decorators/permissions.decorator';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
+import { UpdateDeliveryDto } from './dto/update-delivery.dto';
 import { FileNumberService } from './file-number.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -117,6 +118,17 @@ export class ShipmentsController {
     @Body() dto: UpdateBasicDto,
   ) {
     return this.edits.updateBasic(actor, id, dto);
+  }
+
+  /** An export's packages, containers or weight and MAWB, before its delivery. */
+  @Patch(':id/delivery')
+  @RequireAnyPermission('shipments.basic.update', 'shipments.stage.operation')
+  updateDelivery(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateDeliveryDto,
+  ) {
+    return this.edits.updateDelivery(actor, id, dto);
   }
 
   @Patch(':id/operation')

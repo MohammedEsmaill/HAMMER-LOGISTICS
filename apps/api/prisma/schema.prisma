@@ -857,7 +857,8 @@ model Shipment {
   consignee           String
   commodity           String
   customsRegime       CustomsRegime? @map("customs_regime") // import only
-  packagesCount       Int            @map("packages_count")
+  /// an export may be registered without it: completed before it is delivered to the port
+  packagesCount       Int?           @map("packages_count")
   totalWeight         Decimal        @map("total_weight") @db.Decimal(14, 3)
   notificationDate    DateTime       @map("notification_date") @db.Date
 

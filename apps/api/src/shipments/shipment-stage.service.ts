@@ -16,7 +16,7 @@ import { StageHistoryEntry } from './stage-history';
 import { claimVersion } from './shipment-version';
 import { ShipmentsService } from './shipments.service';
 import { STAGE_FLOWS, StageGroup, shipmentKind, stageLabel } from './stages';
-import { containersMissing, needsContainers } from './export-containers';
+import { deliveryMissing, needsDeliveryData } from './export-containers';
 import { isSpecialShipment } from './special-case';
 
 /** The permission that moves a shipment into a stage of each group. */
@@ -96,16 +96,16 @@ export class ShipmentStageService {
           throw new BadRequestException('أدخل سبب النقل رغم البيانات الناقصة');
       }
     }
-    // a sea export: its containers complete before they are delivered to the port
+    // an export: its packages (and containers, or weight and MAWB) before its delivery
     if (
       target > current &&
-      needsContainers(shipment.direction, shipment.mode, dto.to) &&
+      needsDeliveryData(shipment.direction, shipment.mode, dto.to) &&
       !special
     ) {
-      const missing = await containersMissing(this.prisma, shipment);
+      const missing = await deliveryMissing(this.prisma, shipment);
       if (missing.length)
         throw new BadRequestException(
-          `لا يمكن الانتقال إلى «${stageLabel(kind, dto.to)}»: أكمل بيانات الحاويات أولاً (${missing.join('، ')})`,
+          `لا يمكن الانتقال إلى «${stageLabel(kind, dto.to)}»: أكمل بيانات الشحنة أولاً (${missing.join('، ')})`,
         );
     }
     const now = new Date();

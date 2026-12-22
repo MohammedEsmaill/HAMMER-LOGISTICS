@@ -8,7 +8,7 @@ describe('A sea export registered before its containers (e2e)', () => {
 
   const shipment = async () =>
     (await ctx.api(fx.tokens.scan).get(`/api/shipments/${id}`).expect(200))
-      .body as { version: number; containersMissing: string[] };
+      .body as { version: number; deliveryMissing: string[] };
   const move = async (token: string, to: string, status: number) =>
     ctx
       .api(token)
@@ -52,13 +52,13 @@ describe('A sea export registered before its containers (e2e)', () => {
       .post('/api/shipments', exportBody())
       .expect(201);
     id = res.body.id;
-    expect((await shipment()).containersMissing).toEqual(['لم تُسجَّل حاويات']);
+    expect((await shipment()).deliveryMissing).toEqual(['لم تُسجَّل حاويات']);
   });
 
   it('not delivered to the port while they lack (an export keeps no such date)', async () => {
     await move(fx.tokens.nafeza, 'SUBMITTED', 201);
     const refused = await move(fx.tokens.opsA, 'DELIVERED_TO_PORT', 400);
-    expect(refused.body.message).toContain('أكمل بيانات الحاويات');
+    expect(refused.body.message).toContain('أكمل بيانات الشحنة');
     const byDate = await ctx
       .api(fx.tokens.nafeza)
       .patch(`/api/shipments/${id}/customs`, {
@@ -79,7 +79,7 @@ describe('A sea export registered before its containers (e2e)', () => {
         containers: [{ type: 'HQ40' }, { type: 'HQ40' }],
       })
       .expect(200);
-    expect((await shipment()).containersMissing).toEqual([
+    expect((await shipment()).deliveryMissing).toEqual([
       'الحاوية 1: الرقم والوزن',
       'الحاوية 2: الرقم والوزن',
     ]);
@@ -96,7 +96,7 @@ describe('A sea export registered before its containers (e2e)', () => {
         ],
       })
       .expect(200);
-    expect((await shipment()).containersMissing).toEqual([]);
+    expect((await shipment()).deliveryMissing).toEqual([]);
     await move(fx.tokens.opsA, 'DELIVERED_TO_PORT', 201);
   });
 

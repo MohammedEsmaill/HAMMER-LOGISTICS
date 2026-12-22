@@ -17,6 +17,7 @@ import { InboxService } from '../inbox/inbox.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { assertMayEdit, shipmentScope } from './access-scope';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
+import { UpdateDeliveryDto } from './dto/update-delivery.dto';
 import {
   ReassignDto,
   UpdateBasicDto,
@@ -41,9 +42,14 @@ export class ShipmentEditService {
   ) {}
 
   /** SCAN: basic data, shipping data and containers, checked by the registration rules. */
-  async updateBasic(actor: AuthUser, id: number, patch: UpdateBasicDto) {
+  async updateBasic(
+    actor: AuthUser,
+    id: number,
+    patch: UpdateBasicDto,
+    delivery = false,
+  ) {
     // who may only move a shipment to another client changes nothing else
-    if (!can(actor, 'shipments.basic.update')) {
+    if (!delivery && !can(actor, 'shipments.basic.update')) {
       const other = Object.keys(patch).filter(
         (k) => !['version', 'clientId', 'factoryId'].includes(k),
       );
@@ -117,6 +123,33 @@ export class ShipmentEditService {
       await this.log(tx, actor, 'UPDATE_BASIC', before, id);
     });
     return this.shipments.get(actor, id);
+  }
+
+  /**
+   * OPERATION and SCAN: an export's data completed before its delivery to the port or
+   * airport (packages; containers for sea; weight and MAWB for air), by the registration
+   * rules like any edit of the basic data.
+   */
+  async updateDelivery(actor: AuthUser, id: number, dto: UpdateDeliveryDto) {
+    const stored = await this.load(actor, id);
+    if (stored.direction !== 'EXPORT')
+      throw new BadRequestException('تُكمَّل بيانات التسليم لشحنات الصادر فقط');
+    const air = stored.mode === 'AIR';
+    if (air && dto.containers !== undefined)
+      throw new BadRequestException('الشحنة الجوية بلا حاويات');
+    if (!air && (dto.totalWeight !== undefined || dto.mblNumber !== undefined))
+      throw new BadRequestException(
+        'وزن الشحنة البحرية من حاوياتها، ورقم MB/L من تعديل بياناتها',
+      );
+    const patch = Object.assign(new UpdateBasicDto(), {
+      version: dto.version,
+      packagesCount: dto.packagesCount,
+      totalWeight: dto.totalWeight,
+      mblNumber: dto.mblNumber,
+      containers: dto.containers,
+      confirmContainers: dto.confirmContainers,
+    });
+    return this.updateBasic(actor, id, patch, true);
   }
 
   /** OPERATION and SCAN: vessel name and ETA. */
@@ -258,9 +291,10 @@ export class ShipmentEditService {
       bookingNo: value('bookingNo', stored.bookingNo),
       loadType: value('loadType', stored.loadType),
       confirmContainers: patch.confirmContainers,
+      // none stored and none sent (air, free zone): no containers, not an empty list
       containers:
         patch.containers ??
-        stored.containers.map((c) => ({
+        (stored.containers.length === 0 ? undefined : stored.containers)?.map((c) => ({
           containerNo: c.containerNo ?? undefined,
           type: c.type,
           weight: c.weight.gt(0) ? c.weight.toNumber() : undefined,

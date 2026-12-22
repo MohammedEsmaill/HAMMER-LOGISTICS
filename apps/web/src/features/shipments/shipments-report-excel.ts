@@ -33,7 +33,7 @@ export async function downloadShipmentsExcel(report: ShipmentsReport, company: C
       `${s.client.name} — ${s.factory.name}`,
       s.hblDisplay ?? '',
       containersText(s.containers),
-      s.packagesCount,
+      s.packagesCount ?? '',
       s.place?.name ?? '',
       [s.carrier?.name, s.vesselName].filter(Boolean).join(' — '),
       reportDay(s.eta),

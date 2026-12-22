@@ -119,7 +119,7 @@ export default function NafezaBoardPage() {
           r.referenceNumber,
           r.certificateNo,
           r.contractTerm?.name,
-          `${r.commodity} · ${r.packagesCount}`,
+          `${r.commodity} · ${r.packagesCount ?? '—'}`,
           r.label,
           r.days,
           r.holds.map((h) => `${h.name} ${h.days}ي`).join('، '),

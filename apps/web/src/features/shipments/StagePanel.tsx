@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { AlertTriangle, Check } from 'lucide-react';
 import { useMayWorkOn } from './may-work-on';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth, useIsTopManager } from '@/auth/auth-context';
@@ -15,6 +15,75 @@ const GROUP_PERMISSION = {
   OPERATION: 'shipments.stage.operation',
   CUSTOMS: 'shipments.stage.customs',
 } as const;
+
+/** What an export completes in the stage window before its delivery to the port/airport. */
+interface DeliveryDraft {
+  packages: string;
+  weight: string;
+  mawb: string;
+  containers: { containerNo: string; type: string; weight: string }[];
+}
+
+const draftOf = (s: Shipment): DeliveryDraft => ({
+  packages: s.packagesCount ? String(s.packagesCount) : '',
+  weight: Number(s.totalWeight) > 0 ? String(Number(s.totalWeight)) : '',
+  mawb: s.mblNumber ?? '',
+  containers: (s.containers ?? []).map((c) => ({ containerNo: c.containerNo ?? '', type: c.type, weight: Number(c.weight) > 0 ? String(Number(c.weight)) : '' })),
+});
+
+/** The fields still to complete, or a message on the first one missing. */
+function checkDraft(s: Shipment, d: DeliveryDraft): string | null {
+  if (!(Number(d.packages) >= 1)) return 'أدخل عدد الطرود';
+  if (s.mode === 'AIR') {
+    if (!(Number(d.weight) > 0)) return 'أدخل الوزن الإجمالي';
+    if (!d.mawb.trim()) return 'أدخل رقم MAWB';
+    return null;
+  }
+  if (!d.containers.length) return 'لم تُسجَّل حاويات: أضفها من «تعديل بيانات الشحنة»';
+  for (const [i, c] of d.containers.entries()) {
+    if (s.loadType === 'FCL' && !c.containerNo.trim()) return `أدخل رقم الحاوية ${i + 1}`;
+    if (!(Number(c.weight) > 0)) return `أدخل وزن الحاوية ${i + 1}`;
+  }
+  return null;
+}
+
+function DeliveryFields({ shipment, draft, onChange }: { shipment: Shipment; draft: DeliveryDraft; onChange: (d: DeliveryDraft) => void }) {
+  const air = shipment.mode === 'AIR';
+  const set = (patch: Partial<DeliveryDraft>) => onChange({ ...draft, ...patch });
+  const setContainer = (i: number, patch: Partial<DeliveryDraft['containers'][number]>) =>
+    set({ containers: draft.containers.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+        <p className="mb-1 flex items-center gap-1.5 font-bold text-warning">
+          <AlertTriangle className="size-4" /> لا تُسجَّل المرحلة قبل إكمال:
+        </p>
+        <ul className="list-inside list-disc text-ink/80">
+          {shipment.deliveryMissing!.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="عدد الطرود" type="number" min={1} dir="ltr" value={draft.packages} onChange={(e) => set({ packages: e.target.value })} />
+        {air && <TextField label="الوزن الإجمالي (كجم)" type="number" step="0.001" min={0} dir="ltr" value={draft.weight} onChange={(e) => set({ weight: e.target.value })} />}
+      </div>
+      {air && <TextField label="رقم MAWB" dir="ltr" value={draft.mawb} onChange={(e) => set({ mawb: e.target.value })} />}
+      {!air && draft.containers.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">الحاويات</p>
+          {draft.containers.map((c, i) => (
+            <div key={i} className="grid grid-cols-[1.5rem_1fr_1fr] items-end gap-2">
+              <span className="pb-3 text-center text-sm text-muted">{i + 1}</span>
+              <TextField label={`رقم الحاوية (${c.type})`} dir="ltr" value={c.containerNo} onChange={(e) => setContainer(i, { containerNo: e.target.value.toUpperCase() })} />
+              <TextField label="الوزن (كجم)" type="number" step="0.001" min={0} dir="ltr" value={c.weight} onChange={(e) => setContainer(i, { weight: e.target.value })} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const nowLocal = () => {
   const d = new Date();
@@ -33,15 +102,36 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
   const isTop = useIsTopManager();
   const last = shipment.direction === 'IMPORT' ? 'CLEARED' : 'SHIPPED';
   const [override, setOverride] = useState(false);
-  const move = useShipmentAction(shipment.id, () =>
-    shipmentsApi.moveStage(shipment.id, {
-      version: shipment.version,
+  // an export delivered to the port/airport: what it still lacks, completed here first
+  const delivery = !backward && to === 'DELIVERED_TO_PORT' && (shipment.deliveryMissing?.length ?? 0) > 0;
+  const [draft, setDraft] = useState<DeliveryDraft>(() => draftOf(shipment));
+  const move = useShipmentAction(shipment.id, async () => {
+    let version = shipment.version;
+    if (delivery) {
+      const air = shipment.mode === 'AIR';
+      const saved = await shipmentsApi.updateDelivery(shipment.id, {
+        version,
+        packagesCount: Number(draft.packages),
+        ...(air
+          ? { totalWeight: Number(draft.weight), mblNumber: draft.mawb.trim() }
+          : {
+              containers: draft.containers.map((c) => ({
+                containerNo: c.containerNo.trim() || undefined,
+                type: c.type,
+                weight: Number(c.weight),
+              })),
+            }),
+      });
+      version = saved.version;
+    }
+    return shipmentsApi.moveStage(shipment.id, {
+      version,
       to,
       occurredAt: occurredAt ? new Date(occurredAt).toISOString() : undefined,
       reason: reason.trim() || undefined,
       override: override || undefined,
-    }),
-  );
+    });
+  });
   const resetRef = useRef(move.reset);
   resetRef.current = move.reset;
 
@@ -51,13 +141,20 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
     setReason('');
     setProblem('');
     setOverride(false);
+    setDraft(draftOf(shipment));
     resetRef.current();
+    // the draft is taken from the shipment when the window opens, not on each refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
   const label = shipment.stages.find((s) => s.stage === to)?.label;
   const submit = () => {
     if (occurredAt && new Date(occurredAt) > new Date()) return setProblem('لا يمكن أن يكون التاريخ في المستقبل');
     if (override && reason.trim().length < 3) return setProblem('أدخل سبب النقل رغم البيانات الناقصة');
+    if (delivery) {
+      const missing = checkDraft(shipment, draft);
+      if (missing) return setProblem(missing);
+    }
     setProblem('');
     move.mutateAsync(undefined).then(onClose, () => undefined);
   };
@@ -73,7 +170,7 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
             إلغاء
           </Button>
           <Button loading={move.isPending} variant={backward ? 'danger' : 'primary'} onClick={submit}>
-            {backward ? 'رجوع' : 'تأكيد'}
+            {backward ? 'رجوع' : delivery ? 'حفظ وتسجيل المرحلة' : 'تأكيد'}
           </Button>
         </div>
       }
@@ -84,6 +181,7 @@ function MoveDrawer({ shipment, target, onClose }: { shipment: Shipment; target:
             من <b>{shipment.stageLabel}</b> إلى <b className="text-gold">{label}</b>
           </p>
         )}
+        {delivery && <DeliveryFields shipment={shipment} draft={draft} onChange={setDraft} />}
         <TextField
           label="تاريخ الحدوث (اختياري)"
           type="datetime-local"

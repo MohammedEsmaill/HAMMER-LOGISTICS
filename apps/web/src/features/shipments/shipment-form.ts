@@ -80,7 +80,8 @@ export function shipmentSchema(rules: TypeRules) {
     if (v.foreignPartyName.length < 2) fail(['foreignPartyName'], 'حرفان على الأقل');
     if (v.consignee.length < 2) fail(['consignee'], 'حرفان على الأقل');
     if (v.commodity.length < 2) fail(['commodity'], 'أدخل نوع البضاعة');
-    required('packagesCount', 'أدخل عدد الطرود');
+    // an export's packages (and an air one's weight) come before its delivery to the port
+    if (rules.direction !== 'EXPORT') required('packagesCount', 'أدخل عدد الطرود');
     if (v.notificationDate && new Date(v.notificationDate) > new Date()) fail(['notificationDate'], 'لا يمكن أن يكون في المستقبل');
 
     if (rules.customsRegime) required('customsRegime', 'اختر نهائي أو سماح مؤقت');
@@ -97,7 +98,7 @@ export function shipmentSchema(rules: TypeRules) {
     if (rules.masterBill !== 'none' && v.hblNumber && !v.mblNumber) fail(['mblNumber'], 'عند إدخال HB/L يجب إدخال MB/L');
 
     if (!rules.containers) {
-      required('totalWeight', 'أدخل الوزن الكلي');
+      if (rules.direction !== 'EXPORT') required('totalWeight', 'أدخل الوزن الكلي');
       return;
     }
     required('loadType', 'اختر FCL أو LCL');
@@ -135,7 +136,7 @@ export function toShipmentInput(rules: TypeRules, v: ShipmentFormOut): ShipmentI
     commodity: v.commodity,
     customsRegime: rules.customsRegime ? v.customsRegime : undefined,
     notificationDate: opt(v.notificationDate),
-    packagesCount: v.packagesCount!,
+    packagesCount: v.packagesCount,
     totalWeight: rules.containers ? undefined : v.totalWeight,
     carrierId: rules.carrierKind ? v.carrierId : undefined,
     loadingPortId: rules.route ? v.loadingPortId : undefined,
@@ -169,7 +170,7 @@ export function toFormValues(s: Shipment): ShipmentFormIn {
     commodity: s.commodity,
     customsRegime: s.customsRegime ?? '',
     notificationDate: day(s.notificationDate),
-    packagesCount: s.packagesCount,
+    packagesCount: s.packagesCount ?? undefined,
     totalWeight: s.totalWeight,
     carrierId: s.carrierId ?? '',
     loadingPortId: s.loadingPortId ?? '',
