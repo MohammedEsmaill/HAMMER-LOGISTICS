@@ -208,6 +208,12 @@ const SHIPMENT_HEADER = {
   containersCount: true,
   hblNumber: true,
   mblNumber: true,
+  // a second house bill delivered: on the invoices beside the main one
+  extraBills: {
+    where: { kind: 'HBL' },
+    orderBy: { seq: 'asc' },
+    select: { number: true },
+  },
   vesselName: true,
   commodity: true,
   consignee: true,
@@ -2318,7 +2324,13 @@ export class ShipmentAccountService {
         taxNumber: s.factory.taxNumber,
         address: s.factory.address,
       },
-      hblNumber: s.hblNumber ?? s.mblNumber,
+      // a second house bill delivered: printed beside the main one
+      hblNumber: [
+        s.hblNumber ?? s.mblNumber,
+        ...s.extraBills.map((b) => b.number),
+      ]
+        .filter(Boolean)
+        .join(' / '),
       mblNumber: s.mblNumber,
       pod: s.dischargePort?.name ?? s.freeZone?.name ?? null,
       pol: s.loadingPort?.name ?? null,

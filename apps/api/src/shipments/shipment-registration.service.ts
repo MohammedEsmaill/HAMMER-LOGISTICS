@@ -87,6 +87,13 @@ export class ShipmentRegistrationService {
           billNumbers: {
             create: billNumbers(dto).map((number) => ({ number })),
           },
+          extraBills: {
+            create: (dto.extraBills ?? []).map((b, i) => ({
+              seq: i + 1,
+              kind: b.kind,
+              number: b.number,
+            })),
+          },
         },
       });
       await this.audit.log(

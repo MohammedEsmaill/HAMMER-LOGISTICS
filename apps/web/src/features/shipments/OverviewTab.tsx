@@ -514,9 +514,14 @@ export function OverviewTab({ shipment, readOnly }: { shipment: Shipment; readOn
               <Info label={air ? 'MAWB' : 'MB/L'} ltr>
                 {shipment.mblNumber}
               </Info>
-              <Info label={air ? 'HAWB' : 'HB/L'} ltr>
+              <Info label={air ? 'HAWB · الأساسية' : 'H/BL · الأساسية'} ltr>
                 {shipment.hblDisplay}
               </Info>
+              {(shipment.extraBills ?? []).map((b) => (
+                <Info key={b.number} label={`${air ? (b.kind === 'HBL' ? 'HAWB' : 'MAWB') : b.kind === 'HBL' ? 'H/BL' : 'M/BL'} إضافية`} ltr>
+                  {b.number}
+                </Info>
+              ))}
             </>
           )}
           {rules.voyageAndBooking && (

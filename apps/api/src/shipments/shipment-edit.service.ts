@@ -9,7 +9,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Shipment, ShipmentContainer } from '@prisma/client';
+import {
+  Prisma,
+  Shipment,
+  ShipmentContainer,
+  ShipmentExtraBill,
+} from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
 import { ClearerFeesService } from '../finance/clearer-fees.service';
@@ -28,7 +33,10 @@ import { claimVersion } from './shipment-version';
 import { ShipmentValidator, billNumbers } from './shipment-validator.service';
 import { ShipmentsService } from './shipments.service';
 
-type Stored = Shipment & { containers: ShipmentContainer[] };
+type Stored = Shipment & {
+  containers: ShipmentContainer[];
+  extraBills: ShipmentExtraBill[];
+};
 
 @Injectable()
 export class ShipmentEditService {
@@ -96,6 +104,17 @@ export class ShipmentEditService {
       });
       if (patch.containers !== undefined) {
         await this.replaceContainers(tx, id, merged);
+      }
+      if (patch.extraBills !== undefined) {
+        await tx.shipmentExtraBill.deleteMany({ where: { shipmentId: id } });
+        await tx.shipmentExtraBill.createMany({
+          data: (merged.extraBills ?? []).map((b, i) => ({
+            shipmentId: id,
+            seq: i + 1,
+            kind: b.kind,
+            number: b.number,
+          })),
+        });
       }
       await this.syncBillNumbers(tx, id, merged);
       const moved = await moveClientCollections(
@@ -249,7 +268,10 @@ export class ShipmentEditService {
   private async load(actor: AuthUser, id: number): Promise<Stored> {
     const shipment = await this.prisma.shipment.findFirst({
       where: { AND: [{ id }, shipmentScope(actor)] },
-      include: { containers: { orderBy: { seq: 'asc' } } },
+      include: {
+        containers: { orderBy: { seq: 'asc' } },
+        extraBills: { orderBy: { seq: 'asc' } },
+      },
     });
     if (!shipment) throw new NotFoundException('الشحنة غير موجودة');
     assertMayEdit(actor, shipment);
@@ -291,6 +313,9 @@ export class ShipmentEditService {
       bookingNo: value('bookingNo', stored.bookingNo),
       loadType: value('loadType', stored.loadType),
       confirmContainers: patch.confirmContainers,
+      extraBills:
+        patch.extraBills ??
+        stored.extraBills.map((b) => ({ kind: b.kind, number: b.number })),
       // none stored and none sent (air, free zone): no containers, not an empty list
       containers:
         patch.containers ??
@@ -331,7 +356,10 @@ export class ShipmentEditService {
   ) {
     const after = await tx.shipment.findUniqueOrThrow({
       where: { id },
-      include: { containers: { orderBy: { seq: 'asc' } } },
+      include: {
+        containers: { orderBy: { seq: 'asc' } },
+        extraBills: { orderBy: { seq: 'asc' } },
+      },
     });
     await this.audit.log(
       {

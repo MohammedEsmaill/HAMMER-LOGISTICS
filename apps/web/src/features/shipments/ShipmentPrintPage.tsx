@@ -171,6 +171,9 @@ function ShipmentDocument({ s, company, printedBy, authorities }: { s: Shipment;
               ? ([
                   [air ? 'MAWB' : 'MB/L', s.mblNumber, true],
                   [air ? 'HAWB' : 'HB/L', s.hblNumber, true],
+                  ...(s.extraBills ?? []).map(
+                    (b) => [`${air ? (b.kind === 'HBL' ? 'HAWB' : 'MAWB') : b.kind === 'HBL' ? 'HB/L' : 'MB/L'} إضافية`, b.number, true] as Field,
+                  ),
                 ] as Field[])
               : []),
             ...(rules.voyageAndBooking

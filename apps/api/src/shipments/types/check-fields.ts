@@ -56,6 +56,17 @@ export function checkFields(
     need('mblNumber', false);
     need('hblNumber', false);
   }
+  // extra bills: none where the type has no bills; never one number twice
+  const extras = (dto.extraBills ?? []).map((b) => b.number);
+  if (extras.length && rules.masterBill === 'none')
+    errors.push(`البوالص الإضافية غير مستخدمة في ${rules.label}`);
+  // (HB/L and MB/L may be the same number: one bill straight from the line)
+  const all = [
+    ...new Set([dto.hblNumber, dto.mblNumber].filter(Boolean)),
+    ...extras,
+  ];
+  if (new Set(all).size !== all.length)
+    errors.push('رقم بوليصة مكرر على نفس الشحنة');
   if (dto.hblNumber && !dto.mblNumber && rules.masterBill !== 'none') {
     errors.push('إذا وُجد HB/L فيجب أن يوجد MB/L');
   }

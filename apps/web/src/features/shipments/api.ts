@@ -43,6 +43,11 @@ export interface ShipmentListItem {
   documentsMissing: DocumentSection[];
 }
 
+export interface ExtraBill {
+  kind: 'HBL' | 'MBL';
+  number: string;
+}
+
 export interface Container {
   id: number;
   seq: number;
@@ -170,6 +175,8 @@ export type Shipment = Omit<ShipmentListItem, 'containersCount'> &
     certificateNo: string | null;
     hblNumber: string | null;
     mblNumber: string | null;
+    /** bills beyond MB/L and H/BL: another house bill, or a supplier's own */
+    extraBills?: ExtraBill[];
     voyageNo: string | null;
     bookingNo: string | null;
     loadType: LoadType | null;
@@ -239,6 +246,7 @@ export interface ShipmentInput {
   bookingNo?: string;
   loadType?: LoadType;
   containers?: ContainerInput[];
+  extraBills?: ExtraBill[];
   vesselName?: string;
   eta?: string;
 }

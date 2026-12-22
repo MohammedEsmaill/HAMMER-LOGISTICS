@@ -54,6 +54,7 @@ const baseSchema = z.object({
   bookingNo: reference,
   loadType: z.preprocess(blank, z.enum(['FCL', 'LCL']).optional()),
   containers: z.array(containerSchema).max(10, 'الحد الأقصى 10 حاويات').default([]),
+  extraBills: z.array(z.object({ kind: z.enum(['HBL', 'MBL']), number: reference })).max(10, 'الحد الأقصى 10 بوالص').default([]),
   vesselName: text(100),
   eta: z.string().optional().default(''),
 });
@@ -96,6 +97,13 @@ export function shipmentSchema(rules: TypeRules) {
     }
     if (rules.masterBill === 'required' && !v.mblNumber) fail(['mblNumber'], 'أدخل رقم الـ MB/L');
     if (rules.masterBill !== 'none' && v.hblNumber && !v.mblNumber) fail(['mblNumber'], 'عند إدخال HB/L يجب إدخال MB/L');
+    // extra bills: each with its number, never one number twice on the shipment
+    const bills = new Set([v.hblNumber, v.mblNumber].filter(Boolean));
+    v.extraBills.forEach((b, i) => {
+      if (!b.number) fail(['extraBills', i, 'number'], 'أدخل رقم البوليصة');
+      else if (bills.has(b.number)) fail(['extraBills', i, 'number'], 'الرقم متكرر على الشحنة');
+      bills.add(b.number);
+    });
 
     if (!rules.containers) {
       if (rules.direction !== 'EXPORT') required('totalWeight', 'أدخل الوزن الكلي');
@@ -151,6 +159,7 @@ export function toShipmentInput(rules: TypeRules, v: ShipmentFormOut): ShipmentI
     containers: rules.containers
       ? v.containers.map((c) => ({ type: c.type, weight: c.weight || undefined, containerNo: opt(c.containerNo) }))
       : undefined,
+    extraBills: rules.masterBill === 'none' ? undefined : v.extraBills,
     vesselName: opt(v.vesselName),
     eta: opt(v.eta),
   };
@@ -184,6 +193,7 @@ export function toFormValues(s: Shipment): ShipmentFormIn {
     loadType: s.loadType ?? '',
     // a weight not written yet (a sea export's container) is kept as 0: shown empty
     containers: s.containers.map((c) => ({ containerNo: c.containerNo ?? '', type: c.type, weight: Number(c.weight) > 0 ? c.weight : '' })),
+    extraBills: s.extraBills ?? [],
     vesselName: s.vesselName ?? '',
     eta: day(s.eta),
   };
@@ -212,6 +222,7 @@ export const EMPTY_FORM: ShipmentFormIn = {
   bookingNo: '',
   loadType: '',
   containers: [],
+  extraBills: [],
   vesselName: '',
   eta: '',
 };
@@ -235,6 +246,7 @@ export const FIELD_TABS: Record<string, 'basic' | 'shipping' | 'containers'> = {
   freeZoneId: 'shipping',
   referenceNumber: 'shipping',
   hblNumber: 'shipping',
+  extraBills: 'shipping',
   mblNumber: 'shipping',
   voyageNo: 'shipping',
   bookingNo: 'shipping',

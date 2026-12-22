@@ -296,8 +296,13 @@ export class ShipmentValidator {
 export function billNumbers(dto: {
   hblNumber?: string | null;
   mblNumber?: string | null;
+  extraBills?: { number: string }[];
 }): string[] {
-  return [...new Set([dto.hblNumber, dto.mblNumber])].filter(
-    (n): n is string => !!n,
-  );
+  return [
+    ...new Set([
+      dto.hblNumber,
+      dto.mblNumber,
+      ...(dto.extraBills ?? []).map((b) => b.number),
+    ]),
+  ].filter((n): n is string => !!n);
 }

@@ -107,6 +107,10 @@ const DETAIL_INCLUDE = {
   storageYard: NAME,
   declarant: NAME,
   containers: { orderBy: { seq: 'asc' } },
+  extraBills: {
+    orderBy: { seq: 'asc' },
+    select: { kind: true, number: true },
+  },
   documents: {
     where: { deletedAt: null },
     select: DOCUMENT_SELECT,

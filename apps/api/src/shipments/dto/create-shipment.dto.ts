@@ -8,6 +8,7 @@ import {
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  IsIn,
   IsArray,
   IsBoolean,
   IsDate,
@@ -62,6 +63,18 @@ export class ContainerDto {
   @IsOptional()
   @Weight()
   weight?: number;
+}
+
+/** A bill beyond the shipment's MB/L and H/BL: another house bill or a supplier's own. */
+export class ExtraBillDto {
+  @IsIn(['HBL', 'MBL'])
+  kind!: 'HBL' | 'MBL';
+
+  @Reference()
+  @IsString()
+  @MinLength(1, { message: 'أدخل رقم البوليصة' })
+  @MaxLength(40)
+  number!: string;
 }
 
 export class CreateShipmentDto {
@@ -198,6 +211,14 @@ export class CreateShipmentDto {
   @ValidateNested({ each: true })
   @Type(() => ContainerDto)
   containers?: ContainerDto[];
+
+  /** bills beyond MB/L and H/BL (sea and air; none on a free zone) */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10, { message: 'الحد الأقصى 10 بوالص إضافية' })
+  @ValidateNested({ each: true })
+  @Type(() => ExtraBillDto)
+  extraBills?: ExtraBillDto[];
 
   // ── operation (optional at registration) ──
   @IsOptional()

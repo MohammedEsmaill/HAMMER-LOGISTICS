@@ -959,6 +959,7 @@ model Shipment {
 
   containers      ShipmentContainer[]
   billNumbers     BillNumber[]
+  extraBills      ShipmentExtraBill[]
   documents       ShipmentDocument[]
   custodies       Custody[]
   clearerFee      ClearerFee?
@@ -3543,4 +3544,25 @@ model EtaPdf {
   fetchedAt DateTime @default(now()) @map("fetched_at")
 
   @@map("eta_pdfs")
+}
+
+enum BillKind {
+  HBL
+  MBL
+}
+
+/// A shipment's bills beyond its MB/L and H/BL (one ACID): the suppliers' own bills
+/// consolidated into one house bill (M/BL), or a second house bill delivered (H/BL, on
+/// its invoices beside the main one). Each number unique across shipments (bill_numbers).
+model ShipmentExtraBill {
+  id         Int      @id @default(autoincrement())
+  shipmentId Int      @map("shipment_id")
+  seq        Int
+  kind       BillKind
+  number     String
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
+  @@map("shipment_extra_bills")
 }

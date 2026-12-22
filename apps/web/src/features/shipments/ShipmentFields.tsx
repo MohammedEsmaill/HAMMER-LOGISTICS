@@ -211,11 +211,15 @@ export function ShippingFields({ form, rules, withOperation }: { form: ShipmentF
             mark={marks['mblNumber']} {...register('mblNumber')}
           />
           <TextField
-            label={`${air ? 'HAWB' : 'HB/L'} (اختياري)`}
+            label={`${air ? 'HAWB' : 'H/BL'} · البوليصة الأساسية (بيانات العميل)`}
+            hint="اختياري: إن لم تكن فالـ MB/L هي الأساسية"
             dir="ltr"
             error={errorAt(form, 'hblNumber')}
             mark={marks['hblNumber']} {...register('hblNumber')}
           />
+          <div className="sm:col-span-2">
+            <ExtraBillsFields form={form} air={air} />
+          </div>
         </>
       )}
       {rules.voyageAndBooking && (
@@ -278,6 +282,51 @@ function AcidMatch({ form, rules }: { form: ShipmentForm; rules: TypeRules }) {
         استبدال
       </button>
     </p>
+  );
+}
+
+/** Bills beyond MB/L and H/BL: another house bill (on the invoices too) or a supplier's own. */
+function ExtraBillsFields({ form, air }: { form: ShipmentForm; air: boolean }) {
+  const { register, control } = form;
+  const bills = useFieldArray({ control, name: 'extraBills' });
+  const label = (k: 'HBL' | 'MBL') => (air ? (k === 'HBL' ? 'HAWB' : 'MAWB') : k === 'HBL' ? 'H/BL' : 'M/BL');
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-4">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <b className="text-gold">بوالص إضافية</b>
+        <span className="text-xs text-muted">اختياري · لما الشحنة عليها أكتر من بوليصة</span>
+      </div>
+      {bills.fields.map((f, i) => (
+        <div key={f.id} className="grid grid-cols-[8rem_1fr_auto] items-start gap-2">
+          <SelectField
+            label="النوع"
+            options={(['HBL', 'MBL'] as const).map((k) => ({ value: k, label: label(k) }))}
+            {...register(`extraBills.${i}.kind`)}
+          />
+          <TextField label="رقم البوليصة" dir="ltr" error={errorAt(form, `extraBills.${i}.number`)} {...register(`extraBills.${i}.number`)} />
+          <button
+            type="button"
+            onClick={() => bills.remove(i)}
+            className="focus-ring mt-7 rounded-lg p-2.5 text-muted hover:bg-danger/10 hover:text-danger"
+            aria-label={`حذف البوليصة ${i + 1}`}
+          >
+            <Trash2 className="size-4" />
+          </button>
+        </div>
+      ))}
+      {bills.fields.length < 10 && (
+        <button
+          type="button"
+          onClick={() => bills.append({ kind: 'HBL', number: '' })}
+          className="focus-ring w-full rounded-xl border border-dashed border-gold/50 py-2 text-sm font-semibold text-gold hover:bg-gold/5"
+        >
+          + بوليصة إضافية
+        </button>
+      )}
+      <p className="text-xs text-muted">
+        {label('HBL')} إضافية تظهر مع الأساسية في الفاتورة · {label('MBL')} إضافية للشحنة والبحث فقط · أي رقم مسجّل على شحنة أخرى يُرفض
+      </p>
+    </div>
   );
 }
 
