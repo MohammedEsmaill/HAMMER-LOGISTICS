@@ -335,6 +335,45 @@ describe('«طلب عهدة» from a shipment (e2e)', () => {
     expect(Number(boxBefore.balance) - Number(boxAfter.balance)).toBe(7000);
   });
 
+  it('the CEO closes the direct way: a clearer custody then comes from a request only', async () => {
+    const fourth = await shipment(4);
+    const set = (on: boolean) =>
+      ctx
+        .api(ctx.ceoToken)
+        .patch('/api/settings/company', { directClearerCustody: on })
+        .expect(200);
+    await set(false);
+    try {
+      const refused = await ctx
+        .api(treasury)
+        .post('/api/finance/custodies', {
+          shipmentId: fourth,
+          holderType: 'CLEARER',
+          amount: 1000,
+        })
+        .expect(400);
+      expect(refused.body.message).toContain('طلب عهدة');
+      // asked for, the auditor still gives it
+      const asked = await ask(fourth, 1200).expect(201);
+      const paid = await ctx
+        .api(auditor)
+        .post(`/api/custody-requests/${asked.body.id}/pay`, {
+          version: asked.body.version,
+          amount: 1200,
+          sourceAccountId: box,
+        })
+        .expect(201);
+      expect(paid.body.status).toBe('PAID');
+      const company = await ctx
+        .api(fx.tokens.opsA)
+        .get('/api/settings/company')
+        .expect(200);
+      expect(company.body.directClearerCustody).toBe(false);
+    } finally {
+      await set(true);
+    }
+  });
+
   it('refused with a reason, or withdrawn by who asked before anyone acted', async () => {
     const third = await shipment(3);
     const res = await ask(third, 500).expect(201);

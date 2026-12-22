@@ -38,19 +38,29 @@ export default async function globalSetup() {
     },
   });
 
-  // the tests price the CLEARANCE invoice from the quote; one file turns it off
+  // the tests price the CLEARANCE invoice from the quote, and give clearers' custodies
+  // straight (not only asked for); one file turns each off
   const seeded = new PrismaClient({ datasourceUrl: url });
   await seeded.setting.upsert({
     where: { key: 'company' },
     update: {},
-    create: { key: 'company', value: { quoteClearance: true } },
+    create: {
+      key: 'company',
+      value: { quoteClearance: true, directClearerCustody: true },
+    },
   });
   const row = await seeded.setting.findUniqueOrThrow({
     where: { key: 'company' },
   });
   await seeded.setting.update({
     where: { key: 'company' },
-    data: { value: { ...(row.value as object), quoteClearance: true } },
+    data: {
+      value: {
+        ...(row.value as object),
+        quoteClearance: true,
+        directClearerCustody: true,
+      },
+    },
   });
   await seeded.$disconnect();
 }

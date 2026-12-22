@@ -374,6 +374,8 @@ export interface CompanySettings {
   emails: string[];
   /** the CLEARANCE invoice from the factory's quote (on), or typed with the quote as a suggestion (off) */
   quoteClearance: boolean;
+  /** a clearer's custody given straight by finance (on), or asked for from the shipment only (off) */
+  directClearerCustody: boolean;
 }
 
 export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'PRICE_STATEMENT' | 'EXTRA' | 'CASH' | 'TRANSFER' | 'CHEQUE' | 'OPENING' | 'ADJUSTMENT';
@@ -527,6 +529,9 @@ export const useIssuingCompanies = () =>
 
 export const useCompany = () =>
   useQuery({ queryKey: accountKeys.company, queryFn: () => api.get<CompanySettings>('/settings/company'), staleTime: 10 * 60_000 });
+
+/** Whether finance gives a clearer's custody straight (else it is asked for, «طلب عهدة»). */
+export const useDirectClearerCustody = () => useCompany().data?.directClearerCustody === true;
 
 export const useClientBalances = () =>
   useQuery({ queryKey: accountKeys.balances, queryFn: () => api.get<ClientBalance[]>('/finance/clients/balances') });

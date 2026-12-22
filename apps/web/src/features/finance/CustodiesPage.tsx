@@ -17,8 +17,10 @@ import { api } from '@/lib/api-client';
 import type { Page } from '@/lib/mutations';
 import { ReportButton } from '@/components/report/ReportButton';
 import { allPages, filterWords, sumOf, type TableReport } from '@/components/report/table-report';
+import { useDirectClearerCustody } from './account-api';
 
 export default function CustodiesPage() {
+  const direct = useDirectClearerCustody();
   const { can } = useAuth();
   // the quick search and the bell link here with ?search=CU26-0001
   const [pageSize, setPageSize] = usePageSize();
@@ -155,7 +157,7 @@ export default function CustodiesPage() {
         actions={
           <>
             <ReportButton build={report} />
-            {(can('finance.custody.manage') || can('finance.bank.record')) && (
+            {direct && (can('finance.custody.manage') || can('finance.bank.record')) && (
               <Button className="page-primary" icon={<Plus className="size-4" />} onClick={() => setIssuing(true)}>
                 صرف عهدة
               </Button>

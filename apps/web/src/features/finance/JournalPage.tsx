@@ -43,6 +43,7 @@ import { OtherDrawer, TransferDrawer } from './MovementDrawers';
 import { AdvanceDrawer, SalaryDrawer } from './PayrollDrawers';
 import { usePendingReceipts } from './receipts-api';
 import { HistoryButton } from '../audit/HistoryButton';
+import { useDirectClearerCustody } from './account-api';
 
 type NewKind = 'TRANSFER' | 'OTHER' | 'EXPENSE' | 'CUSTODY' | 'SALARY' | 'ADVANCE' | 'PARTY' | 'AGENT' | 'WAY_OUT' | 'T_INTERNAL' | 'FEE' | 'PERMIT' | 'CARD' | 'TRUCK' | 'COLLECT' | 'CARD_FUND' | 'DUTY' | AccountantForm;
 
@@ -247,7 +248,9 @@ export default function JournalPage() {
   const isTop = useIsTopManager();
   const everything = isTop || can('finance.approve');
   const treasury = can('finance.custody.manage') && !everything;
-  const newKinds = (accountant ? ACCOUNTANT_KINDS : treasury ? TREASURY_KINDS : ALL_KINDS).filter((k) => k.any.some((p) => can(p)));
+  // a clearer's custody straight from finance only when the CEO allows it (else «طلب عهدة»)
+  const direct = useDirectClearerCustody();
+  const newKinds = (accountant ? ACCOUNTANT_KINDS : treasury ? TREASURY_KINDS : ALL_KINDS).filter((k) => k.any.some((p) => can(p)) && (direct || k.kind !== 'CLEARER'));
   const typeOptions = (Object.keys(JOURNAL_TYPES) as JournalType[])
     .filter((t) => salaryData || !JOURNAL_TYPES[t].restricted)
     .map((t) => ({ value: t, label: JOURNAL_TYPES[t].label }));

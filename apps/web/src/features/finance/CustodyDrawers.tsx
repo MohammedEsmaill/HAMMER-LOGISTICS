@@ -41,6 +41,7 @@ import { CustomsDutyDrawer, ShippingLineDrawer, UsdCashDrawer } from './Accounta
 import { ReceiptHeldCheck } from './ReceiptHeld';
 import { CorrectionNotice } from './CorrectionNotice';
 import { receiptLabel } from './receipts-api';
+import { useDirectClearerCustody } from './account-api';
 
 const cents = (v: number | string) => Math.round(Number(v || 0) * 100);
 const validAmount = (v: number | string) => v !== '' && Number(v) > 0 && Math.abs(Number(v) * 100 - Math.round(Number(v) * 100)) < 1e-6;
@@ -80,7 +81,9 @@ export function IssueCustodyDrawer({
   // cash custodies are the treasury manager's; the accountant pays by bank only
   const cash = can('finance.custody.manage');
   // a transfer to a shipping line has its own form (the journal's «تحويل لخط ملاحي»)
-  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => h !== 'BANK_TRANSFER' && h !== 'CUSTOMS_DUTY' && (cash || h === 'CLEARER'));
+  // a clearer's custody straight only when the CEO allows it (else asked for, «طلب عهدة»)
+  const direct = useDirectClearerCustody();
+  const holders = (Object.keys(HOLDERS) as HolderType[]).filter((h) => h !== 'BANK_TRANSFER' && h !== 'CUSTOMS_DUTY' && (cash || h === 'CLEARER') && (direct || h !== 'CLEARER' || holder === 'CLEARER'));
   const [shipmentId, setShipmentId] = useState<number | ''>('');
   const initialHolder: HolderType = holder ?? (cash ? 'AGENT' : 'CLEARER');
   const [holderType, setHolderType] = useState<HolderType>(initialHolder);

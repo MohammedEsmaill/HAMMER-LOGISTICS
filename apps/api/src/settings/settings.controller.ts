@@ -54,6 +54,11 @@ export class CompanySettingsDto {
   @IsOptional()
   @IsBoolean()
   quoteClearance?: boolean;
+
+  /** a clearer's custody given straight by finance (true), or asked for only (false) */
+  @IsOptional()
+  @IsBoolean()
+  directClearerCustody?: boolean;
 }
 
 @Controller('settings')

@@ -19,6 +19,7 @@ import { SettlementDrawer } from './SettlementDrawer';
 import { usePermitCopies } from './permit-api';
 import { PermitCopyDrawer, ReleaseTipsDrawer } from './PermitDrawers';
 import { dueTone, sideOf, useSettlementForm } from './settlement-api';
+import { useDirectClearerCustody } from './account-api';
 
 const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BANK_TRANSFER: 'تحويل بنكي', WAY_OUT: 'معاملة دولاري' };
 
@@ -28,6 +29,8 @@ const HOLDER_LABEL: Record<string, string> = { AGENT: 'عهدة مندوب', BAN
  * time before), the cash receipts and the fee; beside it the shipment's other costs.
  */
 export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
+  // a clearer's custody given straight here only when the CEO allows it (else «طلب عهدة»)
+  const direct = useDirectClearerCustody();
   const { can, canAny } = useAuth();
   const qc = useQueryClient();
   const [unsettling, setUnsettling] = useState(false);
@@ -73,7 +76,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const copiesTotal = copies.reduce((t, c) => t + Number(c.amount) + Number(c.tip), 0);
   const temporary = view.shipment.customsRegime === 'TEMPORARY';
 
-  const mayIssue = !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
+  const mayIssue = direct && !saved && !finished && canAny('finance.custody.manage', 'finance.bank.record');
   // visa receipts are recorded here only, before or after the settlement closes
   const mayCard = !finished && canAny('finance.custody.manage', 'finance.bank.record');
   const maySettle = !finished && canAny('finance.custody.settle', 'finance.approved.edit', 'finance.edit.approved');

@@ -17,11 +17,13 @@ export default function SettingsPage() {
   const { data } = useCompany();
   const [f, setF] = useState({ name: '', address: '', taxNumber: '', crNumber: '', emails: '' });
   const [quote, setQuote] = useState(false);
+  const [direct, setDirect] = useState(false);
   const [problem, setProblem] = useState('');
   useEffect(() => {
     if (data) {
       setF({ name: data.name, address: data.address, taxNumber: data.taxNumber, crNumber: data.crNumber, emails: data.emails.join('\n') });
       setQuote(data.quoteClearance);
+      setDirect(data.directClearerCustody);
     }
   }, [data]);
   const save = useAction(
@@ -33,6 +35,7 @@ export default function SettingsPage() {
         crNumber: f.crNumber.trim(),
         emails: f.emails.split(/[\s,]+/).filter(Boolean),
         quoteClearance: quote,
+        directClearerCustody: direct,
       }),
     { success: 'اتحفظت بيانات الشركة' },
   );
@@ -65,6 +68,15 @@ export default function SettingsPage() {
             <span>
               <span className="block font-semibold">تسعير التخليص من الكوتيشن</span>
               <span className="text-sm text-muted">لو مقفول: مبلغ CLEARANCE بيتكتب بالإيد وقت إصدار الفواتير، والكوتيشن بيطلع كاقتراح</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+            <input type="checkbox" className="mt-1 size-4 accent-[var(--gold-2)]" checked={direct} onChange={(e) => setDirect(e.target.checked)} />
+            <span>
+              <span className="block font-semibold">صرف عهدة المستخلص مباشرة من المالية</span>
+              <span className="text-sm text-muted">
+                لو مقفول: عهدة المستخلص تُطلب من صفحة الشحنة («طلب عهدة») ويصرفها المراجع العام فقط، ويختفي «عهدة مستخلص» من اليوميات وزر «صرف عهدة» من حساب الشحنة وصفحة العهد
+              </span>
             </span>
           </label>
           {problem && <p className="text-sm text-danger">{problem}</p>}

@@ -12,6 +12,7 @@ import {
 import { Custody, CustodyHolder, Prisma, ReceiptKind } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, can } from '../auth/auth-user';
+import { directClearerCustodyOn } from '../settings/settings.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
 import {
@@ -328,6 +329,14 @@ export class CustodiesService {
   }
 
   async issue(actor: AuthUser, dto: IssueCustodyDto) {
+    // a clearer's custody comes from a request («طلب عهدة») unless the CEO allows it here
+    if (
+      dto.holderType === 'CLEARER' &&
+      !(await directClearerCustodyOn(this.prisma))
+    )
+      throw new BadRequestException(
+        'صرف عهدة المستخلص مباشرة مقفول: تُطلب من صفحة الشحنة («طلب عهدة») ويصرفها المراجع العام',
+      );
     const id = await this.prisma.$transaction((tx) =>
       this.issueIn(tx, actor, dto),
     );

@@ -15,6 +15,22 @@ export interface CompanySettings {
    * the invoices, with the quote as a suggestion (off).
    */
   quoteClearance: boolean;
+  /**
+   * A clearer's custody given straight by finance (the journal, the shipment account, the
+   * custodies page), beside the one asked for by operations («طلب عهدة»). Off: asked for only.
+   */
+  directClearerCustody: boolean;
+}
+
+/** Whether finance may give a clearer's custody without a request («طلب عهدة»). */
+export async function directClearerCustodyOn(db: {
+  setting: PrismaService['setting'];
+}) {
+  const row = await db.setting.findUnique({ where: { key: 'company' } });
+  return (
+    (row?.value as Partial<CompanySettings> | null)?.directClearerCustody ===
+    true
+  );
 }
 
 /** Read straight from the settings, for the services outside this module. */
@@ -30,6 +46,7 @@ const DEFAULTS: CompanySettings = {
   crNumber: '',
   emails: [],
   quoteClearance: false,
+  directClearerCustody: false,
 };
 
 /** The company data printed on invoices and statements, edited by the CEO. */
