@@ -57,6 +57,7 @@ export class MissingDocumentsController {
         select: {
           id: true,
           fileNo: true,
+          certificateNo: true,
           direction: true,
           mode: true,
           currentStage: true,

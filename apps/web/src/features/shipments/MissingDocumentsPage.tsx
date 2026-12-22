@@ -15,6 +15,7 @@ import type { Direction, ShipmentMode } from './rules';
 interface Row {
   id: number;
   fileNo: string;
+  certificateNo: string | null;
   direction: Direction;
   mode: ShipmentMode;
   stageLabel: string;
@@ -55,6 +56,7 @@ export default function MissingDocumentsPage() {
 
   const columns: Column<Row>[] = [
     { header: 'الملف', cell: (r) => <b dir="ltr">{r.fileNo}</b> },
+    { header: 'رقم الشهادة', cell: (r) => (r.certificateNo ? <bdi dir="ltr">{r.certificateNo}</bdi> : <span className="text-muted">—</span>) },
     { header: 'العميل', cell: (r) => r.client.name },
     { header: 'النوع', cell: (r) => <span className="text-sm whitespace-nowrap">{KIND[`${r.direction}_${r.mode}`]}</span> },
     { header: 'المرحلة', cell: (r) => <Badge tone="gold">{r.stageLabel}</Badge> },
