@@ -179,11 +179,8 @@ function ReviewDrawer({ request, onClose }: { request: WaitingCustodyRequest | n
             <Button variant="danger" onClick={() => setRejecting(true)}>
               رفض
             </Button>
-            <Button variant="ghost" loading={busy === 'forward'} onClick={() => check() && void done(() => custodyRequestsApi.forward(request.id, body()), 'اعتُمد الطلب وأُرسل للخزينة', 'forward')}>
-              اعتمد وأرسل للخزينة
-            </Button>
             <Button loading={busy === 'pay'} onClick={() => check() && void done(() => custodyRequestsApi.pay(request.id, body()), 'صُرفت العهدة', 'pay')}>
-              اعتمد واصرف الآن
+              اعتماد وصرف
             </Button>
           </div>
         ) : (
@@ -207,11 +204,20 @@ function ReviewDrawer({ request, onClose }: { request: WaitingCustodyRequest | n
           {position && <Info label="رصيد المستخلص" value={<span dir="ltr">{money(position.net, 'EGP')}</span>} />}
           {position && <Info label="عهده المفتوحة" value={`${position.openCount} · ${money(position.openTotal, 'EGP')}`} />}
         </dl>
-        {!!request.openCustodies?.length && (
-          <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-            على الشحنة عهد مفتوحة: {request.openCustodies.map((c) => `${c.custodyNo} (${money(c.amount, 'EGP')})`).join('، ')}
-          </p>
-        )}
+        {/* the shipment's own open custodies: one, several, or none at all */}
+        {request.openCustodies &&
+          (request.openCustodies.length ? (
+            <div className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+              <b>⚠ على نفس الشحنة {request.openCustodies.length > 1 ? `${request.openCustodies.length} عهد مفتوحة` : 'عهدة مفتوحة'}:</b>
+              {request.openCustodies.map((c) => (
+                <div key={c.id}>
+                  <bdi dir="ltr">{c.custodyNo}</bdi> · <bdi dir="ltr">{money(c.amount, 'EGP')}</bdi> · من {formatDate(c.issueDate)} (لم تُصفَّ)
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-success/40 bg-success/10 px-3 py-2 text-sm text-success">✓ لا توجد عهدة مفتوحة على هذه الشحنة</p>
+          ))}
         {rejecting ? (
           <TextField label="سبب الرفض" autoFocus maxLength={300} value={reason} error={problems.reason} onChange={(e) => setReason(e.target.value)} />
         ) : reviewing ? (

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { ErrorBox } from '@/components/ui/ErrorBox';
 import { Badge } from '@/components/ui/misc';
@@ -63,12 +64,15 @@ function CustodyRequestDrawer({ shipmentId, open, onClose }: { shipmentId: numbe
       setBusy(false);
     }
   };
-  const send = async () => {
+  // a custody still open on the shipment: asked first whether a new one is wanted
+  const [asking, setAsking] = useState(false);
+  const send = async (confirmed = false) => {
     const p: Record<string, string> = {};
     if (!(Number(amount) > 0)) p.amount = 'أدخل المبلغ';
     if (reason.trim().length < 3) p.reason = 'اكتب سبب الطلب';
     setProblems(p);
     if (Object.keys(p).length) return;
+    if (!confirmed && data?.openCustodies.length) return setAsking(true);
     if (await run(() => custodyRequestsApi.create({ shipmentId, amount: Number(amount), reason: reason.trim() }), 'أُرسل الطلب إلى المراجع العام')) {
       setAmount('');
       setReason('');
@@ -88,7 +92,7 @@ function CustodyRequestDrawer({ shipmentId, open, onClose }: { shipmentId: numbe
             <Button variant="ghost" onClick={onClose}>
               إلغاء
             </Button>
-            <Button loading={busy} onClick={send}>
+            <Button loading={busy} onClick={() => void send()}>
               إرسال الطلب
             </Button>
           </div>
@@ -173,6 +177,25 @@ function CustodyRequestDrawer({ shipmentId, open, onClose }: { shipmentId: numbe
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={asking}
+        title={(data?.openCustodies.length ?? 0) > 1 ? 'على الشحنة عهد مفتوحة' : 'على الشحنة عهدة مفتوحة'}
+        message={
+          <>
+            {data?.openCustodies.map((c) => (
+              <span key={c.id} className="block">
+                <bdi dir="ltr">{c.custodyNo}</bdi> بمبلغ <bdi dir="ltr">{money(c.amount, 'EGP')}</bdi> من {formatDate(c.issueDate)} ولم تُصفَّ بعد.
+              </span>
+            ))}
+            <span className="mt-1 block">هل تريد طلب عهدة جديدة؟</span>
+          </>
+        }
+        confirmLabel="إرسال الطلب"
+        cancelLabel="رجوع"
+        danger={false}
+        onConfirm={() => send(true)}
+        onClose={() => setAsking(false)}
+      />
     </Drawer>
   );
 }
