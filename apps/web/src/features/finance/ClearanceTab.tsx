@@ -360,24 +360,24 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
           {others.length === 0 ? (
             <p className="text-sm text-muted">لا يوجد.</p>
           ) : (
-            <Rows
-              head={['العهدة', 'النوع', 'المبلغ']}
-              rows={others.map((c) => ({
-                key: c.id,
-                onClick: () => setCustodyId(c.id),
-                cells: [
-                  <b key="n" dir="ltr">
-                    {c.custodyNo}
-                  </b>,
-                  <span key="t">
-                    {HOLDER_LABEL[c.holderType] ?? c.holderType} {c.status === 'OPEN' && <Badge tone="gold">مفتوحة</Badge>}
-                  </span>,
-                  <b key="a" dir="ltr">
-                    {money(c.status === 'SETTLED' ? c.spentAmount : c.amount, c.currency)}
-                  </b>,
-                ],
-              }))}
-            />
+            <div className="space-y-2">
+              {others.map((c) => (
+                <OtherExpense key={c.id} custody={c} onOpen={() => setCustodyId(c.id)} />
+              ))}
+              <div className="flex justify-between border-t border-dashed border-line pt-2 text-sm text-muted">
+                <span>الإجمالي</span>
+                <span className="flex flex-wrap gap-3">
+                  {(['EGP', 'USD'] as const)
+                    .map((cur) => [cur, others.filter((c) => c.currency === cur).reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0)] as const)
+                    .filter(([, v]) => v > 0)
+                    .map(([cur, v]) => (
+                      <b key={cur} className="text-ink">
+                        <bdi dir="ltr">{money(v, cur)}</bdi>
+                      </b>
+                    ))}
+                </span>
+              </div>
+            </div>
           )}
         </section>
 
@@ -432,6 +432,76 @@ function Part({ title, badge, action, children }: { title: string; badge?: React
       </div>
       {children}
     </div>
+  );
+}
+
+/** One of «مصاريف أخرى على الشحنة»: its kind and purpose, then to whom, from where and how. */
+function OtherExpense({ custody: c, onOpen }: { custody: ShipmentAccountView['custodies'][number]; onOpen: () => void }) {
+  const item = c.items[0];
+  const agent = c.holderType === 'AGENT';
+  const charges = Number(c.bankCharges);
+  return (
+    <button type="button" onClick={onOpen} className="focus-ring w-full rounded-xl border border-line bg-surface-2/40 p-3 text-start text-sm transition-colors hover:border-gold/50">
+      <div className="flex flex-wrap items-center gap-2">
+        <b dir="ltr">{c.custodyNo}</b>
+        <Badge tone="info">{HOLDER_LABEL[c.holderType] ?? c.holderType}</Badge>
+        {c.purpose && <Badge tone="gold">الغرض: {c.purpose.name}</Badge>}
+        {c.cancelledAt ? <Badge tone="muted">ملغاة</Badge> : agent && c.status === 'OPEN' && <Badge tone="muted">مفتوحة</Badge>}
+        <b dir="ltr" className="ms-auto text-base">
+          {money(c.status === 'SETTLED' ? c.spentAmount : c.amount, c.currency)}
+        </b>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <span>{formatDate(c.issueDate)}</span>
+        {agent && c.agent && (
+          <span>
+            المندوب <b className="text-ink">{c.agent.fullName}</b>
+          </span>
+        )}
+        {c.beneficiary && (
+          <span>
+            إلى <b className="text-ink">{c.beneficiary.name}</b>
+          </span>
+        )}
+        {c.rep && (
+          <span>
+            بفيزا المندوب <b className="text-ink">{c.rep.name}</b>
+          </span>
+        )}
+        <span>
+          من <b className="text-ink">{c.sourceAccount.name}</b>
+        </span>
+        {c.transferRef && (
+          <span>
+            {c.paymentMethod === 'CHEQUE' ? 'رقم الشيك' : 'رقم التحويل'}{' '}
+            <b dir="ltr" className="text-ink">
+              {c.transferRef}
+            </b>
+          </span>
+        )}
+        {charges > 0 && (
+          <span>
+            عمولة البنك <b className="text-ink">{money(charges, c.currency)}</b> ({c.chargesOnClient ? 'على العميل' : 'على الشركة'})
+          </span>
+        )}
+        {agent ? (
+          c.status === 'OPEN' && <span>لم تُصفَّ بعد</span>
+        ) : (
+          <>
+            {item?.receiptNo && (
+              <span>
+                إيصال{' '}
+                <b dir="ltr" className="text-ink">
+                  {item.receiptNo}
+                </b>
+              </span>
+            )}
+            {item && <Badge tone={item.notBillable ? 'muted' : 'success'}>{item.notBillable ? 'على الشركة' : 'في كشف العميل'}</Badge>}
+          </>
+        )}
+      </div>
+      {c.notes && <p className="mt-1.5 text-xs text-muted">{c.notes}</p>}
+    </button>
   );
 }
 

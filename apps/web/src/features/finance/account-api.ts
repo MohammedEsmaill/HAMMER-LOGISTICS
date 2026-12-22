@@ -263,6 +263,16 @@ export interface ShipmentAccountView {
     cancelledAt: string | null;
     sourceAccount: { name: string };
     items: { receiptNo: string | null; notBillable: boolean }[];
+    /** what it was for, to whom, and how it went («مصاريف أخرى على الشحنة») */
+    purpose: { name: string } | null;
+    beneficiary: { name: string } | null;
+    rep: { name: string } | null;
+    agent: { fullName: string } | null;
+    transferRef: string | null;
+    paymentMethod: 'TRANSFER' | 'CHEQUE' | null;
+    bankCharges: string;
+    chargesOnClient: boolean;
+    notes: string | null;
   }[];
   openCustodies: string[];
   draft: Record<Currency, { lines: DraftLine[]; pricing: PricingLine[]; total: string; pricingTotal: string; actualTotal: string; tips: string; invoices: InvoicePreview[] }>;
