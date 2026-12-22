@@ -143,6 +143,11 @@ export interface BoardRow {
   agreement: { id: number; name: string } | null;
   referenceNumber: string | null;
   certificateNo: string | null;
+  /** the certificate's day (46), for sorting */
+  certificateDate: string | null;
+  /** the shipment's stage, named, and its place in the flow (for sorting) */
+  stage: string;
+  stageIndex: number;
   bl: string | null;
   supplier: string;
   commodity: string;

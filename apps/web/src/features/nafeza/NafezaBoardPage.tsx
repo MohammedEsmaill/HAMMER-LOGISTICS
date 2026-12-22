@@ -1,4 +1,5 @@
-import { X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, X } from 'lucide-react';
+import { SelectField } from '@/components/ui/SelectField';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ReportButton } from '@/components/report/ReportButton';
@@ -27,6 +28,28 @@ interface Filters {
   search: string;
 }
 const EMPTY: Filters = { status: [], hold: [], client: [], factory: [], port: [], from: '', to: '', late: false, search: '' };
+
+type SortKey = 'file' | 'status' | 'stage' | 'certificate';
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'file', label: 'رقم الملف' },
+  { value: 'status', label: 'حالة النافذة' },
+  { value: 'stage', label: 'مرحلة الشحنة' },
+  { value: 'certificate', label: 'تاريخ الشهادة (46)' },
+];
+const STEP_ORDER = ['REGISTERED', 'ACID', 'ATTACHMENTS', 'DO', 'WORKING', 'APPROVED'];
+
+/** The board's rows in the order chosen; ties by file number, newest first. A shipment without a certificate date goes last. */
+function sortRows(rows: BoardRow[], by: SortKey, asc: boolean): BoardRow[] {
+  const sign = asc ? 1 : -1;
+  const key = (r: BoardRow): number | null =>
+    by === 'file' ? r.id : by === 'status' ? STEP_ORDER.indexOf(r.step) : by === 'stage' ? r.stageIndex : r.certificateDate ? new Date(r.certificateDate).getTime() : null;
+  return [...rows].sort((a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (ka === null || kb === null) return ka === kb ? b.id - a.id : ka === null ? 1 : -1;
+    return ka !== kb ? (ka - kb) * sign : b.id - a.id;
+  });
+}
 
 /** Each option once, by its key, named, sorted by name. */
 function options<T>(rows: BoardRow[], pick: (r: BoardRow) => T[] | T | null, key: (t: T) => string | number, label: (t: T) => string) {
@@ -84,7 +107,10 @@ export default function NafezaBoardPage() {
   const clear = (key: string) =>
     key === 'dates' ? set({ from: '', to: '' }) : key === 'late' ? set({ late: false }) : key === 'search' ? set({ search: '' }) : set({ [key]: [] } as Partial<Filters>);
 
-  const rows = data?.rows ?? [];
+  // «ترتيب حسب»: file number (newest first by default), Nafeza state, stage, certificate date
+  const [sortBy, setSortBy] = useState<SortKey>('file');
+  const [asc, setAsc] = useState(false);
+  const rows = useMemo(() => sortRows(data?.rows ?? [], sortBy, asc), [data, sortBy, asc]);
   const c = data?.counts;
   const stepLabel: Record<Step, string> = { '': 'الكل', ATTACHMENTS: 'المرفقات', DO: 'انتظار سحب الإذن', WORKING: 'جاري العمل', APPROVED: 'معتمدة (آخر 30 يوم)' };
 
@@ -142,6 +168,9 @@ export default function NafezaBoardPage() {
           <div className="text-xs text-muted" dir="ltr" style={{ textAlign: 'right' }}>
             {r.certificateNo ? `شهادة ${r.certificateNo}` : r.referenceNumber ?? '—'}
           </div>
+          {/* what the rows are sorted by, when the table does not show it */}
+          {sortBy === 'stage' && <div className="text-xs text-gold">{r.stage}</div>}
+          {sortBy === 'certificate' && <div className="text-xs text-gold">{r.certificateDate ? formatDate(r.certificateDate) : 'بدون تاريخ شهادة'}</div>}
         </div>
       ),
     },
@@ -251,6 +280,18 @@ export default function NafezaBoardPage() {
           <div className="w-40">
             <TextField label="إلى" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
           </div>
+          <div className="w-52">
+            <SelectField label="ترتيب حسب" options={SORTS} value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setAsc((v) => !v)}
+            className="focus-ring flex h-12 items-center gap-1.5 rounded-xl border border-line px-3 text-sm text-muted hover:border-gold/50 hover:text-ink"
+            title={asc ? 'تصاعدي' : 'تنازلي'}
+          >
+            {asc ? <ArrowUpNarrowWide className="size-4" /> : <ArrowDownWideNarrow className="size-4" />}
+            {asc ? 'تصاعدي' : 'تنازلي'}
+          </button>
           <label className="flex h-12 cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" className="size-4 accent-[var(--gold)]" checked={f.late} onChange={(e) => set({ late: e.target.checked })} />
             المتأخر فقط {c ? <span className="text-xs text-danger">({c.late})</span> : null}

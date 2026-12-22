@@ -1,3 +1,4 @@
+import { STAGE_FLOWS, stageLabel } from '../shipments/stages';
 import {
   BadRequestException,
   Injectable,
@@ -791,6 +792,12 @@ export class NafezaService {
           agreement: s.agreement,
           referenceNumber: s.referenceNumber,
           certificateNo: s.certificateNo,
+          // for sorting the board: the certificate's day (46) and the stage in its flow
+          certificateDate: s.certificateDate,
+          stage: stageLabel('IMPORT_SEA', s.currentStage),
+          stageIndex: STAGE_FLOWS.IMPORT_SEA.findIndex(
+            (x) => x.stage === s.currentStage,
+          ),
           bl: s.hblNumber ?? s.mblNumber,
           supplier: s.foreignPartyName,
           commodity: s.commodity,
