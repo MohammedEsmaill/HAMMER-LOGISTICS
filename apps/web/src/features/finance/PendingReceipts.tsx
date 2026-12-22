@@ -71,10 +71,11 @@ export function PendingReceiptsTable({ filter }: { filter?: (r: PendingReceipt) 
       cell: (r) => (r.receiptNo ? <span dir="ltr">{r.receiptNo}</span> : <span className="text-xs text-muted">يُكتب عند الاستلام</span>),
     },
     {
-      header: 'منذ',
+      header: 'التاريخ',
+      // its day (short date); two days and more still in amber, how long on hover
       cell: (r) => (
-        <span title={formatDate(r.since)} className={Date.now() - new Date(r.since).getTime() >= 2 * DAY_MS ? 'font-semibold text-warning' : ''}>
-          {since(r.since)}
+        <span title={since(r.since)} className={`whitespace-nowrap ${Date.now() - new Date(r.since).getTime() >= 2 * DAY_MS ? 'font-semibold text-warning' : ''}`}>
+          <bdi>{formatDate(r.since)}</bdi>
         </span>
       ),
     },
