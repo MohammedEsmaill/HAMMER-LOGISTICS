@@ -1,5 +1,5 @@
 import { personName } from '@/lib/format';
-import { ExternalLink, FileText, FolderInput, Images, Landmark, Ship, Trash2, Truck, UploadCloud, type LucideIcon } from 'lucide-react';
+import { ExternalLink, FileText, Plus, FolderInput, Images, Landmark, Ship, Trash2, Truck, UploadCloud, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { openFileLink } from '@/lib/open-file';
@@ -68,6 +68,8 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
   const mineDoc = (d: ShipmentDocument) => !ownOnly || d.uploadedBy.id === user?.id;
   const [section, setSection] = useState<DocumentSection>(shipment.client.specialCase ? 'TRANSPORT' : 'SHIPPING_AGENCY');
   const [uploading, setUploading] = useState(false);
+  // opened from a part's own button: that part's papers only
+  const [onlyPart, setOnlyPart] = useState(false);
   const [uploadType, setUploadType] = useState<number | undefined>(undefined);
   const { data: checklist = [] } = useDocumentChecklist(shipment.id);
   const missing = checklist.filter((c) => !c.present);
@@ -108,6 +110,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
                   onClick={() => {
                     setSection(c.section);
                     setUploadType(c.id);
+                    setOnlyPart(false);
                     setUploading(true);
                   }}
                   className="rounded-full border border-warning/50 px-3 py-1 text-xs text-warning hover:bg-warning/10"
@@ -130,6 +133,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
             onClick={() => {
               setSection(lacking[0] ?? 'SHIPPING_AGENCY');
               setUploadType(undefined);
+              setOnlyPart(false);
               setUploading(true);
             }}
           >
@@ -170,6 +174,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
                           onClick={() => {
                             setSection(key);
                             setUploadType(undefined);
+                            setOnlyPart(true);
                             setUploading(true);
                           }}
                         >
@@ -185,9 +190,19 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
                 <div className="space-y-2">
                   {files.map((d) => (
                     <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/40 p-2.5">
-                      <span className="grid size-9 place-items-center rounded-lg bg-danger/10 text-danger">
+                      {/* the file's icon opens it, like the open button */}
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => openFileLink(e, d.url)}
+                        className="focus-ring grid size-9 shrink-0 place-items-center rounded-lg bg-danger/10 text-danger hover:bg-danger/20"
+                        title="فتح الملف"
+                        aria-label={`فتح ${d.name}`}
+                        tabIndex={-1}
+                      >
                         <FileText className="size-4" />
-                      </span>
+                      </a>
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold">{d.name}</div>
                         <div className="truncate text-xs text-muted">
@@ -217,6 +232,21 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
                       )}
                     </div>
                   ))}
+                  {/* another file for the same part */}
+                  {can('shipments.documents.upload') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSection(key);
+                        setUploadType(undefined);
+                        setOnlyPart(true);
+                        setUploading(true);
+                      }}
+                      className="focus-ring flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-gold/50 py-2 text-sm font-semibold text-gold hover:bg-gold/5"
+                    >
+                      <Plus className="size-4" /> إضافة ملف {DOCUMENT_SECTIONS[key]}
+                    </button>
+                  )}
                 </div>
               )}
             </section>
@@ -226,7 +256,7 @@ export function DocumentsTab({ shipment }: { shipment: Shipment }) {
         {can('shipments.invoices.view') && <ShipmentInvoicesCard shipmentId={shipment.id} />}
       </div>
 
-      <UploadDrawer shipment={shipment} open={uploading} section={section} typeId={uploadType} onClose={() => setUploading(false)} onUploaded={setSection} />
+      <UploadDrawer shipment={shipment} open={uploading} section={section} onlyPart={onlyPart} typeId={uploadType} onClose={() => setUploading(false)} onUploaded={setSection} />
       <Drawer open={!!moving} onClose={() => setMoving(null)} title={`نقل «${moving?.name ?? ''}»`}>
         <SectionChips
           value={moving?.section ?? ''}
@@ -287,6 +317,7 @@ function UploadDrawer({
   shipment,
   open,
   section: initial,
+  onlyPart = false,
   typeId,
   onClose,
   onUploaded,
@@ -294,6 +325,8 @@ function UploadDrawer({
   shipment: Shipment;
   open: boolean;
   section: DocumentSection;
+  /** the papers of this part only (opened from the part's own button) */
+  onlyPart?: boolean;
   /** a required paper picked from the checklist */
   typeId?: number;
   onClose: () => void;
@@ -374,8 +407,8 @@ function UploadDrawer({
     if (!failed && last) onClose();
   };
 
-  const typeOptions = (Object.keys(DOCUMENT_SECTIONS) as DocumentSection[]).flatMap((sec) =>
-    live.filter((t) => t.section === sec).map((t) => ({ value: t.id, label: `${DOCUMENT_SECTIONS[sec]} · ${t.name}${(shipment.direction === 'IMPORT' ? t.requiredImport : t.requiredExport) ? ' (إجباري)' : ''}` })),
+  const typeOptions = (onlyPart ? [initial] : (Object.keys(DOCUMENT_SECTIONS) as DocumentSection[])).flatMap((sec) =>
+    live.filter((t) => t.section === sec).map((t) => ({ value: t.id, label: `${onlyPart ? "" : `${DOCUMENT_SECTIONS[sec]} · `}${t.name}${(shipment.direction === 'IMPORT' ? t.requiredImport : t.requiredExport) ? ' (إجباري)' : ''}` })),
   );
 
   return (
@@ -383,7 +416,7 @@ function UploadDrawer({
       open={open}
       onClose={onClose}
       width="max-w-2xl"
-      title="رفع ملفات"
+      title={onlyPart ? `رفع ملفات · ${DOCUMENT_SECTIONS[initial]}` : 'رفع ملفات'}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -476,7 +509,7 @@ function UploadDrawer({
                 {r.type === OTHER && (
                   <>
                     <TextField label="اسم الملف" maxLength={120} value={r.name} onChange={(e) => patch(r.key, { name: e.target.value })} />
-                    <SectionChips value={r.section} onChange={(sec) => patch(r.key, { section: sec })} />
+                    {!onlyPart && <SectionChips value={r.section} onChange={(sec) => patch(r.key, { section: sec })} />}
                   </>
                 )}
               </>
