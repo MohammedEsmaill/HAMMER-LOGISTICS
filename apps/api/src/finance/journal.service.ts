@@ -4,7 +4,11 @@ import { AuthUser } from '../auth/auth-user';
 import { Page } from '../common/dto/list-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { canSeeRestricted } from './approvals/approval.service';
-import { bankChargesOf, withoutChargesWords } from './bank-charges';
+import {
+  bankChargesOf,
+  chargesOnClientOf,
+  withoutChargesWords,
+} from './bank-charges';
 import { JournalQueryDto, JournalType } from './dto/journal.dto';
 
 export interface JournalRow {
@@ -16,6 +20,8 @@ export interface JournalRow {
   amount: string;
   /** the bank's charges on it (in the amount, but a transfer's: on top), or null */
   bankCharges: string | null;
+  /** a shipping-line transfer's or USD spend's charges: on the client, or the company's */
+  chargesOnClient: boolean | null;
   flow: 'IN' | 'OUT' | 'MOVE';
   fromAccount: { id: number; name: string } | null;
   toAccount: { id: number; name: string } | null;
@@ -228,6 +234,10 @@ export class JournalService {
        ORDER BY ${order}, j."type", j."id"
        LIMIT ${take} OFFSET ${skip}`;
     const charges = await bankChargesOf(this.prisma, raw);
+    const onClient = await chargesOnClientOf(
+      this.prisma,
+      raw.filter((r) => r.type === 'CUSTODY').map((r) => r.id),
+    );
     return raw.map((r) => ({
       type: r.type,
       id: r.id,
@@ -236,6 +246,8 @@ export class JournalService {
       currency: r.currency,
       amount: new Prisma.Decimal(r.amount).toFixed(2),
       bankCharges: charges.get(`${r.type}:${r.id}`)?.toFixed(2) ?? null,
+      chargesOnClient:
+        r.type === 'CUSTODY' ? (onClient.get(r.id) ?? null) : null,
       flow: r.flow,
       fromAccount: r.from_account_id
         ? { id: r.from_account_id, name: r.from_name ?? '' }

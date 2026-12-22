@@ -43,6 +43,9 @@ export interface PendingReceipt {
   } | null;
   party: string | null;
   amount: string;
+  /** a transfer's bank charges: in the amount when the client's, else the company's */
+  bankCharges?: string | null;
+  chargesOnClient?: boolean | null;
   currency: 'EGP' | 'USD';
   /** the operation it belongs to, for its history («سجل الحركة») */
   doc: { kind: DocKind; id: number };
@@ -123,6 +126,8 @@ export class PendingReceiptsService {
               custodyNo: true,
               directTransfer: true,
               holderType: true,
+              bankCharges: true,
+              chargesOnClient: true,
               createdById: true,
               createdAt: true,
               shipment: SHIPMENT,
@@ -241,6 +246,9 @@ export class PendingReceiptsService {
           shipment: (c ?? s)!.shipment,
           party: c?.beneficiary?.name ?? s?.clearer.fullName ?? null,
           amount: i.amount.toFixed(2),
+          ...(c?.directTransfer && c.bankCharges.gt(0)
+            ? { bankCharges: c.bankCharges.toFixed(2), chargesOnClient: c.chargesOnClient }
+            : {}),
           currency: c?.currency ?? 'EGP',
           doc: c
             ? { kind: 'CUSTODY', id: c.id }

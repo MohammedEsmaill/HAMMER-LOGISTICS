@@ -1,3 +1,4 @@
+import { ChargesBreakdown } from './BankChargesAmount';
 import { personName } from '@/lib/format';
 import { CardPaymentDrawer } from './CardDrawers';
 import { CollectionDrawer } from './AccountActionDrawers';
@@ -166,14 +167,17 @@ export function JournalTable({
         <div>
           <b dir="ltr" className={`whitespace-nowrap ${r.flow === 'IN' ? 'text-success' : r.flow === 'OUT' ? 'text-danger' : ''}`}>
             {r.flow === 'IN' ? '+' : r.flow === 'OUT' ? '−' : ''}
-            {money(r.amount, r.currency)}
+            {/* what left the account: a transfer's charges are on top of its amount */}
+            {money(r.type === 'TRANSFER' ? Number(r.amount) + Number(r.bankCharges ?? 0) : r.amount, r.currency)}
           </b>
-          {Number(r.bankCharges) > 0 && (
-            // a transfer moved its amount, the charges on top; the others counted them in
-            <div className="text-xs font-semibold whitespace-nowrap text-gold">
-              🏦 {r.type === 'TRANSFER' ? '+' : 'منها'} عمولة البنك <span dir="ltr">{money(r.bankCharges)}</span>
-            </div>
-          )}
+          {/* a transfer moved its amount, the charges on top; the others counted them in */}
+          <ChargesBreakdown
+            paid
+            amount={r.type === 'TRANSFER' ? r.amount : Number(r.amount) - Number(r.bankCharges)}
+            charges={r.bankCharges}
+            onClient={r.chargesOnClient}
+            currency={r.currency}
+          />
         </div>
       ),
     },

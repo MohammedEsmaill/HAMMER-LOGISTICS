@@ -112,6 +112,23 @@ describe("The accountant's journal (e2e)", () => {
     const refs = report.body.bankCharges.lines.map((l: { ref: string }) => l.ref);
     expect(refs).toContain(company.body.custodyNo);
     expect(refs).not.toContain(onClient.body.custodyNo);
+    // the shipment's statement line: the receipt with the charges, the charges named apart
+    const account = await ctx.api(ctx.ceoToken).get(`/api/finance/shipment-accounts/${shipmentId}`).expect(200);
+    const lineOf = (no: string) =>
+      account.body.draft.EGP.lines.find((l: { description: string }) => l.description.includes(no));
+    expect(lineOf('7701-26')).toMatchObject({ amount: '2030', charges: '30' });
+    expect(lineOf('7702-26').charges).toBeUndefined();
+    // the journal: what left the bank, and whose the charges are
+    const journal = await ctx.api(ctx.ceoToken).get('/api/finance/journal?types=CUSTODY&pageSize=100').expect(200);
+    const rowOf = (id: number) => journal.body.items.find((r: { id: number }) => r.id === id);
+    expect(rowOf(onClient.body.id)).toMatchObject({ amount: '2030.00', bankCharges: '30.00', chargesOnClient: true });
+    expect(rowOf(company.body.id)).toMatchObject({ amount: '2030.00', bankCharges: '30.00', chargesOnClient: false });
+    // the bank's movements: the charges on a line of their own, with whose they are
+    const moves = await ctx.api(ctx.ceoToken).get(`/api/finance/accounts/${bank}/movements?pageSize=100`).expect(200);
+    const charge = moves.body.items.find(
+      (m: { custody: { id: number } | null; chargeOfId: string | null }) => m.custody?.id === company.body.id && m.chargeOfId,
+    );
+    expect(charge).toMatchObject({ amount: '30', custody: { chargesOnClient: false } });
     // turned back to the client by an edit: on the receipt again, out of the bank charges
     await ctx
       .api(accountant)

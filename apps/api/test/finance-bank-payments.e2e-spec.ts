@@ -178,7 +178,7 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
       const fee = lines.find((l) => Number(l.amount) === 15)!;
       expect(fee.chargeOfId).toBe(pay.id);
       expect(pay.chargeOfId).toBeNull();
-      // the account's statement: one line, the payment with its charges
+      // the account's statement: the payment and its charges, each on its own line
       const statement = await ctx
         .api(treasury)
         .get(`/api/finance/accounts/${bankEgp}/movements?pageSize=100`)
@@ -186,9 +186,15 @@ describe('Finance: bank payments, bank charges, cash vs bank (e2e)', () => {
       const shown = statement.body.items.filter(
         (m: { expense: { id: number } | null }) => m.expense?.id === res.body.id,
       );
-      expect(shown).toHaveLength(1);
-      expect(shown[0]).toMatchObject({ amount: '915', bankCharges: '15' });
-      expect(Number(shown[0].balanceAfter)).toBe(start - 915);
+      expect(shown).toHaveLength(2);
+      const [charge, paid] = shown as {
+        amount: string;
+        chargeOfId: string | null;
+        balanceAfter: string;
+      }[];
+      expect(paid).toMatchObject({ amount: '900', chargeOfId: null });
+      expect(charge).toMatchObject({ amount: '15', chargeOfId: pay.id.toString() });
+      expect(Number(charge.balanceAfter)).toBe(start - 915);
       // the journal counts what left the bank
       const journal = await ctx
         .api(treasury)

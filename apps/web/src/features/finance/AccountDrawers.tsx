@@ -285,9 +285,17 @@ function AmountWithCharges({ l, tone }: { l: LedgerLine; tone: string }) {
   );
 }
 
-/** A bank's charges line of its own (on money that came in). */
-function ChargesBadge() {
-  return <span className="me-1 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">🏦 عمولة البنك</span>;
+/** A bank's charges line of its own, with whose it is when a shipment's transfer's. */
+function ChargesBadge({ l }: { l: LedgerLine }) {
+  const onClient = l.custody?.chargesOnClient;
+  return (
+    <>
+      <span className="me-1 rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">🏦 عمولة البنك</span>
+      {l.custody && onClient !== undefined && (
+        <span className={`me-1 rounded-full px-2 py-0.5 text-xs font-semibold ${onClient ? 'bg-gold/15 text-gold' : 'bg-surface-2 text-muted'}`}>{onClient ? 'على العميل' : 'على الشركة'}</span>
+      )}
+    </>
+  );
 }
 
 function describe(l: LedgerLine): string {
@@ -452,7 +460,7 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
           <div className="min-w-0">
             <div className="text-sm">
               {l.reversalOfId && <span className="text-warning">قيد عكسي · </span>}
-              {l.chargeOfId && <ChargesBadge />}
+              {l.chargeOfId && <ChargesBadge l={l} />}
               {l.sourceLabel} #{lineDocument(l).id}
             </div>
             <div className="truncate text-xs text-muted">{describe(l)}</div>

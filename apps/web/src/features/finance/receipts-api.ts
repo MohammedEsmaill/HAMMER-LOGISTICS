@@ -11,6 +11,9 @@ export interface PendingReceipt {
   shipment: { id: number; fileNo: string; hblNumber?: string | null; mblNumber?: string | null; certificateNo?: string | null } | null;
   party: string | null;
   amount: string;
+  /** a transfer's bank charges: in the amount when the client's, else the company's */
+  bankCharges?: string | null;
+  chargesOnClient?: boolean | null;
   currency: 'EGP' | 'USD';
   /** the operation it belongs to, for its history */
   doc: { kind: 'CUSTODY' | 'SETTLEMENT' | 'EXPENSE' | 'CARD' | 'PERMIT_COPY' | 'TRANSPORT_CLAIM'; id: number };

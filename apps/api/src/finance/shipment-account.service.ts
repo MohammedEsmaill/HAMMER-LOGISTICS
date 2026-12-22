@@ -64,6 +64,8 @@ import {
   vatRateOf,
 } from './invoice-targets';
 import { PendingReceiptsService } from './pending-receipts.service';
+import { isDirect } from './direct-payments';
+import { withChargesNote } from './bank-charges';
 import { deliveryMissing } from '../shipments/export-containers';
 import {
   describe as describePrecheck,
@@ -122,6 +124,8 @@ export interface DraftLine {
   excluded: boolean;
   overridden: boolean;
   custodyNo?: string;
+  /** the bank's charges inside the amount (a transfer's, on the client) */
+  charges?: Prisma.Decimal;
   expenseType?: string;
   /** a customs offer from the clearer's list */
   offer?: boolean;
@@ -1069,7 +1073,15 @@ export class ShipmentAccountService {
             expenseType: { select: { name: true } },
             settlementItem: { select: { kind: true } },
             custody: {
-              select: { custodyNo: true, currency: true, repId: true },
+              select: {
+                custodyNo: true,
+                currency: true,
+                repId: true,
+                // a direct payment's bank charges, in its line when on the client
+                holderType: true,
+                bankCharges: true,
+                chargesOnClient: true,
+              },
             },
             settlement: { select: { settlementNo: true } },
           },
@@ -1088,6 +1100,9 @@ export class ShipmentAccountService {
               custodyNo: i.settlement!.settlementNo,
               currency: 'EGP',
               repId: null,
+              holderType: 'CLEARER' as const,
+              bankCharges: ZERO,
+              chargesOnClient: false,
             },
           })),
         ),
@@ -1365,6 +1380,14 @@ export class ShipmentAccountService {
                 !!o &&
                 (o.excluded || o.description !== null || o.amount !== null),
               custodyNo: i.custody.custodyNo,
+              // a transfer's bank charges billed with its receipt: in the amount, shown apart
+              charges:
+                !o?.amount &&
+                isDirect(i.custody.holderType) &&
+                i.custody.chargesOnClient &&
+                i.custody.bankCharges.gt(0)
+                  ? i.custody.bankCharges
+                  : undefined,
               expenseType: i.expenseType.name,
               offer: i.settlementItem?.kind === 'OFFER',
               priceEditable: 'UNIT' as const,
@@ -2488,7 +2511,7 @@ export class ShipmentAccountService {
           ...draft[currency].lines
             .filter((l) => !l.excluded && l.target === type)
             .map((l) => ({
-              description: l.description,
+              description: withChargesNote(l.description, l.amount, l.charges),
               quantity: l.quantity,
               unitPrice: l.unitPrice,
               total: l.amount,

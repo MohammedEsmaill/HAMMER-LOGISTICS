@@ -41,6 +41,8 @@ export interface JournalRow {
   amount: string;
   /** the bank's charges on it: in the amount, but a transfer's are on top of what it moved */
   bankCharges?: string | null;
+  /** a shipping-line transfer's or USD spend's charges: the client's, or the company's */
+  chargesOnClient?: boolean | null;
   flow: Flow;
   fromAccount: Named | null;
   toAccount: Named | null;

@@ -40,3 +40,34 @@ export function withoutChargesWords(description: string | null): string {
     .filter((part) => !/^مصاريف بنكية [\d.]+$/.test(part))
     .join(' · ');
 }
+
+/**
+ * A shipping-line transfer's (or USD spend's) charges: on the client (billed with its
+ * receipt) or the company's; keyed by the custody's id, for those with charges only.
+ */
+export async function chargesOnClientOf(
+  prisma: PrismaService,
+  custodyIds: number[],
+): Promise<Map<number, boolean>> {
+  if (!custodyIds.length) return new Map();
+  const rows = await prisma.custody.findMany({
+    where: { id: { in: custodyIds }, bankCharges: { gt: 0 } },
+    select: { id: true, chargesOnClient: true },
+  });
+  return new Map(rows.map((r) => [r.id, r.chargesOnClient]));
+}
+
+/** The bank's charges in a statement line's words: «… (2,100.00 + BANK CHARGES 15.00)». */
+export function withChargesNote(
+  description: string,
+  total: Prisma.Decimal,
+  charges: Prisma.Decimal | null | undefined,
+): string {
+  if (!charges || charges.lte(0)) return description;
+  const fmt = (v: Prisma.Decimal) =>
+    Number(v).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  return `${description} (${fmt(total.minus(charges))} + BANK CHARGES ${fmt(charges)})`;
+}

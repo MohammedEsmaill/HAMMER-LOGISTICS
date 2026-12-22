@@ -173,6 +173,8 @@ export interface DraftLine {
   excluded: boolean;
   overridden: boolean;
   custodyNo?: string;
+  /** the bank's charges inside the amount (a transfer's, on the client) */
+  charges?: string;
   expenseType?: string;
   /** a customs offer from the clearer's list */
   offer?: boolean;

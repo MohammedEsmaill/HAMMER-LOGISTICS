@@ -362,16 +362,8 @@ export class MoneyAccountsService {
       accountId: id,
       movementDate: { gte: q.from, lte: q.to },
     };
-    // a bank's charges line shows on its payment's line (same direction): not on its own
-    const lines: Prisma.MoneyMovementWhereInput = {
-      ...period,
-      NOT: {
-        OR: [
-          { direction: 'OUT', chargeOf: { is: { direction: 'OUT' } } },
-          { direction: 'IN', chargeOf: { is: { direction: 'IN' } } },
-        ],
-      },
-    };
+    // a bank's charges line is a line of its own, as on the bank's statement
+    const lines: Prisma.MoneyMovementWhereInput = period;
     const where: Prisma.MoneyMovementWhereInput = q.direction
       ? { ...lines, direction: q.direction }
       : lines;
@@ -384,14 +376,6 @@ export class MoneyAccountsService {
           take: q.pageSize,
           include: {
             createdBy: { select: { id: true, email: true } },
-            bankCharge: {
-              select: {
-                id: true,
-                direction: true,
-                amount: true,
-                balanceAfter: true,
-              },
-            },
             transfer: {
               select: {
                 id: true,
@@ -420,6 +404,8 @@ export class MoneyAccountsService {
                 id: true,
                 custodyNo: true,
                 holderType: true,
+                // whose the bank's charges are (a shipping-line transfer's, a USD spend's)
+                chargesOnClient: true,
                 shipment: { select: { fileNo: true } },
               },
             },
@@ -512,26 +498,16 @@ export class MoneyAccountsService {
       totals: {
         in: sum('IN'),
         out: sum('OUT'),
-        // how many lines in the period, both directions (a payment with its charges once)
+        // how many lines in the period, both directions
         count,
         bankCharges: chargeSum('OUT').minus(chargeSum('IN')),
       },
-      items: rows.map(({ bankCharge, ...m }) => {
-        // the payment and its bank's charges as one line: the amount with them, the
-        // balance after both
-        const merged =
-          bankCharge && bankCharge.direction === m.direction
-            ? bankCharge
-            : null;
+      items: rows.map((m) => {
         return {
           ...m,
           id: m.id.toString(),
           reversalOfId: m.reversalOfId?.toString() ?? null,
           chargeOfId: m.chargeOfId?.toString() ?? null,
-          amount: merged ? m.amount.plus(merged.amount) : m.amount,
-          balanceAfter:
-            merged && merged.id > m.id ? merged.balanceAfter : m.balanceAfter,
-          bankCharges: merged ? merged.amount : null,
           sourceLabel: SOURCE_LABELS[m.source],
           // the cash box shows the amount; whose salary it was stays with payroll
           ...(salaryData ? {} : { salary: null, advance: null }),

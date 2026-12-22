@@ -1,3 +1,4 @@
+import { ChargesBreakdown } from './BankChargesAmount';
 import { DocumentDrawers } from './DocumentDrawers';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, FileText, Lock, Pencil, Plus, RotateCcw, Trash2, Unlock, Wallet } from 'lucide-react';
@@ -207,6 +208,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
       </td>
       <td className="px-2 py-2 whitespace-nowrap">
         <b dir="ltr">{money(changed ? total : line.amount)}</b>
+        {!changed && line.charges && <ChargesBreakdown amount={Number(line.amount) - Number(line.charges)} charges={line.charges} onClient />}
         {line.actualAmount !== undefined && Number(line.actualAmount) !== Number(line.amount) && (
           <div className="text-xs text-muted" dir="ltr" title="الفعلي">
             {money(line.actualAmount)}

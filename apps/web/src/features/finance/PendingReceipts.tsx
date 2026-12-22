@@ -1,3 +1,4 @@
+import { ChargesBreakdown } from './BankChargesAmount';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -65,7 +66,15 @@ export function PendingReceiptsTable({ filter }: { filter?: (r: PendingReceipt) 
     },
     { header: 'الشحنة', cell: (r) => (r.shipment ? <span dir="ltr">{r.shipment.fileNo}</span> : '—') },
     { header: 'الطرف', cell: (r) => r.party ?? '—' },
-    { header: 'المبلغ', cell: (r) => <span dir="ltr">{money(r.amount, r.currency)}</span> },
+    {
+      header: 'المبلغ',
+      cell: (r) => (
+        <div>
+          <span dir="ltr">{money(r.amount, r.currency)}</span>
+          <ChargesBreakdown amount={r.chargesOnClient ? Number(r.amount) - Number(r.bankCharges) : r.amount} charges={r.bankCharges} onClient={r.chargesOnClient} currency={r.currency} />
+        </div>
+      ),
+    },
     {
       header: 'رقم الإيصال',
       cell: (r) => (r.receiptNo ? <span dir="ltr">{r.receiptNo}</span> : <span className="text-xs text-muted">يُكتب عند الاستلام</span>),

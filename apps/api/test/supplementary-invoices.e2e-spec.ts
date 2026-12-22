@@ -217,7 +217,8 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
   });
 
   it('confirmed, the transfer goes on a supplementary STATEMENT -2 without VAT, and the desks are told', async () => {
-    await transfer({ confirmBilled: true }).expect(201);
+    // the bank's charges on the client: in the line's amount, named in its words
+    await transfer({ confirmBilled: true, bankCharges: 25 }).expect(201);
     const supplement = (await view()).invoices.find(
       (i) => i.supplement !== null,
     )!;
@@ -226,10 +227,16 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
       invoiceNo: 'IMP667701-2',
       supplement: 2,
       vatRate: '0',
-      total: '4200',
+      total: '4225',
       approvalStatus: 'PENDING',
     });
     supplementId = supplement.id;
+    const lines = await ctx.prisma.invoiceLine.findMany({
+      where: { invoiceId: supplementId },
+    });
+    expect(lines[0].description).toContain(
+      '(4,200.00 + BANK CHARGES 25.00)',
+    );
     const told = await ctx.prisma.inboxItem.count({
       where: { kind: 'INVOICE_SUPPLEMENT', shipmentId },
     });
@@ -290,7 +297,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
         clientId: fx.ids.clientA,
         currency: 'EGP',
         // the STATEMENT, the CLEARANCE (7000 + 10%) and both supplementary ones
-        amount: 300 + 7700 + 4200 + 500,
+        amount: 300 + 7700 + 4225 + 500,
         method: 'CASH',
       })
       .expect(201);
@@ -326,7 +333,7 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
       where: { id: bank },
     });
     // 100,000 less the three transfers kept (4,200 + 500): the cancelled one came back
-    expect(balance.balance.toString()).toBe(String(100000 - 4200 - 500));
+    expect(balance.balance.toString()).toBe(String(100000 - 4225 - 500));
   });
 
   it('after its day, only financial relations takes one off; the transfer comes back too', async () => {
@@ -368,6 +375,6 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
     const balance = await ctx.prisma.moneyAccount.findUniqueOrThrow({
       where: { id: bank },
     });
-    expect(balance.balance.toString()).toBe(String(100000 - 4200 - 500));
+    expect(balance.balance.toString()).toBe(String(100000 - 4225 - 500));
   });
 });

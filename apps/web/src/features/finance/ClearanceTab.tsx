@@ -1,3 +1,4 @@
+import { ChargesBreakdown, withClientCharges } from './BankChargesAmount';
 import { Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -66,9 +67,10 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
   const cardTotal = cards.reduce((t, c) => t + Number(c.amount) + Number(c.commission), 0);
   // رسوم مدفوعة: once on the shipment, its own card
   const duty = view.custodies.find((c) => c.holderType === 'CUSTOMS_DUTY' && !c.cancelledAt);
-  const dutyTotal = duty ? Number(duty.spentAmount) : 0;
+  // what it cost: the client's bank charges with it
+  const dutyTotal = duty ? withClientCharges(duty.spentAmount, duty.bankCharges, duty.chargesOnClient) : 0;
   const others = view.custodies.filter((c) => c.holderType !== 'CLEARER' && c.holderType !== 'CUSTOMS_DUTY');
-  const othersTotal = others.reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0);
+  const othersTotal = others.reduce((t, c) => t + otherCost(c), 0);
   const copies = permits?.items ?? [];
   // إكراميات الصرف are kept with the copies (no copy, the tips only)
   const realCopies = copies.filter((c) => c.kind !== 'TIPS');
@@ -342,9 +344,12 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
             >
               <div className="flex items-center justify-between gap-3">
                 <b dir="ltr">{duty.custodyNo}</b>
-                <b dir="ltr" className="text-base">
-                  {money(duty.spentAmount, duty.currency)}
-                </b>
+                <span className="text-end">
+                  <b dir="ltr" className="text-base">
+                    {money(dutyTotal, duty.currency)}
+                  </b>
+                  <ChargesBreakdown amount={duty.spentAmount} charges={duty.bankCharges} onClient={duty.chargesOnClient} currency={duty.currency} />
+                </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                 <span>{formatDate(duty.issueDate)}</span>
@@ -371,7 +376,7 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
                 <span>الإجمالي</span>
                 <span className="flex flex-wrap gap-3">
                   {(['EGP', 'USD'] as const)
-                    .map((cur) => [cur, others.filter((c) => c.currency === cur).reduce((t, c) => t + Number(c.status === 'SETTLED' ? c.spentAmount : c.amount), 0)] as const)
+                    .map((cur) => [cur, others.filter((c) => c.currency === cur).reduce((t, c) => t + otherCost(c), 0)] as const)
                     .filter(([, v]) => v > 0)
                     .map(([cur, v]) => (
                       <b key={cur} className="text-ink">
@@ -438,11 +443,15 @@ function Part({ title, badge, action, children }: { title: string; badge?: React
   );
 }
 
+/** What one of «مصاريف أخرى على الشحنة» cost: as spent (or given), the client's bank charges with it. */
+function otherCost(c: ShipmentAccountView['custodies'][number]): number {
+  return withClientCharges(c.status === 'SETTLED' ? c.spentAmount : c.amount, c.bankCharges, c.chargesOnClient);
+}
+
 /** One of «مصاريف أخرى على الشحنة»: its kind and purpose, then to whom, from where and how. */
 function OtherExpense({ custody: c, onOpen }: { custody: ShipmentAccountView['custodies'][number]; onOpen: () => void }) {
   const item = c.items[0];
   const agent = c.holderType === 'AGENT';
-  const charges = Number(c.bankCharges);
   return (
     <button type="button" onClick={onOpen} className="focus-ring w-full rounded-xl border border-line bg-surface-2/40 p-3 text-start text-sm transition-colors hover:border-gold/50">
       <div className="flex flex-wrap items-center gap-2">
@@ -450,9 +459,12 @@ function OtherExpense({ custody: c, onOpen }: { custody: ShipmentAccountView['cu
         <Badge tone="info">{HOLDER_LABEL[c.holderType] ?? c.holderType}</Badge>
         {c.purpose && <Badge tone="gold">الغرض: {c.purpose.name}</Badge>}
         {c.cancelledAt ? <Badge tone="muted">ملغاة</Badge> : agent && c.status === 'OPEN' && <Badge tone="muted">مفتوحة</Badge>}
-        <b dir="ltr" className="ms-auto text-base">
-          {money(c.status === 'SETTLED' ? c.spentAmount : c.amount, c.currency)}
-        </b>
+        <span className="ms-auto text-end">
+          <b dir="ltr" className="text-base">
+            {money(otherCost(c), c.currency)}
+          </b>
+          <ChargesBreakdown amount={c.status === 'SETTLED' ? c.spentAmount : c.amount} charges={c.bankCharges} onClient={c.chargesOnClient} currency={c.currency} />
+        </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span>{formatDate(c.issueDate)}</span>
@@ -480,11 +492,6 @@ function OtherExpense({ custody: c, onOpen }: { custody: ShipmentAccountView['cu
             <b dir="ltr" className="text-ink">
               {c.transferRef}
             </b>
-          </span>
-        )}
-        {charges > 0 && (
-          <span>
-            عمولة البنك <b className="text-ink">{money(charges, c.currency)}</b> ({c.chargesOnClient ? 'على العميل' : 'على الشركة'})
           </span>
         )}
         {agent ? (

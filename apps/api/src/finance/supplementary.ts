@@ -1,3 +1,5 @@
+import { withChargesNote } from './bank-charges';
+import { isDirect } from './direct-payments';
 import { Currency, Prisma } from '@prisma/client';
 import { alertUsers, usersWithPermission } from '../inbox/alert-users';
 import { Tx } from '../prisma/prisma.service';
@@ -74,7 +76,15 @@ export async function issueSupplementary(
       where: { id: { in: itemIds }, notBillable: false },
       include: {
         expenseType: { select: { name: true } },
-        custody: { select: { currency: true, repId: true } },
+        custody: {
+          select: {
+            currency: true,
+            repId: true,
+            holderType: true,
+            bankCharges: true,
+            chargesOnClient: true,
+          },
+        },
       },
       orderBy: { lineNo: 'asc' },
     }),
@@ -100,7 +110,14 @@ export async function issueSupplementary(
     );
     const lines = mine.map((i, n) => ({
       lineNo: n + 1,
-      description: defaultLine(i, !!i.custody?.repId),
+      // a transfer's bank charges on the client: in its amount, named in its line
+      description: withChargesNote(
+        defaultLine(i, !!i.custody?.repId),
+        i.amount,
+        i.custody && isDirect(i.custody.holderType) && i.custody.chargesOnClient
+          ? i.custody.bankCharges
+          : null,
+      ),
       quantity: new Prisma.Decimal(1),
       unitPrice: i.amount,
       total: i.amount,
