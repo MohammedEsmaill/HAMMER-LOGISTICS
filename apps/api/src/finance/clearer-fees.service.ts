@@ -431,7 +431,11 @@ export class ClearerFeesService {
   }
 
   /** سداد للمستخلص: any sum, on his account (his balance goes down by it). */
-  async pay(actor: AuthUser, dto: PayFeeDto) {
+  async pay(
+    actor: AuthUser,
+    dto: PayFeeDto,
+    opts: { cardLine?: boolean } = {},
+  ) {
     const id = await this.prisma.$transaction(async (tx) => {
       const clearer = await tx.clearer.findFirst({
         where: { id: dto.clearerId, deletedAt: null },
@@ -445,7 +449,7 @@ export class ClearerFeesService {
       const amount = decimal(dto.amount);
       // cash from the EGP box, or a transfer from an EGP bank into the clearer's own account
       const box = dto.accountId
-        ? await egpPayingAccount(tx, dto.accountId)
+        ? await egpPayingAccount(tx, dto.accountId, opts)
         : await egpCashBox(tx);
       if (box.type === 'BANK') {
         if (!dto.beneficiaryId)
@@ -475,7 +479,7 @@ export class ClearerFeesService {
           createdById: actor.id,
         },
       });
-      await this.postPayment(tx, payment, actor.id);
+      await this.postPayment(tx, payment, actor.id, opts.cardLine);
       await this.audit.log(
         {
           userId: actor.id,
@@ -705,6 +709,7 @@ export class ClearerFeesService {
       paymentDate: Date;
     },
     actorId: number,
+    cardLine?: boolean,
   ) {
     const line = {
       accountId: p.accountId,
@@ -717,6 +722,8 @@ export class ClearerFeesService {
       ...line,
       direction: 'OUT',
       amount: p.amount,
+      // a card's line with no receipt put on its clearer
+      cardLine,
     });
     await postBankCharges(this.ledger, tx, {
       ...line,

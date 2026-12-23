@@ -1824,6 +1824,13 @@ export function CardFundingDrawer({ open, onClose }: { open: boolean; onClose: (
             رصيد الكارت <b dir="ltr">{money(card.balance, 'EGP')}</b>
             {holder && ` · ${holder}`}
             {card.lowBalanceAlert && ` · حد التنبيه ${money(card.lowBalanceAlert, 'EGP')}`}
+            {card.maxBalance != null && ` · الحد الأقصى ${money(card.maxBalance, 'EGP')}`}
+          </p>
+        )}
+        {card?.maxBalance != null && Number(amount) > 0 && Number(card.balance) + Number(amount) > Number(card.maxBalance) && (
+          <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+            الرصيد بعد التغذية <b dir="ltr">{money(Number(card.balance) + Number(amount), 'EGP')}</b> أكبر من الحد الأقصى للفيزا. أقصى تغذية مسموحة:{' '}
+            <b dir="ltr">{money(Math.max(0, Number(card.maxBalance) - Number(card.balance)), 'EGP')}</b>. فوق الحد يحتاج تأكيد المدير التنفيذي.
           </p>
         )}
         <BankFields

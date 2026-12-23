@@ -21,6 +21,11 @@ export interface PostLine {
   reversalOfId?: bigint;
   /** A bank's charges line: the payment line it was charged on. */
   chargeOfId?: bigint;
+  /**
+   * A card's bank statement line with no receipt, put on its holder (a payment to the
+   * clearer, an advance to the employee): allowed on the card, a lost one too.
+   */
+  cardLine?: boolean;
 }
 
 const SOURCE_COLUMN: Record<
@@ -69,7 +74,15 @@ interface LockedAccount {
   is_active: boolean;
   ownership: 'COMPANY' | 'PERSONAL';
   type: 'CASH' | 'BANK' | 'CARD';
+  /** a card reported lost */
+  lost: boolean;
 }
+
+/** A card reported lost still takes these: its claims and loss, its balance moved out. */
+const LOST_CARD_SOURCES: ReadonlySet<MovementSource> = new Set([
+  'OTHER',
+  'TRANSFER',
+]);
 
 /**
  * The only way money moves: each line locks its account, refuses a company account
@@ -89,7 +102,8 @@ export class LedgerService {
     const ids = [...new Set(accountIds)].sort((a, b) => a - b);
     const rows = await tx.$queryRaw<LockedAccount[]>`
       SELECT "id", "name", "currency"::text AS "currency", "balance", "is_active",
-             "ownership"::text AS "ownership", "type"::text AS "type"
+             "ownership"::text AS "ownership", "type"::text AS "type",
+             ("lost_at" IS NOT NULL) AS "lost"
         FROM "money_accounts" WHERE "id" IN (${Prisma.join(ids)})
        ORDER BY "id" FOR UPDATE`;
     return new Map(rows.map((r) => [r.id, r]));
@@ -98,12 +112,17 @@ export class LedgerService {
   async post(tx: Tx, line: PostLine): Promise<MoneyMovement> {
     const [account] = (await this.lock(tx, [line.accountId])).values();
     if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
-    if (!account.is_active && !line.reversalOfId) {
+    const lostCardLine =
+      account.type === 'CARD' &&
+      account.lost &&
+      (line.cardLine || LOST_CARD_SOURCES.has(line.source));
+    if (!account.is_active && !line.reversalOfId && !lostCardLine) {
       throw new BadRequestException(`${account.name} موقوف`);
     }
     if (
       account.type === 'CARD' &&
       !CARD_SOURCES.has(line.source) &&
+      !line.cardLine &&
       !line.reversalOfId
     ) {
       throw new BadRequestException(

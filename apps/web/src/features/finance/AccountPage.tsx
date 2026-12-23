@@ -9,6 +9,7 @@ import { formatDate } from '@/lib/format';
 import { AccountDrawer, AccountStatement, lineDocument } from './AccountDrawers';
 import { CURRENCIES, money, useAccounts } from './api';
 import { DocumentDrawers, type OpenDocument } from './DocumentDrawers';
+import { LostCardButton, LostCardPanel } from './CardLost';
 
 function Info({ label, value, ltr }: { label: string; value: React.ReactNode; ltr?: boolean }) {
   return (
@@ -60,7 +61,7 @@ export default function AccountPage() {
             <h2 className="text-xl font-bold">{account.name}</h2>
             <div className="mt-1 flex flex-wrap gap-2">
               <Badge tone="muted">{account.type === 'CASH' ? 'خزنة' : account.type === 'CARD' ? 'فيزا' : account.ownership === 'PERSONAL' ? `حساب شخصي · ${account.ownerParty?.name ?? ''}` : 'حساب بنكي'}</Badge>
-              <Badge tone={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'نشط' : 'موقوف'}</Badge>
+              {account.lostAt ? <Badge tone="danger">مفقودة</Badge> : <Badge tone={account.isActive ? 'success' : 'muted'}>{account.isActive ? 'نشط' : 'موقوف'}</Badge>}
             </div>
           </div>
           {account.ownership === 'PERSONAL' ? (
@@ -73,6 +74,7 @@ export default function AccountPage() {
               </div>
             </div>
           )}
+          <LostCardButton card={account} />
           {manage && (
             <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
               تعديل
@@ -85,8 +87,11 @@ export default function AccountPage() {
           {account.type !== 'CASH' && <Info label={account.type === 'CARD' ? 'رقم الفيزا' : 'رقم الحساب / IBAN'} value={account.accountNumber} ltr />}
           <Info label="الرصيد الافتتاحي" value={money(account.openingBalance, account.currency)} ltr />
           <Info label="تاريخ الإضافة" value={formatDate(account.createdAt)} />
+          {account.type === 'CARD' && <Info label="الحد الأقصى للرصيد" value={account.maxBalance != null ? money(account.maxBalance, account.currency) : 'بدون حد'} ltr={account.maxBalance != null} />}
         </div>
       </section>
+
+      <LostCardPanel card={account} />
 
       <section className="space-y-3">
         <h3 className="text-lg font-bold">كشف الحركة</h3>

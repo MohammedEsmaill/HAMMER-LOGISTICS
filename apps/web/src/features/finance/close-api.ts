@@ -70,6 +70,9 @@ export interface ReconAccount {
   currency: Currency;
   bankName: string | null;
   isActive: boolean;
+  /** a card's lines with no receipt have their own choices */
+  type?: 'BANK' | 'CARD';
+  lostAt?: string | null;
   last: { id: number; to: string; status: ReconStatus } | null;
 }
 
@@ -136,14 +139,23 @@ export interface ReconSave {
   bankLines?: BankLine[];
 }
 
-export type QuickKind = 'BANK_CHARGES' | 'INTEREST' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT';
+export type QuickKind = 'BANK_CHARGES' | 'INTEREST' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | 'CARD_CLAIM' | 'CARD_HOLDER' | 'CARD_LOSS' | 'CARD_RECEIPT';
 
 export const QUICK_KINDS: Record<QuickKind, { label: string; sign: 1 | -1 }> = {
   BANK_CHARGES: { label: 'مصاريف بنكية', sign: -1 },
   INTEREST: { label: 'فوائد دائنة', sign: 1 },
   ADJUSTMENT_IN: { label: 'تسوية (وارد)', sign: 1 },
   ADJUSTMENT_OUT: { label: 'تسوية (منصرف)', sign: -1 },
+  // a visa card's line with no receipt
+  CARD_RECEIPT: { label: 'تسجيل إيصال', sign: -1 },
+  CARD_CLAIM: { label: 'مطالبة على البنك', sign: -1 },
+  CARD_HOLDER: { label: 'على حامل الفيزا', sign: -1 },
+  CARD_LOSS: { label: 'خسارة على الشركة', sign: -1 },
 };
+
+/** The quick kinds offered for an account: a card's own on a card, the bank's on a bank. */
+export const quickKindsFor = (card: boolean): QuickKind[] =>
+  card ? ['CARD_RECEIPT', 'CARD_CLAIM', 'CARD_HOLDER', 'CARD_LOSS', 'ADJUSTMENT_IN'] : ['BANK_CHARGES', 'INTEREST', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT'];
 
 export const useReconAccounts = () =>
   useQuery({ queryKey: [...closeKeys.recon, 'accounts'], queryFn: () => api.get<ReconAccount[]>('/finance/reconciliations/accounts') });

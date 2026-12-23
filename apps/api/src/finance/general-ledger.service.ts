@@ -60,6 +60,8 @@ const FIXED: GlAccount[] = [
   a('FIXED_ASSETS', '171', 'الأصول الثابتة بالتكلفة', 'ASSET', '17'),
   a('ACC_DEPRECIATION', '172', 'مجمّع الإهلاك (بالسالب)', 'ASSET', '17'),
   a('VAT_INPUT', '18', 'ضريبة القيمة المضافة على المشتريات', 'ASSET', '1'),
+  // a lost card's line on the bank statement the bank is asked to pay back
+  a('BANK_CLAIMS', '19', 'مطالبات على البنوك (الفيزا)', 'ASSET', '1'),
 
   g('2', 'الالتزامات', 'LIABILITY', null),
   a('CLEARER_PAYABLE', '21', 'أتعاب مستخلصين مستحقة', 'LIABILITY', '2'),
@@ -89,6 +91,7 @@ const FIXED: GlAccount[] = [
   a('ASSET_DISPOSAL', '57', 'خسائر (أرباح) بيع وتكهين الأصول', 'EXPENSE', '5'),
   a('TRANSPORT_COST', '58', 'تكلفة النقل', 'EXPENSE', '5'),
   a('CLEARANCE_TIPS', '59', 'إكراميات تخليص', 'EXPENSE', '5'),
+  a('CARD_LOSSES', '50', 'خسائر الفيزا', 'EXPENSE', '5'),
 ];
 
 const ZERO = new Prisma.Decimal(0);

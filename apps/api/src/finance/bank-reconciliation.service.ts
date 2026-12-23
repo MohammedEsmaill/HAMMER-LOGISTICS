@@ -77,6 +77,9 @@ export class BankReconciliationService {
         currency: true,
         bankName: true,
         isActive: true,
+        // a card's lines with no receipt have their own choices
+        type: true,
+        lostAt: true,
         reconciliations: {
           orderBy: { toDate: 'desc' },
           take: 1,

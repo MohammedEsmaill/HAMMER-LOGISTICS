@@ -25,6 +25,8 @@ import { CustodyRequestsController } from './custody-requests.controller';
 import { CustodyRequestsService } from './custody-requests.service';
 import { BeneficiariesService } from './beneficiaries.service';
 import { ClearerFeesService } from './clearer-fees.service';
+import { CardsController } from './cards.controller';
+import { CardsService } from './cards.service';
 import { ClientLedgerService } from './client-ledger.service';
 import { CollectionsService } from './collections.service';
 import {
@@ -102,6 +104,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
 @Module({
   imports: [LookupsModule, WhatsappModule, EinvoiceModule],
   controllers: [
+    CardsController,
     AgencyCommissionsController,
     MoneyAccountsController,
     TransfersController,
@@ -144,6 +147,7 @@ import { CancellationsService } from './cancellations/cancellations.service';
     CancellationsController,
   ],
   providers: [
+    CardsService,
     AgencyCommissionsService,
     PendingReceiptsService,
     CustodyRequestsService,

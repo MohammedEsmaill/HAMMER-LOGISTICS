@@ -419,7 +419,7 @@ export class PayrollService {
     return advance;
   }
 
-  async createAdvance(actor: AuthUser, dto: CreateAdvanceDto) {
+  async createAdvance(actor: AuthUser, dto: CreateAdvanceDto, opts: { cardLine?: boolean } = {}) {
     const id = await this.prisma.$transaction(async (tx) => {
       const employee = await this.lockEmployee(tx, dto.employeeId);
       if (employee.status !== 'ACTIVE') {
@@ -427,7 +427,7 @@ export class PayrollService {
           `${employee.fullName} ترك العمل، ولا يمكن أن يأخذ سلفة`,
         );
       }
-      const account = await egpPayingAccount(tx, dto.accountId);
+      const account = await egpPayingAccount(tx, dto.accountId, opts);
       assertMayRecordOn(actor, account, 'finance.payroll.manage');
       const advance = await tx.employeeAdvance.create({
         data: {
@@ -453,6 +453,7 @@ export class PayrollService {
         amount: advance.amount,
         date: advance.advanceDate,
         source: 'ADVANCE',
+        cardLine: opts.cardLine,
         documentId: advance.id,
         actorId: actor.id,
       });

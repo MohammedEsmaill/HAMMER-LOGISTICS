@@ -44,6 +44,8 @@ const bankSchema = z.object({
   holderEmployeeId: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().int().optional()),
   /** a card: its balance at or under this tells the accounts staff */
   lowBalanceAlert: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().min(0, 'أدخل حداً صحيحاً').optional()),
+  /** a card: funding it above this is refused (empty: no cap) */
+  maxBalance: z.preprocess((v) => (v === '' || v === undefined || v === null ? undefined : v), z.coerce.number().positive('أدخل حداً صحيحاً').optional()),
 });
 /** A cash box has no bank and no account number. */
 const cashSchema = bankSchema.extend({ bankName: z.string().optional(), accountNumber: z.string().optional() });
@@ -88,6 +90,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
           holderClearerId: f.ownership === 'CARD' && holderKind === 'CLEARER' ? f.holderClearerId : undefined,
           holderEmployeeId: f.ownership === 'CARD' && holderKind === 'EMPLOYEE' ? f.holderEmployeeId : undefined,
           lowBalanceAlert: f.ownership === 'CARD' ? f.lowBalanceAlert : undefined,
+          maxBalance: f.ownership === 'CARD' ? f.maxBalance : undefined,
         });
       }
       const opening = !noFigures && Number(f.openingBalance) !== Number(account.openingBalance) ? f.openingBalance : undefined;
@@ -101,6 +104,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
               holderClearerId: holderKind === 'CLEARER' ? (f.holderClearerId ?? null) : null,
               holderEmployeeId: holderKind === 'EMPLOYEE' ? (f.holderEmployeeId ?? null) : null,
               ...(f.lowBalanceAlert !== undefined && Number(f.lowBalanceAlert) !== Number(account.lowBalanceAlert) ? { lowBalanceAlert: f.lowBalanceAlert } : {}),
+              ...((f.maxBalance ?? null) !== (account.maxBalance == null ? null : Number(account.maxBalance)) ? { maxBalance: f.maxBalance ?? null } : {}),
             }
           : {}),
       });
@@ -123,6 +127,7 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
       holderClearerId: account?.holderClearer?.id ?? '',
       holderEmployeeId: account?.holderEmployee?.id ?? '',
       lowBalanceAlert: account?.lowBalanceAlert !== undefined ? Number(account.lowBalanceAlert) : 100000,
+      maxBalance: account?.maxBalance != null ? Number(account.maxBalance) : '',
     } as unknown as BankIn);
     setHolderKind(account?.holderEmployee ? 'EMPLOYEE' : 'CLEARER');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when the drawer opens
@@ -241,6 +246,16 @@ export function AccountDrawer({ account, open, onClose }: { account: MoneyAccoun
               hint="عند وصول رصيد الكارت إلى هذا الحد أو أقل، يصل تنبيه لمدير الحسابات والمحاسب والخزينة والمراجع العام، مرة واحدة حتى يُغذّى"
               error={e.lowBalanceAlert?.message}
               {...register('lowBalanceAlert')}
+            />
+            <TextField
+              label="الحد الأقصى للرصيد (اختياري)"
+              type="number"
+              step="0.01"
+              min={0}
+              dir="ltr"
+              hint="لا تُقبل تغذية تجعل الرصيد أكبر من هذا الحد، إلا بتأكيد المدير التنفيذي. يحدد أقصى خسارة لو فُقد الكارت"
+              error={e.maxBalance?.message}
+              {...register('maxBalance')}
             />
           </>
         )}
@@ -394,6 +409,9 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
   })?.key;
   const setFrom = (v: string) => setList({ from: v });
   const setTo = (v: string) => setList({ to: v });
+  // a lost card: a line dated after the day the bank was told
+  const lostDay = account.lostAt ? new Date(account.lostAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : null;
+  const afterReport = (l: LedgerLine) => !!lostDay && l.movementDate.slice(0, 10) > lostDay;
 
   const report = async (): Promise<TableReport> => {
     const q = { from: from || undefined, to: to || undefined, direction: direction || undefined };
@@ -445,7 +463,16 @@ export function AccountStatement({ account, onOpenLine }: { account: MoneyAccoun
   };
 
   const columns: Column<LedgerLine>[] = [
-    { header: 'التاريخ', cell: (l) => <span className="whitespace-nowrap">{formatDate(l.movementDate)}</span> },
+    {
+      header: 'التاريخ',
+      cell: (l) => (
+        <span className="whitespace-nowrap">
+          {formatDate(l.movementDate)}
+          {/* a lost card: the lines after the bank was told are the bank's to answer for */}
+          {afterReport(l) && <span className="ms-1 rounded-full bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger">بعد البلاغ</span>}
+        </span>
+      ),
+    },
     {
       header: 'البيان',
       cell: (l) => (

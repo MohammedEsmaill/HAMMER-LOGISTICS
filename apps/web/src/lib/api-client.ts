@@ -130,6 +130,8 @@ async function request<T>(
 const QUESTIONS: Record<string, string> = {
   POSSIBLE_DUPLICATE: 'confirmDuplicate',
   CONTAINER_ELSEWHERE: 'confirmContainers',
+  // a visa card funded above its cap: the CEO confirms
+  CARD_OVER_MAX: 'confirmOverMax',
 };
 
 let asker: ((code: string, message: string) => Promise<boolean>) | null = null;

@@ -248,6 +248,10 @@ enum OtherMovementKind {
   /// عائد دائن: a bank's interest, the owners' (not the company's profit); IN on the bank,
   /// OUT to an owner's account, never more than what came in on that bank
   INTEREST
+  /// a visa card's line on the bank statement with no receipt: OUT a claim on the bank, IN its pay-back
+  CARD_CLAIM
+  /// a visa card's line with no receipt the company bears
+  CARD_LOSS
 }
 
 /// Review (accountant) → manager approval → final approval (general auditor).
@@ -1134,11 +1138,22 @@ model MoneyAccount {
   lowBalanceAlert   Decimal          @default(100000) @map("low_balance_alert") @db.Decimal(14, 2)
   /// told already (once, until it is funded above the line again)
   lowBalanceAlerted Boolean          @default(false) @map("low_balance_alerted")
+  /// a card: funding it above this is refused (the CEO may confirm)
+  maxBalance        Decimal?         @map("max_balance") @db.Decimal(14, 2)
+  /// a card reported lost: when the bank was told, its report number, the last use known
+  lostAt            DateTime?        @map("lost_at")
+  lostReportNo      String?          @map("lost_report_no")
+  lostLastUse       String?          @map("lost_last_use")
+  lostNotes         String?          @map("lost_notes")
+  /// the card that took its balance
+  replacedById      Int?             @map("replaced_by_id")
   createdAt         DateTime         @default(now()) @map("created_at")
   updatedAt         DateTime         @updatedAt @map("updated_at")
 
   holderClearer      Clearer?                 @relation("CardHolder", fields: [holderClearerId], references: [id], onDelete: Restrict)
   holderEmployee     Employee?                @relation("CardHolderEmployee", fields: [holderEmployeeId], references: [id], onDelete: Restrict)
+  replacedBy         MoneyAccount?            @relation("CardReplacedBy", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces           MoneyAccount[]           @relation("CardReplacedBy")
   movements          MoneyMovement[]
   reconciliations    BankReconciliation[]
   reconciledItems    BankReconciliationItem[]
@@ -1280,6 +1295,8 @@ model OtherMovement {
   movementDate  DateTime          @map("movement_date") @db.Date
   /// INTEREST OUT: the owner's bank account it went to
   beneficiaryId Int?              @map("beneficiary_id")
+  /// CARD_CLAIM IN: the claim on the bank it pays back
+  claimOfId     Int?              @map("claim_of_id")
 
   approvalStatus  ApprovalStatus @default(PENDING) @map("approval_status")
   reviewedById    Int?           @map("reviewed_by")
@@ -1298,6 +1315,8 @@ model OtherMovement {
 
   account     MoneyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
   beneficiary Beneficiary?    @relation("OtherBeneficiary", fields: [beneficiaryId], references: [id], onDelete: Restrict)
+  claimOf     OtherMovement?  @relation("ClaimPayBack", fields: [claimOfId], references: [id], onDelete: Restrict)
+  paidBack    OtherMovement[] @relation("ClaimPayBack")
   movements   MoneyMovement[]
   createdBy   User            @relation("OtherCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   reviewedBy  User?           @relation("OtherReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
@@ -1306,6 +1325,7 @@ model OtherMovement {
   rejectedBy  User?           @relation("OtherRejectedBy", fields: [rejectedById], references: [id], onDelete: Restrict)
 
   @@index([approvalStatus])
+  @@index([claimOfId])
   @@map("other_movements")
 }
 
@@ -2476,6 +2496,9 @@ enum InboxKind {
   APPROVED_EDITED
   /// «نبّه» on the issue screen: what stops a shipment's invoices, to who can solve it
   INVOICE_CHECK
+  /// each morning, to the accounts staff: a card not reconciled lately, receipts behind its
+  /// funding, a claim on the bank still open
+  CARD_CHECK
 }
 
 /// The bell: one alert for one user, once per event (dedupe key), read or not.

@@ -20,6 +20,20 @@ export interface CompanySettings {
    * custodies page), beside the one asked for by operations («طلب عهدة»). Off: asked for only.
    */
   directClearerCustody: boolean;
+  /** the morning card checks: a card not reconciled for this many days */
+  cardReconcileDays: number;
+  /** and a card's funding with too few receipts after this many days */
+  cardReceiptDays: number;
+}
+
+/** The days the morning card checks wait: reconciliation, receipts after a funding. */
+export async function cardCheckDays(db: { setting: PrismaService['setting'] }) {
+  const row = await db.setting.findUnique({ where: { key: 'company' } });
+  const v = (row?.value as Partial<CompanySettings> | null) ?? {};
+  return {
+    reconcile: v.cardReconcileDays ?? DEFAULTS.cardReconcileDays,
+    receipts: v.cardReceiptDays ?? DEFAULTS.cardReceiptDays,
+  };
 }
 
 /** Whether finance may give a clearer's custody without a request («طلب عهدة»). */
@@ -47,6 +61,8 @@ const DEFAULTS: CompanySettings = {
   emails: [],
   quoteClearance: false,
   directClearerCustody: false,
+  cardReconcileDays: 7,
+  cardReceiptDays: 5,
 };
 
 /** The company data printed on invoices and statements, edited by the CEO. */

@@ -35,6 +35,7 @@ import { InboxService } from '../inbox/inbox.service';
 import { acidStatus } from '../nafeza/acids.service';
 import { daysSince, nafezaState } from '../nafeza/nafeza-state';
 import { WhatsappService } from './whatsapp.service';
+import { cardChecks } from '../finance/card-checks';
 
 type Tx = Prisma.TransactionClient;
 
@@ -295,11 +296,17 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       await this.documentsDue(now);
       await this.clearerMonthly(now);
       await this.nafezaMorning(now);
+      await this.cardChecks(now);
     } catch (error) {
       this.logger.error(`Notification scan failed: ${String(error)}`);
     } finally {
       this.scanning = false;
     }
+  }
+
+  /** The visa cards: not reconciled lately, receipts behind a funding, claims still open. */
+  cardChecks(now = new Date()): Promise<number> {
+    return cardChecks(this.prisma, now);
   }
 
   /**

@@ -27,6 +27,7 @@ import {
 import {
   closeKeys,
   QUICK_KINDS,
+  quickKindsFor,
   reconApi,
   useReconAccounts,
   useReconciliation,
@@ -37,6 +38,7 @@ import {
   type ReconLine,
   type ReconStatus,
 } from './close-api';
+import { UNMATCHED_KINDS, cardsApi, type UnmatchedKind } from './cards-api';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -270,6 +272,10 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
   }, [saved]);
 
   const isNew = id === null;
+  // a visa card: its lines with no receipt have their own choices (a lost one's after its report: a claim)
+  const reconAccount = accounts.find((a) => a.id === accountId);
+  const isCard = reconAccount?.type === 'CARD';
+  const lostDay = reconAccount?.lostAt ? new Date(reconAccount.lostAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) : null;
   const { data: draft, error: draftError, isFetching } = useReconDraft(isNew && accountId ? { accountId, from, to } : null);
   // the period starts after the last one: take it from the draft the first time
   useEffect(() => {
@@ -334,9 +340,13 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
     setBusy(true);
     try {
       const amount = Number(quick.amount);
-      const res = await reconApi.record({ accountId, kind: quick.kind, amount, date: quick.date, reason: quick.reason });
       const sign = QUICK_KINDS[quick.kind].sign;
-      const key = `OTHER:${res.id}:${sign > 0 ? 'D' : 'C'}:${amount.toFixed(2)}#1`;
+      // a card's line with no receipt: on the bank, the company or its holder
+      const cardKind = quick.kind === 'CARD_CLAIM' || quick.kind === 'CARD_HOLDER' || quick.kind === 'CARD_LOSS';
+      const res = cardKind
+        ? await cardsApi.unmatched(accountId, { kind: quick.kind as UnmatchedKind, amount, date: quick.date, reason: quick.reason })
+        : { ...(await reconApi.record({ accountId, kind: quick.kind, amount, date: quick.date, reason: quick.reason })), sourceType: 'OTHER' };
+      const key = `${res.sourceType}:${res.id}:${sign > 0 ? 'D' : 'C'}:${amount.toFixed(2)}#1`;
       await queryClient.invalidateQueries({ queryKey: closeKeys.recon });
       setChecked((prev) => new Set(prev).add(key));
       setUnmatched((prev) => {
@@ -446,7 +456,10 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
           className="w-64"
           placeholder="اختر الحساب"
           disabled={!isNew}
-          options={accounts.filter((a) => a.isActive || a.id === accountId).map((a) => ({ value: a.id, label: `${a.name} · ${CURRENCIES[a.currency].label}` }))}
+          // a lost card is stopped, and reconciled all the same: its lines with no receipt are found here
+          options={accounts
+            .filter((a) => a.isActive || a.lostAt || a.id === accountId)
+            .map((a) => ({ value: a.id, label: `${a.name} · ${CURRENCIES[a.currency].label}${a.lostAt ? ' · مفقودة' : ''}` }))}
           value={accountId ?? ''}
           onChange={(e) => {
             setAccountId(e.target.value ? Number(e.target.value) : null);
@@ -544,7 +557,12 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                             <Button
                               variant="ghost"
                               onClick={() =>
-                                setQuick({ kind: b.amount < 0 ? 'BANK_CHARGES' : 'INTEREST', date: b.date, amount: String(Math.abs(b.amount)), reason: b.description || '' })
+                                setQuick({
+                                  kind: isCard ? (b.amount < 0 ? (lostDay && b.date > lostDay ? 'CARD_CLAIM' : 'CARD_RECEIPT') : 'ADJUSTMENT_IN') : b.amount < 0 ? 'BANK_CHARGES' : 'INTEREST',
+                                  date: b.date,
+                                  amount: String(Math.abs(b.amount)),
+                                  reason: b.description || '',
+                                })
                               }
                             >
                               سجّلها
@@ -561,19 +579,28 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                   <SelectField
                     label="النوع"
                     className="w-44"
-                    options={(Object.keys(QUICK_KINDS) as QuickKind[]).map((k) => ({ value: k, label: QUICK_KINDS[k].label }))}
+                    options={quickKindsFor(isCard).map((k) => ({ value: k, label: QUICK_KINDS[k].label }))}
                     value={quick.kind}
                     onChange={(e) => setQuick({ ...quick, kind: e.target.value as QuickKind })}
                   />
                   <TextField label="التاريخ" type="date" className="w-40" value={quick.date} max={today()} onChange={(e) => setQuick({ ...quick, date: e.target.value })} />
                   <TextField label="المبلغ" className="w-36" dir="ltr" inputMode="decimal" value={quick.amount} onChange={(e) => setQuick({ ...quick, amount: e.target.value.replace(/[^\d.]/g, '') })} />
                   <TextField label="البيان" className="min-w-56 flex-1" value={quick.reason} onChange={(e) => setQuick({ ...quick, reason: e.target.value })} />
-                  <Button loading={busy} disabled={!(Number(quick.amount) > 0) || quick.reason.trim().length < 3} onClick={record}>
-                    سجّل الحركة
-                  </Button>
+                  {quick.kind !== 'CARD_RECEIPT' && (
+                    <Button loading={busy} disabled={!(Number(quick.amount) > 0) || quick.reason.trim().length < 3} onClick={record}>
+                      سجّل الحركة
+                    </Button>
+                  )}
                   <Button variant="ghost" onClick={() => setQuick(null)}>
                     إلغاء
                   </Button>
+                  {quick.kind === 'CARD_RECEIPT' ? (
+                    <p className="w-full rounded-lg border border-gold/40 bg-gold/5 p-2 text-xs text-ink">
+                      نسي حامل الفيزا تسجيل الإيصال: سجّله من «حساب الشحنة ← مصاريف التخليص ← إيصال فيزا» على شحنته بهذا المبلغ والتاريخ، ثم ارجع وعلّمه هنا كظاهر في البنك.
+                    </p>
+                  ) : quick.kind in UNMATCHED_KINDS ? (
+                    <p className="w-full text-xs text-muted">{UNMATCHED_KINDS[quick.kind as UnmatchedKind].hint}. تدخل دورة الاعتماد مثل أي حركة، وتُعلَّم كظاهرة في البنك.</p>
+                  ) : null}
                   <p className="w-full text-xs text-muted">
                     تُسجَّل حركة على الحساب بهذا التاريخ وتدخل دورة الاعتماد مثل أي حركة، وتُعلَّم كظاهرة في البنك. لا يمكن التسجيل على يوم أُغلقت يوميته، لذا سجّلها
                     بتاريخ اليوم.
@@ -583,7 +610,7 @@ function ReconEditor({ id, onBack }: { id: number | null; onBack: () => void }) 
                 <Button
                   variant="ghost"
                   icon={<Plus className="size-4" />}
-                  onClick={() => setQuick({ kind: (figures.diff ?? 0) < 0 ? 'BANK_CHARGES' : 'INTEREST', date: today(), amount: figures.diff ? String(Math.abs(figures.diff)) : '', reason: '' })}
+                  onClick={() => setQuick({ kind: isCard ? ((figures.diff ?? 0) < 0 ? (lostDay ? 'CARD_CLAIM' : 'CARD_RECEIPT') : 'ADJUSTMENT_IN') : (figures.diff ?? 0) < 0 ? 'BANK_CHARGES' : 'INTEREST', date: today(), amount: figures.diff ? String(Math.abs(figures.diff)) : '', reason: '' })}
                 >
                   سجّل حركة
                 </Button>

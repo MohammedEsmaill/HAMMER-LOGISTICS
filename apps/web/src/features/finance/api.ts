@@ -4,7 +4,7 @@ import type { Page } from '@/lib/mutations';
 
 export type Currency = 'EGP' | 'USD';
 export type ApprovalStatus = 'PENDING' | 'REVIEWED' | 'MANAGER_APPROVED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
-export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT' | 'INTEREST';
+export type OtherKind = 'FUNDING' | 'BANK_CHARGES' | 'ADJUSTMENT' | 'INTEREST' | 'CARD_CLAIM' | 'CARD_LOSS';
 export type Direction = 'IN' | 'OUT';
 export type DocType = 'TRANSFER' | 'OTHER' | 'SALARY' | 'ADVANCE' | 'EXPENSE' | 'CUSTODY' | 'FEE_ADJUSTMENT' | 'FEE_PAYMENT' | 'INVOICE' | 'COLLECTION' | 'PARTY' | 'ASSET' | 'CARD' | 'TRANSPORT_CLAIM' | 'TRANSPORT' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PARTY_BOX';
 
@@ -53,6 +53,8 @@ export const OTHER_KINDS: Record<OtherKind, string> = {
   BANK_CHARGES: 'مصاريف بنكية',
   ADJUSTMENT: 'تسوية',
   INTEREST: 'عائد دائن',
+  CARD_CLAIM: 'مطالبة على البنك (فيزا)',
+  CARD_LOSS: 'خسارة فيزا',
 };
 
 export interface MoneyAccount {
@@ -77,6 +79,15 @@ export interface MoneyAccount {
   /** a card: its balance at or under this tells the accounts staff */
   lowBalanceAlert?: string;
   lowBalanceAlerted?: boolean;
+  /** a card: funding it above this is refused (the CEO may confirm) */
+  maxBalance?: string | null;
+  /** a card reported lost: when the bank was told, the report number, the last use known */
+  lostAt?: string | null;
+  lostReportNo?: string | null;
+  lostLastUse?: string | null;
+  lostNotes?: string | null;
+  /** the card that took its balance */
+  replacedById?: number | null;
 }
 
 interface AccountRef {
@@ -334,9 +345,10 @@ export const financeApi = {
     holderClearerId?: number;
     holderEmployeeId?: number;
     lowBalanceAlert?: number;
+    maxBalance?: number;
   }) =>
     api.post<MoneyAccount>('/finance/accounts', input),
-  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null; holderEmployeeId: number | null; lowBalanceAlert: number }>) =>
+  updateAccount: (id: number, input: Partial<{ name: string; bankName: string; accountNumber: string; openingBalance: number; isActive: boolean; holderClearerId: number | null; holderEmployeeId: number | null; lowBalanceAlert: number; maxBalance: number | null }>) =>
     api.patch<MoneyAccount>(`/finance/accounts/${id}`, input),
   /** the CEO / moderator: a bank account or a visa card with a zero balance */
   deleteAccount: (id: number) => api.delete<{ deleted: boolean; hidden: boolean }>(`/finance/accounts/${id}`),

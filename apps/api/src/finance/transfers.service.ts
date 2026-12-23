@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { BankPaymentMethod, MoneyAccount, Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser } from '../auth/auth-user';
+import { AuthUser, isTopManager } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { APPROVAL_RESET, assertCanEdit } from './approvals/approval.service';
 import {
@@ -117,6 +117,7 @@ export class TransfersService {
         transferDate: await openDate(tx, dto.transferDate, 'تاريخ التحويل'),
       };
       const { currency, fields } = await this.check(tx, draft, dto, actor);
+      await this.assertCardCap(tx, fields, actor, dto.confirmOverMax);
       // the same amount between the same two accounts on the same day: asked
       const twin = await tx.transfer.findFirst({
         where: {
@@ -184,6 +185,7 @@ export class TransfersService {
             ? dto.bankCharges
             : before.bankCharges.toNumber(),
       });
+      await this.assertCardCap(tx, fields, actor, dto.confirmOverMax, before);
       const moneyChanged =
         fields.fromAccountId !== before.fromAccountId ||
         fields.toAccountId !== before.toAccountId ||
@@ -267,6 +269,107 @@ export class TransfersService {
         bankCharges: bank.bankCharges,
       },
     };
+  }
+
+  /**
+   * A visa card's cap: funded above it, refused; the CEO may confirm (the
+   * screen asks). An edit counts only what it adds to the same card.
+   */
+  private async assertCardCap(
+    tx: Tx,
+    f: { toAccountId: number; amount: Prisma.Decimal },
+    actor: AuthUser,
+    confirmed?: boolean,
+    before?: { toAccountId: number; amount: Prisma.Decimal },
+  ) {
+    const card = await tx.moneyAccount.findUniqueOrThrow({
+      where: { id: f.toAccountId },
+      select: { type: true, name: true, balance: true, maxBalance: true },
+    });
+    if (card.type !== 'CARD' || !card.maxBalance) return;
+    const counted =
+      before && before.toAccountId === f.toAccountId
+        ? before.amount
+        : new Prisma.Decimal(0);
+    const now = card.balance.minus(counted);
+    const after = now.plus(f.amount);
+    if (after.lessThanOrEqualTo(card.maxBalance)) return;
+    const room = Prisma.Decimal.max(0, card.maxBalance.minus(now));
+    const message = `الرصيد بعد التغذية ${after.toFixed(2)} ج أكبر من الحد الأقصى لـ«${card.name}» (${card.maxBalance.toFixed(2)} ج). أقصى تغذية مسموحة: ${room.toFixed(2)} ج`;
+    // only the top management (the CEO) may fund above the cap
+    if (!isTopManager(actor)) throw new BadRequestException(message);
+    if (!confirmed)
+      throw new ConflictException({
+        code: 'CARD_OVER_MAX',
+        message: `${message}. أكّد التغذية فوق الحد`,
+      });
+  }
+
+  /**
+   * A lost card's balance moved to the card that replaces it (the same holder's, the same
+   * currency): a transfer out of the stopped card, through the approvals like any other.
+   */
+  async fromLostCard(
+    actor: AuthUser,
+    fromId: number,
+    toId: number,
+    date?: Date,
+  ) {
+    const id = await this.prisma.$transaction(async (tx) => {
+      const [from, to] = await Promise.all([
+        tx.moneyAccount.findUnique({ where: { id: fromId } }),
+        tx.moneyAccount.findUnique({ where: { id: toId } }),
+      ]);
+      if (!from || from.type !== 'CARD' || !from.lostAt)
+        throw new BadRequestException('الفيزا ليست مُبلَّغاً عن فقدها');
+      if (!to || to.type !== 'CARD' || !to.isActive || to.id === from.id)
+        throw new BadRequestException('اختر فيزا جديدة مفعّلة');
+      if (to.currency !== from.currency)
+        throw new BadRequestException('الفيزا الجديدة بعملة القديمة نفسها');
+      if (
+        (from.holderClearerId ?? null) !== (to.holderClearerId ?? null) ||
+        (from.holderEmployeeId ?? null) !== (to.holderEmployeeId ?? null)
+      )
+        throw new BadRequestException(
+          'الفيزا الجديدة لحامل الفيزا القديمة نفسه',
+        );
+      assertMayRecordOn(actor, to, 'finance.movements.create');
+      await tx.moneyAccount.update({
+        where: { id: from.id },
+        data: { replacedById: to.id },
+      });
+      if (!from.balance.greaterThan(0)) return null;
+      const fields: TransferFields = {
+        fromAccountId: from.id,
+        toAccountId: to.id,
+        amount: from.balance,
+        transferDate: await openDate(tx, date, 'تاريخ التحويل'),
+        chequeNo: null,
+        paymentMethod: null,
+        bankCharges: new Prisma.Decimal(0),
+      };
+      const transfer = await tx.transfer.create({
+        data: {
+          ...fields,
+          currency: from.currency,
+          notes: `نقل رصيد «${from.name}» المفقودة إلى «${to.name}»`,
+          createdById: actor.id,
+        },
+      });
+      await this.post(tx, transfer.id, fields, actor.id);
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'transfer',
+          entityId: transfer.id,
+          after: transfer,
+        },
+        tx,
+      );
+      return transfer.id;
+    });
+    return id === null ? null : this.get(id);
   }
 
   private async post(tx: Tx, id: number, f: TransferFields, actorId: number) {

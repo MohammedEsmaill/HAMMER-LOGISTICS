@@ -30,7 +30,11 @@ const ACCOUNT = {
 const FIXED_DIRECTION: Partial<Record<OtherMovementKind, MoneyDirection>> = {
   FUNDING: 'IN',
   BANK_CHARGES: 'OUT',
+  CARD_LOSS: 'OUT',
 };
+
+/** A visa card's own kinds: a claim on the bank (and its pay-back), a loss. */
+const CARD_KINDS: OtherMovementKind[] = ['CARD_CLAIM', 'CARD_LOSS'];
 
 const BENEFICIARY = {
   select: {
@@ -114,6 +118,8 @@ export class OtherMovementsService {
       if (dto.kind === 'BANK_CHARGES' && account.type !== 'BANK') {
         throw new BadRequestException('المصاريف البنكية على حساب بنكي فقط');
       }
+      if (CARD_KINDS.includes(dto.kind))
+        await this.assertCardKind(tx, account, dto, direction);
       const interest = dto.kind === 'INTEREST';
       if (interest && account.type !== 'BANK')
         throw new BadRequestException('العائد الدائن على حساب بنكي فقط');
@@ -136,6 +142,10 @@ export class OtherMovementsService {
           amount: decimal(dto.amount),
           reason: dto.reason ?? 'عائد دائن',
           beneficiaryId,
+          claimOfId:
+            dto.kind === 'CARD_CLAIM' && direction === 'IN'
+              ? dto.claimOfId
+              : null,
           movementDate: await openDate(tx, dto.movementDate, 'تاريخ الحركة'),
           createdById: actor.id,
         },
@@ -191,6 +201,13 @@ export class OtherMovementsService {
           ? await openDate(tx, dto.movementDate, 'تاريخ الحركة', actor)
           : before.movementDate;
       const interest = before.kind === 'INTEREST';
+      if (
+        CARD_KINDS.includes(before.kind) &&
+        (dto.accountId !== undefined || dto.direction !== undefined)
+      )
+        throw new BadRequestException(
+          'حركة الفيزا لا تُنقل ولا تُعكس: ألغِها وسجّلها من جديد',
+        );
       // a correction of the account it moved, or of its direction
       const accountMoves =
         dto.accountId !== undefined && dto.accountId !== before.accountId;
@@ -340,6 +357,54 @@ export class OtherMovementsService {
     if (out.greaterThan(left))
       throw new BadRequestException(
         `العائد الدائن المتبقي في هذا الحساب ${left.toFixed(2)} فقط`,
+      );
+  }
+
+  /**
+   * A card's line with no receipt: on a card only. A claim's pay-back (IN) names the
+   * claim it settles, never more than what is still owed on it; it may come in on the
+   * card that replaced the lost one.
+   */
+  private async assertCardKind(
+    tx: Tx,
+    account: { id: number; type: string; currency: string },
+    dto: CreateOtherMovementDto,
+    direction: MoneyDirection,
+  ) {
+    if (account.type !== 'CARD')
+      throw new BadRequestException('مطالبات وخسائر الفيزا على الفيزا فقط');
+    if (dto.kind !== 'CARD_CLAIM' || direction === 'OUT') {
+      if (dto.claimOfId)
+        throw new BadRequestException('الاسترداد يكون على مطالبة');
+      return;
+    }
+    if (!dto.claimOfId)
+      throw new BadRequestException('اختر المطالبة التي يستردها البنك');
+    const claim = await tx.otherMovement.findUnique({
+      where: { id: dto.claimOfId },
+      include: {
+        account: { select: { currency: true } },
+        paidBack: {
+          where: { approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] } },
+          select: { amount: true },
+        },
+      },
+    });
+    if (
+      !claim ||
+      claim.kind !== 'CARD_CLAIM' ||
+      claim.direction !== 'OUT' ||
+      ['REJECTED', 'CANCELLED'].includes(claim.approvalStatus)
+    )
+      throw new BadRequestException('المطالبة غير موجودة');
+    if (claim.account.currency !== account.currency)
+      throw new BadRequestException('الاسترداد بعملة المطالبة نفسها');
+    const left = claim.amount.minus(
+      claim.paidBack.reduce((t, p) => t.plus(p.amount), new Prisma.Decimal(0)),
+    );
+    if (decimal(dto.amount).greaterThan(left))
+      throw new BadRequestException(
+        `المتبقي على المطالبة ${left.toFixed(2)} فقط`,
       );
   }
 }

@@ -23,6 +23,11 @@ import { BankPaymentDto } from '../bank-payment';
 import { PositiveMoney } from '../money';
 
 export class CreateTransferDto extends BankPaymentDto {
+  /** a visa card funded above its cap: the CEO confirmed it */
+  @IsOptional()
+  @IsBoolean()
+  confirmOverMax?: boolean;
+
   /** an entry like one already recorded that day: the user confirmed it is another */
   @IsOptional()
   @IsBoolean()
@@ -60,6 +65,11 @@ export class CreateTransferDto extends BankPaymentDto {
 
 /** Accounts and amount may change; the edit reverses the old lines and posts new ones. */
 export class UpdateTransferDto extends BankPaymentDto {
+  /** a visa card funded above its cap: the CEO confirmed it */
+  @IsOptional()
+  @IsBoolean()
+  confirmOverMax?: boolean;
+
   @IsInt()
   @Min(0)
   version!: number;
@@ -126,6 +136,12 @@ export class CreateOtherMovementDto {
   @IsInt()
   @Min(1)
   beneficiaryId?: number;
+
+  /** CARD_CLAIM IN: the claim on the bank it pays back */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  claimOfId?: number;
 
   @IsOptional()
   @Type(() => Date)

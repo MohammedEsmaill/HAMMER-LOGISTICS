@@ -30,6 +30,7 @@ const ICONS: Record<Kind, typeof Package> = {
   BACKUP_FAILED: FileWarning,
   CUSTODY_REQUEST: HandCoins,
   CARD_LOW_BALANCE: CreditCard,
+  CARD_CHECK: CreditCard,
   NAFEZA: ClipboardList,
 };
 const READ_FILTERS: { key: ReadFilter; label: string }[] = [

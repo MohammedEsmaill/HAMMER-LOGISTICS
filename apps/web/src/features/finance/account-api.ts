@@ -379,6 +379,9 @@ export interface CompanySettings {
   quoteClearance: boolean;
   /** a clearer's custody given straight by finance (on), or asked for from the shipment only (off) */
   directClearerCustody: boolean;
+  /** the morning card checks: days without a reconciliation, days after a funding */
+  cardReconcileDays?: number;
+  cardReceiptDays?: number;
 }
 
 export type LedgerLineKind = 'CLEARANCE' | 'STATEMENT' | 'TRUCKING' | 'PRICE_STATEMENT' | 'EXTRA' | 'CASH' | 'TRANSFER' | 'CHEQUE' | 'OPENING' | 'ADJUSTMENT';

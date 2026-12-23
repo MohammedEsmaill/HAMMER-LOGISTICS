@@ -9,6 +9,9 @@ import {
   MaxLength,
   MinLength,
   IsBoolean,
+  IsInt,
+  Max,
+  Min,
 } from 'class-validator';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -59,6 +62,21 @@ export class CompanySettingsDto {
   @IsOptional()
   @IsBoolean()
   directClearerCustody?: boolean;
+
+  /** the morning card checks: not reconciled for this many days, receipts behind a funding */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  cardReconcileDays?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  cardReceiptDays?: number;
 }
 
 @Controller('settings')

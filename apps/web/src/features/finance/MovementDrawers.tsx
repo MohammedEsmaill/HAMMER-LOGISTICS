@@ -326,9 +326,9 @@ export function OtherDrawer({ movement, open, onClose }: { movement: OtherMoveme
           <SelectField
             label="النوع"
             disabled={fixed}
-            // a bank's interest has its own form («عائد دائن»)
+            // a bank's interest has its own form («عائد دائن»); a card's claim and loss come from the reconciliation
             options={Object.entries(OTHER_KINDS)
-              .filter(([value]) => value !== 'INTEREST')
+              .filter(([value]) => value !== 'INTEREST' && (value !== 'CARD_CLAIM' && value !== 'CARD_LOSS' || value === movement?.kind))
               .map(([value, label]) => ({ value, label }))}
             {...register('kind')}
           />

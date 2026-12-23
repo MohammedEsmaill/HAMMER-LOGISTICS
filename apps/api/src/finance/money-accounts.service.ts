@@ -83,10 +83,14 @@ export class MoneyAccountsService {
       holderClearerId,
       holderEmployeeId,
       lowBalanceAlert,
+      maxBalance,
       ...fields
     } = dto;
     if (
-      (holderClearerId || holderEmployeeId || lowBalanceAlert !== undefined) &&
+      (holderClearerId ||
+        holderEmployeeId ||
+        lowBalanceAlert !== undefined ||
+        maxBalance != null) &&
       !card
     )
       throw new BadRequestException('صاحب الكارت للفيزا فقط');
@@ -134,6 +138,9 @@ export class MoneyAccountsService {
           ...(card && lowBalanceAlert !== undefined
             ? { lowBalanceAlert: decimal(lowBalanceAlert) }
             : {}),
+          ...(card && maxBalance != null
+            ? { maxBalance: decimal(maxBalance) }
+            : {}),
         },
         include: OWNER,
       });
@@ -178,7 +185,8 @@ export class MoneyAccountsService {
       if (
         (dto.holderClearerId !== undefined ||
           dto.holderEmployeeId !== undefined ||
-          dto.lowBalanceAlert !== undefined) &&
+          dto.lowBalanceAlert !== undefined ||
+          dto.maxBalance != null) &&
         account.type !== 'CARD'
       )
         throw new BadRequestException('صاحب الكارت للفيزا فقط');
@@ -222,6 +230,12 @@ export class MoneyAccountsService {
               lowBalanceAlert: decimal(dto.lowBalanceAlert),
               // a new line: told again when the balance reaches it
               lowBalanceAlerted: false,
+            }
+          : {}),
+        ...(dto.maxBalance !== undefined
+          ? {
+              maxBalance:
+                dto.maxBalance === null ? null : decimal(dto.maxBalance),
             }
           : {}),
       };

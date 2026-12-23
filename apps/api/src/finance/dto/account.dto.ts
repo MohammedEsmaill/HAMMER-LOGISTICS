@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsInt,
   IsOptional,
+  ValidateIf,
   IsString,
   Matches,
   MaxLength,
@@ -62,6 +63,12 @@ export class CreateBankAccountDto {
   @IsOptional()
   @Money()
   lowBalanceAlert?: number;
+
+  /** a card: funding it above this is refused (the CEO may confirm); null: no cap */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @Money()
+  maxBalance?: number | null;
 
   /** PERSONAL: an owner's own account, a payment channel (no balance, opening 0). */
   @IsOptional()
@@ -120,6 +127,12 @@ export class UpdateAccountDto {
   @IsOptional()
   @Money()
   lowBalanceAlert?: number;
+
+  /** a card: funding it above this is refused (the CEO may confirm); null: no cap */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @Money()
+  maxBalance?: number | null;
 }
 
 export class LedgerQueryDto extends ListQueryDto {

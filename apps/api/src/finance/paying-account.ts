@@ -9,11 +9,14 @@ import { Tx } from '../prisma/prisma.service';
 export async function egpPayingAccount(
   tx: Tx,
   id: number,
-  { cashOnly = false } = {},
+  { cashOnly = false, cardLine = false } = {},
 ): Promise<MoneyAccount> {
   const account = await tx.moneyAccount.findUnique({ where: { id } });
   if (!account) throw new BadRequestException('الخزنة أو الحساب غير موجود');
-  if (!account.isActive) throw new BadRequestException(`${account.name} موقوف`);
+  // a lost card's line with no receipt, put on its holder: from the stopped card itself
+  const lost = cardLine && account.type === 'CARD' && !!account.lostAt;
+  if (!account.isActive && !lost)
+    throw new BadRequestException(`${account.name} موقوف`);
   if (account.currency !== 'EGP') {
     throw new BadRequestException(
       'هذا الصرف بالجنيه فقط: اختر خزنة أو حساباً بالجنيه',
