@@ -1,4 +1,4 @@
-import { useLookup } from '../lookups/api';
+import { pickable, useLookup } from '../lookups/api';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMayEdit } from './may-work-on';
 import { ArrowLeftRight, ExternalLink, Pencil, UserCog } from 'lucide-react';
@@ -295,7 +295,7 @@ function Tracking({ shipment, editable }: { shipment: Shipment; editable: boolea
         <SelectField
           label="الخط الناقل الفعلي (اختياري)"
           placeholder="لم يُحدَّد"
-          options={carriers.filter((c) => !c.isForwarder).map((c) => ({ value: c.id, label: c.name }))}
+          options={pickable(carriers, shipment.trackingCarrier?.id).filter((c) => !c.isForwarder).map((c) => ({ value: c.id, label: c.name }))}
           value={shipment.trackingCarrier?.id ?? ''}
           disabled={pick.isPending}
           onChange={(e) => pick.mutate(e.target.value ? Number(e.target.value) : null)}

@@ -25,6 +25,10 @@ export interface Port {
   country: { code: string; nameAr: string; nameEn?: string };
   /** shipments in the last 12 months (the list is ordered by it) */
   shipments?: number;
+  /** how many records use it (none: it may be deleted) */
+  uses?: number;
+  /** false: stopped, off the pickers, kept on the old records */
+  isActive?: boolean;
 }
 
 export interface LookupRow {
@@ -42,6 +46,19 @@ export interface LookupRow {
   trackingUrl?: string | null;
   /** carriers: a forwarder (NVOCC) */
   isForwarder?: boolean;
+  /** how many records use it (none: it may be deleted) */
+  uses?: number;
+  /** false: stopped, off the pickers, kept on the old records */
+  isActive?: boolean;
+}
+
+/**
+ * The rows a picker offers: the active ones, and those already chosen (a stopped one
+ * stays on the old records it is on).
+ */
+export function pickable<T extends { id: number; isActive?: boolean }>(rows: T[], ...keep: (number | string | null | undefined)[]): T[] {
+  const kept = new Set(keep.filter((k) => k !== null && k !== undefined && k !== '').map(Number));
+  return rows.filter((r) => r.isActive !== false || kept.has(r.id));
 }
 
 export type SimpleLookup = 'carriers' | 'storage-yards' | 'free-zones' | 'inspection-authorities' | 'document-types' | 'declarants' | 'zones' | 'transport-suppliers';
@@ -90,11 +107,11 @@ export const useLookup = (lookup: SimpleLookup, filter: { kind?: TransportKind; 
 export const lookupsApi = {
   createPort: (input: { name: string; kind: TransportKind; code?: string; countryId: number }) =>
     api.post<Port>('/lookups/ports', input),
-  updatePort: (id: number, input: { name?: string; code?: string; transportGroup?: string | null }) => api.patch<Port>(`/lookups/ports/${id}`, input),
+  updatePort: (id: number, input: { name?: string; code?: string; transportGroup?: string | null; isActive?: boolean }) => api.patch<Port>(`/lookups/ports/${id}`, input),
   removePort: (id: number) => api.delete(`/lookups/ports/${id}`),
   create: (lookup: SimpleLookup, input: { name: string; kind?: TransportKind; sortOrder?: number; portId?: number; storageFreeDays?: number; trackingUrl?: string; isForwarder?: boolean }) =>
     api.post<LookupRow>(`/lookups/${lookup}`, input),
-  update: (lookup: SimpleLookup, id: number, input: { name?: string; sortOrder?: number; portId?: number | null; storageFreeDays?: number | null; trackingUrl?: string | null; isForwarder?: boolean }) =>
+  update: (lookup: SimpleLookup, id: number, input: { name?: string; isActive?: boolean; sortOrder?: number; portId?: number | null; storageFreeDays?: number | null; trackingUrl?: string | null; isForwarder?: boolean }) =>
     api.patch<LookupRow>(`/lookups/${lookup}/${id}`, input),
   remove: (lookup: SimpleLookup, id: number) => api.delete(`/lookups/${lookup}/${id}`),
 };

@@ -17,7 +17,7 @@ import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
 import { toastError } from '@/lib/mutations';
 import { useClientOptions, useFactories } from '../shipments/api';
-import { usePorts } from '../lookups/api';
+import { pickable, usePorts } from '../lookups/api';
 import { ACID_STATUS, acidsApi, REGIMES, useAcids, type Acid, type AcidInput, type AcidStatus } from './api';
 
 interface Filters {
@@ -294,7 +294,7 @@ export default function AcidsPage() {
           <SelectField label="العميل" placeholder="اختر العميل" options={clients.map((x) => ({ value: x.id, label: x.name }))} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value ? Number(e.target.value) : '', factoryId: '' })} />
           <SelectField label="المصنع" placeholder={form.clientId ? 'اختر المصنع' : 'اختر العميل أولاً'} options={factories.map((x) => ({ value: x.id, label: x.name }))} value={form.factoryId} onChange={(e) => setForm({ ...form, factoryId: e.target.value ? Number(e.target.value) : '' })} />
           <TextField label="الشاحن (المورد)" dir="ltr" value={form.shipper} onChange={(e) => setForm({ ...form, shipper: e.target.value })} />
-          <SelectField label="ميناء الوصول (اختياري)" placeholder="بدون" options={ports.map((p) => ({ value: p.id, label: p.name }))} value={form.dischargePortId} onChange={(e) => setForm({ ...form, dischargePortId: e.target.value ? Number(e.target.value) : '' })} />
+          <SelectField label="ميناء الوصول (اختياري)" placeholder="بدون" options={pickable(ports, form.dischargePortId).map((p) => ({ value: p.id, label: p.name }))} value={form.dischargePortId} onChange={(e) => setForm({ ...form, dischargePortId: e.target.value ? Number(e.target.value) : '' })} />
           <TextField label="رقم ACID (19 رقماً)" dir="ltr" inputMode="numeric" maxLength={19} value={form.acidNo} onChange={(e) => setForm({ ...form, acidNo: e.target.value.replace(/\D/g, '') })} />
           <TextField label="تاريخ الإصدار" type="date" max={today()} value={form.issuedOn} onChange={(e) => setForm({ ...form, issuedOn: e.target.value })} />
           <div>

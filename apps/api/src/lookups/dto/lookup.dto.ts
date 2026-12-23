@@ -92,6 +92,11 @@ export class CreateLookupDto extends NameDto {
 }
 
 export class UpdateLookupDto {
+  /** false: stopped, off the pickers, kept on the old records */
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
   @IsOptional()
   @Trim()
   @IsString()
@@ -156,6 +161,11 @@ export class CreatePortDto extends NameDto {
 }
 
 export class UpdatePortDto {
+  /** false: stopped, off the pickers, kept on the old records */
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+
   @IsOptional()
   @Trim()
   @IsString()

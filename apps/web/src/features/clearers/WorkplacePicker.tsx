@@ -12,8 +12,8 @@ export function WorkplacePicker({ value, onChange }: { value: Workplaces; onChan
   const { data: ports = [] } = usePorts({ egyptian: true });
   const { data: zones = [] } = useLookup('free-zones');
   const options = [
-    ...ports.filter((p) => !value.portIds.includes(p.id)).map((p) => ({ value: `p${p.id}`, label: p.name })),
-    ...zones.filter((z) => !value.freeZoneIds.includes(z.id)).map((z) => ({ value: `z${z.id}`, label: z.name })),
+    ...ports.filter((p) => p.isActive !== false && !value.portIds.includes(p.id)).map((p) => ({ value: `p${p.id}`, label: p.name })),
+    ...zones.filter((z) => z.isActive !== false && !value.freeZoneIds.includes(z.id)).map((z) => ({ value: `z${z.id}`, label: z.name })),
   ];
   const chosen = [
     ...value.portIds.map((id) => ({ key: `p${id}`, label: ports.find((p) => p.id === id)?.name ?? '…' })),

@@ -593,7 +593,8 @@ export function CustodyDrawer({ custodyId, onClose }: { custodyId: number | null
               </div>
             )}
             <datalist id={listId}>
-              {types.map((t) => (
+              {/* a stopped item is not suggested for new lines */}
+              {types.filter((t) => t.isActive !== false).map((t) => (
                 <option key={t.id} value={t.name} />
               ))}
             </datalist>

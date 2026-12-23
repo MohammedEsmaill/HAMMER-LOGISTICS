@@ -6,7 +6,7 @@ import { ErrorBox } from '@/components/ui/ErrorBox';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
-import { useLookup } from '../lookups/api';
+import { pickable, useLookup } from '../lookups/api';
 import { shipmentsApi, type Shipment } from './api';
 import { Info } from './OverviewTab';
 import { CUSTOMS_LABELS, FREE_DAYS_FIELDS, SHIPMENT_TYPES, type CustomsField } from './rules';
@@ -161,7 +161,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
               key={f}
               label={CUSTOMS_LABELS[f]}
               placeholder={port ? `ساحات ${port.name}` : 'اختر الساحة'}
-              options={yards.map((y) => ({ value: y.id, label: y.name }))}
+              options={pickable(yards, values[f], initial[f]).map((y) => ({ value: y.id, label: y.name }))}
               value={values[f] ?? ''}
               onChange={pickYard}
             />
@@ -170,7 +170,7 @@ export function CustomsTab({ shipment }: { shipment: Shipment }) {
               key={f}
               label={CUSTOMS_LABELS[f]}
               placeholder="اختر مقدم البيان"
-              options={declarants.map((d) => ({ value: d.id, label: d.name }))}
+              options={pickable(declarants, values[f], initial[f]).map((d) => ({ value: d.id, label: d.name }))}
               value={values[f] ?? ''}
               onChange={set(f)}
             />

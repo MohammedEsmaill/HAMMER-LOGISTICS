@@ -93,7 +93,7 @@ function DocForm({ card, doc, open, onClose }: { card: PartyCard; doc: PartyDoc 
       }
     >
       <div className="space-y-4">
-        <SelectField label="نوع المستند" value={f.typeId} onChange={set('typeId')} options={types.map((t) => ({ value: t.id, label: t.name }))} />
+        <SelectField label="نوع المستند" value={f.typeId} onChange={set('typeId')} options={types.filter((t) => t.isActive !== false || String(t.id) === String(f.typeId)).map((t) => ({ value: t.id, label: t.name }))} />
         {isOther && <TextField label="اسم المستند" value={f.title} onChange={set('title')} maxLength={150} />}
         <TextField label="رقم المستند (اختياري)" dir="ltr" value={f.number} onChange={set('number')} maxLength={60} />
         <div className="grid gap-4 sm:grid-cols-2">

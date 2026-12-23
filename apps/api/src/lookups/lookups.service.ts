@@ -7,6 +7,7 @@ import { TransportKind } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { PrismaService, Tx } from '../prisma/prisma.service';
+import { assertUnused, lookupUses } from './lookup-usage';
 import {
   CreateLookupDto,
   CreatePortDto,
@@ -103,7 +104,7 @@ export class LookupsService {
 
   /** Egypt's first, then the busiest in the last 12 months, then by name. */
   async ports(query: PortsQueryDto) {
-    const [rows, { ports }] = await Promise.all([
+    const [rows, { ports }, uses] = await Promise.all([
       this.prisma.port.findMany({
         where: {
           kind: query.kind,
@@ -123,9 +124,14 @@ export class LookupsService {
         orderBy: [{ isEgyptian: 'desc' }, { name: 'asc' }],
       }),
       this.usage(),
+      lookupUses(this.prisma, 'ports'),
     ]);
     return rows
-      .map((p) => ({ ...p, shipments: ports.get(p.id) ?? 0 }))
+      .map((p) => ({
+        ...p,
+        shipments: ports.get(p.id) ?? 0,
+        uses: uses.get(p.id) ?? 0,
+      }))
       .sort(
         (a, b) =>
           Number(b.isEgyptian) - Number(a.isEgyptian) ||
@@ -153,7 +159,15 @@ export class LookupsService {
       .sort((a, b) => b.shipments - a.shipments);
   }
 
-  list(lookup: SimpleLookup, query: KindQueryDto) {
+  /** Each row with how many records use it (the screen offers delete only when none). */
+  async list(lookup: SimpleLookup, query: KindQueryDto) {
+    const rows: { id: number }[] = await this.rows(lookup, query);
+    if (lookup === 'transport-suppliers') return rows;
+    const uses = await lookupUses(this.prisma, lookup);
+    return rows.map((r) => ({ ...r, uses: uses.get(r.id) ?? 0 }));
+  }
+
+  private rows(lookup: SimpleLookup, query: KindQueryDto) {
     const { kind, portId } = query;
     const name = contains(query.search);
     const orderBy = { name: 'asc' } as const;
@@ -292,11 +306,14 @@ export class LookupsService {
       if (lookup === 'ports') {
         const before = await tx.port.findUnique({ where: { id } });
         if (!before) throw new NotFoundException('الميناء غير موجود');
+        await assertUnused(tx, 'ports', id, before.name);
         await tx.port.delete({ where: { id } });
         await this.log(tx, actor, 'DELETE', 'port', id, before, null);
         return;
       }
       const before = await this.findRow(tx, lookup, id);
+      if (lookup !== 'transport-suppliers')
+        await assertUnused(tx, lookup, id, before.name);
       await this.deleteRow(tx, lookup, id);
       await this.log(tx, actor, 'DELETE', lookup, id, before, null);
     });
@@ -368,13 +385,15 @@ export class LookupsService {
     dto: UpdateLookupDto,
   ) {
     const where = { id };
-    const { name } = dto;
+    // stopped: off the pickers, kept on the old records
+    const { name, isActive } = dto;
     switch (lookup) {
       case 'carriers':
         return tx.carrier.update({
           where,
           data: {
             name,
+            isActive,
             sortOrder: dto.sortOrder,
             trackingUrl: dto.trackingUrl,
             isForwarder: dto.isForwarder,
@@ -383,18 +402,18 @@ export class LookupsService {
       case 'storage-yards':
         return tx.storageYard.update({
           where,
-          data: { name, portId: dto.portId, storageFreeDays: dto.storageFreeDays },
+          data: { name, isActive, portId: dto.portId, storageFreeDays: dto.storageFreeDays },
         });
       case 'free-zones':
-        return tx.freeZone.update({ where, data: { name } });
+        return tx.freeZone.update({ where, data: { name, isActive } });
       case 'inspection-authorities':
-        return tx.inspectionAuthority.update({ where, data: { name } });
+        return tx.inspectionAuthority.update({ where, data: { name, isActive } });
       case 'document-types':
-        return tx.partyDocumentType.update({ where, data: { name } });
+        return tx.partyDocumentType.update({ where, data: { name, isActive } });
       case 'declarants':
-        return tx.declarant.update({ where, data: { name } });
+        return tx.declarant.update({ where, data: { name, isActive } });
       case 'zones':
-        return tx.zone.update({ where, data: { name } });
+        return tx.zone.update({ where, data: { name, isActive } });
       case 'transport-suppliers':
         return tx.transportSupplier.update({ where, data: { name } });
     }

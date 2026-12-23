@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Param,
@@ -37,6 +38,7 @@ import {
   CancelCustodyDto,
   IssueCustodyDto,
   NotBillableDto,
+  ShipmentTypeDto,
   PayFeeDto,
   SettleCustodyDto,
   UpdateFeePaymentDto,
@@ -95,15 +97,32 @@ export class CustodiesController {
     return this.expenses.types('SHIPMENT');
   }
 
-  /** إكراميات and the like: a shipment item off the client's statement. */
+  /** A new shipment item (the fixed lists). */
+  @Post('expense-types')
+  @RequirePermissions('lookups.manage')
+  createType(@CurrentUser() actor: AuthUser, @Body() dto: ShipmentTypeDto) {
+    return this.expenses.createShipmentType(actor, dto.name!);
+  }
+
+  /** Renamed, stopped, or إكراميات and the like: a shipment item off the client's statement. */
   @Patch('expense-types/:id')
   @RequirePermissions('lookups.manage')
-  setNotBillable(
+  updateType(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: NotBillableDto,
   ) {
-    return this.expenses.setNotBillable(actor, id, dto.notBillable);
+    return this.expenses.updateShipmentType(actor, id, dto);
+  }
+
+  /** Deletes a shipment item nothing was recorded on. */
+  @Delete('expense-types/:id')
+  @RequirePermissions('lookups.manage')
+  removeType(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.expenses.removeShipmentType(actor, id);
   }
 
   @Get()

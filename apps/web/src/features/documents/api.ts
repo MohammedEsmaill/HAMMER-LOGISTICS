@@ -66,7 +66,7 @@ export const docKeys = {
 };
 
 export const useDocTypes = () =>
-  useQuery({ queryKey: ['party-documents', 'types'], queryFn: () => api.get<{ id: number; name: string }[]>('/party-documents/types'), staleTime: 5 * 60_000 });
+  useQuery({ queryKey: ['party-documents', 'types'], queryFn: () => api.get<{ id: number; name: string; isActive?: boolean }[]>('/party-documents/types'), staleTime: 5 * 60_000 });
 
 export const useCards = (search: string) =>
   useQuery({ queryKey: docKeys.cards(search), queryFn: () => api.get<PartyCard[]>('/party-documents/cards', { search }) });

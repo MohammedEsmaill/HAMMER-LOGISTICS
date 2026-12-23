@@ -2,6 +2,7 @@ import { askIfDuplicate } from './duplicates';
 import { idsLike } from '../common/arabic-search';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -34,6 +35,7 @@ const NO_BANK = {
 import { assertDayEditable, openDate } from './days';
 import { DOCUMENT_INCLUDE } from './transfers.service';
 import { receiptHeld } from './receipts';
+import { directLabel } from './direct-payments';
 
 const TYPE = {
   select: { id: true, name: true, category: true, requiresReceipt: true },
@@ -63,8 +65,8 @@ export class ExpensesService {
     private readonly audit: AuditService,
   ) {}
 
-  types(scope: ExpenseScope = 'GENERAL') {
-    return this.prisma.expenseType.findMany({
+  async types(scope: ExpenseScope = 'GENERAL') {
+    const rows = await this.prisma.expenseType.findMany({
       where: { scope },
       select: {
         id: true,
@@ -72,8 +74,180 @@ export class ExpensesService {
         category: true,
         notBillable: true,
         requiresReceipt: true,
+        isActive: true,
+        _count: {
+          select: {
+            generalExpenses: true,
+            custodyItems: true,
+            cardPayments: true,
+          },
+        },
+        settlementItem: { select: { id: true } },
       },
       orderBy: { name: 'asc' },
+    });
+    // a shipment item named by another list: renamed there, not here
+    const named =
+      scope === 'SHIPMENT'
+        ? await this.namedElsewhere(rows.map((r) => r.name))
+        : new Map();
+    return rows.map(({ _count, settlementItem, ...r }) => ({
+      ...r,
+      uses: _count.generalExpenses + _count.custodyItems + _count.cardPayments,
+      ...(scope === 'SHIPMENT'
+        ? {
+            namedBy: settlementItem
+              ? 'إيصالات تصفية المستخلص / العروض'
+              : (named.get(r.name) ?? null),
+          }
+        : {}),
+    }));
+  }
+
+  /** The shipment items whose name another list gives them: the transfer purposes, the direct payments. */
+  private async namedElsewhere(names: string[]): Promise<Map<string, string>> {
+    const purposes = await this.prisma.transferPurpose.findMany({
+      where: { name: { in: names } },
+      select: { name: true },
+    });
+    const out = new Map<string, string>(
+      purposes.map((p) => [p.name, 'أغراض التحويل']),
+    );
+    for (const h of ['BANK_TRANSFER', 'WAY_OUT', 'CUSTOMS_DUTY'])
+      if (names.includes(directLabel(h)))
+        out.set(directLabel(h), 'نوع الدفع المباشر');
+    return out;
+  }
+
+  /** A new shipment item (the fixed lists screen). */
+  async createShipmentType(actor: AuthUser, name: string) {
+    const clean = name.replace(/\s+/g, ' ').trim();
+    return this.prisma.$transaction(async (tx) => {
+      const exists = await tx.expenseType.findUnique({
+        where: { scope_name: { scope: 'SHIPMENT', name: clean } },
+      });
+      if (exists) throw new BadRequestException(`«${clean}» موجود في القائمة`);
+      const created = await tx.expenseType.create({
+        data: { scope: 'SHIPMENT', name: clean },
+        select: { id: true, name: true, notBillable: true, isActive: true },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'CREATE',
+          entity: 'expense_type',
+          entityId: created.id,
+          after: created,
+        },
+        tx,
+      );
+      return created;
+    });
+  }
+
+  /**
+   * A shipment item renamed or stopped (off the pickers, kept on the old lines). One
+   * named by another list is renamed there: a transfer would bring the old name back.
+   */
+  async updateShipmentType(
+    actor: AuthUser,
+    id: number,
+    dto: { name?: string; isActive?: boolean; notBillable?: boolean },
+  ) {
+    if (
+      dto.notBillable !== undefined &&
+      dto.name === undefined &&
+      dto.isActive === undefined
+    )
+      return this.setNotBillable(actor, id, dto.notBillable);
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.expenseType.findUnique({
+        where: { id },
+        include: { settlementItem: { select: { id: true } } },
+      });
+      if (!before || before.scope !== 'SHIPMENT')
+        throw new NotFoundException('البند ليس من بنود الشحنة');
+      const name = dto.name?.replace(/\s+/g, ' ').trim();
+      if (name !== undefined && name !== before.name) {
+        const by = before.settlementItem
+          ? 'إيصالات تصفية المستخلص / العروض'
+          : (await this.namedElsewhere([before.name])).get(before.name);
+        if (by)
+          throw new BadRequestException(
+            `اسم «${before.name}» يأتي من قائمة «${by}»: غيّره من هناك`,
+          );
+        const exists = await tx.expenseType.findUnique({
+          where: { scope_name: { scope: 'SHIPMENT', name } },
+        });
+        if (exists) throw new BadRequestException(`«${name}» موجود في القائمة`);
+      }
+      const after = await tx.expenseType.update({
+        where: { id },
+        data: { name, isActive: dto.isActive, notBillable: dto.notBillable },
+        select: { id: true, name: true, notBillable: true, isActive: true },
+      });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'UPDATE',
+          entity: 'expense_type',
+          entityId: id,
+          before: {
+            name: before.name,
+            isActive: before.isActive,
+            notBillable: before.notBillable,
+          },
+          after,
+        },
+        tx,
+      );
+      return after;
+    });
+  }
+
+  /** Deletes a shipment item nothing was recorded on; one in use is stopped instead. */
+  async removeShipmentType(actor: AuthUser, id: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.expenseType.findUnique({
+        where: { id },
+        include: {
+          _count: {
+            select: {
+              generalExpenses: true,
+              custodyItems: true,
+              cardPayments: true,
+            },
+          },
+          settlementItem: { select: { id: true } },
+        },
+      });
+      if (!before || before.scope !== 'SHIPMENT')
+        throw new NotFoundException('البند ليس من بنود الشحنة');
+      const used =
+        before._count.generalExpenses +
+        before._count.custodyItems +
+        before._count.cardPayments;
+      if (used)
+        throw new ConflictException({
+          code: 'IN_USE',
+          uses: used,
+          message: `«${before.name}» مسجّل على ${used} سطر في العهد والتصفيات، فلا يُحذف حتى لا يضيع من الكشوف: أوقفه بدلاً من الحذف`,
+        });
+      if (before.settlementItem)
+        throw new BadRequestException(
+          `«${before.name}» من قائمة «إيصالات تصفية المستخلص / العروض»: احذفه من هناك`,
+        );
+      await tx.expenseType.delete({ where: { id } });
+      await this.audit.log(
+        {
+          userId: actor.id,
+          action: 'DELETE',
+          entity: 'expense_type',
+          entityId: id,
+          before: { name: before.name, notBillable: before.notBillable },
+        },
+        tx,
+      );
     });
   }
 

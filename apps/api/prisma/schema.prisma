@@ -771,6 +771,8 @@ model Port {
   isEgyptian     Boolean       @default(false) @map("is_egyptian")
   /// the trucking group it belongs to (الإسكندرية, السخنة ...): picks the transport supplier
   transportGroup String?       @map("transport_group")
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive       Boolean       @default(true) @map("is_active")
 
   country            Country           @relation(fields: [countryId], references: [id], onDelete: Restrict)
   loadingShipments   Shipment[]        @relation("ShipmentLoadingPort")
@@ -792,6 +794,8 @@ model Carrier {
   trackingUrl String?       @map("tracking_url")
   /// a forwarder (NVOCC): its own bill is not tracked on a line's page; the shipment names the carrying line
   isForwarder Boolean       @default(false) @map("is_forwarder")
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive    Boolean       @default(true) @map("is_active")
 
   shipments        Shipment[] @relation("ShipmentCarrier")
   trackedShipments Shipment[] @relation("ShipmentTrackingCarrier")
@@ -801,8 +805,10 @@ model Carrier {
 }
 
 model FreeZone {
-  id   Int    @id @default(autoincrement())
-  name String @unique
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive Boolean @default(true) @map("is_active")
 
   shipments Shipment[]
   clearers  ClearerFreeZone[]
@@ -817,6 +823,8 @@ model StorageYard {
   portId          Int?          @map("port_id") // the Egyptian port / airport the yard belongs to
   /// سماح الحراسة: picking the yard in the Nafeza data fills the shipment's storage free days
   storageFreeDays Int?          @map("storage_free_days")
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive        Boolean       @default(true) @map("is_active")
 
   port      Port?      @relation(fields: [portId], references: [id], onDelete: Restrict)
   shipments Shipment[]
@@ -826,8 +834,10 @@ model StorageYard {
 }
 
 model InspectionAuthority {
-  id   Int    @id @default(autoincrement())
-  name String @unique
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive Boolean @default(true) @map("is_active")
 
   @@map("inspection_authorities")
 }
@@ -836,6 +846,8 @@ model InspectionAuthority {
 model Declarant {
   id        Int        @id @default(autoincrement())
   name      String     @unique
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive  Boolean    @default(true) @map("is_active")
   shipments Shipment[]
 
   @@map("declarants")
@@ -1488,6 +1500,8 @@ model ExpenseType {
   /// SHIPMENT types: a cost of the shipment not billed to the client (إكراميات): out of
   /// the custody like any receipt, off the client's statement, on «إكراميات تخليص»
   notBillable     Boolean          @default(false) @map("not_billable")
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive        Boolean          @default(true) @map("is_active")
   generalExpenses GeneralExpense[]
   custodyItems    CustodyItem[]
   settlementItem  SettlementItem?
@@ -2489,6 +2503,8 @@ model InboxItem {
 model PartyDocumentType {
   id        Int             @id @default(autoincrement())
   name      String          @unique
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive  Boolean         @default(true) @map("is_active")
   documents PartyDocument[]
 
   @@map("party_document_types")
@@ -3164,6 +3180,8 @@ model FinanceAttachment {
 model Zone {
   id        Int       @id @default(autoincrement())
   name      String    @unique
+  /// stopped: not offered for new entries, kept on the old ones
+  isActive  Boolean   @default(true) @map("is_active")
   factories Factory[]
 
   @@map("zones")

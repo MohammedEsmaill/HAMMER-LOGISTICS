@@ -251,8 +251,18 @@ export const useCustodies = (q: CustodiesQuery) =>
 export const useCustody = (id: number | null) =>
   useQuery({ queryKey: custodyKeys.one(id ?? 0), queryFn: () => api.get<Custody>(`/finance/custodies/${id}`), enabled: !!id });
 
+/** A shipment item: its uses, whether stopped, and the list that names it (renamed there). */
+export interface ShipmentExpenseType {
+  id: number;
+  name: string;
+  notBillable: boolean;
+  isActive?: boolean;
+  uses?: number;
+  namedBy?: string | null;
+}
+
 export const useShipmentExpenseTypes = () =>
-  useQuery({ queryKey: custodyKeys.types, queryFn: () => api.get<{ id: number; name: string; notBillable: boolean }[]>('/finance/custodies/expense-types') });
+  useQuery({ queryKey: custodyKeys.types, queryFn: () => api.get<ShipmentExpenseType[]>('/finance/custodies/expense-types') });
 
 export const useFees = (q: { clearerId?: number; shipmentId?: number; unpaid?: boolean }, enabled = true) =>
   useQuery({

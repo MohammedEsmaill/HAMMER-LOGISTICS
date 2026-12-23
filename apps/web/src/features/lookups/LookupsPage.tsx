@@ -30,6 +30,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { useAction } from '@/lib/mutations';
+import { ApiError } from '@/lib/api-error';
 import {
   KINDS,
   lookupKeys,
@@ -305,15 +306,20 @@ export default function LookupsPage() {
   const manage = can('lookups.manage');
   const add = manage || can('lookups.add');
   // the tab and filters live in the address
-  const [list, setList] = useListState({ tab: 'ports' as Tab, search: '', kind: '' as TransportKind | '', egyptian: '' as '' | 'yes' | 'no', page: 1 });
-  const { tab, search, kind, egyptian } = list;
-  const setTab = (t: Tab) => setList({ tab: t, search: '', kind: '', egyptian: '' });
+  const [list, setList] = useListState({ tab: 'ports' as Tab, search: '', kind: '' as TransportKind | '', egyptian: '' as '' | 'yes' | 'no', status: '' as '' | 'active' | 'stopped', page: 1 });
+  const { tab, search, kind, egyptian, status } = list;
+  const setTab = (t: Tab) => setList({ tab: t, search: '', kind: '', egyptian: '', status: '' });
+  const setStatus = (v: '' | 'active' | 'stopped') => setList({ status: v });
+  // the lists that can be stopped instead of deleted
+  const stoppable = tab !== 'transport-suppliers' && tab !== 'countries' && !isOwnTab(tab);
   const setSearch = (s: string) => setList({ search: s });
   const setKind = (k: TransportKind | '') => setList({ kind: k });
   const setEgyptian = (e: '' | 'yes' | 'no') => setList({ egyptian: e });
   const [editing, setEditing] = useState<Row | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  // a delete refused because the row is in use: the refusal, with «إيقاف بدلاً من الحذف»
+  const [inUse, setInUse] = useState<{ row: Row; message: string } | null>(null);
   const meta = TABS.find((t) => t.key === tab)!;
   const { data, isLoading, error } = useTabRows(tab);
 
@@ -321,6 +327,24 @@ export default function LookupsPage() {
     (row: Row) => (tab === 'ports' ? lookupsApi.removePort(row.id) : lookupsApi.remove(tab as SimpleLookup, row.id)),
     { success: 'تم الحذف من القائمة', invalidate: [lookupKeys.all] },
   );
+  const setActive = useAction(
+    ({ row, on }: { row: Row; on: boolean }): Promise<unknown> =>
+      tab === 'ports' ? lookupsApi.updatePort(row.id, { isActive: on }) : lookupsApi.update(tab as SimpleLookup, row.id, { isActive: on }),
+    { success: 'تم الحفظ', invalidate: [lookupKeys.all] },
+  );
+  const removeOrAsk = async (row: Row) => {
+    try {
+      await remove.mutateAsync(row);
+    } catch (e) {
+      // in use: say where, and offer to stop it instead
+      if (e instanceof ApiError && (e.body as { code?: string } | undefined)?.code === 'IN_USE') {
+        setDeleting(null);
+        setInUse({ row, message: e.messages[0] });
+        return;
+      }
+      throw e;
+    }
+  };
 
   const rows = useMemo(() => {
     const q = search;
@@ -331,18 +355,24 @@ export default function LookupsPage() {
       if (!matchesText(text, q)) return false;
       if (meta.kinded && kind && 'kind' in r && r.kind !== kind) return false;
       if (tab === 'ports' && egyptian && (r as Port).isEgyptian !== (egyptian === 'yes')) return false;
+      if (status && 'name' in r && (status === 'stopped') !== ((r as Row).isActive === false)) return false;
       return true;
     });
-  }, [data, search, kind, egyptian, tab, meta.kinded]);
+  }, [data, search, kind, egyptian, status, tab, meta.kinded]);
 
-  const paged = usePageOf(rows, `${tab}|${search}|${kind}|${egyptian}`);
+  const paged = usePageOf(rows, `${tab}|${search}|${kind}|${egyptian}|${status}`);
 
   const actions: Column<Row> = {
     header: '',
     className: 'w-0 whitespace-nowrap',
     cell: (r) =>
       manage ? (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-1">
+          {stoppable && (
+            <Button variant="ghost" className="border border-line px-3 py-1 text-xs" loading={setActive.isPending && setActive.variables?.row.id === r.id} onClick={() => setActive.mutate({ row: r, on: r.isActive === false })}>
+              {r.isActive === false ? 'تفعيل' : 'إيقاف'}
+            </Button>
+          )}
           <IconButton
             label="تعديل"
             onClick={() => {
@@ -352,17 +382,31 @@ export default function LookupsPage() {
           >
             <Pencil className="size-4" />
           </IconButton>
-          <IconButton label="حذف" tone="danger" onClick={() => setDeleting(r)}>
-            <Trash2 className="size-4" />
-          </IconButton>
+          {/* in use: stopped, never deleted */}
+          {!(stoppable && (r.uses ?? 0) > 0) && (
+            <IconButton label="حذف" tone="danger" onClick={() => setDeleting(r)}>
+              <Trash2 className="size-4" />
+            </IconButton>
+          )}
         </div>
       ) : null,
+  };
+  // how many records use it, and whether it is offered on the pickers
+  const usage: Column<Row> = {
+    header: 'الاستخدام',
+    className: 'w-0 whitespace-nowrap',
+    cell: (r) => (r.uses ? <span>{r.uses}</span> : <span className="text-muted">لم يُستخدم</span>),
+  };
+  const state: Column<Row> = {
+    header: 'الحالة',
+    className: 'w-0 whitespace-nowrap',
+    cell: (r) => (r.isActive === false ? <Badge tone="muted">موقوف</Badge> : <Badge tone="success">مفعّل</Badge>),
   };
   const kindCol: Column<Row> = {
     header: 'النوع',
     cell: (r) => <Badge tone={r.kind === 'AIR' ? 'muted' : 'gold'}>{r.kind ? KINDS[r.kind] : '—'}</Badge>,
   };
-  const name: Column<Row> = { header: 'الاسم', cell: (r) => <span className="font-semibold">{r.name}</span> };
+  const name: Column<Row> = { header: 'الاسم', cell: (r) => <span className={`font-semibold ${r.isActive === false ? 'text-muted' : ''}`}>{r.name}</span> };
 
   const columns: Record<LookupTab, Column<Row>[]> = {
     ports: [
@@ -380,6 +424,8 @@ export default function LookupsPage() {
       },
       { header: 'مجموعة النقل', cell: (r) => (r as Port).transportGroup ?? '—' },
       { header: 'شحنات آخر 12 شهرًا', className: 'w-0 whitespace-nowrap', cell: (r) => (r as LookupRow | Port).shipments || '—' },
+      usage,
+      state,
       actions,
     ],
     carriers: [
@@ -395,6 +441,8 @@ export default function LookupsPage() {
           return c.trackingUrl ? <Badge tone="success">رابط</Badge> : <span className="text-muted">—</span>;
         },
       },
+      usage,
+      state,
       actions,
     ],
     'storage-yards': [
@@ -408,13 +456,15 @@ export default function LookupsPage() {
           return d == null ? <span className="text-muted">—</span> : `${d} يوم`;
         },
       },
+      usage,
+      state,
       actions,
     ],
-    'free-zones': [name, actions],
-    'inspection-authorities': [name, actions],
-    'document-types': [name, actions],
-    declarants: [name, actions],
-    zones: [name, actions],
+    'free-zones': [name, usage, state, actions],
+    'inspection-authorities': [name, usage, state, actions],
+    'document-types': [name, usage, state, actions],
+    declarants: [name, usage, state, actions],
+    zones: [name, usage, state, actions],
     'transport-suppliers': [name, actions],
   };
   const countryColumns: Column<Country>[] = [
@@ -523,6 +573,20 @@ export default function LookupsPage() {
             />
           </div>
         )}
+        {stoppable && (
+          <div className="w-36">
+            <SelectField
+              label="الحالة"
+              placeholder="الكل"
+              options={[
+                { value: 'active', label: 'المفعّل' },
+                { value: 'stopped', label: 'الموقوف' },
+              ]}
+              value={status}
+              onChange={(e) => setStatus(e.target.value as '' | 'active' | 'stopped')}
+            />
+          </div>
+        )}
       </FilterBar>
 
       {tab === 'countries' ? (
@@ -547,8 +611,22 @@ export default function LookupsPage() {
         title="حذف من القائمة"
         message={`سيُحذف «${deleting?.name}». سيُرفض الحذف إذا كان مستخدماً في أي شحنة.`}
         confirmLabel="حذف"
-        onConfirm={() => remove.mutateAsync(deleting!)}
+        onConfirm={() => removeOrAsk(deleting!)}
         onClose={() => setDeleting(null)}
+      />
+      <ConfirmDialog
+        open={!!inUse}
+        danger={false}
+        title={`حذف «${inUse?.row.name ?? ''}»`}
+        message={
+          <>
+            <span className="mb-2 block rounded-lg border border-warning/40 bg-warning/10 p-2 text-ink">{inUse?.message}</span>
+            يمكنك إيقافه: لن يظهر في الاختيارات الجديدة، ويبقى على السجلات القديمة.
+          </>
+        }
+        confirmLabel="إيقاف بدلاً من الحذف"
+        onConfirm={() => setActive.mutateAsync({ row: inUse!.row, on: false })}
+        onClose={() => setInUse(null)}
       />
     </>
   );

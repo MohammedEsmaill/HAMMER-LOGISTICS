@@ -500,7 +500,26 @@ export class ClearerReportQueryDto {
 }
 
 /** A shipment item billed to the client or not (إكراميات). */
+/** A shipment item changed: billed to the client or not, renamed, stopped. */
 export class NotBillableDto {
+  @IsOptional()
   @IsBoolean()
-  notBillable!: boolean;
+  notBillable?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class ShipmentTypeDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(100)
+  name!: string;
 }

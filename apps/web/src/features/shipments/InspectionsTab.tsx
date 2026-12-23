@@ -10,7 +10,7 @@ import { Badge, IconButton } from '@/components/ui/misc';
 import { SelectField } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
 import { formatDate } from '@/lib/format';
-import { useLookup } from '../lookups/api';
+import { pickable, useLookup } from '../lookups/api';
 import { shipmentsApi, type InspectionItem, type Shipment } from './api';
 import { dayValue, useShipmentAction } from './use-shipment-action';
 
@@ -125,7 +125,7 @@ export function InspectionsTab({ shipment, readOnly = false }: { shipment: Shipm
         <div className="grid items-end gap-3 rounded-xl border border-dashed border-gold/40 p-4 sm:grid-cols-[1fr_11rem_auto]">
           <SelectField
             label="جهة الفحص"
-            options={authorities.map((a) => ({ value: a.id, label: a.name }))}
+            options={pickable(authorities, authorityId).map((a) => ({ value: a.id, label: a.name }))}
             value={authorityId}
             onChange={(e) => setAuthorityId(e.target.value)}
           />
