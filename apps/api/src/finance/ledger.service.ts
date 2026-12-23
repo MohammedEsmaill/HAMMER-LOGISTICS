@@ -178,6 +178,8 @@ export class LedgerService {
       },
       orderBy: { id: 'asc' },
     });
+    // nothing of ours moved (a receipt paid from a clearer's own debit card)
+    if (!lines.length) return 0;
     await this.lock(
       tx,
       lines.map((l) => l.accountId),

@@ -60,81 +60,105 @@ export class HolderLedgerService {
     });
     if (!clearer) throw new NotFoundException('المستخلص غير موجود');
     const today = new Date();
-    const [open, settlements, payments, cards, shipments, copies, cardPaid] =
-      await Promise.all([
-        this.prisma.custody.findMany({
-          where: {
-            clearerId,
-            holderType: 'CLEARER',
-            status: 'OPEN',
-            cancelledAt: null,
-          },
-          include: {
-            shipment: {
-              select: {
-                id: true,
-                fileNo: true,
-                client: { select: { name: true } },
-              },
+    const [
+      open,
+      settlements,
+      payments,
+      cards,
+      shipments,
+      copies,
+      cardPaid,
+      debitPaid,
+    ] = await Promise.all([
+      this.prisma.custody.findMany({
+        where: {
+          clearerId,
+          holderType: 'CLEARER',
+          status: 'OPEN',
+          cancelledAt: null,
+        },
+        include: {
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              client: { select: { name: true } },
             },
           },
-          orderBy: { issueDate: 'asc' },
-        }),
-        this.prisma.clearerSettlement.findMany({
-          where: { clearerId, status: 'SAVED' },
-          include: {
-            shipment: {
-              select: {
-                id: true,
-                fileNo: true,
-                client: { select: { name: true } },
-              },
-            },
-            custodies: { select: { custodyNo: true } },
-          },
-        }),
-        this.prisma.clearerFeePayment.findMany({
-          where: { clearerId, approvalStatus: { not: 'CANCELLED' } },
-          include: { account: { select: { name: true } } },
-        }),
-        this.prisma.moneyAccount.findMany({
-          where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
-          select: { id: true, name: true, balance: true, isActive: true },
-          orderBy: { name: 'asc' },
-        }),
-        this.prisma.shipment.findMany({
-          where: { clearerId },
-          select: { id: true, containersCount: true },
-        }),
-        this.prisma.permitCopy.findMany({
-          where: {
-            clearerId,
-            approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
-          },
-          include: {
-            shipment: {
-              select: {
-                id: true,
-                fileNo: true,
-                certificateNo: true,
-                containersCount: true,
-              },
+        },
+        orderBy: { issueDate: 'asc' },
+      }),
+      this.prisma.clearerSettlement.findMany({
+        where: { clearerId, status: 'SAVED' },
+        include: {
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              client: { select: { name: true } },
             },
           },
-        }),
-        // the shipments' visa receipts he paid with the company's card
-        this.prisma.cardPayment.aggregate({
-          where: {
-            clearerId,
-            voidedAt: null,
-            approvalStatus: { not: 'CANCELLED' },
+          custodies: { select: { custodyNo: true } },
+        },
+      }),
+      this.prisma.clearerFeePayment.findMany({
+        where: { clearerId, approvalStatus: { not: 'CANCELLED' } },
+        include: { account: { select: { name: true } } },
+      }),
+      this.prisma.moneyAccount.findMany({
+        where: { type: 'CARD', holderClearerId: clearerId, deletedAt: null },
+        select: { id: true, name: true, balance: true, isActive: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.shipment.findMany({
+        where: { clearerId },
+        select: { id: true, containersCount: true },
+      }),
+      this.prisma.permitCopy.findMany({
+        where: {
+          clearerId,
+          approvalStatus: { notIn: ['REJECTED', 'CANCELLED'] },
+        },
+        include: {
+          shipment: {
+            select: {
+              id: true,
+              fileNo: true,
+              certificateNo: true,
+              containersCount: true,
+            },
           },
-          _sum: { amount: true, commission: true },
-        }),
-      ]);
+        },
+      }),
+      // the shipments' visa receipts he paid with the company's card
+      this.prisma.cardPayment.aggregate({
+        where: {
+          clearerId,
+          voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
+        },
+        _sum: { amount: true, commission: true },
+      }),
+      // visa receipts paid from his own debit card (on any shipment): owed to him
+      this.prisma.cardPayment.findMany({
+        where: {
+          debitCard: { clearerId },
+          voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
+        },
+        include: {
+          debitCard: { select: { name: true } },
+          clearer: { select: { fullName: true } },
+          expenseType: { select: { name: true } },
+          shipment: {
+            select: { id: true, fileNo: true, clearerId: true },
+          },
+        },
+      }),
+    ]);
     type Line = {
       date: Date;
-      kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PAYMENT';
+      kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'DEBIT_CARD' | 'PAYMENT';
       description: string;
       detail: string | null;
       reference: string;
@@ -204,6 +228,30 @@ export class HolderLedgerService {
         credit: c.amount.plus(c.tip),
         debit: ZERO,
         approvalStatus: c.approvalStatus,
+        order: 1,
+      });
+    for (const v of debitPaid)
+      lines.push({
+        date: v.paymentDate,
+        kind: 'DEBIT_CARD',
+        description: `إيصال فيزا debit ${v.shipment.fileNo}`,
+        detail: [
+          v.expenseType.name,
+          v.debitCard?.name,
+          v.shipment.clearerId === clearerId
+            ? null
+            : `دفعه مستخلص الشحنة (${v.clearer.fullName})`,
+          v.commission.isZero() ? null : `عمولة ${v.commission.toFixed(2)}`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        reference: v.reference ?? `VC-${v.id}`,
+        documentId: v.id,
+        fileNo: v.shipment.fileNo,
+        shipmentId: v.shipment.id,
+        credit: v.amount.plus(v.commission),
+        debit: ZERO,
+        approvalStatus: v.approvalStatus,
         order: 1,
       });
     for (const p of payments)
@@ -1114,6 +1162,7 @@ export class HolderLedgerService {
         },
         include: {
           account: { select: { name: true } },
+          debitCard: { select: { name: true } },
           clearer: { select: { fullName: true } },
           expenseType: { select: { name: true } },
           shipment: { select: { fileNo: true } },
@@ -1122,7 +1171,7 @@ export class HolderLedgerService {
       });
       return rows.map((p) => ({
         date: p.paymentDate,
-        card: p.account.name,
+        card: p.account?.name ?? `debit · ${p.debitCard?.name ?? ''}`,
         clearer: p.clearer.fullName,
         fileNo: p.shipment.fileNo,
         item: p.expenseType.name,

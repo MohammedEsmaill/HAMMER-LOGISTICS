@@ -56,6 +56,13 @@ export class CardPaymentsController {
     return this.cards.removeItem(actor, id);
   }
 
+  /** The clearers' debit cards a receipt may be paid from, each with its owner's position. */
+  @Get('debit-cards')
+  @RequireAnyPermission(...READ)
+  debitCards() {
+    return this.cards.debitCards();
+  }
+
   @Get()
   @RequireAnyPermission(...READ)
   list(@Query() q: CardPaymentsQueryDto) {

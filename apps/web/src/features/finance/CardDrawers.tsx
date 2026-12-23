@@ -16,7 +16,7 @@ import { toastError, useAction } from '@/lib/mutations';
 import { useReceiptElsewhere } from './receipt-elsewhere';
 import { useClearerOptions } from '../shipments/api';
 import { financeKeys, money, today, useAccounts } from './api';
-import { cardApi, cardKeys, useCardItems, type CardPayment } from './card-api';
+import { cardApi, cardKeys, cardName, useCardItems, useDebitCards, type CardPayment } from './card-api';
 import { usePickedShipment, useShipmentSearch } from './custody-api';
 import { useEditable } from './finance-helpers';
 import { ApprovalTrail } from './MovementDrawers';
@@ -54,7 +54,9 @@ export function CardPaymentDrawer({
   const { can } = useAuth();
   const editable = useEditable(payment, can('finance.custody.manage') ? 'finance.custody.manage' : 'finance.bank.record');
   const { data: accounts = [] } = useAccounts();
-  const allCards = accounts.filter((a) => a.type === 'CARD' && (a.isActive || a.id === payment?.account.id));
+  const allCards = accounts.filter((a) => a.type === 'CARD' && (a.isActive || a.id === payment?.account?.id));
+  // a clearer's own debit card: its value is minus its id (no money of ours moves)
+  const { data: debitCards = [] } = useDebitCards(open);
   const { data: items = [] } = useCardItems(open);
   const { data: clearers = [] } = useClearerOptions();
   const [search, setSearch] = useState('');
@@ -81,19 +83,27 @@ export function CardPaymentDrawer({
   const cards = [...allCards].sort((a, b) => Number(isOwn(b)) - Number(isOwn(a)));
   const holderOf = (c: (typeof allCards)[number]) => c.holderClearer?.fullName ?? c.holderEmployee?.fullName;
   const card = cards.find((c) => c.id === cardId);
+  const debit = typeof cardId === 'number' && cardId < 0 ? debitCards.find((d) => d.id === -cardId) : undefined;
   const [askNoRef, setAskNoRef] = useState(false);
+  const [askDebit, setAskDebit] = useState(false);
   const total = (Number(amount) || 0) + (Number(commission) || 0);
+  const savedCard = payment ? (payment.account ? payment.account.id : -(payment.debitCard?.id ?? 0)) : '';
+  // what the debit card's owner holds of ours, before and after this receipt (his own receipt being edited: back in first)
+  const ownTotal = payment && !payment.account && payment.debitCard?.id === debit?.id ? Number(payment.amount) + Number(payment.commission) : 0;
+  const heldBefore = debit ? Number(debit.position.net) + ownTotal : 0;
+  const heldAfter = heldBefore - total;
 
   const elsewhere = useReceiptElsewhere();
   // a receipt recorded on the wrong shipment or card is moved here (both shipments open)
   const moved = !!payment && shipmentId !== '' && shipmentId !== payment.shipment.id;
-  const cardChanged = !!payment && cardId !== '' && cardId !== payment.account.id;
+  const cardChanged = !!payment && cardId !== '' && cardId !== savedCard;
   const save = useAction(
     () => elsewhere.guard((confirmReceiptElsewhere) =>
       payment
         ? cardApi.update(payment.id, {
             version: payment.version,
-            accountId: cardChanged ? Number(cardId) : undefined,
+            accountId: cardChanged && Number(cardId) > 0 ? Number(cardId) : undefined,
+            debitCardId: cardChanged && Number(cardId) < 0 ? -Number(cardId) : undefined,
             shipmentId: moved ? Number(shipmentId) : undefined,
             clearerId: clearerId ? Number(clearerId) : undefined,
             expenseTypeId: itemId ? Number(itemId) : undefined,
@@ -106,7 +116,8 @@ export function CardPaymentDrawer({
             confirmReceiptElsewhere,
           })
         : cardApi.create({
-            accountId: Number(cardId),
+            accountId: Number(cardId) > 0 ? Number(cardId) : undefined,
+            debitCardId: Number(cardId) < 0 ? -Number(cardId) : undefined,
             shipmentId: Number(shipmentId),
             clearerId: clearerId ? Number(clearerId) : undefined,
             expenseTypeId: Number(itemId),
@@ -129,7 +140,7 @@ export function CardPaymentDrawer({
     setAdding(false);
     setNewItem('');
     setFiles([]);
-    setCardId(payment?.account.id ?? (cards.length === 1 ? cards[0].id : ''));
+    setCardId(payment ? savedCard : cards.length === 1 ? cards[0].id : '');
     setShipmentId(payment?.shipment.id ?? forShipment?.id ?? '');
     setClearerId(payment?.clearer.id ?? '');
     setItemId(payment?.expenseType.id ?? defaultItem(items));
@@ -177,6 +188,11 @@ export function CardPaymentDrawer({
     setProblems(p);
     if (Object.keys(p).length) return;
     if (files.some((f) => f.name.trim().length < 2)) return setProblems({ files: 'أدخل اسم كل مرفق' });
+    // a clearer's debit card: who it is on, said before saving
+    if (debit && (!payment || cardChanged || Number(amount) !== Number(payment.amount) || Number(commission || 0) !== Number(payment.commission))) return setAskDebit(true);
+    afterDebit();
+  };
+  const afterDebit = () => {
     // awaited, its number is written when the original comes: nothing to ask
     if (receiptHeld && !reference.trim()) return setAskNoRef(true);
     persist().catch(() => undefined);
@@ -189,7 +205,7 @@ export function CardPaymentDrawer({
   // the card goes with the clearer: a card of another clearer is dropped; one card, picked
   useEffect(() => {
     if (payment) return;
-    if (cardId && !cards.some((c) => c.id === cardId)) setCardId(cards.length === 1 ? cards[0].id : '');
+    if (typeof cardId === 'number' && cardId > 0 && !cards.some((c) => c.id === cardId)) setCardId(cards.length === 1 ? cards[0].id : '');
     else if (!cardId && cards.length === 1) setCardId(cards[0].id);
   }, [clearerId, cards, cardId, payment]);
 
@@ -203,7 +219,7 @@ export function CardPaymentDrawer({
         editable && (
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm text-muted">
-              من الفيزا: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
+              {debit ? 'على حساب المستخلص' : 'من الفيزا'}: <b className="text-ink" dir="ltr">{money(total, 'EGP')}</b>
             </div>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
@@ -221,7 +237,7 @@ export function CardPaymentDrawer({
         <fieldset disabled={!editable} className="space-y-4">
           {payment && !editable ? (
             <div className="rounded-xl bg-surface-2 p-3 text-sm">
-              {payment.account.name} · ملف <b dir="ltr">{payment.shipment.fileNo}</b>
+              {cardName(payment)} · ملف <b dir="ltr">{payment.shipment.fileNo}</b>
               {payment.shipment.certificateNo && <> · شهادة <span dir="ltr">{payment.shipment.certificateNo}</span></>}
             </div>
           ) : (
@@ -229,15 +245,47 @@ export function CardPaymentDrawer({
               <SelectField
                 label="الفيزا"
                 placeholder={cards.length ? 'اختر...' : 'لا توجد فيزا: أضفها من الخزن والحسابات'}
-                options={groupedCardOptions(
-                  cards,
-                  (c) => `${c.name}${holderOf(c) ? ` · ${holderOf(c)}` : ''} · ${money(c.balance, 'EGP')}${clearerId && c.holderClearer && !isOwn(c) ? ' · مستخلص آخر' : ''}`,
-                  ['CLEARER', 'EMPLOYEE', 'OTHER'],
-                )}
+                options={[
+                  ...groupedCardOptions(
+                    cards,
+                    (c) => `${c.name}${holderOf(c) ? ` · ${holderOf(c)}` : ''} · ${money(c.balance, 'EGP')}${clearerId && c.holderClearer && !isOwn(c) ? ' · مستخلص آخر' : ''}`,
+                    ['CLEARER', 'EMPLOYEE', 'OTHER'],
+                  ),
+                  ...(debitCards.length ? [{ value: 'h:DEBIT', label: '— فيزا debit المستخلصين —', disabled: true }] : []),
+                  ...debitCards.map((d) => ({
+                    value: -d.id,
+                    label: `${d.clearer?.fullName ?? d.name} · debit${d.accountNumber ? ` ${d.accountNumber.slice(-4)}` : ''}${d.clearer?.permitCopiesOnly ? ' · نسخ السماح' : ''}`,
+                  })),
+                  ...(payment?.debitCard && !debitCards.some((d) => d.id === payment.debitCard!.id)
+                    ? [{ value: -payment.debitCard.id, label: `${cardName(payment)}` }]
+                    : []),
+                ]}
                 value={cardId}
                 error={problems.card}
                 onChange={(e) => setCardId(e.target.value ? Number(e.target.value) : '')}
               />
+              {debit && (
+                <p role="status" className="rounded-xl border border-violet-300 bg-violet-50 p-3 text-sm leading-7 text-violet-900">
+                  <b>من حساب المستخلص {debit.clearer?.fullName}</b> (ليس من فيزا الشركة).
+                  <br />
+                  {heldBefore > 0 ? (
+                    <>
+                      عهده المفتوحة معنا: <b dir="ltr">{money(heldBefore, 'EGP')}</b> · بعد الإيصال {heldAfter >= 0 ? 'يتبقى معه' : 'نصبح مدينين له بـ'}:{' '}
+                      <b dir="ltr">{money(Math.abs(heldAfter), 'EGP')}</b>
+                    </>
+                  ) : (
+                    <>
+                      ليس عليه عهد مفتوحة{heldBefore < 0 ? <> (له عندنا <b dir="ltr">{money(-heldBefore, 'EGP')}</b>)</> : null}: يُضاف الإيصال لمستحقاته
+                      {total > 0 && (
+                        <>
+                          {' '}
+                          فتصبح <b dir="ltr">{money(-heldAfter, 'EGP')}</b>
+                        </>
+                      )}
+                    </>
+                  )}
+                </p>
+              )}
               {forShipment && !payment ? (
                 <p className="rounded-xl bg-surface-2 p-3 text-sm">
                   ملف <b dir="ltr">{forShipment.fileNo}</b> · {forShipment.client.name}
@@ -263,7 +311,7 @@ export function CardPaymentDrawer({
                       يُنقل الإيصال من ملف <b dir="ltr">{payment!.shipment.fileNo}</b> إلى الشحنة المختارة، ويخرج من تصفية الشحنة القديمة.{' '}
                     </>
                   )}
-                  {cardChanged && <>يُرد المبلغ إلى {payment!.account.name} ويُخصم من الفيزا المختارة. </>}
+                  {cardChanged && <>يُرد المبلغ إلى {cardName(payment!)} ويُخصم من الفيزا المختارة. </>}
                   يعود الإيصال للمراجعة بعد الحفظ.
                 </p>
               )}
@@ -315,6 +363,52 @@ export function CardPaymentDrawer({
         {problems.files && <p className="text-sm text-danger">{problems.files}</p>}
         {payment && <ApprovalTrail doc={payment} history="CARD" />}
       </form>
+      <ConfirmDialog
+        open={askDebit}
+        title="إيصال من فيزا debit مستخلص"
+        message={
+          debit ? (
+            <div className="space-y-1 text-start leading-7">
+              <p>
+                ستحاسب هذا الإيصال من فيزا debit المستخلص <b>{debit.clearer?.fullName}</b>
+                {shipment?.clearer && debit.clearer && shipment.clearer.id !== debit.clearer.id ? '، وهو ليس مستخلص الشحنة' : ''}.
+              </p>
+              <p>
+                • يتحمّله العميل: <b dir="ltr">{money(total, 'EGP')}</b>
+                {shipment ? (
+                  <>
+                    {' '}
+                    على كشف <span dir="ltr">{shipment.fileNo}</span>
+                  </>
+                ) : null}
+              </p>
+              {heldBefore > 0 ? (
+                <p>
+                  • يُخصم من عهده المفتوحة: <b dir="ltr">{money(heldBefore, 'EGP')}</b> ← <b dir="ltr">{money(Math.max(heldAfter, 0), 'EGP')}</b>
+                  {heldAfter < 0 && (
+                    <>
+                      ، والباقي <b dir="ltr">{money(-heldAfter, 'EGP')}</b> لمستحقاته عندنا
+                    </>
+                  )}
+                </p>
+              ) : (
+                <p>
+                  • ليس عليه عهد مفتوحة: يُضاف <b dir="ltr">{money(total, 'EGP')}</b> لمستحقاته عندنا (له)
+                </p>
+              )}
+            </div>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="تأكيد"
+        danger={false}
+        onConfirm={async () => {
+          setAskDebit(false);
+          afterDebit();
+        }}
+        onClose={() => setAskDebit(false)}
+      />
       <ConfirmDialog
         open={askNoRef}
         title="إيصال بدون رقم"

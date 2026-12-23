@@ -169,7 +169,13 @@ export function ClearanceTab({ view }: { view: ShipmentAccountView }) {
                   formatDate(c.paymentDate),
                   c.expenseType.name,
                   c.reference ? <span dir="ltr">{c.reference}</span> : <span className="text-muted">بدون رقم</span>,
-                  c.account.name,
+                  c.account ? (
+                    c.account.name
+                  ) : (
+                    <span key="k" className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">
+                      debit · {c.debitCard?.clearer?.fullName ?? c.debitCard?.name}
+                    </span>
+                  ),
                   <b key="a" dir="ltr">
                     {money(c.amount, 'EGP')}
                   </b>,

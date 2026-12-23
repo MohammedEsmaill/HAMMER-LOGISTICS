@@ -22,10 +22,17 @@ export class CreateCardPaymentDto {
   @IsBoolean()
   confirmReceiptElsewhere?: boolean;
 
-  /** the visa card */
+  /** the company's visa card (or debitCardId) */
+  @IsOptional()
   @IsInt()
   @Min(1)
-  accountId!: number;
+  accountId?: number;
+
+  /** a clearer's own debit card (a beneficiary): paid from his money, owed to him */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  debitCardId?: number;
 
   @IsInt()
   @Min(1)
@@ -89,6 +96,12 @@ export class UpdateCardPaymentDto {
   @IsInt()
   @Min(1)
   accountId?: number;
+
+  /** moved to a clearer's debit card */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  debitCardId?: number;
 
   /** moved to another shipment (recorded on the wrong one): both accounts open */
   @IsOptional()

@@ -23,7 +23,9 @@ export interface SettlementCustody {
 
 export interface SettlementCard {
   id: number;
-  account: { id: number; name: string };
+  /** null: paid from a clearer's own debit card */
+  account: { id: number; name: string } | null;
+  debitCard?: { id: number; name: string; clearer: { id: number; fullName: string } | null } | null;
   expenseType: { id: number; name: string };
   amount: string;
   commission: string;

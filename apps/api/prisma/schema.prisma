@@ -1952,17 +1952,18 @@ model Beneficiary {
   createdAt     DateTime        @default(now()) @map("created_at")
   updatedAt     DateTime        @updatedAt @map("updated_at")
 
-  clearer        Clearer?            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
-  party          InternalParty?      @relation(fields: [partyId], references: [id], onDelete: Restrict)
-  employee       Employee?           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
-  salaries       SalaryPayment[]
-  advances       EmployeeAdvance[]
-  partyPaid      PartyMovement[]
-  createdBy      User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  custodies      Custody[]
-  repCustodies   Custody[]           @relation("CustodyRep")
-  otherMovements OtherMovement[]     @relation("OtherBeneficiary")
-  feePayments    ClearerFeePayment[]
+  clearer           Clearer?            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
+  party             InternalParty?      @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  employee          Employee?           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  salaries          SalaryPayment[]
+  advances          EmployeeAdvance[]
+  partyPaid         PartyMovement[]
+  createdBy         User                @relation("BeneficiaryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  custodies         Custody[]
+  repCustodies      Custody[]           @relation("CustodyRep")
+  otherMovements    OtherMovement[]     @relation("OtherBeneficiary")
+  feePayments       ClearerFeePayment[]
+  debitCardPayments CardPayment[]
 
   custodyRequests CustodyRequest[]
 
@@ -3098,7 +3099,10 @@ model AssetTransaction {
 /// statement at once, with no custody to settle.
 model CardPayment {
   id              Int       @id @default(autoincrement())
-  accountId       Int       @map("account_id")
+  /// the company's card it was paid from (or debitCardId: a clearer's own debit card)
+  accountId       Int?      @map("account_id")
+  /// a clearer's own debit card (a beneficiary): no money of ours moves, it is owed to him
+  debitCardId     Int?      @map("debit_card_id")
   shipmentId      Int       @map("shipment_id")
   /// the clearer who paid it with the card
   clearerId       Int       @map("clearer_id")
@@ -3135,7 +3139,8 @@ model CardPayment {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  account     MoneyAccount       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  account     MoneyAccount?      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debitCard   Beneficiary?       @relation(fields: [debitCardId], references: [id], onDelete: Restrict)
   settlement  ClearerSettlement? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
   shipment    Shipment           @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
   clearer     Clearer            @relation(fields: [clearerId], references: [id], onDelete: Restrict)
@@ -3149,6 +3154,7 @@ model CardPayment {
 
   @@index([shipmentId])
   @@index([accountId])
+  @@index([debitCardId])
   @@map("card_payments")
 }
 

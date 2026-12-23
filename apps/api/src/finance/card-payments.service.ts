@@ -15,6 +15,7 @@ import {
   CreateCardPaymentDto,
   UpdateCardPaymentDto,
 } from './dto/card-payment.dto';
+import { ClearerSettlementsService } from './clearer-settlements.service';
 import { LedgerService } from './ledger.service';
 import { decimal, formatAmount } from './money';
 import { assertReceiptsFree, receiptHeld, receiptKey } from './receipts';
@@ -23,6 +24,15 @@ import { DOCUMENT_INCLUDE } from './transfers.service';
 
 const INCLUDE = {
   account: { select: { id: true, name: true, type: true, currency: true } },
+  // a clearer's own debit card: paid from his money
+  debitCard: {
+    select: {
+      id: true,
+      name: true,
+      accountNumber: true,
+      clearer: { select: { id: true, fullName: true } },
+    },
+  },
   shipment: {
     select: {
       id: true,
@@ -47,7 +57,39 @@ export class CardPaymentsService {
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
     private readonly audit: AuditService,
+    private readonly settlements: ClearerSettlementsService,
   ) {}
+
+  /**
+   * The clearers' own debit cards (their accounts kept as beneficiaries), each with its
+   * owner's position: a receipt paid from one comes off what he holds of ours, or is
+   * added to what we owe him.
+   */
+  async debitCards() {
+    const cards = await this.prisma.beneficiary.findMany({
+      where: {
+        kind: 'CLEARER',
+        debitCard: true,
+        isActive: true,
+        clearerId: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        accountNumber: true,
+        clearer: {
+          select: { id: true, fullName: true, permitCopiesOnly: true },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return Promise.all(
+      cards.map(async (c) => ({
+        ...c,
+        position: await this.settlements.position(this.prisma, c.clearer!.id),
+      })),
+    );
+  }
 
   /** The items paid with the card. */
   items() {
@@ -133,12 +175,8 @@ export class CardPaymentsService {
 
   async create(actor: AuthUser, dto: CreateCardPaymentDto) {
     const id = await this.prisma.$transaction(async (tx) => {
-      const card = await tx.moneyAccount.findUnique({
-        where: { id: dto.accountId },
-      });
-      if (!card || card.type !== 'CARD')
-        throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
-      if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
+      const source = await this.source(tx, dto.accountId, dto.debitCardId);
+      const card = source.card;
       const shipment = await this.openShipment(tx, dto.shipmentId);
       const clearerId = dto.clearerId ?? shipment.clearerId;
       await this.assertClearer(tx, clearerId);
@@ -151,13 +189,14 @@ export class CardPaymentsService {
         { shipmentId: shipment.id, confirmed: dto.confirmReceiptElsewhere },
       );
       const total = decimal(dto.amount).plus(decimal(dto.commission ?? 0));
-      if (card.balance.lessThan(total))
+      if (card && card.balance.lessThan(total))
         throw new BadRequestException(
           `رصيد الكارت ${card.name} ${formatAmount(card.balance)} فقط، والإيصال ${formatAmount(total)}: اشحنه أولاً`,
         );
       const payment = await tx.cardPayment.create({
         data: {
-          accountId: card.id,
+          accountId: card?.id ?? null,
+          debitCardId: source.debitCardId,
           shipmentId: shipment.id,
           clearerId,
           expenseTypeId: dto.expenseTypeId,
@@ -200,17 +239,17 @@ export class CardPaymentsService {
       const shipmentId = dto.shipmentId ?? before.shipmentId;
       const moved = shipmentId !== before.shipmentId;
       const target = moved ? await this.openShipment(tx, shipmentId) : null;
-      const accountId = dto.accountId ?? before.accountId;
-      const cardChanged = accountId !== before.accountId;
-      if (cardChanged) {
-        const card = await tx.moneyAccount.findUnique({
-          where: { id: accountId },
-        });
-        if (!card || card.type !== 'CARD')
-          throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
-        if (!card.isActive)
-          throw new BadRequestException(`${card.name} موقوفة`);
-      }
+      // moved to another card: the company's one, or a clearer's debit card
+      const switched =
+        dto.accountId !== undefined || dto.debitCardId !== undefined;
+      const accountId = switched ? (dto.accountId ?? null) : before.accountId;
+      const debitCardId = switched
+        ? (dto.debitCardId ?? null)
+        : before.debitCardId;
+      const cardChanged =
+        accountId !== before.accountId || debitCardId !== before.debitCardId;
+      if (cardChanged)
+        await this.source(tx, accountId ?? undefined, debitCardId ?? undefined);
       // the number is checked again when it, or the shipment it is on, changes
       if (dto.reference !== undefined || moved)
         await assertReceiptsFree(
@@ -238,7 +277,7 @@ export class CardPaymentsService {
         paymentDate.getTime() !== before.paymentDate.getTime();
       if (moneyChanged)
         await this.ledger.reverseDocument(tx, 'CARD_PAYMENT', id, actor.id);
-      if (cardChanged) {
+      if (cardChanged && accountId) {
         // the receiving card pays it all: its balance after the old card got its money back
         const card = await tx.moneyAccount.findUniqueOrThrow({
           where: { id: accountId },
@@ -260,6 +299,7 @@ export class CardPaymentsService {
         where: { id },
         data: {
           accountId,
+          debitCardId,
           shipmentId,
           ...(moved
             ? {
@@ -327,6 +367,32 @@ export class CardPaymentsService {
     return shipment;
   }
 
+  /** The card it was paid from: the company's visa card, or a clearer's own debit card. */
+  private async source(tx: Tx, accountId?: number, debitCardId?: number) {
+    if (!accountId === !debitCardId)
+      throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
+    if (debitCardId) {
+      const debit = await tx.beneficiary.findUnique({
+        where: { id: debitCardId },
+      });
+      if (
+        !debit ||
+        debit.kind !== 'CLEARER' ||
+        !debit.debitCard ||
+        !debit.clearerId
+      )
+        throw new BadRequestException('اختر فيزا debit لمستخلص');
+      if (!debit.isActive)
+        throw new BadRequestException(`${debit.name} موقوفة`);
+      return { card: null, debitCardId };
+    }
+    const card = await tx.moneyAccount.findUnique({ where: { id: accountId } });
+    if (!card || card.type !== 'CARD')
+      throw new BadRequestException('اختر الفيزا التي تم الدفع منها');
+    if (!card.isActive) throw new BadRequestException(`${card.name} موقوفة`);
+    return { card, debitCardId: null };
+  }
+
   private async assertClearer(tx: Tx, id: number) {
     const clearer = await tx.clearer.findUnique({
       where: { id },
@@ -341,19 +407,20 @@ export class CardPaymentsService {
       throw new BadRequestException('هذا البند ليس من بنود الفيزا');
   }
 
-  /** One line out of the card: the amount and its commission. */
-  private post(
+  /** One line out of the card: the amount and its commission (none: a clearer's debit card). */
+  private async post(
     tx: Tx,
     p: {
       id: number;
-      accountId: number;
+      accountId: number | null;
       amount: Prisma.Decimal;
       commission: Prisma.Decimal;
       paymentDate: Date;
     },
     actorId: number,
   ) {
-    return this.ledger.post(tx, {
+    if (!p.accountId) return;
+    await this.ledger.post(tx, {
       accountId: p.accountId,
       direction: 'OUT',
       amount: p.amount.plus(p.commission),

@@ -553,10 +553,11 @@ export class ClearerSettlementsService {
 
   /**
    * The clearer's two numbers: the custodies not settled yet, and his balance (the
-   * opening one + the settlements' differences + the permit copies he paid − what he was paid).
+   * opening one + the settlements' differences + the permit copies he paid + the visa
+   * receipts paid from his own debit card − what he was paid).
    */
   async position(db: Tx | PrismaService, clearerId: number) {
-    const [clearer, open, settled, paid, copies] = await Promise.all([
+    const [clearer, open, settled, paid, copies, debit] = await Promise.all([
       db.clearer.findUniqueOrThrow({
         where: { id: clearerId },
         select: { openingBalance: true },
@@ -586,11 +587,21 @@ export class ClearerSettlementsService {
         },
         _sum: { amount: true, tip: true },
       }),
+      db.cardPayment.aggregate({
+        where: {
+          debitCard: { clearerId },
+          voidedAt: null,
+          approvalStatus: { not: 'CANCELLED' },
+        },
+        _sum: { amount: true, commission: true },
+      }),
     ]);
     const balance = clearer.openingBalance
       .plus(settled._sum.difference ?? ZERO)
       .plus(copies._sum.amount ?? ZERO)
       .plus(copies._sum.tip ?? ZERO)
+      .plus(debit._sum.amount ?? ZERO)
+      .plus(debit._sum.commission ?? ZERO)
       .minus(paid._sum.amount ?? ZERO);
     const openTotal = open._sum.amount ?? ZERO;
     return {
@@ -631,6 +642,13 @@ export class ClearerSettlementsService {
       },
       include: {
         account: { select: { id: true, name: true } },
+        debitCard: {
+          select: {
+            id: true,
+            name: true,
+            clearer: { select: { id: true, fullName: true } },
+          },
+        },
         expenseType: { select: { id: true, name: true } },
       },
       orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
@@ -799,7 +817,7 @@ export class ClearerSettlementsService {
           });
       if (moneyChanged)
         await this.ledger.post(tx, {
-          accountId: payment.accountId,
+          accountId: card.id,
           direction: 'OUT',
           amount: amount.plus(commission),
           date: paymentDate,

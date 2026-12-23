@@ -59,7 +59,7 @@ export interface ClearerStatement {
   }[];
   lines: {
     date: string;
-    kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'PAYMENT';
+    kind: 'OPENING' | 'SETTLEMENT' | 'PERMIT_COPY' | 'DEBIT_CARD' | 'PAYMENT';
     description: string;
     detail: string | null;
     reference: string;

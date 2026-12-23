@@ -11,14 +11,35 @@ export interface CardPayment extends Approval {
   reference: string | null;
   receiptHeld?: boolean;
   notes: string | null;
-  account: { id: number; name: string };
+  /** the company's card (null: paid from a clearer's own debit card) */
+  account: { id: number; name: string } | null;
+  debitCard: DebitCardRef | null;
   shipment: { id: number; fileNo: string; certificateNo: string | null; client: { id: number; name: string } };
   clearer: { id: number; fullName: string };
   expenseType: { id: number; name: string };
 }
 
+/** A clearer's own debit card, kept with his accounts. */
+export interface DebitCardRef {
+  id: number;
+  name: string;
+  accountNumber?: string | null;
+  clearer: { id: number; fullName: string; permitCopiesOnly?: boolean } | null;
+}
+
+/** A debit card on the receipt's list, with its owner's position (net: what he holds of ours). */
+export interface DebitCard extends DebitCardRef {
+  position: { openCount: number; openTotal: string; balance: string; net: string };
+}
+
+/** The card's name on a line: the company's one, or «debit · the clearer». */
+export const cardName = (p: Pick<CardPayment, 'account' | 'debitCard'>) =>
+  p.account?.name ?? `debit · ${p.debitCard?.clearer?.fullName ?? p.debitCard?.name ?? ''}`;
+
 export interface CardPaymentInput {
-  accountId: number;
+  accountId?: number;
+  /** paid from a clearer's own debit card */
+  debitCardId?: number;
   shipmentId: number;
   clearerId?: number;
   expenseTypeId: number;
@@ -41,6 +62,14 @@ export const useCardItems = (enabled = true) =>
     queryFn: () => api.get<{ id: number; name: string }[]>('/finance/card-payments/items'),
     enabled,
     staleTime: 60_000,
+  });
+
+/** The clearers' debit cards a receipt may be paid from. */
+export const useDebitCards = (enabled = true) =>
+  useQuery({
+    queryKey: ['finance', 'debit-cards'],
+    queryFn: () => api.get<DebitCard[]>('/finance/card-payments/debit-cards'),
+    enabled,
   });
 
 export const cardApi = {
