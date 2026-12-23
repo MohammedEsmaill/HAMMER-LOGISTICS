@@ -16,6 +16,7 @@ export function ChargesBreakdown({
   onClient,
   currency,
   paid = false,
+  label = 'عمولة بنك',
   className = '',
 }: {
   /** the amount without the charges */
@@ -26,23 +27,25 @@ export function ChargesBreakdown({
   currency?: Currency;
   /** the amount shown is what left the account: the charges always in, whoever's they are */
   paid?: boolean;
+  /** what the charges are: the bank's (by default), or a visa card's commission */
+  label?: string;
   className?: string;
 }) {
   if (!(Number(charges) > 0)) return null;
   if (paid)
     return (
       <div className={`text-xs font-semibold whitespace-nowrap ${onClient === false ? 'text-muted' : 'text-gold'} ${className}`}>
-        <bdi dir="ltr">{money(amount, currency)}</bdi> + عمولة بنك <bdi dir="ltr">{money(charges, currency)}</bdi>
+        <bdi dir="ltr">{money(amount, currency)}</bdi> + {label} <bdi dir="ltr">{money(charges, currency)}</bdi>
         {onClient === false && ' (على الشركة)'}
       </div>
     );
   return onClient ? (
     <div className={`text-xs font-semibold whitespace-nowrap text-gold ${className}`}>
-      <bdi dir="ltr">{money(amount, currency)}</bdi> + عمولة بنك <bdi dir="ltr">{money(charges, currency)}</bdi>
+      <bdi dir="ltr">{money(amount, currency)}</bdi> + {label} <bdi dir="ltr">{money(charges, currency)}</bdi>
     </div>
   ) : (
     <div className={`text-xs whitespace-nowrap text-muted ${className}`}>
-      + عمولة بنك <bdi dir="ltr">{money(charges, currency)}</bdi> على الشركة
+      + {label} <bdi dir="ltr">{money(charges, currency)}</bdi> على الشركة
     </div>
   );
 }

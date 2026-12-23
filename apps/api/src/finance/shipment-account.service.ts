@@ -65,7 +65,7 @@ import {
 } from './invoice-targets';
 import { PendingReceiptsService } from './pending-receipts.service';
 import { isDirect } from './direct-payments';
-import { withChargesNote } from './bank-charges';
+import { namedCharges, withChargesNote } from './bank-charges';
 import { deliveryMissing } from '../shipments/export-containers';
 import {
   describe as describePrecheck,
@@ -124,8 +124,9 @@ export interface DraftLine {
   excluded: boolean;
   overridden: boolean;
   custodyNo?: string;
-  /** the bank's charges inside the amount (a transfer's, on the client) */
+  /** the charges inside the amount: a transfer's bank charges (on the client), a visa commission */
   charges?: Prisma.Decimal;
+  chargesKind?: 'BANK' | 'VISA';
   expenseType?: string;
   /** a customs offer from the clearer's list */
   offer?: boolean;
@@ -1017,6 +1018,8 @@ export class ShipmentAccountService {
         : null;
     return {
       ...invoice,
+      // the client's bank charges named in their lines, an older invoice's too
+      lines: await namedCharges(this.prisma, invoice.lines),
       etaUrl,
       etaQr: etaUrl
         ? await QRCode.toDataURL(etaUrl, { margin: 1, width: 240 })
@@ -1291,42 +1294,29 @@ export class ShipmentAccountService {
     const cardLines = (currency: Currency): DraftLine[] =>
       currency !== 'EGP'
         ? []
-        : cards.flatMap((c) => [
-            {
+        : // a receipt paid with the card, its commission in it (named apart)
+          cards.map((c) => {
+            const amount = c.amount.plus(c.commission);
+            return {
               source: 'CARD' as const,
               id: c.id,
               description: c.reference
                 ? RECEIPT_LINE.PAYMENT_RECEIPT(c.reference)
                 : c.expenseType.name.toUpperCase(),
               quantity: one,
-              unitPrice: c.amount,
-              amount: c.amount,
-              actualAmount: c.amount,
+              unitPrice: amount,
+              amount,
+              actualAmount: amount,
+              ...(c.commission.gt(0)
+                ? { charges: c.commission, chargesKind: 'VISA' as const }
+                : {}),
               excluded: isOff('CARD', c.id),
               overridden: false,
               expenseType: c.expenseType.name,
               priceEditable: null,
               ...placed('CARD', c.id, 'EGP', 'RECEIPT'),
-            },
-            ...(c.commission.gt(0)
-              ? [
-                  {
-                    source: 'CARD_FEE' as const,
-                    id: c.id,
-                    description: 'VISA COMMISSION',
-                    quantity: one,
-                    unitPrice: c.commission,
-                    amount: c.commission,
-                    actualAmount: c.commission,
-                    excluded: isOff('CARD_FEE', c.id),
-                    overridden: false,
-                    expenseType: `عمولة فيزا · ${c.expenseType.name}`,
-                    priceEditable: null,
-                    ...placed('CARD_FEE', c.id, 'EGP', 'RECEIPT'),
-                  },
-                ]
-              : []),
-          ]);
+            };
+          });
     // a special-case client's (حالة خاصة): its transport is its own, never billed by us
     const pricing = this.pricing(
       shipment,
@@ -2511,7 +2501,12 @@ export class ShipmentAccountService {
           ...draft[currency].lines
             .filter((l) => !l.excluded && l.target === type)
             .map((l) => ({
-              description: withChargesNote(l.description, l.amount, l.charges),
+              description: withChargesNote(
+                l.description,
+                l.amount,
+                l.charges,
+                l.chargesKind === 'VISA' ? 'VISA COMMISSION' : 'BANK CHARGES',
+              ),
               quantity: l.quantity,
               unitPrice: l.unitPrice,
               total: l.amount,

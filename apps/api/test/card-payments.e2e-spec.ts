@@ -157,7 +157,7 @@ describe('The visa card (e2e)', () => {
     expect(await balance(card)).toBe('6775');
   });
 
-  it('is on the shipment account at once: the receipt and its commission, no settling', async () => {
+  it('is on the shipment account at once: the receipt with its commission, no settling', async () => {
     const acc = await ctx
       .api(ctx.ceoToken)
       .get(`/api/finance/shipment-accounts/${shipmentId}`)
@@ -166,15 +166,13 @@ describe('The visa card (e2e)', () => {
     expect(
       egp.lines.filter((l: { source: string }) => l.source.startsWith('CARD')),
     ).toEqual([
+      // one line: the receipt with its commission, named apart
       expect.objectContaining({
         source: 'CARD',
         description: 'PAYMENT RECEIPT NO-V-861-26',
-        amount: '3200',
-      }),
-      expect.objectContaining({
-        source: 'CARD_FEE',
-        description: 'VISA COMMISSION',
-        amount: '25',
+        amount: '3225',
+        charges: '25',
+        chargesKind: 'VISA',
       }),
     ]);
     expect(egp.actualTotal).toBe('3225');

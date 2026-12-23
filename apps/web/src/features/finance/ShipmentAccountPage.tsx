@@ -208,7 +208,7 @@ function LineRow({ line, editable, shipmentId, onOpenCard }: { line: DraftLine; 
       </td>
       <td className="px-2 py-2 whitespace-nowrap">
         <b dir="ltr">{money(changed ? total : line.amount)}</b>
-        {!changed && line.charges && <ChargesBreakdown amount={Number(line.amount) - Number(line.charges)} charges={line.charges} onClient />}
+        {!changed && line.charges && <ChargesBreakdown amount={Number(line.amount) - Number(line.charges)} charges={line.charges} onClient label={line.chargesKind === 'VISA' ? 'عمولة فيزا' : undefined} />}
         {line.actualAmount !== undefined && Number(line.actualAmount) !== Number(line.amount) && (
           <div className="text-xs text-muted" dir="ltr" title="الفعلي">
             {money(line.actualAmount)}

@@ -57,17 +57,74 @@ export async function chargesOnClientOf(
   return new Map(rows.map((r) => [r.id, r.chargesOnClient]));
 }
 
-/** The bank's charges in a statement line's words: «… (2,100.00 + BANK CHARGES 15.00)». */
+/** A statement line's charges in its words, already there or not. */
+const CHARGES_NOTE = / \([\d,.]+ \+ (BANK CHARGES|VISA COMMISSION) [\d,.]+\)$/;
+
+/**
+ * The charges in a statement line's words: «… (2,100.00 + BANK CHARGES 15.00)», or a
+ * visa receipt's «… (1,500.00 + VISA COMMISSION 25.00)».
+ */
 export function withChargesNote(
   description: string,
   total: Prisma.Decimal,
   charges: Prisma.Decimal | null | undefined,
+  label: 'BANK CHARGES' | 'VISA COMMISSION' = 'BANK CHARGES',
 ): string {
-  if (!charges || charges.lte(0)) return description;
+  if (!charges || charges.lte(0) || CHARGES_NOTE.test(description))
+    return description;
   const fmt = (v: Prisma.Decimal) =>
     Number(v).toLocaleString('en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-  return `${description} (${fmt(total.minus(charges))} + BANK CHARGES ${fmt(charges)})`;
+  return `${description} (${fmt(total.minus(charges))} + ${label} ${fmt(charges)})`;
+}
+
+/**
+ * An invoice's lines with the client's bank charges named in them, those issued before
+ * the words were written in too: a line from a shipping-line transfer (or a USD spend)
+ * whose charges were the client's, at its amount as issued.
+ */
+export async function namedCharges<
+  L extends {
+    description: string;
+    total: Prisma.Decimal;
+    custodyItemId: number | null;
+  },
+>(prisma: PrismaService, lines: L[]): Promise<L[]> {
+  const ids = lines
+    .filter(
+      (l) => l.custodyItemId !== null && !CHARGES_NOTE.test(l.description),
+    )
+    .map((l) => l.custodyItemId!);
+  if (!ids.length) return lines;
+  const items = await prisma.custodyItem.findMany({
+    where: {
+      id: { in: ids },
+      custody: {
+        holderType: { in: ['BANK_TRANSFER', 'WAY_OUT', 'CUSTOMS_DUTY'] },
+        chargesOnClient: true,
+        bankCharges: { gt: 0 },
+      },
+    },
+    select: {
+      id: true,
+      amount: true,
+      custody: { select: { bankCharges: true } },
+    },
+  });
+  return lines.map((l) => {
+    const item = items.find((i) => i.id === l.custodyItemId);
+    // the line as the item was (not re-priced): its charges are in it
+    return item && item.custody && item.amount.equals(l.total)
+      ? {
+          ...l,
+          description: withChargesNote(
+            l.description,
+            l.total,
+            item.custody.bankCharges,
+          ),
+        }
+      : l;
+  });
 }

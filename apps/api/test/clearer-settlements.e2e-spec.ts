@@ -247,8 +247,9 @@ describe('The clearer: custodies, the settlement, his balance, his cards (e2e)',
       .get(`/api/finance/shipment-accounts/${id}`)
       .expect(200);
     const lines = account.body.draft.EGP.lines as { amount: string }[];
+    // the card's receipt with its commission in it (2046.16 + 30.69)
     expect(lines.map((l) => Number(l.amount)).sort((a, b) => a - b)).toEqual([
-      30.69, 350, 1831, 2046.16,
+      350, 1831, 2076.85,
     ]);
 
     // a receipt number on another shipment: asked first (the same shipment refuses it)

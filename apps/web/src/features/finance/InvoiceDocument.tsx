@@ -237,7 +237,9 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
               {invoice.lines.map((l) => (
                 <tr key={l.id} className="font-bold">
                   <td className="border-2 border-black px-2 py-1">{l.lineNo}</td>
-                  <td className="border-2 border-black px-2 py-1">{l.description}</td>
+                  <td className="border-2 border-black px-2 py-1">
+                    <LineWords text={l.description} />
+                  </td>
                   <td className="border-2 border-black px-2 py-1">{plain(l.quantity)}</td>
                   <td className="border-2 border-black px-2 py-1">{plain(l.unitPrice)}</td>
                   <td className="border-2 border-black px-2 py-1">{plain(lineWithVat(invoice, l.total))}</td>
@@ -269,7 +271,9 @@ export function InvoiceDocument({ invoice, company: settings }: { invoice: Print
             <tbody>
               {invoice.lines.map((l) => (
                 <tr key={l.id} className="font-bold">
-                  <td className="border-2 border-black px-2 py-1">{l.description}</td>
+                  <td className="border-2 border-black px-2 py-1">
+                    <LineWords text={l.description} />
+                  </td>
                   <td className="border-2 border-black px-2 py-1">{plain(l.total)}</td>
                 </tr>
               ))}
@@ -304,5 +308,17 @@ function TotalRow({ label, value }: { label: string; value?: ReactNode }) {
       <td className="border-2 border-black px-2 py-1 font-bold whitespace-nowrap">{label}</td>
       <td className="border-2 border-black px-2 py-1 text-center">{value}</td>
     </tr>
+  );
+}
+
+/** A line's words; its charges («(2,100.00 + BANK CHARGES 15.00)») on a smaller line under them. */
+function LineWords({ text }: { text: string }) {
+  const m = / (\([\d,.]+ \+ (?:BANK CHARGES|VISA COMMISSION) [\d,.]+\))$/.exec(text);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, m.index)}
+      <div className="text-[11px] font-normal text-neutral-600">{m[1]}</div>
+    </>
   );
 }

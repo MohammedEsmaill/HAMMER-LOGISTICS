@@ -237,6 +237,18 @@ describe('Supplementary invoices: a transfer billed after the invoices (e2e)', (
     expect(lines[0].description).toContain(
       '(4,200.00 + BANK CHARGES 25.00)',
     );
+    // an invoice issued before the words were written: named when read (and once)
+    await ctx.prisma.invoiceLine.update({
+      where: { id: lines[0].id },
+      data: { description: 'PAYMENT RECEIPT NO-6701-26' },
+    });
+    const read = await ctx
+      .api(ctx.ceoToken)
+      .get(`/api/finance/invoices/${supplementId}`)
+      .expect(200);
+    expect(read.body.lines[0].description).toBe(
+      'PAYMENT RECEIPT NO-6701-26 (4,200.00 + BANK CHARGES 25.00)',
+    );
     const told = await ctx.prisma.inboxItem.count({
       where: { kind: 'INVOICE_SUPPLEMENT', shipmentId },
     });
